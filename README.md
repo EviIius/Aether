@@ -1,0 +1,82 @@
+# Aether
+
+Aether is a private AI workspace that runs on a Mac. Models run locally through Ollama; you use Aether from a browser or install it on your iPhone over Tailscale. Nothing leaves the Mac unless you turn on web search.
+
+- **Chat:** pick a model, attach documents and photos, branch replies, search the web with cited sources, or answer from your own files (Library).
+- **Recordings:** transcribe audio locally with whisper.cpp, review timestamps, and download text, SRT or JSON.
+- **Images:** create images in chat and edit photos with a local FLUX.2 klein 4B worker; keep results in the gallery.
+- **Themes:** eight palettes in light and dark, with restrained motion.
+
+Where it's heading (agent tools, routines inside chat, memory, and an MCP server so other agents can use Aether) is in [the roadmap](docs/ROADMAP.md). The architecture is in [the build spec](docs/SPEC.md); transcription is covered by [its own spec](docs/TRANSCRIPTION-SPEC.md).
+
+## Setup and development
+
+Requires Python ≥ 3.12, [uv](https://docs.astral.sh/uv/), Node ≥ 22.12 and npm. Ollama must already be running on the Mac.
+
+```sh
+make setup
+make build
+make dev-server
+# In a second terminal:
+make dev
+```
+
+The server listens on **127.0.0.1:8787** with one worker. Vite serves the UI on 5173 and proxies `/api` to the server. Stop the installed launchd service before starting a development server. `/design` shows labelled synthetic states and is disabled in production.
+
+```sh
+make check       # lint, types, unit/integration tests, coverage, contrast, API types, privacy audit, build
+make e2e-smoke   # tagged browser smoke set, Chromium + iPhone-sized WebKit, fake runtime
+make e2e         # full browser suite
+make api-types   # regenerate the frontend API types after schema edits
+make fmt
+```
+
+The browser tests run their own fake app on 127.0.0.1:18787 and a fake model runtime on 18080, so the installed app can keep running. Tests and fixtures use synthetic audio and text only. Real recordings, their names, transcripts, keys and personal glossary content never belong in Git or logs.
+
+## Using it
+
+- **Models:** choose a model in the picker; **Load** also selects it. Filters use the capabilities Ollama reports (vision, reasoning, tools). Sampling controls left at **Model default** are not sent.
+- **Web search:** uses the configured free providers, with Ollama Search preferred when its key is saved in Settings → Search. Keys stay in the local database. Chats that contain a recording don't search the web unless you allow it.
+- **Shortcuts:** ⌘/Ctrl+K opens chat search and actions; ⌘/Ctrl+/ lists every shortcut.
+- **Images:** use **Create image** or **Edit photo** from the composer's Tools menu. The **Images** page holds the gallery, PNG export and storage controls.
+
+## Recordings and storage
+
+Use **Add attachment → Add recording** for WAV and other supported audio. Upload progress is shown; transcription jobs run one at a time and keep going if the browser closes. Review the text or timestamps, download text/SRT/JSON, or ask a local model about the transcript.
+
+Audio is temporary by default: Aether deletes its uploaded copy after the transcript is saved. Settings → Transcription offers **Keep original audio after transcription** and **Clear stored audio**. Failed or cancelled audio stays available for Retry; unsent attachments expire after seven days. Original files on your phone or computer are never touched.
+
+The engine lives in `transcribe/` and runs as a subprocess. Its weights, `config.json`, `glossary.txt` and `.python` are ignored by Git. It needs ffmpeg, ffprobe and whisper-cli:
+
+```sh
+WORKBENCH_TRANSCRIBE_HOME="$PWD/transcribe" make dev-server
+```
+
+## Deployment and Tailscale
+
+```sh
+./scripts/deploy.sh    # print and verify the deployment plan
+make deploy            # build, back up, install and restart
+```
+
+Deployment reuses the existing launchd label (`dev.agenticrag.workbench`), its allowed hosts, the Tailscale route, the bind and the port. It installs code in `~/.local/share/workbench/app`, data in `~/.local/share/workbench/data` and logs in `~/.local/share/workbench/logs`. It makes a consistent SQLite backup first (the latest ten are kept) and restores the previous plist if the health check fails.
+
+Keep Tailscale Serve as it is: HTTPS on the tailnet forwards to 127.0.0.1:8787. Put the MagicDNS hostname in `WORKBENCH_ALLOWED_HOSTS`, and set `WORKBENCH_TAILSCALE_OWNER` to your Tailscale login so only you can use the app; deployment refuses to run without it unless you pass `--allow-no-owner`.
+
+```sh
+launchctl kickstart -k "gui/$(id -u)/dev.agenticrag.workbench"
+```
+
+### iPhone
+
+Open the Tailscale HTTPS address in Safari, choose **Share → Add to Home Screen**, then open Aether from the icon. The service worker caches the app shell only, never `/api` responses, audio, transcripts or messages. Without a connection to the Mac the app shows a connection error. When an update is waiting, Aether offers **Reload**.
+
+## Backups
+
+Aether backs up its SQLite database at startup if the last automatic copy is older than 24 hours, then daily at 03:30. Settings → Data shows the last copy and offers **Back up now**. Copies are private (`0600`) in `~/.local/share/workbench/data/backups/`; the newest seven are kept. These are database-only: attachment, document and Library files on disk are not included.
+
+To restore: stop the job (`launchctl bootout gui/$(id -u)/dev.agenticrag.workbench`), keep a dated copy of the whole data folder, put the chosen backup in a clean data folder as `workbench.db` (without the old `-wal`/`-shm` files), deploy the source version that matches the backup if a migration is involved, then bootstrap the job again and check `/api/health`.
+
+## Security
+
+See [SECURITY.md](SECURITY.md) to report a vulnerability privately.

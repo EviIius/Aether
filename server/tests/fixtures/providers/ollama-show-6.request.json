@@ -1,0 +1,15 @@
+{
+  "recorded_at": "2026-10-01T12:06:15.583845+00:00",
+  "request": {
+    "method": "POST",
+    "url": "http://127.0.0.1:11434/api/show",
+    "body": {
+      "model": "qwen3-embedding:0.6b"
+    }
+  },
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "raw": "ollama-show-6.json",
+  "sha256": "c790417354208f5292bdce3b5db0f688538ea11687e54845b8e63ac5d4fe8635",
+  "redacted": "home folder path replaced with /Users/example"
+}

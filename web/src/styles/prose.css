@@ -1,0 +1,205 @@
+.prose-answer {
+  font-family: var(--font-reading);
+  font-size: 17px;
+  line-height: 28px;
+  max-width: 68ch;
+  overflow-wrap: anywhere;
+}
+[data-answer-font="sans"] .prose-answer {
+  font-family: var(--font-ui);
+}
+[data-text-size="S"] .prose-answer {
+  font-size: 16px;
+  line-height: 26px;
+}
+[data-text-size="L"] .prose-answer {
+  font-size: 19px;
+  line-height: 31px;
+}
+.prose-answer p {
+  margin: 0.8em 0;
+}
+.prose-answer h1,
+.prose-answer h2,
+.prose-answer h3 {
+  font-family: inherit;
+  font-weight: 600;
+  margin: 1.4em 0 0.5em;
+}
+.prose-answer h1 {
+  font-size: 24px;
+  line-height: 32px;
+}
+.prose-answer h2 {
+  font-size: 20px;
+  line-height: 28px;
+}
+.prose-answer h3 {
+  font-size: 17px;
+  line-height: 26px;
+}
+.prose-answer ul,
+.prose-answer ol {
+  padding-left: 1.4em;
+  margin: 0.8em 0;
+}
+.prose-answer li {
+  margin: 0.35em 0;
+}
+.prose-answer code {
+  font-family: var(--font-code);
+  background: var(--code-bg);
+  border-radius: 4px;
+  padding: 0.1em 0.35em;
+  font-size: 0.9em;
+}
+.prose-answer pre code {
+  padding: 0;
+  background: none;
+  font-size: 13.5px;
+  line-height: 21px;
+}
+.prose-answer pre,
+.prose-answer [data-streamdown="code-block"] {
+  max-width: 100%;
+  font-family: var(--font-code);
+  font-size: 13.5px;
+  background: var(--code-bg);
+}
+.prose-answer table {
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 20px;
+  min-width: 100%;
+}
+.prose-answer th {
+  background: var(--surface-2);
+}
+.prose-answer th,
+.prose-answer td {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+.prose-answer blockquote {
+  border-left: 2px solid var(--line-strong);
+  color: var(--text-2);
+  padding-left: 1em;
+}
+.prose-answer a {
+  color: var(--brand);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.prose-answer [data-streamdown="table-wrapper"] {
+  overflow-x: auto;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+.prose-answer > :first-child {
+  margin-top: 0;
+}
+
+/* Streamdown's floating controls must remain clickable through their wrapper. */
+.prose-answer [data-streamdown="code-block-actions"] {
+  pointer-events: auto;
+}
+
+/* Streamdown owns parsing; its data attributes own the single code/table surface. */
+.prose-answer [data-streamdown="code-block"] {
+  border: 0;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  padding: 0;
+}
+.prose-answer [data-streamdown="code-block-header"] {
+  background: var(--surface-2);
+  border: 0;
+  padding: 8px 14px;
+  font-family: var(--font-ui);
+  font-size: 12px;
+}
+.prose-answer [data-streamdown="code-block-body"] {
+  border: 0;
+  border-radius: 0;
+  background: var(--code-bg);
+}
+.prose-answer [data-streamdown="code-block"] pre {
+  border: 0;
+  border-radius: 0;
+  background: var(--code-bg);
+  margin: 0;
+  padding: 14px;
+}
+.prose-answer [data-streamdown="code-block"] code,
+.prose-answer [data-streamdown="code-block"] code span {
+  background: transparent !important;
+}
+.prose-answer [data-streamdown="code-block-actions"] {
+  position: static;
+  background: transparent;
+}
+.prose-answer [data-streamdown="table"] {
+  border: 0;
+  border-radius: 0;
+}
+.prose-answer [data-streamdown="table-wrapper"] {
+  position: relative;
+  overflow: hidden;
+}
+.prose-answer [data-streamdown="table-wrapper"] > div:has(> table) {
+  overflow-x: auto;
+  border: 0;
+  border-radius: 0;
+}
+.prose-answer [data-streamdown="table-wrapper"]::after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 12px;
+  background: linear-gradient(to left, var(--bg), transparent);
+}
+.prose-answer [data-streamdown="code-block"] {
+  position: relative;
+}
+.prose-answer [data-streamdown="code-block-header"] {
+  min-height: 44px;
+  padding-right: 100px;
+}
+.prose-answer [data-streamdown="code-block-actions"] {
+  position: absolute;
+  top: 0;
+  right: 8px;
+  opacity: 1;
+  min-height: 44px;
+}
+.prose-answer [data-streamdown="table-wrapper"] {
+  padding: 0;
+  gap: 0;
+  background: var(--bg);
+}
+.prose-answer
+  [data-streamdown="code-block"]
+  > div:has(> [data-streamdown="code-block-actions"]) {
+  position: absolute;
+  top: 0;
+  left: auto;
+  right: 0;
+  width: 88px;
+  min-height: 44px;
+}
+.prose-answer [data-streamdown="code-block-actions"] {
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+}
+.prose-answer [data-streamdown="code-block-copy-button"] {
+  height: 44px;
+  width: 44px;
+  border: 0;
+  background: transparent;
+}

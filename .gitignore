@@ -1,0 +1,57 @@
+# Local data and secrets
+.data/
+.env
+.env.*
+!.env.example
+tmp/
+
+# QA evidence stays on the Mac (screenshots, traces, logs, coverage)
+artifacts/
+
+# Captured third-party web pages and eval reports stay private
+server/evals/web/fixtures/
+server/evals/*/reports/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+.venv/
+server/.venv/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+
+# Web
+node_modules/
+dist/
+build/
+server/app/static/*
+!server/app/static/.gitkeep
+web/playwright-report/
+web/test-results/
+web/.vite/
+
+# OS
+.DS_Store
+
+# Private transcription runtime assets; only engine source belongs in Git.
+transcribe/models/
+transcribe/config.json
+transcribe/glossary.txt
+transcribe/.python
+transcribe/inbox/
+transcribe/done/
+transcribe/failed/
+transcribe/logs/
+
+# Private image worker assets
+image_worker/models/
+image_worker/cache/
+image_worker/outputs/
+image_worker/*.private.json
+
+# Private SearXNG settings
+deploy/searxng/settings.yml
