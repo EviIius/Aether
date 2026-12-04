@@ -61,7 +61,7 @@ make deploy            # build, back up, install and restart
 
 Deployment reuses the existing launchd label (`dev.agenticrag.workbench`), its allowed hosts, the Tailscale route, the bind and the port. It installs code in `~/.local/share/workbench/app`, data in `~/.local/share/workbench/data` and logs in `~/.local/share/workbench/logs`. It makes a consistent SQLite backup first (the latest ten are kept) and restores the previous plist if the health check fails.
 
-Keep Tailscale Serve as it is: HTTPS on the tailnet forwards to 127.0.0.1:8787. Put the MagicDNS hostname in `WORKBENCH_ALLOWED_HOSTS`, and set `WORKBENCH_TAILSCALE_OWNER` to your Tailscale login so only you can use the app; deployment refuses to run without it unless you pass `--allow-no-owner`.
+Keep Tailscale Serve as it is: HTTPS on the tailnet forwards to 127.0.0.1:8787. Put the MagicDNS hostname in `WORKBENCH_ALLOWED_HOSTS`. Only your Tailscale login may use the app: deployment takes `WORKBENCH_TAILSCALE_OWNER` from the environment, then from the installed service, then from the login this Mac is signed in to Tailscale with, and prints which one it used. It refuses to run without an owner unless you pass `--allow-no-owner`.
 
 ```sh
 launchctl kickstart -k "gui/$(id -u)/dev.agenticrag.workbench"

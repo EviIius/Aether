@@ -18,10 +18,35 @@ from xml.sax.saxutils import escape
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = Path.home() / ".local/share/workbench"
+TAILSCALE = Path("/Applications/Tailscale.app/Contents/MacOS/Tailscale")
 
 
 def run(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
     return subprocess.run(args, check=True, text=True, **kwargs)
+
+
+def tailscale_login(status: dict) -> str:
+    """Return the Tailscale login this Mac is signed in as, or "" if it has no user identity."""
+    node = status.get("Self") or {}
+    if node.get("Tags"):
+        return ""  # Tagged machines act as their tags, not as a person.
+    user = (status.get("User") or {}).get(str(node.get("UserID")), {})
+    login = user.get("LoginName", "") if isinstance(user, dict) else ""
+    return "" if login in {"", "tagged-devices"} else login
+
+
+def resolve_owner(env: dict) -> tuple[str, str]:
+    """Pick the owner: the environment, then the installed plist, then this Mac's login."""
+    if value := os.environ.get("WORKBENCH_TAILSCALE_OWNER", ""):
+        return value, "environment"
+    if value := env.get("WORKBENCH_TAILSCALE_OWNER", ""):
+        return value, "installed service"
+    try:
+        status = json.loads(run([str(TAILSCALE), "status", "--json"], capture_output=True).stdout)
+    except (OSError, subprocess.CalledProcessError, json.JSONDecodeError):
+        return "", ""
+    login = tailscale_login(status) if isinstance(status, dict) else ""
+    return (login, "this Mac's Tailscale login") if login else ("", "")
 
 
 def existing_service() -> tuple[Path, dict]:
@@ -170,8 +195,7 @@ def main() -> None:
     previous_plist = plist.read_bytes()
     import httpx
 
-    tailscale = Path("/Applications/Tailscale.app/Contents/MacOS/Tailscale")
-    route = run([str(tailscale), "serve", "status"], capture_output=True).stdout
+    route = run([str(TAILSCALE), "serve", "status"], capture_output=True).stdout
     if "http://127.0.0.1:8787" not in route:
         raise RuntimeError("Tailscale route differs from 127.0.0.1:8787; deployment stopped.")
     env = old.get("EnvironmentVariables", {})
@@ -179,11 +203,12 @@ def main() -> None:
     hosts = env.get("WORKBENCH_ALLOWED_HOSTS", env.get("AGENTICRAG_ALLOWED_HOSTS", ""))
     if not hosts:
         raise RuntimeError("Existing allowed hosts are missing; deployment stopped.")
-    owner = os.environ.get("WORKBENCH_TAILSCALE_OWNER") or env.get("WORKBENCH_TAILSCALE_OWNER", "")
+    owner, owner_source = ("", "") if args.allow_no_owner else resolve_owner(env)
     if not owner and not args.allow_no_owner:
         raise RuntimeError(
-            "WORKBENCH_TAILSCALE_OWNER is not set, so any device on the tailnet could use Aether. "
-            "Run with WORKBENCH_TAILSCALE_OWNER=<your Tailscale login> or pass --allow-no-owner. "
+            "WORKBENCH_TAILSCALE_OWNER is not set and this Mac's Tailscale login could not be "
+            "read, so any device on the tailnet could use Aether. Run with "
+            "WORKBENCH_TAILSCALE_OWNER=<your Tailscale login> or pass --allow-no-owner. "
             "Nothing was changed."
         )
     source = args.engine_source.expanduser().resolve(strict=True)
@@ -196,6 +221,8 @@ def main() -> None:
                 "installed_engine": str(BASE / "app/transcribe"),
                 "images_enabled": images is not None,
                 "owner_lock": bool(owner),
+                "owner": owner,
+                "owner_source": owner_source,
                 "old_data": "read-only import only",
                 "apply": args.apply,
             }

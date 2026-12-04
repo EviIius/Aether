@@ -1,6 +1,7 @@
 """Deployment refuses unsafe states before touching the installed service."""
 
 import importlib.util
+import json
 import plistlib
 import sqlite3
 import sys
@@ -102,3 +103,66 @@ def test_owner_from_the_environment_allows_the_plan(
     monkeypatch.setattr(sys, "argv", ["deploy.py"])
     module.main()
     assert '"owner_lock": true' in capsys.readouterr().out
+
+
+def status(login: str, tags: list[str] | None = None) -> dict[str, Any]:
+    node: dict[str, Any] = {"UserID": 7}
+    if tags:
+        node["Tags"] = tags
+    return {"Self": node, "User": {"7": {"LoginName": login}}}
+
+
+def test_tailscale_login_reads_this_macs_user() -> None:
+    module = deploy_module()
+    assert module.tailscale_login(status("owner@example.com")) == "owner@example.com"
+    assert module.tailscale_login(status("owner@example.com", ["tag:server"])) == ""
+    assert module.tailscale_login(status("tagged-devices")) == ""
+    assert module.tailscale_login({}) == ""
+
+
+def test_plan_uses_this_macs_tailscale_login_when_no_owner_is_set(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    module = deploy_module()
+    monkeypatch.setattr(module, "BASE", tmp_path)
+    monkeypatch.delenv("WORKBENCH_TAILSCALE_OWNER", raising=False)
+    monkeypatch.setattr(
+        module,
+        "existing_service",
+        lambda: fake_service(tmp_path, {"WORKBENCH_ALLOWED_HOSTS": "aether.example.ts.net"}),
+    )
+
+    def run(args: list[str], **_: object) -> SimpleNamespace:
+        if args[1:] == ["status", "--json"]:
+            return SimpleNamespace(stdout=json.dumps(status("owner@example.com")))
+        return SimpleNamespace(stdout="https://x -> http://127.0.0.1:8787")
+
+    monkeypatch.setattr(module, "run", run)
+    monkeypatch.setattr(sys, "argv", ["deploy.py"])
+    module.main()
+    plan = json.loads(capsys.readouterr().out)
+    assert plan["owner"] == "owner@example.com"
+    assert plan["owner_source"] == "this Mac's Tailscale login"
+
+
+def test_installed_owner_wins_over_detection(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    module = deploy_module()
+    monkeypatch.setattr(module, "BASE", tmp_path)
+    monkeypatch.delenv("WORKBENCH_TAILSCALE_OWNER", raising=False)
+    service_env = {
+        "WORKBENCH_ALLOWED_HOSTS": "aether.example.ts.net",
+        "WORKBENCH_TAILSCALE_OWNER": "installed@example.com",
+    }
+    monkeypatch.setattr(module, "existing_service", lambda: fake_service(tmp_path, service_env))
+
+    def run(args: list[str], **_: object) -> SimpleNamespace:
+        assert args[1:] != ["status", "--json"], "The installed owner should be used as-is"
+        return SimpleNamespace(stdout="https://x -> http://127.0.0.1:8787")
+
+    monkeypatch.setattr(module, "run", run)
+    monkeypatch.setattr(sys, "argv", ["deploy.py"])
+    module.main()
+    plan = json.loads(capsys.readouterr().out)
+    assert (plan["owner"], plan["owner_source"]) == ("installed@example.com", "installed service")
