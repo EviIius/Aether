@@ -109,7 +109,12 @@ const states: { name: string; message: Message; answer?: boolean }[] = [
           status: "failed",
           result: "Not a result or user link",
         }),
-        read({ status: "failed", result: "Couldn't read the page" }),
+        read({
+          detail: "https://news.example/blocked-story",
+          status: "failed",
+          result: "Blocks automated readers",
+        }),
+        read({ status: "failed", result: "Timed out" }),
         step({
           tool: "delete_files",
           kind: "invalid",

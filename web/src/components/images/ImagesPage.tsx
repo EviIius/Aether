@@ -14,6 +14,7 @@ import {
 import { FileSaveDialog } from "@/components/app/FileSaveDialog";
 import { IconButton } from "@/components/app/IconButton";
 import { imageSeeds } from "@/lib/image-seeds";
+import { blockedByLoadedModel, unloadChatModels } from "@/lib/model-room";
 import { clearPhotoInputs } from "@/hooks/usePhotoEdit";
 
 type Job = components["schemas"]["ImageJob"];
@@ -492,6 +493,23 @@ export function ImagesView({
                     Cancel
                   </Button>
                 )}
+                {job.state === "failed" &&
+                  job.mode !== "edit" &&
+                  blockedByLoadedModel(job.error) && (
+                    <Button
+                      className="h-11"
+                      disabled={busy}
+                      onClick={() =>
+                        void unloadChatModels()
+                          .then(() => action(job, "retry"))
+                          .catch(() =>
+                            setNotice("Couldn't unload the chat model."),
+                          )
+                      }
+                    >
+                      Unload chat model and retry
+                    </Button>
+                  )}
                 {["failed", "interrupted", "cancelled"].includes(job.state) && (
                   <Button
                     className="h-11"

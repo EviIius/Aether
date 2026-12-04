@@ -14,6 +14,8 @@ import {
   useImageJobs,
 } from "@/lib/image-events";
 import { imageTurnStatus } from "@/lib/image-state";
+import { blockedByLoadedModel, unloadChatModels } from "@/lib/model-room";
+import { toast } from "sonner";
 import { siblings } from "@/lib/tree";
 import { useCopyFeedback } from "@/hooks/useCopyFeedback";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
@@ -257,6 +259,7 @@ export function ImageFrame({
   const working = ["preparing", "running", "cancelling"].includes(job.state);
   const saved = job.state === "complete" && job.image_bytes > 0;
   const retryable = ["failed", "interrupted", "cancelled"].includes(job.state);
+  const [freeing, setFreeing] = useState(false);
   const decoded = saved && loaded && !failed;
   const label = failed
     ? "Couldn't load the image"
@@ -354,6 +357,28 @@ export function ImageFrame({
             ) : (
               <>
                 <span>{label}</span>
+                {job.state === "failed" &&
+                  onRetry &&
+                  blockedByLoadedModel(job.error) && (
+                    <Button
+                      className="h-11"
+                      disabled={
+                        freeing ||
+                        (job.mode === "edit" && !job.reference?.available)
+                      }
+                      onClick={() => {
+                        setFreeing(true);
+                        void unloadChatModels()
+                          .then(() => onRetry())
+                          .catch(() =>
+                            toast.error("Couldn't unload the chat model"),
+                          )
+                          .finally(() => setFreeing(false));
+                      }}
+                    >
+                      {freeing ? "Unloading…" : "Unload chat model and retry"}
+                    </Button>
+                  )}
                 {((retryable && onRetry) || failed) && (
                   <Button
                     variant="outline"

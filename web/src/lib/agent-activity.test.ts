@@ -60,7 +60,14 @@ describe("agent step copy", () => {
     expect(stepCopy(read)).toBe("Read example.org");
     expect(
       stepCopy({ ...read, status: "failed", result: "Couldn't read the page" }),
-    ).toBe("Couldn't read example.org · Couldn't read the page");
+    ).toBe("Couldn't read example.org");
+    expect(
+      stepCopy({
+        ...read,
+        status: "failed",
+        result: "Blocks automated readers",
+      }),
+    ).toBe("Couldn't read example.org · blocks automated readers");
     expect(stepCopy({ ...read, status: "skipped" })).toBe(
       "Skipped example.org",
     );

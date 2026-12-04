@@ -40,7 +40,12 @@ export function stepCopy(step: AgentStep) {
       const site = host(step.detail);
       if (step.status === "running") return `Reading ${site}…`;
       if (step.status === "skipped") return `Skipped ${site}`;
-      if (step.status === "failed") return `Couldn't read ${site}${result}`;
+      if (step.status === "failed")
+        return `Couldn't read ${site}${
+          step.result && step.result !== "Couldn't read the page"
+            ? ` · ${step.result.charAt(0).toLowerCase()}${step.result.slice(1)}`
+            : ""
+        }`;
       return `Read ${site}`;
     }
     case "calculate":

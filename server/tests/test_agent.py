@@ -2,13 +2,14 @@
 
 import asyncio
 import json
+from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
 from fastapi import FastAPI
 
-from app.agent import calculator, prompt
+from app.agent import calculator, prompt, tools
 from app.agent.loop import Agent, Budgets
 from app.agent.tools import TOOLS, clean, shingles
 from app.providers.base import ChatRequest, ProviderMessage
@@ -20,6 +21,11 @@ from app.search.providers import Providers
 from tests.test_chat import chat_app, finish  # noqa: F401
 
 PAGE_TEXT = "Milwaukee Bucks defeated Phoenix Suns 4-2 in the 2021 NBA Finals. " * 20
+
+
+@pytest.fixture(autouse=True)
+def no_blocked_sites() -> None:
+    tools._blocked.clear()
 
 
 @pytest.fixture
@@ -434,3 +440,74 @@ def test_budget_defaults_match_the_plan() -> None:
     assert Budgets() == Budgets(
         steps=8, searches=4, reads=6, calculations=8, seconds=180, context=0.7, calls_per_step=6
     )
+
+
+async def test_sites_that_block_readers_are_remembered(
+    chat_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],  # noqa: F811
+    web: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app, client, runtime = chat_app
+    fetches: list[str] = []
+
+    async def blocked(store: Any, url: str, *args: Any) -> Page:
+        fetches.append(url)
+        raise ValueError("HTTP 403")
+
+    monkeypatch.setattr(cache, "read", blocked)
+    run = await finish(app, await ask(client, "Who won the 2021 NBA Finals?"))
+    agent = run.message.agent
+    assert agent and agent.steps[1].status == "failed"
+    assert agent.steps[1].result == "Blocks automated readers"
+    reply = model_calls(runtime)[-1]["messages"][-1]["content"]
+    assert "example.org blocks automated reading" in reply
+    assert fetches == ["https://example.org/2021"]
+
+    # The next answer is told up front, and reading that site again costs no fetch.
+    run = await finish(app, await ask(client, "Who won the 2021 NBA Finals?"))
+    agent = run.message.agent
+    assert agent and agent.steps[1].result == "Blocks automated readers"
+    assert fetches == ["https://example.org/2021"]
+    calls = model_calls(runtime)
+    search_result = calls[-2]["messages"][-1]["content"]
+    assert 'readable="no"' in search_result and "only the snippet" in search_result
+    assert "example.org blocks automated reading" in calls[-1]["messages"][-1]["content"]
+    item = (await client.get("/api/activity")).json()["items"][0]
+    assert (item["status"], item["detail"]) == ("refused", "Blocks automated readers")
+
+
+@pytest.mark.parametrize(
+    ("error", "reason"),
+    [
+        (TimeoutError("timed out"), "Timed out"),
+        (ValueError("too large"), "Page too large"),
+        (ValueError("HTTP 500"), "Couldn't read the page"),
+    ],
+)
+async def test_read_failures_say_why(
+    chat_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],  # noqa: F811
+    web: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+    error: Exception,
+    reason: str,
+) -> None:
+    app, client, runtime = chat_app
+
+    async def failing(*args: Any, **kwargs: Any) -> Page:
+        raise error
+
+    monkeypatch.setattr(cache, "read", failing)
+    run = await finish(app, await ask(client, "Who won the 2021 NBA Finals?"))
+    agent = run.message.agent
+    assert agent and agent.steps[1].result == reason
+    assert tools._blocked == {}
+    assert (
+        f"Page unavailable ({reason.lower()})"
+        in model_calls(runtime)[-1]["messages"][-1]["content"]
+    )
+
+
+def test_image_refusals_keep_the_phrase_the_web_app_looks_for() -> None:
+    # web/src/lib/model-room.ts offers "Unload chat model and retry" on this phrase.
+    source = (Path(__file__).parents[1] / "app/images/engine.py").read_text()
+    assert source.count("eject other chat or unknown models") == 2

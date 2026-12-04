@@ -187,6 +187,7 @@ class AgentRun:
         self.by_number: dict[int, Source] = {}
         self.freshness: dict[str, str] = {}
         self.read: set[str] = set()
+        self.failed: dict[str, str] = {}
         self.queries: list[str] = []
         self.providers: list[str] = []
         self.sources_changed = False

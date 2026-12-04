@@ -8,10 +8,12 @@ from __future__ import annotations
 
 import asyncio
 import re
+import socket
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from html import escape
+from time import monotonic
 from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import urlsplit
 
@@ -179,7 +181,14 @@ async def web_search(agent: AgentRun, args: WebSearchArgs) -> Outcome:
             [passage],
         )
         numbers.append(source.n)
-        blocks.append(source_block(source, [passage]))
+        block = source_block(source, [passage])
+        if blocks_readers(result.url):
+            block = block.replace("\nCitation label:", ' readable="no"\nCitation label:', 1)
+            block = block.replace(
+                "</source>",
+                "(This site blocks automated reading: only the snippet is available.)\n</source>",
+            )
+        blocks.append(block)
         for provider in [result.provider] if result.provider else []:
             if provider not in agent.providers:
                 agent.providers.append(provider)
@@ -189,6 +198,27 @@ async def web_search(agent: AgentRun, args: WebSearchArgs) -> Outcome:
 
 
 NUMBER = re.compile(r"^\s*\[?\s*(\d{1,3})\s*\]?\s*$")
+# Sites that refused an automated reader recently (401, 403, 429, 451), by host.
+# Kept in memory for a few hours so the model stops spending steps on them.
+BLOCKING = {"HTTP 401", "HTTP 403", "HTTP 429", "HTTP 451"}
+BLOCK_SECONDS = 6 * 3600
+_blocked: dict[str, float] = {}
+
+
+def site(url: str) -> str:
+    return (urlsplit(url).hostname or "").removeprefix("www.")
+
+
+def blocks_readers(url: str) -> bool:
+    until = _blocked.get(site(url))
+    if until is None:
+        return False
+    if until > monotonic():
+        return True
+    _blocked.pop(site(url), None)
+    return False
+
+
 UNREADABLE = {
     "not a public address",
     "Only public HTTPS pages can be read",
@@ -231,6 +261,19 @@ async def read_page(agent: AgentRun, args: ReadPageArgs) -> Outcome:
             detail="Already read",
             sources=[source.n],
         )
+    if url in agent.failed:
+        return Outcome(
+            "Already tried: this page couldn't be read. Use another result.",
+            "failed",
+            agent.failed[url],
+        )
+    if blocks_readers(url):
+        return Outcome(
+            f"Refused: {site(url)} blocks automated reading. Rely on its snippet or read "
+            "another result.",
+            "refused",
+            "Blocks automated readers",
+        )
     agent.info.reads += 1
     values = agent.values
     try:
@@ -245,6 +288,16 @@ async def read_page(agent: AgentRun, args: ReadPageArgs) -> Outcome:
         raise
     except Exception as exc:
         refused = str(exc) in UNREADABLE
+        if str(exc) in BLOCKING:
+            _blocked[site(url)] = monotonic() + BLOCK_SECONDS
+            reason = "Blocks automated readers"
+        elif isinstance(exc, (TimeoutError, socket.timeout)) or "timed out" in str(exc):
+            reason = "Timed out"
+        elif str(exc) == "too large":
+            reason = "Page too large"
+        else:
+            reason = "Couldn't read the page"
+        agent.failed[url] = reason
         await agent.store.execute(
             "INSERT OR REPLACE INTO web_reads VALUES (?,?,?,?,?,?)",
             (
@@ -258,7 +311,16 @@ async def read_page(agent: AgentRun, args: ReadPageArgs) -> Outcome:
         )
         if refused:
             return Outcome("Page refused: not a public address.", "refused", "Not public")
-        return Outcome("Page unavailable. Try another result.", "failed", "Couldn't read the page")
+        if reason == "Blocks automated readers":
+            return Outcome(
+                f"Page unavailable: {site(url)} blocks automated reading. Don't try other "
+                "pages from this site; read another result.",
+                "failed",
+                reason,
+            )
+        return Outcome(
+            f"Page unavailable ({reason.lower()}). Try another result.", "failed", reason
+        )
     passages = await asyncio.to_thread(chunk, url, page.text)
     question = args.focus.strip() or agent.question
     ranked = rank(passages, question, [url]) if passages else []
