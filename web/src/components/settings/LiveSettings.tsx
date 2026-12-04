@@ -1,5 +1,6 @@
 import { BackupPane } from "./BackupPane";
 import { ActivityPane } from "./ActivityPane";
+import { ConnectedAppsPane } from "./ConnectedAppsPane";
 import { ModelRename } from "./ModelRename";
 import { failureCopy, failureDetail } from "@/lib/errors";
 import config from "../../../../shared/config.json";
@@ -840,6 +841,16 @@ export function LiveSettingsPane({
   if (pane === "Activity")
     return (
       <ActivityPane onOpen={() => useUI.getState().set({ settings: false })} />
+    );
+  if (pane === "Connected apps")
+    return (
+      <ConnectedAppsPane
+        enabled={bootstrap?.settings["mcp.enabled"] !== false}
+        onEnabledChange={(value) =>
+          void update("/settings", { "mcp.enabled": value }, "PATCH")
+        }
+        origin={window.location.origin}
+      />
     );
   return null;
 }

@@ -1,9 +1,9 @@
 # Aether
 
-Aether is a private AI workspace that runs on a Mac. Models run locally through Ollama; you use Aether from a browser or install it on your iPhone over Tailscale. Nothing leaves the Mac unless you turn on web search.
+Aether is a private AI workspace that runs on a Mac. Models run locally through Ollama; you use Aether from a browser or install it on your iPhone over Tailscale. Nothing leaves the Mac unless you turn on web search or have a connected app such as Claude read a transcript.
 
 - **Chat:** pick a model, attach documents and photos, branch replies, search the web with cited sources, or answer from your own files (Library).
-- **Recordings:** transcribe audio locally with whisper.cpp, review timestamps, and download text, SRT or JSON.
+- **Recordings:** transcribe audio locally with whisper.cpp, review timestamps, download text, SRT or JSON, or let Claude read them directly.
 - **Images:** create images in chat and edit photos with a local FLUX.2 klein 4B worker; keep results in the gallery.
 - **Themes:** eight palettes in light and dark, with restrained motion.
 
@@ -51,6 +51,16 @@ The engine lives in `transcribe/` and runs as a subprocess. Its weights, `config
 ```sh
 WORKBENCH_TRANSCRIBE_HOME="$PWD/transcribe" make dev-server
 ```
+
+## Your transcripts in Claude
+
+Claude's desktop app on the Mac can list, search and read your transcripts, so there's nothing to download first:
+
+```sh
+make connect-claude    # after make deploy; ARGS=--remove disconnects
+```
+
+Quit Claude (⌘Q) and open it again, then ask something like “Make detailed notes from my last Aether recording.” Claude Code, VS Code and Codex can use the same MCP server over HTTP at `http://127.0.0.1:8787/mcp`, or at your Tailscale address plus `/mcp` from your other devices. It's read-only. Settings → Connected apps turns reads off, and Settings → Activity lists every read. A transcript leaves the Mac only when you ask an app to read it.
 
 ## Deployment and Tailscale
 

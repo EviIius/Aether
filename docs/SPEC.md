@@ -1491,6 +1491,25 @@ The roadmap (`docs/ROADMAP.md`) replaced F2's Research toggle: the agent is chat
 - **UI.** `AgentActivity` shows the steps under the answer ("Searched the web · read 2 pages · 6.4 s"), live labels and **Answer now** while tools run, and *Search anyway* when the model answered without searching. Settings › Activity lists every tool call with a link to its chat. All states are on `/design`.
 - **Next.** `library_search` in Library chats, memory tools (P2), and the Qwen4 bake-off on real prompts.
 
+## F6. Connected apps: transcripts over MCP (built December 2026)
+
+Jake's workflow is: record, transcribe in Aether, then hand the transcript to Claude for detailed notes. F6 removes the download step. Claude's desktop app, Claude Code, VS Code and Codex read transcripts through an MCP server inside Aether. Transcription itself is unchanged (AGENTS.md rule 3): this is a read-only consumer, approved by Jake.
+
+- **Endpoint.** `POST /mcp` on the existing service: 127.0.0.1:8787 on the Mac, and the owner's other devices through Tailscale Serve. SecurityMiddleware's host, owner and Origin checks apply. Streamable HTTP with JSON responses only, `GET`/`DELETE` answer 405, and the server keeps no per-client state.
+- **Both protocol eras.** A request whose `params._meta` carries `io.modelcontextprotocol/protocolVersion: "2026-07-28"` follows that revision: `server/discover`; `resultType` on results; `ttlMs` and `cacheScope: "private"` on cacheable ones; `serverInfo` in `_meta`; `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name` must match the body (base64 sentinel decoded) or the answer is `-32020` with 400; an unknown version is `-32022` with 400; an unknown method is `-32601` with 404. A client that opens with `initialize` (2024-11-05 to 2025-11-25) gets legacy behaviour. Its session id is stateless and only carries the client's display name for Activity.
+- **Claude's desktop app** runs local servers over stdio. `server/app/mcp/bridge.py` (standard library only, run with `python -I`) forwards each line to `/mcp`, adds the transport headers and writes the reply back. If Aether isn't answering, it waits up to 15 s, then returns an error. `make connect-claude` adds an `aether` entry to `~/Library/Application Support/Claude/claude_desktop_config.json`, keeps every other entry, and saves the previous file as `.before-aether`. `ARGS=--remove` takes the entry out again.
+- **Tools.** All are tier read and marked `readOnlyHint`:
+
+  | Tool | What it returns |
+  |---|---|
+  | `list_recordings(query, since, until, limit)` | Recordings newest first: title, local date and time, length, word count, whether it's cleaned up, status, chat title and id. |
+  | `search_transcripts(query, limit)` | Recordings whose transcript, title or chat title contains the words. Full matches come first (phrase hits rank higher), then partial ones, each with up to three excerpts. |
+  | `read_transcript(recording_id, version, timestamps, part)` | A header (title, date, length, version, speakers, the glossary's spellings), then the text. `best` is the cleaned-up version when ready, or the original. `original` and `raw` are also available. `timestamps` gives `[hh:mm:ss] Speaker: text` lines from the segments. Long transcripts come in parts of about 60,000 characters, cut at a paragraph, line, sentence or word. An id that doesn't exist is tried as title words. |
+
+- **Resources and prompt.** Each transcribed recording is a resource, `aether://recordings/{id}/transcript`, listed in pages of 50, so a client can attach it. The `detailed_notes` prompt takes one argument, `recording` (title words, an id, or empty for the newest). It returns the notes instructions, the header and the whole transcript. `completion/complete` suggests titles for that argument.
+- **Switch and log.** Settings › Connected apps › *Let connected apps read transcripts* (`mcp.enabled`, on by default). When it's off, discovery and lists still answer, but every read is refused with a message saying where to turn it back on. Migration 016 adds `mcp_activity`. Activity shows each read "via Claude" (the client's self-reported name), in one timeline with the agent's tool calls.
+- **Never.** No write tools. No chats, memory or Library yet. No transcript text, titles or search terms in logs.
+
 ---
 
 # Part G. Design system and UI

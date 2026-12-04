@@ -15,6 +15,7 @@ from .api import (
     backup,
     chat_images,
     chats,
+    connected_apps,
     connections,
     folders,
     image_references,
@@ -142,6 +143,7 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
         transcription.router,
         chats.router,
         chat_images.router,
+        connected_apps.router,
         connections.router,
         messages.router,
         models.router,
@@ -155,7 +157,7 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
     @app.get("/{path:path}", include_in_schema=False)
     async def asset(path: str) -> FileResponse:
         if (
-            path == "api"
+            path in ("api", "mcp")
             or path.startswith("api/")
             or ((path == "design" or path.startswith("design/")) and not config.dev)
         ):

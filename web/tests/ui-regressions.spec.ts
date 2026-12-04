@@ -132,6 +132,7 @@ for (const width of [320, 390, 768, 1440]) {
         "Transcription",
         "Appearance",
         "Data",
+        "Connected apps",
         "Shortcuts",
         "About",
       ]) {

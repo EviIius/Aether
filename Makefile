@@ -1,5 +1,5 @@
 SHELL := /bin/sh
-.PHONY: setup dev dev-server fake-runtime api-types build check e2e e2e-smoke fmt record-fixtures eval-web eval-library deploy
+.PHONY: setup dev dev-server fake-runtime api-types build check e2e e2e-smoke fmt record-fixtures eval-web eval-library deploy connect-claude
 setup:
 	./scripts/setup.sh
 dev:
@@ -42,3 +42,6 @@ eval-library:
 	. scripts/tool-env.sh; uv run --directory server python evals/library/run_eval.py $(if $(RETRIEVAL_ONLY),--retrieval-only,) $(if $(FAKE_EMBEDDING),--fake-embedding,) $(if $(MODEL),--model $(MODEL),)
 deploy:
 	./scripts/deploy.sh --apply $(DEPLOY_ARGS)
+# Let Claude's desktop app read Aether's transcripts (ARGS=--remove to undo). Run after deploy.
+connect-claude:
+	. scripts/tool-env.sh; uv run --directory server python ../scripts/connect_claude.py $(ARGS)

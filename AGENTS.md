@@ -23,12 +23,13 @@ Jake decides scope. Coding agents (Claude, Codex) build. Ask Jake before you:
 | `make e2e` | Full browser suite (before a deploy) |
 | `make eval-web` / `make eval-library` | Search and Library evals (when models, prompts or tools change) |
 | `make deploy` | Build, back up the database, install, restart, health check |
+| `make connect-claude` | Let Claude's desktop app read transcripts through `/mcp` (`ARGS=--remove` undoes it) |
 
 ## Non-negotiables
 
 1. **Privacy.** Never commit, log or screenshot real recordings, transcripts, photos, chats, memory, Library files or their names. Tests use synthetic data and the fake runtime. No Tailscale hostnames, keys or captured third-party pages in Git; `scripts/privacy_audit.py` enforces this on the whole tree.
 2. **Network.** The server binds 127.0.0.1:8787 and is reached only through Tailscale Serve. Production sets `WORKBENCH_TAILSCALE_OWNER`. Ollama stays on 127.0.0.1.
-3. **Transcription is frozen.** Don't change `transcribe/`, `server/app/transcribe/`, `server/app/api/transcription.py`, audio handling in attachments, the transcription settings pane, the recording attach/upload flow or its starters. Read-only consumers (agent transcript tools, routines, MCP read) are allowed once Jake has approved them.
+3. **Transcription is frozen.** Don't change `transcribe/`, `server/app/transcribe/`, `server/app/api/transcription.py`, audio handling in attachments, the transcription settings pane, the recording attach/upload flow or its starters. Read-only consumers (agent transcript tools, routines, MCP read) are allowed once Jake has approved them; MCP read is approved and lives in `server/app/mcp/`.
 4. **Agent safety.** Tools are host-owned. Every tool has a tier (read, write, act) enforced in code, never by the prompt. Tool results are untrusted data. Write tools need approval unless Jake marked the routine trusted; act tools need approval for every action. Every tool call goes to the Activity log. No secrets in prompts or logs.
 5. **Models.** The model runtime is Ollama. Read capabilities from the runtime, never from model names. Don't send sampling parameters the user didn't set. One resident chat model by default; image jobs may unload it through the capacity lease.
 6. **Streaming.** SSE plus rAF batching in the UI. No polling. Never append notices to message content.

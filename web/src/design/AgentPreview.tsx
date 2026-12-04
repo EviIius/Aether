@@ -1,5 +1,6 @@
 import { AgentActivity } from "@/components/chat/AgentActivity";
 import { ActivityList } from "@/components/settings/ActivityPane";
+import { ConnectedAppsPane } from "@/components/settings/ConnectedAppsPane";
 import type { AgentStep, Message, Source } from "@/lib/api";
 
 /** Synthetic agent states for /design. No real queries, pages or chats. */
@@ -179,6 +180,37 @@ export function AgentPreview() {
         <ActivityList
           items={[
             {
+              id: "m1",
+              created_at: "2026-12-04T12:03:00Z",
+              tool: "read_transcript",
+              tier: "read",
+              summary: "Synthetic team sync",
+              status: "done",
+              ms: 42,
+              client: "Claude",
+            },
+            {
+              id: "m2",
+              created_at: "2026-12-04T12:02:30Z",
+              tool: "search_transcripts",
+              tier: "read",
+              summary: "orchard plan",
+              status: "done",
+              ms: 18,
+              client: "Claude",
+            },
+            {
+              id: "m3",
+              created_at: "2026-12-04T12:02:00Z",
+              tool: "list_recordings",
+              tier: "read",
+              summary: "",
+              status: "refused",
+              detail: "Turned off",
+              ms: 2,
+              client: "VS Code",
+            },
+            {
               id: "a1",
               created_at: "2026-12-04T12:01:00Z",
               chat_id: "design",
@@ -213,6 +245,24 @@ export function AgentPreview() {
               ms: 1,
             },
           ]}
+        />
+      </div>
+      <div className="mt-6 rounded-lg border border-line p-4">
+        <h3 className="mb-2 text-sm">Settings › Connected apps</h3>
+        <ConnectedAppsPane
+          enabled
+          onEnabledChange={() => {}}
+          origin="https://aether.example"
+        />
+      </div>
+      <div className="mt-6 rounded-lg border border-line p-4">
+        <h3 className="mb-2 text-sm">
+          Settings › Connected apps · off, on this Mac
+        </h3>
+        <ConnectedAppsPane
+          enabled={false}
+          onEnabledChange={() => {}}
+          origin="http://127.0.0.1:8787"
         />
       </div>
     </section>

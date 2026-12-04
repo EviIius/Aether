@@ -1,4 +1,4 @@
-"""Activity log: one row per agent tool call, newest first."""
+"""Activity log: the agent's tool calls and connected apps' reads, newest first."""
 
 from ..schemas import ActivityItem, ActivityPage
 from .connections import now, uid
@@ -22,16 +22,39 @@ async def record(
     )
 
 
+async def record_connected(
+    store: Store,
+    client: str,
+    tool: str,
+    summary: str,
+    status: str,
+    detail: str | None,
+    ms: float | None,
+) -> None:
+    """One read by a connected app (MCP). Kept until the database is reset."""
+    await store.execute(
+        "INSERT INTO mcp_activity(id,created_at,client,tool,tier,summary,status,detail,ms)"
+        " VALUES (?,?,?,?,'read',?,?,?,?)",
+        (uid(), now(), client[:60], tool, summary[:300], status, detail, ms),
+    )
+
+
 async def page(store: Store, before: str | None = None, limit: int = 50) -> ActivityPage:
     """Return activity newest first. `before` is the cursor from the previous page."""
     created, _, identifier = (before or "").partition("|")
     rows = await store.rows(
-        "SELECT tool_activity.*, messages.chat_id AS chat_id, chats.title AS chat_title "
-        "FROM tool_activity JOIN messages ON messages.id=tool_activity.message_id "
-        "JOIN chats ON chats.id=messages.chat_id "
-        "WHERE (? = '' OR tool_activity.created_at < ? "
-        "OR (tool_activity.created_at = ? AND tool_activity.id < ?)) "
-        "ORDER BY tool_activity.created_at DESC, tool_activity.id DESC LIMIT ?",
+        "SELECT * FROM ("
+        " SELECT tool_activity.id, tool_activity.created_at, messages.chat_id AS chat_id,"
+        " chats.title AS chat_title, tool_activity.message_id, tool_activity.tool,"
+        " tool_activity.tier, tool_activity.summary, tool_activity.status,"
+        " tool_activity.detail, tool_activity.ms, NULL AS client"
+        " FROM tool_activity JOIN messages ON messages.id=tool_activity.message_id"
+        " JOIN chats ON chats.id=messages.chat_id"
+        " UNION ALL"
+        " SELECT id, created_at, NULL, NULL, NULL, tool, tier, summary, status, detail, ms,"
+        " client FROM mcp_activity"
+        ") WHERE (? = '' OR created_at < ? OR (created_at = ? AND id < ?))"
+        " ORDER BY created_at DESC, id DESC LIMIT ?",
         (created, created, created, identifier, limit + 1),
     )
     items = [ActivityItem.model_validate(row) for row in rows[:limit]]

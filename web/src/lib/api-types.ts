@@ -1383,6 +1383,8 @@ export interface components {
             detail?: string | null;
             /** Ms */
             ms?: number | null;
+            /** Client */
+            client?: string | null;
         };
         /** ActivityPage */
         ActivityPage: {

@@ -3,9 +3,12 @@ import { Link } from "react-router";
 import {
   Calculator,
   Clock,
+  FileAudio,
   FileText,
   Globe,
+  ListMusic,
   OctagonAlert,
+  TextSearch,
   Wrench,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -17,6 +20,9 @@ const ICONS: Record<string, typeof Globe> = {
   read_page: FileText,
   calculate: Calculator,
   current_time: Clock,
+  list_recordings: ListMusic,
+  search_transcripts: TextSearch,
+  read_transcript: FileAudio,
 };
 
 const STATUS: Record<ActivityItem["status"], string> = {
@@ -36,6 +42,16 @@ export function activityLine(item: ActivityItem) {
       return `Calculated ${item.summary}`;
     case "current_time":
       return "Checked the date and time";
+    case "list_recordings":
+      return item.summary
+        ? `Listed recordings matching “${item.summary}”`
+        : "Listed recordings";
+    case "search_transcripts":
+      return `Searched transcripts for “${item.summary}”`;
+    case "read_transcript":
+      return item.summary
+        ? `Read the transcript of “${item.summary}”`
+        : "Tried to read a transcript";
     default:
       return `Invalid tool call: ${item.summary}`;
   }
@@ -83,6 +99,7 @@ export function ActivityList({
                   ? ` · ${item.detail}`
                   : ""}
                 {item.ms != null ? ` · ${(item.ms / 1000).toFixed(1)} s` : ""}
+                {item.client ? ` · via ${item.client}` : ""}
                 {item.chat_id && (
                   <>
                     {" · "}
@@ -119,9 +136,9 @@ export function ActivityPane({ onOpen }: { onOpen?: () => void }) {
   return (
     <section className="space-y-4" aria-label="Activity">
       <p className="text-sm text-fg-2">
-        Every tool the model used: what it searched, which pages it read and
-        what it calculated. It stays on this Mac, and deleting a chat deletes
-        its activity.
+        What the model searched, read and calculated, and which transcripts
+        connected apps like Claude read. It stays on this Mac; deleting a chat
+        deletes that chat's activity.
       </p>
       {query.isPending ? (
         <p role="status" className="text-sm text-fg-3">
@@ -155,7 +172,7 @@ export function ActivityPane({ onOpen }: { onOpen?: () => void }) {
       ) : (
         <p className="rounded-lg border border-line p-4 text-sm text-fg-2">
           Nothing yet. When a model searches the web, reads a page or calculates
-          something, it shows up here.
+          something, or a connected app reads a transcript, it shows up here.
         </p>
       )}
     </section>

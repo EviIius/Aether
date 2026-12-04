@@ -935,6 +935,7 @@ class ActivityItem(BaseModel):
     status: Literal["done", "failed", "refused", "skipped"]
     detail: str | None = None
     ms: float | None = None
+    client: str | None = None  # A connected app (MCP), by its self-reported name.
 
 
 class ActivityPage(BaseModel):

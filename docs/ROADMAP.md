@@ -14,7 +14,9 @@ Aether is moving from a local chat app to a personal agent that runs on the Mac 
 
 - **Done:** Qwen4-35B-A3B runs on the Mac mini through Ollama 0.40.21 (`qwen4:35b-a3b-64k`, about 42 tokens/s), with Qwen 3.8 27B kept as a fallback.
 - **Done:** one native agent loop on Ollama's `/api/chat` with host-owned read tools (web search, read page, calculator, time), budgets, **Answer now**, inline tool steps and an Activity log. See SPEC §F5.
-- **Next:** Library search as a tool, the bake-off on real prompts, and a one-tap "unload the chat model" when an image job needs the memory.
+- **Done:** a one-tap **Unload chat model and retry** when an image job needs the memory.
+- **Done, pulled forward from P3:** Claude's desktop app, Claude Code, VS Code and Codex can list, search and read transcripts through Aether's MCP server (`make connect-claude`). See SPEC §F6.
+- **Next:** Library search as a tool, and the bake-off on real prompts.
 - Permission tiers are enforced in code: read runs freely, write asks first (P2–P3), act comes later.
 
 ## P2 · Everyday use
@@ -26,7 +28,7 @@ Aether is moving from a local chat app to a personal agent that runs on the Mac 
 
 ## P3 · Reach
 
-- An Aether MCP server: Claude's desktop app, VS Code, Claude Code and Codex can read transcripts, search Library and memory.
+- More of Aether over MCP: Library and memory search next to the transcript tools.
 - An MCP client with per-tool tiers; write tools for notes, reminders and files with approval.
 
 ## Later
