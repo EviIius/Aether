@@ -1,0 +1,163 @@
+import { useInfiniteQuery } from "@tanstack/react-query";
+import { Link } from "react-router";
+import {
+  Calculator,
+  Clock,
+  FileText,
+  Globe,
+  OctagonAlert,
+  Wrench,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { api, type ActivityItem, type ActivityPage } from "@/lib/api";
+import { host } from "@/components/chat/AgentActivity";
+
+const ICONS: Record<string, typeof Globe> = {
+  web_search: Globe,
+  read_page: FileText,
+  calculate: Calculator,
+  current_time: Clock,
+};
+
+const STATUS: Record<ActivityItem["status"], string> = {
+  done: "Done",
+  failed: "Failed",
+  refused: "Refused",
+  skipped: "Skipped",
+};
+
+export function activityLine(item: ActivityItem) {
+  switch (item.tool) {
+    case "web_search":
+      return `Searched “${item.summary}”`;
+    case "read_page":
+      return `Read ${host(item.summary)}`;
+    case "calculate":
+      return `Calculated ${item.summary}`;
+    case "current_time":
+      return "Checked the date and time";
+    default:
+      return `Invalid tool call: ${item.summary}`;
+  }
+}
+
+function when(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? value
+    : date.toLocaleString(undefined, {
+        month: "short",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+      });
+}
+
+export function ActivityList({
+  items,
+  onOpen,
+}: {
+  items: ActivityItem[];
+  onOpen?: () => void;
+}) {
+  return (
+    <ol className="divide-y divide-line" aria-label="Tool calls">
+      {items.map((item) => {
+        const Icon =
+          ICONS[item.tool] ?? (item.tool === "invalid" ? OctagonAlert : Wrench);
+        return (
+          <li
+            key={item.id}
+            data-slot="activity-item"
+            data-status={item.status}
+            className="flex min-h-11 items-start gap-3 py-2 text-sm"
+          >
+            <Icon className="mt-0.5 size-4 shrink-0 text-fg-3" aria-hidden />
+            <div className="min-w-0 flex-1">
+              <p className="break-words">{activityLine(item)}</p>
+              <p className="text-xs text-fg-3">
+                {when(item.created_at)}
+                {" · "}
+                {STATUS[item.status]}
+                {item.detail && item.status !== "done"
+                  ? ` · ${item.detail}`
+                  : ""}
+                {item.ms != null ? ` · ${(item.ms / 1000).toFixed(1)} s` : ""}
+                {item.chat_id && (
+                  <>
+                    {" · "}
+                    <Link
+                      to={"/c/" + item.chat_id}
+                      onClick={onOpen}
+                      className="underline underline-offset-2"
+                    >
+                      {item.chat_title || "Open chat"}
+                    </Link>
+                  </>
+                )}
+              </p>
+            </div>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+export function ActivityPane({ onOpen }: { onOpen?: () => void }) {
+  const query = useInfiniteQuery({
+    queryKey: ["activity"],
+    queryFn: ({ pageParam }) =>
+      api<ActivityPage>(
+        "/activity" +
+          (pageParam ? "?before=" + encodeURIComponent(pageParam) : ""),
+      ),
+    initialPageParam: "",
+    getNextPageParam: (page) => page.next ?? undefined,
+  });
+  const items = query.data?.pages.flatMap((page) => page.items) ?? [];
+  return (
+    <section className="space-y-4" aria-label="Activity">
+      <p className="text-sm text-fg-2">
+        Every tool the model used: what it searched, which pages it read and
+        what it calculated. It stays on this Mac, and deleting a chat deletes
+        its activity.
+      </p>
+      {query.isPending ? (
+        <p role="status" className="text-sm text-fg-3">
+          Loading activity…
+        </p>
+      ) : query.isError ? (
+        <p role="alert" className="text-sm text-fg-2">
+          Couldn't load activity.{" "}
+          <Button
+            variant="link"
+            className="px-0"
+            onClick={() => void query.refetch()}
+          >
+            Try again
+          </Button>
+        </p>
+      ) : items.length ? (
+        <>
+          <ActivityList items={items} onOpen={onOpen} />
+          {query.hasNextPage && (
+            <Button
+              variant="outline"
+              className="min-h-11"
+              disabled={query.isFetchingNextPage}
+              onClick={() => void query.fetchNextPage()}
+            >
+              {query.isFetchingNextPage ? "Loading…" : "Show older"}
+            </Button>
+          )}
+        </>
+      ) : (
+        <p className="rounded-lg border border-line p-4 text-sm text-fg-2">
+          Nothing yet. When a model searches the web, reads a page or calculates
+          something, it shows up here.
+        </p>
+      )}
+    </section>
+  );
+}

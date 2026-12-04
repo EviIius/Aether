@@ -45,6 +45,13 @@ async def cancel(identifier: str, request: Request) -> dict[str, bool]:
     return {"ok": True}
 
 
+@router.post("/runs/{identifier}/answer-now", status_code=202)
+async def answer_now(identifier: str, request: Request) -> dict[str, bool]:
+    """Stop using tools and write the answer from what the agent has so far."""
+    await request.app.state.runs.answer_now(identifier)
+    return {"ok": True}
+
+
 @router.get("/_schema/run-event", response_model=RunEvent)
 async def schema() -> RunEvent:
     return RunEvent.model_validate({"type": "run.closed", "data": {}})

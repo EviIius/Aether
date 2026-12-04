@@ -1025,6 +1025,12 @@ export function LiveAppShell() {
             <>
               <LiveThread
                 onStop={stop}
+                onAnswerNow={() => {
+                  if (runEntry && runEntry[1].stage !== "done")
+                    void api(`/runs/${runEntry[0]}/answer-now`, {}).catch(() =>
+                      toast.error("Couldn’t skip ahead. Try again."),
+                    );
+                }}
                 attachmentLocal={attachmentLocal}
                 onImageIteration={iterateImage}
                 onImageAction={(message, action) =>

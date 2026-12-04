@@ -81,6 +81,7 @@ type LiveThreadProps = {
   onAboveBottomChange: (above: boolean) => void;
   onRegenerate: (message: Message, force?: boolean) => void;
   onStop?: () => void;
+  onAnswerNow?: () => void;
   onEdit: (message: Message, text: string) => Promise<boolean>;
   onBranch: (id: string) => void;
   sources?: Record<string, Source[]>;
@@ -102,6 +103,7 @@ export function LiveThread({
   onAboveBottomChange,
   onRegenerate,
   onStop,
+  onAnswerNow,
   onEdit,
   onBranch,
   sources,
@@ -128,6 +130,7 @@ export function LiveThread({
   const stick = useRef(true);
   const handlers = useRef({
     onStop,
+    onAnswerNow,
     onImageAction,
     onImageIteration,
     onRegenerate,
@@ -143,6 +146,7 @@ export function LiveThread({
   useEffect(() => {
     handlers.current = {
       onStop,
+      onAnswerNow,
       onImageAction,
       onImageIteration,
       onRegenerate,
@@ -159,6 +163,7 @@ export function LiveThread({
   const stable = useMemo(
     () => ({
       onStop: () => handlers.current.onStop?.(),
+      onAnswerNow: () => handlers.current.onAnswerNow?.(),
       onImageIteration: ((...args) =>
         handlers.current.onImageIteration?.(...args)) as ImageIteration,
       onImageAction: (message: Message, action: "retry" | "cancel") =>
@@ -391,6 +396,7 @@ export const MessageRow = memo(function MessageRow({
   steps,
   onRegenerate,
   onStop,
+  onAnswerNow,
   onEdit,
   onBranch,
   sources,
@@ -528,6 +534,9 @@ export const MessageRow = memo(function MessageRow({
             sources={sources ?? []}
             steps={message.status === "streaming" ? steps : undefined}
             onRetry={() => onRegenerate(message, true)}
+            onAnswerNow={
+              message.status === "streaming" ? onAnswerNow : undefined
+            }
           />
           {message.reasoning && (
             <Thinking

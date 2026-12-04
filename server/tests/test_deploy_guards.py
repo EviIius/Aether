@@ -166,3 +166,18 @@ def test_installed_owner_wins_over_detection(
     module.main()
     plan = json.loads(capsys.readouterr().out)
     assert (plan["owner"], plan["owner_source"]) == ("installed@example.com", "installed service")
+
+
+def test_removed_packages_do_not_linger_as_cache_folders(tmp_path: Path) -> None:
+    module = deploy_module()
+    root = tmp_path / "app"
+    (root / "workflows/__pycache__").mkdir(parents=True)
+    (root / "workflows/__pycache__/engine.cpython-313.pyc").write_bytes(b"stale")
+    (root / "api/__pycache__").mkdir(parents=True)
+    (root / "api/chats.py").write_text("")
+    (root / "empty").mkdir()
+    module.remove_stale_packages(root)
+    assert not (root / "workflows").exists()
+    assert (root / "api/chats.py").exists() and (root / "api/__pycache__").exists()
+    assert (root / "empty").exists()
+    module.remove_stale_packages(tmp_path / "missing")

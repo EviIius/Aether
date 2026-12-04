@@ -614,6 +614,33 @@ class LibraryInfo(BaseModel):
     passage_count: int = 0
 
 
+class AgentStep(BaseModel):
+    """One host-run tool call, shown inline under the answer and kept with the message."""
+
+    tool: str
+    kind: Literal["search", "read", "calculate", "time", "invalid", "limit", "note"]
+    label: str
+    detail: str = ""
+    status: Literal["running", "done", "failed", "skipped"] = "running"
+    result: str = ""
+    ms: float | None = None
+    offset: int = 0
+    sources: list[int] = Field(default_factory=list)
+
+
+class AgentInfo(BaseModel):
+    tools: list[str] = Field(default_factory=list)
+    steps: list[AgentStep] = Field(default_factory=list)
+    model_calls: int = 0
+    searches: int = 0
+    reads: int = 0
+    calculations: int = 0
+    invalid_calls: int = 0
+    limit_reached: Literal["steps", "searches", "reads", "time", "context"] | None = None
+    answered_early: bool = False
+    loop_ms: float = 0
+
+
 class Message(BaseModel):
     id: str
     chat_id: str
@@ -628,6 +655,7 @@ class Message(BaseModel):
     stats: Stats | None = None
     web: WebInfo | None = None
     library: LibraryInfo | None = None
+    agent: AgentInfo | None = None
     created_at: str
     kind: Literal["text", "image"] = "text"
     images: list[ImageJob] | None = None
@@ -751,7 +779,7 @@ class ClosedEvent(BaseModel):
 
 class ToolEvent(BaseModel):
     type: Literal["tool.started", "tool.finished"]
-    data: dict[str, Any]  # Reserved, never emitted.
+    data: dict[str, Any]  # {index, step, agent[, sources]} from the agent loop.
 
 
 class SearchEvent(BaseModel):
@@ -893,3 +921,22 @@ class LibraryIndex(BaseModel):
 
 class LibraryText(BaseModel):
     text: str
+
+
+class ActivityItem(BaseModel):
+    id: str
+    created_at: str
+    chat_id: str | None = None
+    chat_title: str | None = None
+    message_id: str | None = None
+    tool: str
+    tier: Literal["read", "write", "act"]
+    summary: str
+    status: Literal["done", "failed", "refused", "skipped"]
+    detail: str | None = None
+    ms: float | None = None
+
+
+class ActivityPage(BaseModel):
+    items: list[ActivityItem]
+    next: str | None = None

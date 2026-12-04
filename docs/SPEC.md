@@ -1469,6 +1469,28 @@ This part exists so that Phases 1–2 leave the right seams, and so the agent wo
 3. A native tool-call probe on the installed models shows ≥ 95% valid calls for the three tools.
 4. Jake approves a separate agent spec written from these notes.
 
+## F5. The agent loop (P1, built December 2026)
+
+The roadmap (`docs/ROADMAP.md`) replaced F2's Research toggle: the agent is chat's default behaviour when it can run, and the single-shot pipeline (Part E) is its fallback.
+
+- **When it runs.** Search is on for the chat (or the user pressed *Search anyway*), the model reports `tools`, Settings › Web search › *Let the model search and read on its own* (`agent.enabled`) is on, and the chat has no recording and isn't a Library chat. Anything else takes the unchanged single-shot path, with a byte-identical payload.
+- **Loop** (`server/app/agent/loop.py`). Each step is one native `/api/chat` call with `tools`, the same thinking level every step. Text and thinking from every step stream into the answer. The loop ends when the model calls no tools. At a budget, at the time limit, at 70% of the context window, or on **Answer now**, one closing call without tools writes the answer. The connection's generation slot is released while tools run, and Stop cancels mid-tool.
+- **Budgets.** 8 steps, 4 searches, 6 page reads, 8 calculations, 180 s, 6 calls per step. Over-budget, invalid and refused calls get a short host message and count as steps.
+- **Tools** (`server/app/agent/tools.py`), all tier `read`, host-owned, arguments validated by Pydantic models with `extra="forbid"`:
+
+  | Tool | Host behaviour |
+  |---|---|
+  | `web_search(query, freshness)` | E6 providers and merge, at most 8 results. Each result gets a run-wide source number. A query that repeats 8 words from a file attached to the chat is refused. |
+  | `read_page(url, focus)` | Only a result number, a result URL, or a link the user typed. E5 fetch (SSRF guard) and E7 chunk/rank by `focus`; about 1,200 tokens of passages. The source keeps its number and becomes a page. |
+  | `calculate(expression)` | A bounded AST evaluator: numbers, operators, brackets and a few math functions. |
+  | `current_time()` | Local date, time and zone. |
+
+- **Citations.** Tool results use the E8 `<source id="n">` format inside `<tool_result untrusted="true">`, with the host's markup stripped from untrusted text. The prompt (`agent/prompt.py`, hash frozen) is a short tool preamble followed by the E8 answer rules verbatim. After the answer, citations to numbers never issued are dropped, cited sources are marked, uncited snippets are deleted, and an answer with sources but no citations is flagged "uncited".
+- **Storage.** Migration 015 adds `messages.agent_json` (steps with kind, detail, status, result, timing and the answer offset where each happened) and `tool_activity`, one row per tool call, deleted with its message.
+- **API.** `POST /api/runs/{id}/answer-now`; `GET /api/activity?before=&limit=` (newest first). SSE adds `tool.started` and `tool.finished` (`{index, step[, sources]}`).
+- **UI.** `AgentActivity` shows the steps under the answer ("Searched the web · read 2 pages · 6.4 s"), live labels and **Answer now** while tools run, and *Search anyway* when the model answered without searching. Settings › Activity lists every tool call with a link to its chat. All states are on `/design`.
+- **Next.** `library_search` in Library chats, memory tools (P2), and the Qwen4 bake-off on real prompts.
+
 ---
 
 # Part G. Design system and UI

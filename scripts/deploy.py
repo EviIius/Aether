@@ -128,6 +128,18 @@ def install_engine(source: Path, target: Path) -> None:
     run([str(target / "bin/transcribe"), "doctor", "--json"], capture_output=True)
 
 
+def remove_stale_packages(root: Path) -> None:
+    """rsync --delete keeps excluded __pycache__ folders, so a removed package leaves
+    a folder holding only caches. Remove those so old code can't linger."""
+    if not root.is_dir():
+        return
+    folders = [p for p in root.rglob("*") if p.is_dir() and p.name != "__pycache__"]
+    for folder in sorted(folders, key=lambda p: len(p.parts), reverse=True):
+        entries = list(folder.iterdir())
+        if entries and all(e.is_dir() and e.name == "__pycache__" for e in entries):
+            shutil.rmtree(folder)
+
+
 def backup_database(data: Path) -> None:
     directory = data / "backups"
     directory.mkdir(parents=True, exist_ok=True)
@@ -263,6 +275,7 @@ def main() -> None:
             str(app / "server") + "/",
         ]
     )
+    remove_stale_packages(app / "server/app")
     run(["rsync", "-a", "--delete", str(ROOT / "shared") + "/", str(app / "shared") + "/"])
     uv = shutil.which("uv")
     if not uv:

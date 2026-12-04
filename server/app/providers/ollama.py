@@ -12,7 +12,16 @@ import httpx
 from ..capacity import Capacity
 from ..errors import AppError
 from ..schemas import ModelInfo, ReasoningCaps
-from .base import ChatRequest, Finish, ProviderEvent, ReasoningDelta, TextDelta, Timing, Usage
+from .base import (
+    ChatRequest,
+    Finish,
+    ProviderEvent,
+    ReasoningDelta,
+    TextDelta,
+    Timing,
+    ToolCall,
+    Usage,
+)
 from .thinktags import ThinkSplitter
 
 
@@ -135,6 +144,12 @@ class Ollama:
             entry: dict[str, Any] = {"role": m.role, "content": m.content}
             if m.images:
                 entry["images"] = [base64.b64encode(i).decode() for i in m.images]
+            if m.thinking:
+                entry["thinking"] = m.thinking
+            if m.tool_calls is not None:
+                entry["tool_calls"] = m.tool_calls
+            if m.tool_name is not None:
+                entry["tool_name"] = m.tool_name
             messages.append(entry)
         payload: dict[str, Any] = {
             "model": req.model_id,
@@ -153,6 +168,8 @@ class Ollama:
                 payload["think"] = {"off": False, "on": True}.get(req.reasoning, req.reasoning)
         if req.json_schema:
             payload["format"] = req.json_schema
+        if req.tools is not None:
+            payload["tools"] = req.tools
         return payload
 
     async def load(self, model_id: str, context_length: int | None) -> None:
@@ -189,6 +206,7 @@ class Ollama:
     async def native_stream(self, req: ChatRequest) -> AsyncGenerator[ProviderEvent, None]:
         splitter = ThinkSplitter()
         native = False
+        calls = 0
         try:
             async with self.client.stream(
                 "POST", self.base_url + "/api/chat", json=self.payload(req)
@@ -217,6 +235,17 @@ class Ollama:
                             yield event
                         if message["thinking"]:
                             yield ReasoningDelta(message["thinking"])
+                    if req.tools is not None:
+                        for call in message.get("tool_calls") or []:
+                            function = call.get("function") or {}
+                            name = function.get("name")
+                            arguments = function.get("arguments")
+                            yield ToolCall(
+                                str(call.get("id") or f"call-{calls}"),
+                                name if isinstance(name, str) else "",
+                                arguments if isinstance(arguments, str) else json.dumps(arguments),
+                            )
+                            calls += 1
                     text = message.get("content", "")
                     if text:
                         if native:
@@ -245,7 +274,7 @@ class Ollama:
             yield Finish("error", "runtime_unreachable")
         except AppError as exc:
             yield Finish("error", exc.code + ":" + exc.message)
-        except (ValueError, KeyError):
+        except (ValueError, KeyError, TypeError, AttributeError):
             yield Finish("error", "provider_error:Invalid Ollama response")
 
     async def complete_json(self, req: ChatRequest) -> dict[str, Any]:

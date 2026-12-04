@@ -1,5 +1,12 @@
 import { useTranscripts } from "@/stores/transcripts";
-import type { Message, Detail, TranscriptionEvent } from "./api";
+import type {
+  AgentInfo,
+  AgentStep,
+  Message,
+  Detail,
+  Source,
+  TranscriptionEvent,
+} from "./api";
 import { useRuns } from "@/stores/runs";
 import { cited } from "./citations";
 import type { QueryClient } from "@tanstack/react-query";
@@ -67,6 +74,8 @@ export function attachRun(
     "library.results",
     "library.done",
     "library.failed",
+    "tool.started",
+    "tool.finished",
   ]) {
     source.addEventListener(type, (event) => {
       if (closed) return;
@@ -147,6 +156,44 @@ export function attachRun(
               },
             ],
           });
+      }
+      if (type === "tool.started" || type === "tool.finished") {
+        const run = useRuns.getState().runs[id];
+        if (run) {
+          const step = data.step as AgentStep;
+          const agent: AgentInfo = run.message.agent ?? {
+            tools: [],
+            steps: [],
+            model_calls: 0,
+            searches: 0,
+            reads: 0,
+            calculations: 0,
+            invalid_calls: 0,
+            answered_early: false,
+            loop_ms: 0,
+          };
+          const agentSteps = [...(agent.steps ?? [])];
+          agentSteps[data.index as number] = step;
+          // The working line reads the same reading/read log as single-shot search.
+          const log = [...run.steps];
+          if (step.kind === "read")
+            log.push({
+              label: type === "tool.started" ? "reading" : "read",
+              detail: step.detail,
+              status: step.status === "failed" ? "failed" : "ok",
+            });
+          else if (step.kind === "search" && type === "tool.started")
+            log.push({ label: "query", detail: step.detail, status: "ok" });
+          useRuns.getState().patch(id, {
+            message: {
+              ...run.message,
+              agent: { ...agent, steps: agentSteps },
+            },
+            ...(data.sources ? { sources: data.sources as Source[] } : {}),
+            stage: "search",
+            steps: log,
+          });
+        }
       }
       if (type.startsWith("library.")) {
         const run = useRuns.getState().runs[id];

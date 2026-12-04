@@ -1,0 +1,93 @@
+import { expect, test } from "@playwright/test";
+
+/** The agent loop against the scripted fake runtime and synthetic web fixtures. */
+test.beforeEach(async ({ request }) => {
+  const connections = await (await request.get("/api/connections")).json();
+  await request.patch("/api/settings", {
+    data: {
+      default_connection_id: connections[0].id,
+      default_model_id: "fake-tools",
+      new_chat_model: "fixed",
+      auto_title: false,
+      "web.default_on": true,
+      "agent.enabled": true,
+    },
+  });
+});
+
+test.afterAll(async ({ request }) => {
+  await request.patch("/api/settings", {
+    data: {
+      default_model_id: "fake-chat",
+      new_chat_model: "last_used",
+      "web.default_on": false,
+    },
+  });
+});
+
+test("the model searches, reads and cites, with each step listed @smoke", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(
+    page.getByRole("button", { name: "Choose model" }),
+  ).toContainText("fake-tools");
+  await page.locator(".composer textarea").fill("Who won the 2021 NBA Finals?");
+  await page.keyboard.press("Enter");
+  const answer = page.locator("article").filter({
+    hasText: "Synthetic agent answer",
+  });
+  await expect(answer).toBeVisible({ timeout: 20_000 });
+  const activity = answer.getByTestId("agent-activity");
+  await expect(activity).toContainText("Searched the web · read 1 page");
+  await activity.getByRole("button", { expanded: false }).first().click();
+  const steps = activity.locator('[data-slot="agent-step"]');
+  await expect(steps).toHaveCount(2);
+  await expect(steps.nth(0)).toContainText(
+    "Searched “Who won the 2021 NBA Finals?”",
+  );
+  await expect(steps.nth(1)).toContainText("Read example.org");
+  await expect(
+    activity.getByRole("button", { name: "Answer now" }),
+  ).toHaveCount(0);
+
+  await page.keyboard.press("Control+,");
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await settings.getByRole("button", { name: "Activity", exact: true }).click();
+  const items = settings.locator('[data-slot="activity-item"]');
+  await expect(items.first()).toContainText("Read example.org");
+  await expect(items.nth(1)).toContainText(
+    "Searched “Who won the 2021 NBA Finals?”",
+  );
+});
+
+test("turning the agent off keeps one search before the answer", async ({
+  page,
+  request,
+}) => {
+  await request.patch("/api/settings", { data: { "agent.enabled": false } });
+  await page.goto("/");
+  await page.locator(".composer textarea").fill("Who won the 2021 NBA Finals?");
+  await page.keyboard.press("Enter");
+  await expect(
+    page.locator("article").filter({ hasText: "Synthetic web answer" }),
+  ).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId("search-activity")).toBeVisible();
+  await expect(page.getByTestId("agent-activity")).toHaveCount(0);
+});
+
+test("an answer without tools offers Search anyway", async ({ page }) => {
+  await page.goto("/");
+  await page.locator(".composer textarea").fill("#agent:direct hello");
+  await page.keyboard.press("Enter");
+  const reply = page
+    .locator("article")
+    .filter({ hasText: "Synthetic direct answer without tools." });
+  await expect(reply).toBeVisible({ timeout: 20_000 });
+  await expect(reply.getByTestId("agent-no-tools")).toContainText(
+    "Answered without searching",
+  );
+  await expect(
+    reply.getByRole("button", { name: "Search anyway" }),
+  ).toBeVisible();
+});

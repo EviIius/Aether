@@ -1,4 +1,5 @@
 import { LibraryPreview } from "./LibraryPreview";
+import { AgentPreview } from "./AgentPreview";
 import { CleanupPreview } from "./CleanupPreview";
 import { OrganizationPreview } from "./OrganizationPreview";
 import { DocumentsPreview } from "./DocumentsPreview";
@@ -287,6 +288,7 @@ export function DesignPage() {
           This answer doesn't cite specific sources.
         </p>
       </section>
+      <AgentPreview />
       <section className="design-card mb-8" aria-label="Runtime error copy">
         <h2 className="mb-5 text-lg font-medium">
           Runtime errors · synthetic fixtures

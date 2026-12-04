@@ -78,7 +78,7 @@ export type SearchStep = { label: string; detail: string; status: string };
 export function workingPhase(
   message: Pick<
     Message,
-    "status" | "content" | "reasoning" | "model" | "library"
+    "status" | "content" | "reasoning" | "model" | "library" | "agent"
   >,
   stage?: string,
   steps: SearchStep[] = [],
@@ -98,6 +98,26 @@ export function workingPhase(
       label: `Loading ${model}…`,
       announcement: `Loading ${model}`,
     };
+  if (stage === "search" && message.agent?.steps?.length) {
+    const running = [...message.agent.steps]
+      .reverse()
+      .find((s) => s.status === "running");
+    const labels: Record<string, string> = {
+      search: "Searching the web",
+      read: "Reading a page",
+      calculate: "Calculating",
+      time: "Checking the time",
+    };
+    const label = (running && labels[running.kind]) || "Working";
+    return {
+      kind:
+        running?.kind === "search" || running?.kind === "read"
+          ? "search"
+          : "working",
+      label,
+      announcement: label,
+    };
+  }
   if (stage === "search") {
     const library = !!message.library;
     let label = library ? "Searching your files" : "Searching the web";

@@ -8,7 +8,9 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 
+from .agent.loop import Agent
 from .api import (
+    activity,
     attachments,
     backup,
     chat_images,
@@ -76,6 +78,7 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
             app.state.search = Pipeline(app.state.runs, config.web_fixtures)
             app.state.runs.web_hook = app.state.search
             app.state.runs.web_finalize = app.state.search.finalize
+            app.state.runs.agent = Agent(app.state.runs, app.state.search.fixtures)
             app.state.transcription = TranscriptionManager(
                 app.state.store, config.transcribe_home, config.data_dir
             )
@@ -129,6 +132,7 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
 
     app.include_router(health_router)
     for router in (
+        activity.router,
         attachments.router,
         folders.router,
         images.router,

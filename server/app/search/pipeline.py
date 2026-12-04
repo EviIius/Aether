@@ -369,8 +369,8 @@ class Pipeline:
 
     async def finalize(self, run: Run) -> None:
         info = run.message.web
-        if not info or info.status != "used":
-            return
+        if not info or info.status != "used" or run.message.agent:
+            return  # Agent answers number their own sources; see agent.loop.Agent.finalize.
         count = await self.store.one(
             "SELECT count(*) AS n FROM message_sources WHERE message_id=?", (run.message.id,)
         )

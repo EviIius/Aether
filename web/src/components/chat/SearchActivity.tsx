@@ -8,7 +8,51 @@ import { Globe, ChevronDown, BookOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { Message, Source } from "@/lib/api";
 import { Favicon } from "./CitationPill";
+import { AgentActivity } from "./AgentActivity";
 export function SearchActivity({
+  message,
+  sources,
+  steps,
+  onRetry,
+  onAnswerNow,
+}: {
+  message: Message;
+  sources: Source[];
+  steps?: { label: string; detail: string; status: string }[];
+  onRetry: () => void;
+  onAnswerNow?: () => void;
+}) {
+  if (message.agent?.steps?.length)
+    return (
+      <AgentActivity
+        message={message}
+        sources={sources}
+        onAnswerNow={onAnswerNow}
+      />
+    );
+  if (
+    message.agent?.tools?.includes("web_search") &&
+    message.status === "complete"
+  )
+    return (
+      <p className="mb-3 text-xs text-fg-3" data-testid="agent-no-tools">
+        Answered without searching ·{" "}
+        <Button variant="link" className="px-1 text-xs" onClick={onRetry}>
+          Search anyway
+        </Button>
+      </p>
+    );
+  return (
+    <SingleShotActivity
+      message={message}
+      sources={sources}
+      steps={steps}
+      onRetry={onRetry}
+    />
+  );
+}
+
+function SingleShotActivity({
   message,
   sources,
   steps,

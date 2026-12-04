@@ -1,14 +1,26 @@
-"""Answer generation; search is a single hook before the provider stream."""
+"""Answer generation; search is a single hook before the provider stream, or the agent
+loop runs provider steps with tools. Both use `step()` to stream into the message."""
 
 from __future__ import annotations
 
 import asyncio
+from collections.abc import AsyncGenerator
 from time import monotonic
 from typing import TYPE_CHECKING, Any
 
+from ..agent.loop import Slot, Step
 from ..db import chats, messages, settings
 from ..errors import AppError
-from ..providers.base import ChatRequest, Finish, ReasoningDelta, TextDelta, Timing, Usage
+from ..providers.base import (
+    ChatRequest,
+    Finish,
+    ProviderEvent,
+    ReasoningDelta,
+    TextDelta,
+    Timing,
+    ToolCall,
+    Usage,
+)
 from ..schemas import ErrorDetail, ModelInfo, Stats, WebInfo
 from .context import Context
 
@@ -29,6 +41,7 @@ async def generate(
     reasoning_started: float | None = None
     last_delta = started
     last_flush = started
+    generated_ms = 0.0
     stats = Stats(
         context_length=model.context_length or 8192,
         dropped_message_count=context.dropped,
@@ -51,14 +64,85 @@ async def generate(
         manager.semaphores[conn] = asyncio.Semaphore(limit)
         manager.limits[conn] = limit
     semaphore = manager.semaphores[conn]
+    slot = Slot(semaphore)
     queued = False
-    stream = None
+    stream: AsyncGenerator[ProviderEvent, None] | None = None
+
+    async def step(adapter: Any, request: ChatRequest) -> Step:
+        """One provider call, streamed into the message. Returns any tool calls."""
+        nonlocal stream, first, reasoning_started, last_delta, last_flush, generated_ms
+        result = Step()
+        # Agent steps continue one answer: keep their text and thinking apart.
+        text_gap = "\n\n" if run.message.content.strip() else ""
+        thought_gap = "\n\n" if (run.message.reasoning or "").strip() else ""
+        stream = adapter.stream(request)
+        try:
+            async for event in stream:
+                clock = monotonic()
+                if isinstance(event, (TextDelta, ReasoningDelta)):
+                    if first is None:
+                        first = clock
+                        stats.ttft_ms = (first - started) * 1000
+                    last_delta = clock
+                    if isinstance(event, TextDelta):
+                        if reasoning_started is not None and stats.reasoning_ms is None:
+                            stats.reasoning_ms = (clock - reasoning_started) * 1000
+                        text, text_gap = text_gap + event.text, ""
+                        result.text += event.text
+                        run.message.content += text
+                        await run.emit("text.delta", {"text": text})
+                    else:
+                        if reasoning_started is None:
+                            reasoning_started = clock
+                        text, thought_gap = thought_gap + event.text, ""
+                        result.thinking += event.text
+                        run.message.reasoning = (run.message.reasoning or "") + text
+                        await run.emit("reasoning.delta", {"text": text})
+                    if last_flush == started or clock - last_flush >= 1:
+                        await messages.save(manager.store, run.message)
+                        last_flush = clock
+                elif isinstance(event, Usage):
+                    stats.prompt_tokens = event.prompt_tokens
+                    stats.completion_tokens += event.completion_tokens
+                    stats.tokens_estimated = False
+                    chars = sum(len(m.content) for m in request.messages)
+                    if chars and event.prompt_tokens:
+                        ratio = 0.7 * context.ratio + 0.3 * max(
+                            0.05, min(1, event.prompt_tokens / chars)
+                        )
+                        await manager.store.execute(
+                            "INSERT INTO model_prefs(connection_id,model_id,tokens_per_char) "
+                            "VALUES ("
+                            "?,?,?) ON CONFLICT(connection_id,model_id) DO UPDATE SET "
+                            "tokens_per_char"
+                            "=excluded.tokens_per_char",
+                            (conn, model.model_id, ratio),
+                        )
+                elif isinstance(event, Timing):
+                    if stats.load_ms is None or event.load_ms:
+                        stats.load_ms = event.load_ms
+                    if event.gen_ms:
+                        generated_ms += event.gen_ms
+                        stats.tokens_per_sec = stats.completion_tokens / generated_ms * 1000
+                elif isinstance(event, ToolCall):
+                    result.calls.append(event)
+                elif isinstance(event, Finish):
+                    if event.reason == "error":
+                        code, _, detail = (event.detail or "provider_error").partition(":")
+                        raise AppError(code, detail or code, 502)
+                    stats.finish_reason = event.reason
+        finally:
+            await stream.aclose()
+            stream = None
+        return result
+
     try:
         if semaphore.locked():
             manager.waiting[conn] = manager.waiting.get(conn, 0) + 1
             queued = True
             await run.emit("run.queued", {"position": manager.waiting[conn]})
-        async with semaphore:
+        await slot.acquire()
+        try:
             if queued:
                 manager.waiting[conn] -= 1
                 queued = False
@@ -80,69 +164,39 @@ async def generate(
                 params.get("reasoning"),
             )
             chat = await chats.chat(manager.store, run.message.chat_id)
-            if chat.library_enabled and manager.library_hook:
-                await manager.library_hook(run, request, context)
-            elif (
-                context.has_recording
-                and (await settings.get(manager.store))["transcription.block_web"]
-            ):
-                run.message.web = WebInfo(
-                    status="skipped",
-                    notice=ErrorDetail(code="search_blocked_recording", message=""),
+            values = await settings.get(manager.store)
+            tools = (
+                manager.agent.offer(model, chat, context, values, force_web)
+                if manager.agent
+                else []
+            )
+            if tools and manager.agent:
+                if adapter.capacity and adapter.capacity.busy:
+                    await run.emit("run.queued", {"position": 1})
+
+                async def agent_step(request: ChatRequest) -> Step:
+                    return await step(adapter, request)
+
+                await manager.agent(
+                    run, request, context, tools, values, agent_step, slot, force_web
                 )
-                await run.emit("search.skipped", {"reason": "recording"})
-            elif manager.web_hook and (chat.web_enabled or force_web):
-                await manager.web_hook(run, request, context, force_web)
-            if adapter.capacity and adapter.capacity.busy:
-                await run.emit("run.queued", {"position": 1})
-            stream = adapter.stream(request)
-            async for event in stream:
-                clock = monotonic()
-                if isinstance(event, (TextDelta, ReasoningDelta)):
-                    if first is None:
-                        first = clock
-                        stats.ttft_ms = (first - started) * 1000
-                    last_delta = clock
-                    if isinstance(event, TextDelta):
-                        if reasoning_started is not None and stats.reasoning_ms is None:
-                            stats.reasoning_ms = (clock - reasoning_started) * 1000
-                        run.message.content += event.text
-                        await run.emit("text.delta", {"text": event.text})
-                    else:
-                        if reasoning_started is None:
-                            reasoning_started = clock
-                        run.message.reasoning = (run.message.reasoning or "") + event.text
-                        await run.emit("reasoning.delta", {"text": event.text})
-                    if last_flush == started or clock - last_flush >= 1:
-                        await messages.save(manager.store, run.message)
-                        last_flush = clock
-                elif isinstance(event, Usage):
-                    stats.prompt_tokens = event.prompt_tokens
-                    stats.completion_tokens = event.completion_tokens
-                    stats.tokens_estimated = False
-                    chars = sum(len(m.content) for m in request.messages)
-                    if chars and event.prompt_tokens:
-                        ratio = 0.7 * context.ratio + 0.3 * max(
-                            0.05, min(1, event.prompt_tokens / chars)
-                        )
-                        await manager.store.execute(
-                            "INSERT INTO model_prefs(connection_id,model_id,tokens_per_char) "
-                            "VALUES ("
-                            "?,?,?) ON CONFLICT(connection_id,model_id) DO UPDATE SET "
-                            "tokens_per_char"
-                            "=excluded.tokens_per_char",
-                            (conn, model.model_id, ratio),
-                        )
-                elif isinstance(event, Timing):
-                    stats.load_ms = event.load_ms
-                    if event.gen_ms:
-                        stats.tokens_per_sec = stats.completion_tokens / event.gen_ms * 1000
-                elif isinstance(event, Finish):
-                    if event.reason == "error":
-                        code, _, detail = (event.detail or "provider_error").partition(":")
-                        raise AppError(code, detail or code, 502)
-                    stats.finish_reason = event.reason
+            else:
+                if chat.library_enabled and manager.library_hook:
+                    await manager.library_hook(run, request, context)
+                elif context.has_recording and values["transcription.block_web"]:
+                    run.message.web = WebInfo(
+                        status="skipped",
+                        notice=ErrorDetail(code="search_blocked_recording", message=""),
+                    )
+                    await run.emit("search.skipped", {"reason": "recording"})
+                elif manager.web_hook and (chat.web_enabled or force_web):
+                    await manager.web_hook(run, request, context, force_web)
+                if adapter.capacity and adapter.capacity.busy:
+                    await run.emit("run.queued", {"position": 1})
+                await step(adapter, request)
             run.message.status = "complete"
+        finally:
+            slot.release()
     except asyncio.CancelledError:
         run.message.status = "stopped"
         stats.finish_reason = "stopped"
@@ -165,6 +219,8 @@ async def generate(
             )
         if not stats.tokens_per_sec and first:
             stats.tokens_per_sec = stats.completion_tokens / max(0.001, last_delta - first)
+        if manager.agent:
+            await manager.agent.finalize(run)
         if manager.web_finalize:
             await manager.web_finalize(run)
         if manager.library_finalize:

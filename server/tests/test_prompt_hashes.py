@@ -6,6 +6,9 @@ import json
 import re
 from pathlib import Path
 
+from app.agent.prompt import FINAL as AGENT_FINAL
+from app.agent.prompt import PROMPT as AGENT
+from app.agent.prompt import SEARCH_FIRST as AGENT_SEARCH_FIRST
 from app.db.settings import DEFAULTS
 from app.library.prompt import PROMPT as LIBRARY
 from app.search.planner import PROMPT as PLANNER
@@ -28,6 +31,8 @@ def test_phase3_prompt_hashes() -> None:
         "search/planner.py": PLANNER,
         "search/prompt.py": ANSWER,
         "default-system": DEFAULTS["default_system_prompt"],
+        # Agent v1 (P1, 4 December 2026): tool preamble plus the web answer rules verbatim.
+        "agent/prompt.py": json.dumps([AGENT, AGENT_SEARCH_FIRST, AGENT_FINAL]),
     }
     tree = ast.parse((ROOT / "server/app/runs/titles.py").read_text())
     message = next(

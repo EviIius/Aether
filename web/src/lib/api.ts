@@ -63,4 +63,8 @@ export type TranscriptionEvent = components["schemas"]["TranscriptionEvent"];
 export type Preset = components["schemas"]["Preset"];
 
 export type Folder = components["schemas"]["Folder"];
+export type AgentStep = components["schemas"]["AgentStep"];
+export type AgentInfo = components["schemas"]["AgentInfo"];
+export type ActivityItem = components["schemas"]["ActivityItem"];
+export type ActivityPage = components["schemas"]["ActivityPage"];
 export type BackupStatus = components["schemas"]["BackupStatus"];

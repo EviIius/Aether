@@ -1,0 +1,215 @@
+import { AgentActivity } from "@/components/chat/AgentActivity";
+import { ActivityList } from "@/components/settings/ActivityPane";
+import type { AgentStep, Message, Source } from "@/lib/api";
+
+/** Synthetic agent states for /design. No real queries, pages or chats. */
+const step = (patch: Partial<AgentStep>): AgentStep => ({
+  tool: "web_search",
+  kind: "search",
+  label: "Searched the web",
+  detail: "synthetic league finals 2021",
+  status: "done",
+  result: "8 results",
+  offset: 0,
+  ...patch,
+});
+
+const read = (patch: Partial<AgentStep> = {}) =>
+  step({
+    tool: "read_page",
+    kind: "read",
+    label: "Read a page",
+    detail: "https://example.org/synthetic-finals",
+    result: "Example",
+    ...patch,
+  });
+
+const message = (
+  steps: AgentStep[],
+  patch: Partial<Message> = {},
+  agent: Partial<NonNullable<Message["agent"]>> = {},
+): Message => ({
+  id: "design-agent",
+  chat_id: "design",
+  role: "assistant",
+  status: "complete",
+  content: "Synthetic answer [1].",
+  created_at: "2026-12-04T12:00:00Z",
+  agent: {
+    tools: ["web_search", "read_page", "calculate", "current_time"],
+    steps,
+    model_calls: 3,
+    searches: 1,
+    reads: 1,
+    calculations: 0,
+    invalid_calls: 0,
+    answered_early: false,
+    loop_ms: 6400,
+    ...agent,
+  },
+  ...patch,
+});
+
+const source: Source = {
+  n: 1,
+  url: "https://example.org/synthetic-finals",
+  title: "Synthetic finals page",
+  site_name: "Example",
+  domain: "example.org",
+  fetched_at: "2026-12-04T12:00:00Z",
+  kind: "page",
+  passages: [],
+  cited: true,
+};
+
+const states: { name: string; message: Message; answer?: boolean }[] = [
+  {
+    name: "Live · searching, Answer now available",
+    message: message([step({ status: "running", result: "" })], {
+      status: "streaming",
+      content: "",
+    }),
+    answer: true,
+  },
+  {
+    name: "Live · reading a result",
+    message: message([step({}), read({ status: "running", result: "" })], {
+      status: "streaming",
+      content: "",
+    }),
+    answer: true,
+  },
+  {
+    name: "Done · searched, read and cited",
+    message: message([step({}), read()]),
+  },
+  {
+    name: "Done · calculation only",
+    message: message(
+      [
+        step({
+          tool: "calculate",
+          kind: "calculate",
+          label: "Calculated",
+          detail: "6*7",
+          result: "= 42",
+        }),
+      ],
+      { content: "Six times seven is 42." },
+      { searches: 0, reads: 0, calculations: 1, loop_ms: 300 },
+    ),
+  },
+  {
+    name: "Done · refused, failed and limits",
+    message: message(
+      [
+        step({}),
+        read({
+          detail: "https://attacker.example/steal",
+          status: "failed",
+          result: "Not a result or user link",
+        }),
+        read({ status: "failed", result: "Couldn't read the page" }),
+        step({
+          tool: "delete_files",
+          kind: "invalid",
+          label: "Invalid tool call",
+          detail: "delete_files",
+          status: "failed",
+          result: "Unknown tool",
+        }),
+        step({
+          tool: "",
+          kind: "limit",
+          label: "Reached the step limit",
+          detail: "",
+          result: "",
+        }),
+      ],
+      {},
+      { limit_reached: "steps", invalid_calls: 1 },
+    ),
+  },
+  {
+    name: "Done · answered early",
+    message: message(
+      [
+        step({}),
+        read({ status: "skipped", result: "Skipped" }),
+        step({
+          tool: "",
+          kind: "note",
+          label: "Answering now",
+          detail: "",
+          result: "",
+        }),
+      ],
+      {},
+      { answered_early: true },
+    ),
+  },
+];
+
+export function AgentPreview() {
+  return (
+    <section className="design-card mb-8" aria-label="Agent states">
+      <h2 className="mb-5 text-lg font-medium">
+        Agent · tool steps · synthetic fixtures
+      </h2>
+      {states.map((state) => (
+        <div
+          key={state.name}
+          className="mb-6 rounded-lg border border-line p-4"
+        >
+          <h3 className="mb-2 text-sm">{state.name}</h3>
+          <AgentActivity
+            message={state.message}
+            sources={[source]}
+            onAnswerNow={state.answer ? () => {} : undefined}
+          />
+        </div>
+      ))}
+      <div className="rounded-lg border border-line p-4">
+        <h3 className="mb-2 text-sm">Settings › Activity</h3>
+        <ActivityList
+          items={[
+            {
+              id: "a1",
+              created_at: "2026-12-04T12:01:00Z",
+              chat_id: "design",
+              chat_title: "Synthetic chat",
+              tool: "read_page",
+              tier: "read",
+              summary: "https://example.org/synthetic-finals",
+              status: "done",
+              ms: 1200,
+            },
+            {
+              id: "a2",
+              created_at: "2026-12-04T12:00:30Z",
+              chat_id: "design",
+              chat_title: "Synthetic chat",
+              tool: "web_search",
+              tier: "read",
+              summary: "synthetic league finals 2021",
+              status: "done",
+              ms: 800,
+            },
+            {
+              id: "a3",
+              created_at: "2026-12-04T12:00:00Z",
+              chat_id: "design",
+              chat_title: "Synthetic chat",
+              tool: "read_page",
+              tier: "read",
+              summary: "https://attacker.example/steal",
+              status: "refused",
+              detail: "Not a result or user link",
+              ms: 1,
+            },
+          ]}
+        />
+      </div>
+    </section>
+  );
+}

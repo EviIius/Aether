@@ -21,6 +21,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Page
+         * @description Every tool call the agent made, newest first.
+         */
+        get: operations["page_api_activity_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/attachments": {
         parameters: {
             query?: never;
@@ -1197,6 +1217,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/runs/{identifier}/answer-now": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer Now
+         * @description Stop using tools and write the answer from what the agent has so far.
+         */
+        post: operations["answer_now_api_runs__identifier__answer_now_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/_schema/run-event": {
         parameters: {
             query?: never;
@@ -1312,6 +1352,128 @@ export interface components {
             chat_id: string;
             /** Assistant Message Id */
             assistant_message_id: string;
+        };
+        /** ActivityItem */
+        ActivityItem: {
+            /** Id */
+            id: string;
+            /** Created At */
+            created_at: string;
+            /** Chat Id */
+            chat_id?: string | null;
+            /** Chat Title */
+            chat_title?: string | null;
+            /** Message Id */
+            message_id?: string | null;
+            /** Tool */
+            tool: string;
+            /**
+             * Tier
+             * @enum {string}
+             */
+            tier: "read" | "write" | "act";
+            /** Summary */
+            summary: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "done" | "failed" | "refused" | "skipped";
+            /** Detail */
+            detail?: string | null;
+            /** Ms */
+            ms?: number | null;
+        };
+        /** ActivityPage */
+        ActivityPage: {
+            /** Items */
+            items: components["schemas"]["ActivityItem"][];
+            /** Next */
+            next?: string | null;
+        };
+        /** AgentInfo */
+        AgentInfo: {
+            /** Tools */
+            tools?: string[];
+            /** Steps */
+            steps?: components["schemas"]["AgentStep"][];
+            /**
+             * Model Calls
+             * @default 0
+             */
+            model_calls: number;
+            /**
+             * Searches
+             * @default 0
+             */
+            searches: number;
+            /**
+             * Reads
+             * @default 0
+             */
+            reads: number;
+            /**
+             * Calculations
+             * @default 0
+             */
+            calculations: number;
+            /**
+             * Invalid Calls
+             * @default 0
+             */
+            invalid_calls: number;
+            /** Limit Reached */
+            limit_reached?: ("steps" | "searches" | "reads" | "time" | "context") | null;
+            /**
+             * Answered Early
+             * @default false
+             */
+            answered_early: boolean;
+            /**
+             * Loop Ms
+             * @default 0
+             */
+            loop_ms: number;
+        };
+        /**
+         * AgentStep
+         * @description One host-run tool call, shown inline under the answer and kept with the message.
+         */
+        AgentStep: {
+            /** Tool */
+            tool: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "search" | "read" | "calculate" | "time" | "invalid" | "limit" | "note";
+            /** Label */
+            label: string;
+            /**
+             * Detail
+             * @default
+             */
+            detail: string;
+            /**
+             * Status
+             * @default running
+             * @enum {string}
+             */
+            status: "running" | "done" | "failed" | "skipped";
+            /**
+             * Result
+             * @default
+             */
+            result: string;
+            /** Ms */
+            ms?: number | null;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /** Sources */
+            sources?: number[];
         };
         /** Attachment */
         Attachment: {
@@ -2292,6 +2454,7 @@ export interface components {
             stats?: components["schemas"]["Stats"] | null;
             web?: components["schemas"]["WebInfo"] | null;
             library?: components["schemas"]["LibraryInfo"] | null;
+            agent?: components["schemas"]["AgentInfo"] | null;
             /** Created At */
             created_at: string;
             /**
@@ -2973,6 +3136,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    page_api_activity_get: {
+        parameters: {
+            query?: {
+                before?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -5529,6 +5724,39 @@ export interface operations {
         };
     };
     cancel_api_runs__identifier__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: boolean;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    answer_now_api_runs__identifier__answer_now_post: {
         parameters: {
             query?: never;
             header?: never;

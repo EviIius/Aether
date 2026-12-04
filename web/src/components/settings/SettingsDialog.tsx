@@ -39,6 +39,7 @@ const basePanes = [
   "Presets",
   "Appearance",
   "Data",
+  "Activity",
   "Shortcuts",
   "About",
 ] as const;

@@ -153,7 +153,7 @@ export function SourcesSheet({
         ) : (
           <Globe className="size-4" />
         )}
-        {sources.length} sources
+        {sources.length} {sources.length === 1 ? "source" : "sources"}
         <ChevronDown className="size-3" />
       </Button>
       {phone ? (

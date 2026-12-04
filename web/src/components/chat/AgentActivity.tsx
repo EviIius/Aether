@@ -1,0 +1,215 @@
+import { useEffect, useState } from "react";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
+import {
+  Calculator,
+  ChevronDown,
+  Clock,
+  FileText,
+  Globe,
+  OctagonAlert,
+  Wrench,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import type { AgentStep, Message, Source } from "@/lib/api";
+import { Favicon } from "./CitationPill";
+
+export function host(value: string) {
+  try {
+    return new URL(value).hostname.replace(/^www\./, "");
+  } catch {
+    return value;
+  }
+}
+
+/** One line per tool call, in the words the person would use. */
+export function stepCopy(step: AgentStep) {
+  const result = step.result ? ` · ${step.result}` : "";
+  switch (step.kind) {
+    case "search":
+      if (step.status === "running") return `Searching “${step.detail}”…`;
+      if (step.status === "skipped")
+        return `Skipped searching “${step.detail}”`;
+      if (step.status === "failed")
+        return `Search didn't work: “${step.detail}”${result}`;
+      return `Searched “${step.detail}”${result}`;
+    case "read": {
+      const site = host(step.detail);
+      if (step.status === "running") return `Reading ${site}…`;
+      if (step.status === "skipped") return `Skipped ${site}`;
+      if (step.status === "failed") return `Couldn't read ${site}${result}`;
+      return `Read ${site}`;
+    }
+    case "calculate":
+      if (step.status === "running") return `Calculating ${step.detail}…`;
+      if (step.status === "failed")
+        return `Couldn't calculate ${step.detail}${result}`;
+      return `Calculated ${step.detail} ${step.result}`.trim();
+    case "time":
+      return step.status === "running"
+        ? "Checking the date and time…"
+        : "Checked the date and time";
+    case "invalid":
+      return `Invalid tool call${step.result ? ` (${step.result})` : ""}`;
+    default:
+      return step.label;
+  }
+}
+
+const ICONS = {
+  search: Globe,
+  read: FileText,
+  calculate: Calculator,
+  time: Clock,
+  invalid: OctagonAlert,
+  limit: OctagonAlert,
+  note: Wrench,
+} as const;
+
+const LIMITS = {
+  steps: "step limit",
+  searches: "search limit",
+  reads: "page limit",
+  time: "time limit",
+  context: "context limit",
+} as const;
+
+export function agentSummary(message: Message) {
+  const agent = message.agent;
+  if (!agent) return "";
+  const done = (agent.steps ?? []).filter((s) => s.status === "done");
+  const searches = done.filter((s) => s.kind === "search").length;
+  const reads = done.filter((s) => s.kind === "read").length;
+  const others = done.filter((s) =>
+    ["calculate", "time"].includes(s.kind),
+  ).length;
+  const calculations = done.filter((s) => s.kind === "calculate").length;
+  const parts: string[] = [];
+  if (searches)
+    parts.push(`Searched the web${searches > 1 ? ` ${searches}×` : ""}`);
+  if (reads)
+    parts.push(
+      `${parts.length ? "read" : "Read"} ${reads} page${reads === 1 ? "" : "s"}`,
+    );
+  if (others && !parts.length)
+    parts.push(
+      others === calculations
+        ? "Calculated"
+        : calculations
+          ? `Used ${others} tools`
+          : "Checked the time",
+    );
+  else if (others) parts.push(`${others} more`);
+  if (!parts.length) parts.push("Tried the tools");
+  if (agent.loop_ms) parts.push(`${(agent.loop_ms / 1000).toFixed(1)} s`);
+  if (agent.answered_early) parts.push("answered early");
+  else if (agent.limit_reached)
+    parts.push(`stopped at the ${LIMITS[agent.limit_reached]}`);
+  return parts.join(" · ");
+}
+
+export function liveLabel(steps: AgentStep[]) {
+  const running = [...steps].reverse().find((s) => s.status === "running");
+  if (running) return stepCopy(running);
+  return "Working…";
+}
+
+export function AgentActivity({
+  message,
+  sources,
+  onAnswerNow,
+}: {
+  message: Message;
+  sources: Source[];
+  onAnswerNow?: () => void;
+}) {
+  const agent = message.agent!;
+  const steps = agent.steps ?? [];
+  const streaming = message.status === "streaming";
+  const working = steps.some((s) => s.status === "running");
+  const live = streaming && (working || !message.content);
+  const [open, setOpen] = useState(live);
+  const [asked, setAsked] = useState(false);
+  useEffect(() => setOpen(live), [live]);
+  const domains = Array.from(
+    new Set([
+      ...steps
+        .filter((s) => s.kind === "read" && s.status === "done")
+        .map((s) => host(s.detail)),
+      ...sources.filter((s) => s.cited).map((s) => s.domain),
+    ]),
+  )
+    .filter(Boolean)
+    .slice(0, 4);
+  const canAnswer =
+    streaming && live && !!onAnswerNow && !agent.answered_early && !asked;
+  return (
+    <div className="mb-4 text-xs text-fg-2" data-testid="agent-activity">
+      <Collapsible open={open} onOpenChange={setOpen} className="py-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <CollapsibleTrigger className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 text-left">
+            {domains.length ? (
+              <span className="flex gap-1">
+                {domains.map((domain, index) => (
+                  <span
+                    key={domain}
+                    data-slot="activity-favicon"
+                    data-stagger={index}
+                  >
+                    <Favicon domain={domain} />
+                  </span>
+                ))}
+              </span>
+            ) : (
+              <Wrench className="size-4" />
+            )}
+            <span
+              data-slot="activity-label"
+              data-live={live || undefined}
+              role={live ? "status" : undefined}
+              className="min-w-0 break-words"
+            >
+              {live ? liveLabel(steps) : agentSummary(message)}
+            </span>
+            <ChevronDown className="ml-auto size-3 shrink-0" />
+          </CollapsibleTrigger>
+          {canAnswer && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="min-h-9 text-xs"
+              onClick={() => {
+                setAsked(true);
+                onAnswerNow?.();
+              }}
+            >
+              Answer now
+            </Button>
+          )}
+        </div>
+        <CollapsibleContent>
+          <ol className="space-y-2 border-t border-line pt-3">
+            {steps.map((step, index) => {
+              const Icon = ICONS[step.kind] ?? Wrench;
+              return (
+                <li
+                  key={index}
+                  data-slot="agent-step"
+                  data-status={step.status}
+                  className="flex items-start gap-2 break-words"
+                >
+                  <Icon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                  <span className="min-w-0">{stepCopy(step)}</span>
+                </li>
+              );
+            })}
+          </ol>
+        </CollapsibleContent>
+      </Collapsible>
+    </div>
+  );
+}

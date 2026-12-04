@@ -2,7 +2,7 @@
 
 Aether is moving from a local chat app to a personal agent that runs on the Mac mini: it listens (recordings), remembers (memory and Library), reads (the web and your files) and acts (tools and routines), and other agents can use it through MCP.
 
-## Now: P0 · Clean house (done December 2026)
+## Done: P0 · Clean house (December 2026)
 
 - Fresh public repository; QA evidence and captured web pages stay private.
 - Short `AGENTS.md`, size-based test gates, and a privacy audit over the whole tree.
@@ -10,11 +10,12 @@ Aether is moving from a local chat app to a personal agent that runs on the Mac 
 - Workflow Studio removed. Automation returns as routines inside chat.
 - Deployment requires the Tailscale owner lock and keeps the previous build for rollback.
 
-## Next: P1 · Qwen4 and the agent loop
+## Now: P1 · Qwen4 and the agent loop (in progress)
 
-- Qwen4-35B-A3B as the default model (tool calling, vision, long context), with Qwen 3.8 27B kept as a fallback.
-- One native agent loop on Ollama's `/api/chat` with host-owned tools: web search, read page, Library search, memory, calculator, time.
-- Permission tiers enforced in code (read runs freely, write asks first, act comes later), budgets, an Activity log, and inline tool steps with **Answer now**.
+- **Done:** Qwen4-35B-A3B runs on the Mac mini through Ollama 0.40.21 (`qwen4:35b-a3b-64k`, about 42 tokens/s), with Qwen 3.8 27B kept as a fallback.
+- **Done:** one native agent loop on Ollama's `/api/chat` with host-owned read tools (web search, read page, calculator, time), budgets, **Answer now**, inline tool steps and an Activity log. See SPEC §F5.
+- **Next:** Library search as a tool, the bake-off on real prompts, and a one-tap "unload the chat model" when an image job needs the memory.
+- Permission tiers are enforced in code: read runs freely, write asks first (P2–P3), act comes later.
 
 ## P2 · Everyday use
 

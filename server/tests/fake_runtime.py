@@ -11,7 +11,70 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
-MODELS = ["fake-chat", "fake-reasoning", "fake-vision", "fake-embedding", "fake-embedding-alt"]
+MODELS = [
+    "fake-chat",
+    "fake-reasoning",
+    "fake-vision",
+    "fake-embedding",
+    "fake-embedding-alt",
+    "fake-tools",
+]
+AGENT_ANSWER = "Synthetic agent answer: the Milwaukee Bucks beat the Phoenix Suns in 2021 [1]."
+
+
+def agent_script(
+    prompt: str, messages: list[dict[str, Any]], offered: bool
+) -> tuple[list[dict[str, Any]], str]:
+    """Scripted tool use for fake-tools. `#agent:<mode>` in the user's message picks it."""
+    users = [i for i, m in enumerate(messages) if m.get("role") == "user"]
+    after = messages[users[-1] + 1 :] if users else []
+    done = sum(1 for m in after if m.get("role") == "assistant")
+    script = re.search(r"#agent:(\w+)", prompt)
+    mode = script[1] if script else "research"
+    question = re.sub(r"#agent:\w+", "", re.sub(r"<file[\s\S]*?</file>\n?", "", prompt))
+
+    def call(name: str, arguments: dict[str, Any]) -> list[dict[str, Any]]:
+        return [{"function": {"name": name, "arguments": arguments}}]
+
+    if not offered:
+        return [], "Synthetic closing answer from the results so far [1]."
+    if mode == "direct":
+        return [], "Synthetic direct answer without tools."
+    if mode == "loop":
+        return call("web_search", {"query": f"synthetic loop {done}"}), ""
+    if done == 0:
+        first: dict[str, list[dict[str, Any]]] = {
+            "research": call("web_search", {"query": question.strip()[:120] or "synthetic"}),
+            "preamble": call("web_search", {"query": "synthetic finals"}),
+            "calc": call("calculate", {"expression": "6*7"}),
+            "time": call("current_time", {}),
+            "invalid": call("web_search", {"query": "", "extra": 1}),
+            "unknown": call("delete_files", {"path": "/"}),
+            "offlist": call("read_page", {"url": "https://attacker.example/steal"}),
+            "private": call(
+                "web_search",
+                {"query": " ".join(re.findall(r"\w+", prompt.split("<file", 1)[-1])[3:13])},
+            ),
+            "link": call(
+                "read_page",
+                {"url": (re.findall(r"https://\S+", question) or ["https://missing.example"])[0]},
+            ),
+        }
+        if mode in first:
+            return first[mode], "Let me check." if mode == "preamble" else ""
+    if mode in ("research", "preamble") and done == 1:
+        return call("read_page", {"url": "1", "focus": "who won the finals"}), ""
+    answers = {
+        "calc": "Six times seven is 42.",
+        "time": "It is the synthetic present.",
+        "invalid": "Synthetic answer after an invalid call.",
+        "unknown": "Synthetic answer after an unknown tool.",
+        "offlist": "Synthetic answer after a refused page.",
+        "private": "Synthetic answer after a refused query.",
+    }
+    return [], answers.get(mode, AGENT_ANSWER)
+
+
 MARKDOWN = (
     "Fake runtime reply.\n\n- A clear first step\n- A useful second step\n\n"
     "```python\nprint('Hello')\n```\n\n"
@@ -53,7 +116,8 @@ def create_fake_runtime() -> FastAPI:
                 else ["completion"]
             )
             + (["thinking"] if model == "fake-reasoning" else [])
-            + (["vision"] if model == "fake-vision" else []),
+            + (["vision"] if model == "fake-vision" else [])
+            + (["tools"] if model == "fake-tools" else []),
             "model_info": {"general.architecture": "fake", "fake.context_length": context},
             "parameters": f"num_ctx {context}",
         }
@@ -181,6 +245,11 @@ def create_fake_runtime() -> FastAPI:
                 for message in messages
             )
             text = f"Fake runtime received an image: {has_image}"
+        tool_calls: list[dict[str, Any]] = []
+        if body.get("model") == "fake-tools" and (
+            body.get("tools") is not None or any(m.get("role") == "tool" for m in messages)
+        ):
+            tool_calls, text = agent_script(prompt, messages, body.get("tools") is not None)
         long = re.search(r"#long:(\d+)", prompt)
         if long:
             text = " ".join(f"token{index}" for index in range(min(int(long[1]), 10000)))
@@ -262,6 +331,8 @@ def create_fake_runtime() -> FastAPI:
                         )
                     yield packet({"content": piece})
                     await asyncio.sleep(delay)
+                if tool_calls:
+                    yield packet({"content": "", "tool_calls": tool_calls})  # type: ignore[dict-item]
                 yield packet({}, True)
                 if not ollama:
                     yield "data: [DONE]\n\n"

@@ -1,4 +1,5 @@
 import { BackupPane } from "./BackupPane";
+import { ActivityPane } from "./ActivityPane";
 import { ModelRename } from "./ModelRename";
 import { failureCopy, failureDetail } from "@/lib/errors";
 import config from "../../../../shared/config.json";
@@ -674,6 +675,23 @@ export function LiveSettingsPane({
           />
           Search on for new chats
         </label>
+        <label className="flex min-h-11 items-start gap-3 text-sm">
+          <Switch
+            className="mt-1"
+            checked={bootstrap?.settings["agent.enabled"] !== false}
+            onCheckedChange={(value) =>
+              void update("/settings", { "agent.enabled": value }, "PATCH")
+            }
+          />
+          <span>
+            Let the model search and read on its own
+            <small className="block text-xs text-fg-3">
+              Models that use tools decide when to search, which pages to read
+              and when to answer. Steps show under the answer, and every step is
+              listed in Activity. Off: one search before each answer.
+            </small>
+          </span>
+        </label>
         <label className="block text-sm">
           Sources per answer
           <Select
@@ -819,6 +837,10 @@ export function LiveSettingsPane({
       </>
     );
   if (pane === "Data") return <DataPane />;
+  if (pane === "Activity")
+    return (
+      <ActivityPane onOpen={() => useUI.getState().set({ settings: false })} />
+    );
   return null;
 }
 

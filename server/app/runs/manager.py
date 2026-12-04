@@ -1,7 +1,7 @@
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ..db import messages
 from ..db.connections import now, uid
@@ -12,6 +12,9 @@ from ..providers.registry import Registry
 from ..schemas import ActiveRun, Message, ModelInfo, RunEvent
 from .context import Context
 
+if TYPE_CHECKING:
+    from ..agent.loop import Agent
+
 
 @dataclass
 class Run:
@@ -21,6 +24,7 @@ class Run:
     changed: asyncio.Condition = field(default_factory=asyncio.Condition)
     closed: bool = False
     task: asyncio.Task[None] | None = None
+    answer_now: asyncio.Event = field(default_factory=asyncio.Event)
 
     async def emit(self, kind: Any, data: dict[str, Any]) -> None:
         async with self.changed:
@@ -58,6 +62,7 @@ class RunManager:
         self.web_finalize: Callable[[Run], Awaitable[None]] | None = None
         self.library_hook: Callable[[Run, ChatRequest, Context], Awaitable[None]] | None = None
         self.library_finalize: Callable[[Run], Awaitable[None]] | None = None
+        self.agent: Agent | None = None
         self.chat_locks: dict[str, asyncio.Lock] = {}
 
     def chat_lock(self, chat_id: str) -> asyncio.Lock:
@@ -109,6 +114,13 @@ class RunManager:
             await messages.save(self.store, run.message, True)
             await run.emit("message.done", {"message": run.message.model_dump()})
             await run.emit("run.closed", {})
+
+    async def answer_now(self, identifier: str) -> None:
+        """Ask an agent run to stop using tools and write its answer."""
+        run = self.runs.get(identifier)
+        if not run:
+            raise AppError("not_found", "Run not found.", 404)
+        run.answer_now.set()
 
     async def close(self) -> None:
         for run in list(self.runs.values()):

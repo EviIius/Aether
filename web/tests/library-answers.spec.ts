@@ -133,7 +133,7 @@ for (const width of [390, 1440])
         path: `${dir}/fake-library-card-${width}-${theme}-${testInfo.project.name}.png`,
       });
       await page.getByRole("button", { name: "Close citation" }).click();
-      await page.getByRole("button", { name: /1 sources/ }).click();
+      await page.getByRole("button", { name: /1 source\b/ }).click();
       await page.getByRole("button", { name: "What the model saw" }).click();
       await expect(
         page.getByRole("dialog", { name: "Sources", exact: true }),
@@ -317,7 +317,7 @@ test("7B all synthetic answer states axe and keyboard", async ({
           ].includes(state)
         ) {
           await expect(
-            page.getByRole("button", { name: /1 sources/ }),
+            page.getByRole("button", { name: /1 source\b/ }),
           ).toHaveCount(0);
         }
         expect(
