@@ -37,6 +37,7 @@ const message = (
     searches: 1,
     reads: 1,
     calculations: 0,
+    library_searches: 0,
     invalid_calls: 0,
     answered_early: false,
     loop_ms: 4200,
@@ -149,5 +150,65 @@ describe("agent step copy", () => {
     expect(
       activityLine({ ...item, tool: "invalid", summary: "delete_files" }),
     ).toBe("Invalid tool call: delete_files");
+  });
+});
+
+describe("the Library tool", () => {
+  const library = step({
+    tool: "library_search",
+    kind: "library",
+    label: "Searched your Library",
+    detail: "orchard ledger",
+    result: "2 files",
+  });
+
+  it("says where it looked", () => {
+    expect(stepCopy(library)).toBe(
+      "Searched your Library for “orchard ledger” · 2 files",
+    );
+    expect(stepCopy({ ...library, status: "running", result: "" })).toBe(
+      "Searching your Library for “orchard ledger”…",
+    );
+    expect(
+      stepCopy({ ...library, status: "failed", result: "Budget used up" }),
+    ).toBe(
+      "Couldn't search your Library for “orchard ledger” · Budget used up",
+    );
+    expect(stepCopy({ ...library, status: "skipped" })).toBe(
+      "Skipped searching your Library for “orchard ledger”",
+    );
+    expect(
+      activityLine({
+        id: "1",
+        created_at: "2026-12-05T12:00:00+00:00",
+        tool: "library_search",
+        tier: "read",
+        summary: "orchard ledger",
+        status: "done",
+      }),
+    ).toBe("Searched your Library for “orchard ledger”");
+  });
+
+  it("joins the summary and the working line", () => {
+    expect(agentSummary(message([library]))).toBe(
+      "Searched your Library · 4.2 s",
+    );
+    expect(
+      agentSummary(
+        message([
+          step({}),
+          step({ kind: "read", detail: "https://example.org/a" }),
+          library,
+          library,
+        ]),
+      ),
+    ).toBe("Searched the web · read 1 page · searched your Library 2× · 4.2 s");
+    const live = message([{ ...library, status: "running" }], {
+      status: "streaming",
+    });
+    expect(workingPhase(live, "search")).toMatchObject({
+      kind: "search",
+      label: "Searching your Library",
+    });
   });
 });

@@ -5,6 +5,7 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import {
+  BookOpen,
   Calculator,
   ChevronDown,
   Clock,
@@ -57,6 +58,14 @@ export function stepCopy(step: AgentStep) {
       return step.status === "running"
         ? "Checking the date and time…"
         : "Checked the date and time";
+    case "library":
+      if (step.status === "running")
+        return `Searching your Library for “${step.detail}”…`;
+      if (step.status === "skipped")
+        return `Skipped searching your Library for “${step.detail}”`;
+      if (step.status === "failed")
+        return `Couldn't search your Library for “${step.detail}”${result}`;
+      return `Searched your Library for “${step.detail}”${result}`;
     case "invalid":
       return `Invalid tool call${step.result ? ` (${step.result})` : ""}`;
     default:
@@ -67,6 +76,7 @@ export function stepCopy(step: AgentStep) {
 const ICONS = {
   search: Globe,
   read: FileText,
+  library: BookOpen,
   calculate: Calculator,
   time: Clock,
   invalid: OctagonAlert,
@@ -88,6 +98,7 @@ export function agentSummary(message: Message) {
   const done = (agent.steps ?? []).filter((s) => s.status === "done");
   const searches = done.filter((s) => s.kind === "search").length;
   const reads = done.filter((s) => s.kind === "read").length;
+  const library = done.filter((s) => s.kind === "library").length;
   const others = done.filter((s) =>
     ["calculate", "time"].includes(s.kind),
   ).length;
@@ -98,6 +109,10 @@ export function agentSummary(message: Message) {
   if (reads)
     parts.push(
       `${parts.length ? "read" : "Read"} ${reads} page${reads === 1 ? "" : "s"}`,
+    );
+  if (library)
+    parts.push(
+      `${parts.length ? "searched" : "Searched"} your Library${library > 1 ? ` ${library}×` : ""}`,
     );
   if (others && !parts.length)
     parts.push(
@@ -168,6 +183,8 @@ export function AgentActivity({
                   </span>
                 ))}
               </span>
+            ) : steps.some((s) => s.kind === "library") ? (
+              <BookOpen className="size-4" />
             ) : (
               <Wrench className="size-4" />
             )}

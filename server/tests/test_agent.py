@@ -331,7 +331,7 @@ def test_offer_only_with_tools_web_and_no_recording() -> None:
     chat = Chat.model_construct(web_enabled=True, library_enabled=False)
     context = Context([], 0, 0, 0, 0.3)
     values = {"agent.enabled": True}
-    assert agent.offer(model, chat, context, values, False) == list(TOOLS)
+    assert agent.offer(model, chat, context, values, False) == tools.WEB_TOOLS
     assert agent.offer(model, chat, Context([], 0, 0, 0, 0.3, True), values, False) == []
     assert agent.offer(model, chat, context, {"agent.enabled": False}, False) == []
     no_tools = model.model_copy(update={"tools": False})
@@ -340,7 +340,15 @@ def test_offer_only_with_tools_web_and_no_recording() -> None:
     assert agent.offer(model, library, context, values, True) == []
     off = Chat.model_construct(web_enabled=False, library_enabled=False)
     assert agent.offer(model, off, context, values, False) == []
-    assert agent.offer(model, off, context, values, True) == list(TOOLS)
+    assert agent.offer(model, off, context, values, True) == tools.WEB_TOOLS
+    # With ready Library files the model may also look there, with or without the web.
+    assert agent.offer(model, off, context, values, False, True) == [
+        "library_search",
+        "calculate",
+        "current_time",
+    ]
+    assert agent.offer(model, chat, context, values, False, True) == tools.ORDER
+    assert agent.offer(model, library, context, values, False, True) == []
 
 
 def test_tool_schemas_forbid_extra_arguments() -> None:

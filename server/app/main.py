@@ -88,6 +88,7 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
                 app.state.transcription.engine.capacity = app.state.capacity
             app.state.library = Library(app.state.store, app.state.runs, config.data_dir)
             await app.state.library.start()
+            app.state.runs.agent.library = app.state.library
             app.state.library_search = LibraryPipeline(app.state.runs, app.state.library)
             app.state.runs.library_hook = app.state.library_search
             app.state.runs.library_finalize = app.state.library_search.finalize

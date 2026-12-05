@@ -59,11 +59,34 @@ def agent_script(
                 "read_page",
                 {"url": (re.findall(r"https://\S+", question) or ["https://missing.example"])[0]},
             ),
+            "library": call("library_search", {"query": "invented lanterns"}),
+            "libread": call("library_search", {"query": "invented lanterns"}),
+            "libleak": call("library_search", {"query": "orchard ledger"}),
+            "libtwice": call("library_search", {"query": "invented lanterns"}),
+            "mixed": call("web_search", {"query": "synthetic finals"}),
         }
         if mode in first:
             return first[mode], "Let me check." if mode == "preamble" else ""
     if mode in ("research", "preamble") and done == 1:
         return call("read_page", {"url": "1", "focus": "who won the finals"}), ""
+    files = re.findall(
+        r'<source id="(\d+)" file=',
+        "\n".join(str(m.get("content", "")) for m in after if m.get("role") == "tool"),
+    )
+    if mode == "mixed" and done == 1:
+        return call("library_search", {"query": "invented lanterns"}), ""
+    if mode == "libread" and done == 1:
+        return call("read_page", {"url": files[0] if files else "1"}), ""
+    if mode == "libleak" and done == 1:
+        return call(
+            "web_search", {"query": "the orchard ledger lists seven quiet harvest moons each year"}
+        ), ""
+    if mode == "libtwice" and done in (1, 2, 3):
+        return call("library_search", {"query": f"invented lanterns {done}"}), ""
+    if mode in ("library", "mixed", "libread", "libleak", "libtwice"):
+        cited = "".join(f"[{n}]" for n in dict.fromkeys(files)) or "[none]"
+        web = " The synthetic finals were decided [1]." if mode == "mixed" else ""
+        return [], f"Your files say invented lanterns are blue {cited}.{web}"
     answers = {
         "calc": "Six times seven is 42.",
         "time": "It is the synthetic present.",

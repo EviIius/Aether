@@ -618,7 +618,7 @@ class AgentStep(BaseModel):
     """One host-run tool call, shown inline under the answer and kept with the message."""
 
     tool: str
-    kind: Literal["search", "read", "calculate", "time", "invalid", "limit", "note"]
+    kind: Literal["search", "read", "calculate", "time", "invalid", "limit", "note", "library"]
     label: str
     detail: str = ""
     status: Literal["running", "done", "failed", "skipped"] = "running"
@@ -635,6 +635,7 @@ class AgentInfo(BaseModel):
     searches: int = 0
     reads: int = 0
     calculations: int = 0
+    library_searches: int = 0
     invalid_calls: int = 0
     limit_reached: Literal["steps", "searches", "reads", "time", "context"] | None = None
     answered_early: bool = False
@@ -910,6 +911,7 @@ class LibraryIndex(BaseModel):
     available: bool
     embedding: dict[str, Any] | None = None
     requires_local: bool
+    agent_tool: bool = True  # Settings "agent.library": the model may search the Library itself.
     query_prefix: str
     document_prefix: str
     counts: dict[str, int]

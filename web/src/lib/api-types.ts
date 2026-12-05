@@ -1420,6 +1420,11 @@ export interface components {
              */
             calculations: number;
             /**
+             * Library Searches
+             * @default 0
+             */
+            library_searches: number;
+            /**
              * Invalid Calls
              * @default 0
              */
@@ -1448,7 +1453,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "search" | "read" | "calculate" | "time" | "invalid" | "limit" | "note";
+            kind: "search" | "read" | "calculate" | "time" | "invalid" | "limit" | "note" | "library";
             /** Label */
             label: string;
             /**
@@ -2366,6 +2371,11 @@ export interface components {
             } | null;
             /** Requires Local */
             requires_local: boolean;
+            /**
+             * Agent Tool
+             * @default true
+             */
+            agent_tool: boolean;
             /** Query Prefix */
             query_prefix: string;
             /** Document Prefix */

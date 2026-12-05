@@ -16,7 +16,8 @@ Aether is moving from a local chat app to a personal agent that runs on the Mac 
 - **Done:** one native agent loop on Ollama's `/api/chat` with host-owned read tools (web search, read page, calculator, time), budgets, **Answer now**, inline tool steps and an Activity log. See SPEC §F5.
 - **Done:** a one-tap **Unload chat model and retry** when an image job needs the memory.
 - **Done, pulled forward from P3:** Claude's desktop app, Claude Code, VS Code and Codex can list, search and read transcripts through Aether's MCP server (`make connect-claude`). See SPEC §F6.
-- **Next:** Library search as a tool, and the bake-off on real prompts.
+- **Done:** Library search as an agent tool. With Search off, the model can still look in your files (Settings › Library turns this off).
+- **Next:** the bake-off on real prompts.
 - Permission tiers are enforced in code: read runs freely, write asks first (P2–P3), act comes later.
 
 ## P2 · Everyday use

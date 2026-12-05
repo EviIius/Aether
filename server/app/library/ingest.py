@@ -234,6 +234,7 @@ class Library:
             "available": self.available,
             "embedding": values["library.embedding"],
             "requires_local": values["library.requires_local"],
+            "agent_tool": values["agent.library"],
             "query_prefix": values["library.query_prefix"],
             "document_prefix": values["library.document_prefix"],
             "counts": counts,

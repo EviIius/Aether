@@ -43,6 +43,7 @@ const message = (
     searches: 1,
     reads: 1,
     calculations: 0,
+    library_searches: 0,
     invalid_calls: 0,
     answered_early: false,
     loop_ms: 6400,
@@ -63,7 +64,58 @@ const source: Source = {
   cited: true,
 };
 
+const library = (patch: Partial<AgentStep> = {}) =>
+  step({
+    tool: "library_search",
+    kind: "library",
+    label: "Searched your Library",
+    detail: "synthetic orchard ledger",
+    result: "2 files",
+    ...patch,
+  });
+
 const states: { name: string; message: Message; answer?: boolean }[] = [
+  {
+    name: "Live · searching your Library",
+    message: message(
+      [library({ status: "running", result: "" })],
+      { status: "streaming", content: "" },
+      { tools: ["library_search", "calculate", "current_time"] },
+    ),
+    answer: true,
+  },
+  {
+    name: "Done · your Library only",
+    message: message(
+      [library()],
+      { content: "Your files say the synthetic lanterns are blue [1]." },
+      {
+        tools: ["library_search", "calculate", "current_time"],
+        searches: 0,
+        reads: 0,
+        library_searches: 1,
+        loop_ms: 900,
+      },
+    ),
+  },
+  {
+    name: "Done · web and Library, Library budget used up",
+    message: message(
+      [
+        step({}),
+        read(),
+        library(),
+        library({ detail: "synthetic harvest", result: "No matches" }),
+        library({
+          detail: "synthetic harvest moons",
+          status: "failed",
+          result: "Budget used up",
+        }),
+      ],
+      {},
+      { library_searches: 3 },
+    ),
+  },
   {
     name: "Live · searching, Answer now available",
     message: message([step({ status: "running", result: "" })], {
@@ -179,6 +231,17 @@ export function AgentPreview() {
         <h3 className="mb-2 text-sm">Settings › Activity</h3>
         <ActivityList
           items={[
+            {
+              id: "l1",
+              created_at: "2026-12-04T12:04:00Z",
+              chat_id: "design",
+              chat_title: "Synthetic chat",
+              tool: "library_search",
+              tier: "read",
+              summary: "synthetic orchard ledger",
+              status: "done",
+              ms: 640,
+            },
             {
               id: "m1",
               created_at: "2026-12-04T12:03:00Z",

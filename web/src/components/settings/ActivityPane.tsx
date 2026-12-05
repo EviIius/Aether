@@ -1,6 +1,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import {
+  BookOpen,
   Calculator,
   Clock,
   FileAudio,
@@ -20,6 +21,7 @@ const ICONS: Record<string, typeof Globe> = {
   read_page: FileText,
   calculate: Calculator,
   current_time: Clock,
+  library_search: BookOpen,
   list_recordings: ListMusic,
   search_transcripts: TextSearch,
   read_transcript: FileAudio,
@@ -42,6 +44,8 @@ export function activityLine(item: ActivityItem) {
       return `Calculated ${item.summary}`;
     case "current_time":
       return "Checked the date and time";
+    case "library_search":
+      return `Searched your Library for “${item.summary}”`;
     case "list_recordings":
       return item.summary
         ? `Listed recordings matching “${item.summary}”`

@@ -280,7 +280,9 @@ def main() -> None:
     uv = shutil.which("uv")
     if not uv:
         raise RuntimeError("uv is required.")
-    run([uv, "sync", "--frozen", "--no-dev"], cwd=app / "server")
+    # A developer shell's VIRTUAL_ENV points at the checkout's venv; uv would warn and ignore it.
+    clean = {key: value for key, value in os.environ.items() if key != "VIRTUAL_ENV"}
+    run([uv, "sync", "--frozen", "--no-dev"], cwd=app / "server", env=clean)
     engine = app / "transcribe"
     install_engine(source, engine)
     values = {

@@ -91,3 +91,59 @@ test("an answer without tools offers Search anyway", async ({ page }) => {
     reply.getByRole("button", { name: "Search anyway" }),
   ).toBeVisible();
 });
+
+test("with Search off, the model looks in your Library and cites the file @smoke", async ({
+  page,
+  request,
+}) => {
+  await request.delete("/api/library", { data: { confirmation: "DELETE" } });
+  const conn = (await (await request.get("/api/connections")).json())[0];
+  await request.patch("/api/settings", {
+    data: {
+      "web.default_on": false,
+      "agent.library": true,
+      "library.requires_local": true,
+    },
+  });
+  await request.post("/api/library/embedding", {
+    data: { embedding: { connection_id: conn.id, model_id: "fake-embedding" } },
+  });
+  const document = await (
+    await request.post("/api/library/documents", {
+      multipart: {
+        file: {
+          name: "Invented ledger.md",
+          mimeType: "text/markdown",
+          buffer: Buffer.from("Invented lanterns are blue."),
+        },
+      },
+    })
+  ).json();
+  await expect
+    .poll(
+      async () =>
+        (await (await request.get("/api/library")).json()).documents.find(
+          (d: { id: string }) => d.id === document.id,
+        )?.status,
+    )
+    .toBe("ready");
+  try {
+    await page.goto("/");
+    await page
+      .locator(".composer textarea")
+      .fill("#agent:library What color are invented lanterns?");
+    await page.keyboard.press("Enter");
+    const answer = page
+      .locator("article")
+      .filter({ hasText: "Your files say invented lanterns are blue" });
+    await expect(answer).toBeVisible({ timeout: 20_000 });
+    const activity = answer.getByTestId("agent-activity");
+    await expect(activity).toContainText("Searched your Library");
+    await activity.getByRole("button", { expanded: false }).first().click();
+    await expect(activity.locator('[data-slot="agent-step"]')).toContainText(
+      "Searched your Library for “invented lanterns” · 1 file",
+    );
+  } finally {
+    await request.delete("/api/library", { data: { confirmation: "DELETE" } });
+  }
+});

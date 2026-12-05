@@ -19,6 +19,8 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..errors import AppError
+from ..library.retrieve import retrieve
 from ..schemas import Passage, Source
 from ..search import cache
 from ..search.chunk import chunk
@@ -64,6 +66,14 @@ class CalculateArgs(Arguments):
     )
 
 
+class LibrarySearchArgs(Arguments):
+    query: str = Field(
+        min_length=1,
+        max_length=200,
+        description="What to look for in the user's files, in a few words.",
+    )
+
+
 class NoArgs(Arguments):
     pass
 
@@ -82,7 +92,7 @@ class Outcome:
 class Tool:
     name: str
     tier: Tier
-    kind: Literal["search", "read", "calculate", "time"]
+    kind: Literal["search", "read", "calculate", "time", "library"]
     label: str
     description: str
     arguments: type[Arguments]
@@ -241,6 +251,12 @@ async def read_page(agent: AgentRun, args: ReadPageArgs) -> Outcome:
             return Outcome(
                 "Refused: there is no result with that number.", "refused", "Unknown number"
             )
+        if issued.kind == "document":
+            return Outcome(
+                f"Source [{issued.n}] is from the user's files; its passages are above.",
+                "refused",
+                "A Library source",
+            )
         url = issued.url
     else:
         try:
@@ -354,6 +370,64 @@ async def read_page(agent: AgentRun, args: ReadPageArgs) -> Outcome:
     return Outcome(source_block(source, chosen), detail=source.site_name, sources=[source.n])
 
 
+LIBRARY_TOKENS = 1600  # Passages per Library search, about the size of one page read.
+
+
+def library_block(source: Source, passages: list[Passage]) -> str:
+    attrs = f'id="{source.n}" file="{escape(clean(source.title), quote=True)}" site="Your files"'
+    if source.page_start is not None:
+        pages = str(source.page_start)
+        if source.page_end not in (None, source.page_start):
+            pages += f"-{source.page_end}"
+        attrs += f' pages="{pages}"'
+    text = "\n\n".join(
+        ("Section: " + clean(p.heading) + "\n" if p.heading else "") + clean(p.text)
+        for p in passages
+    )
+    return f"<source {attrs}>\nCitation label: [{source.n}]\n\n{text}\n</source>"
+
+
+async def library_search(agent: AgentRun, args: LibrarySearchArgs) -> Outcome:
+    """Search the user's Library with its local embedding model. Passages never leave the Mac:
+    the tool is only offered to local models (library.requires_local)."""
+    library, values = agent.agent.library, agent.values
+    choice = values.get("library.embedding")
+    if library is None or not library.available or not choice:
+        return Outcome("The Library isn't available right now.", "failed", "Library unavailable")
+    agent.info.library_searches += 1
+    manager = agent.agent.manager
+    try:
+        connection = await library.model(choice, values["library.requires_local"])
+    except AppError:
+        return Outcome("The Library isn't available right now.", "failed", "Library unavailable")
+    adapter = await manager.registry.adapter(choice["connection_id"])
+    conn = choice["connection_id"]
+    if conn not in manager.semaphores:
+        limit = int(connection["max_concurrent"])
+        manager.semaphores[conn] = asyncio.Semaphore(limit)
+        manager.limits[conn] = limit
+    # The answer's own slot is released while tools run, so this can't deadlock.
+    async with manager.semaphores[conn]:
+        found, _ = await retrieve(
+            agent.store, adapter, values, args.query, None, LIBRARY_TOKENS, agent.context.ratio
+        )
+    if not found:
+        return Outcome("Nothing in the user's files matches.", detail="No matches")
+    blocks: list[str] = []
+    numbers: list[int] = []
+    for source in found:
+        issued = await agent.issue_document(source)
+        blocks.append(library_block(issued, source.passages))
+        numbers.append(issued.n)
+        agent.private |= shingles(" ".join(p.text for p in source.passages))
+    files = len(dict.fromkeys(numbers))
+    return Outcome(
+        "\n".join(blocks),
+        detail=f"{files} file{'' if files == 1 else 's'}",
+        sources=list(dict.fromkeys(numbers)),
+    )
+
+
 async def calculate(agent: AgentRun, args: CalculateArgs) -> Outcome:
     agent.info.calculations += 1
     try:
@@ -395,6 +469,17 @@ TOOLS: dict[str, Tool] = {
             lambda args: args.url,
         ),
         Tool(
+            "library_search",
+            "read",
+            "library",
+            "Searched your Library",
+            "Search the user's own files (their Library). Returns numbered passages from the "
+            "most relevant files.",
+            LibrarySearchArgs,
+            library_search,
+            lambda args: args.query,
+        ),
+        Tool(
             "calculate",
             "read",
             "calculate",
@@ -418,3 +503,5 @@ TOOLS: dict[str, Tool] = {
 }
 
 WEB_TOOLS = ["web_search", "read_page", "calculate", "current_time"]
+# The order tools are offered in; a web-only set keeps P1's exact order and payload.
+ORDER = ["web_search", "read_page", "library_search", "calculate", "current_time"]

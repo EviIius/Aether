@@ -71,6 +71,13 @@ WHERE {condition}
 COLUMNS = ("best", "filename", "chat_title")
 ESC = "'\\'"
 LATEST = {"", "latest", "last", "newest", "most recent"}
+# A recording time in a file name: 2026-12-03_150214_000, 20261203-150214,
+# "2026-12-03 at 3.02.14 PM", or a bare 2026-12-03.
+STAMP = re.compile(
+    r"(?<!\d)(20\d\d)[-_.]?(0[1-9]|1[0-2])[-_.]?(0[1-9]|[12]\d|3[01])"
+    r"(?:(?:[ _T-]+|\s+at\s+)([01]?\d|2[0-3])[.:_-]?([0-5]\d)(?:[.:_-]?([0-5]\d))?"
+    r"(?:\s*([AaPp][Mm]))?)?(?!\d)"
+)
 
 
 class Refusal(Exception):
@@ -96,10 +103,21 @@ class Recording:
     cleaned: bool
     split: bool
     chat_title: str | None
+    recorded: datetime | None = None  # From the file name, in the Mac's local time.
+    exact: bool = False  # The file name gave a time of day, not just a date.
 
     @property
     def title(self) -> str:
         return plain(PurePosixPath(self.filename).stem) or "Recording"
+
+    @property
+    def added(self) -> datetime:
+        return local(self.created_at)
+
+    @property
+    def moment(self) -> datetime:
+        """When it happened: recorded if the file name says, otherwise added."""
+        return self.recorded or self.added
 
     @property
     def ready(self) -> bool:
@@ -118,6 +136,35 @@ def when(moment: datetime) -> str:
     hour = moment.hour % 12 or 12
     meridiem = "AM" if moment.hour < 12 else "PM"
     return f"{moment:%a} {moment.day} {moment:%b %Y}, {hour}:{moment:%M} {meridiem}"
+
+
+def day(moment: datetime) -> str:
+    return f"{moment:%a} {moment.day} {moment:%b %Y}"
+
+
+def recorded_at(filename: str, added: datetime) -> tuple[datetime, bool] | None:
+    """The recording time a file name carries, if it's plausible (not after it was added)."""
+    match = STAMP.search(PurePosixPath(filename).stem)
+    if not match:
+        return None
+    year, month, date_, hour, minute, second, meridiem = match.groups()
+    try:
+        if hour is None:
+            moment = datetime(int(year), int(month), int(date_), 12).astimezone()
+        else:
+            clock_hour = int(hour)
+            if meridiem:
+                if not 1 <= clock_hour <= 12:
+                    return None
+                clock_hour = clock_hour % 12 + (12 if meridiem.lower() == "pm" else 0)
+            moment = datetime(
+                int(year), int(month), int(date_), clock_hour, int(minute), int(second or 0)
+            ).astimezone()
+    except ValueError:
+        return None
+    if moment > added + timedelta(days=1):
+        return None
+    return moment, hour is not None
 
 
 def length(seconds: float | None) -> str:
@@ -159,6 +206,7 @@ async def recordings(store: Store) -> list[Recording]:
         cleanup = json.loads(row["cleanup_json"] or "{}") if cleaned else {}
         model = cleanup.get("model") if isinstance(cleanup, dict) else None
         cleaned_by = plain(model.get("display_name")) if isinstance(model, dict) else ""
+        stamp = recorded_at(row["filename"], local(row["created_at"]))
         result.append(
             Recording(
                 id=row["id"],
@@ -171,13 +219,23 @@ async def recordings(store: Store) -> list[Recording]:
                 cleaned=cleaned,
                 split=row["channels"] == "split",
                 chat_title=plain(row["chat_title"]) or None,
+                recorded=stamp[0] if stamp else None,
+                exact=stamp[1] if stamp else False,
             )
         )
+    result.sort(key=lambda r: r.moment, reverse=True)  # Stable: ties keep the newest added.
     return result
 
 
 def facts(recording: Recording) -> str:
-    parts = [when(local(recording.created_at))]
+    added = recording.added
+    if recording.recorded is None:
+        parts = [f"added {when(added)}"]
+    else:
+        stamp = when(recording.recorded) if recording.exact else day(recording.recorded)
+        parts = [f"recorded {stamp}"]
+        if not recording.exact or abs(recording.recorded - added) > timedelta(hours=1):
+            parts.append(f"added {when(added)}")
     if recording.duration:
         parts.append(length(recording.duration))
     if recording.ready:
@@ -210,8 +268,8 @@ async def listing(
         r
         for r in everything
         if all(w in r.haystack() for w in words)
-        and (start is None or local(r.created_at) >= start)
-        and (end is None or local(r.created_at) < end)
+        and (start is None or r.moment >= start)
+        and (end is None or r.moment < end)
     ]
     now = datetime.now().astimezone()
     if not everything:
@@ -221,8 +279,9 @@ async def listing(
     shown = found[:limit]
     filtered = " that match" if words or start or end else ""
     lines = [
-        f"{len(shown)} of {len(found)} recordings{filtered}, newest first. "
-        f"Times are the Mac's local time (now {when(now)})."
+        f"{len(shown)} of {len(found)} recordings{filtered}, newest first. Times are the "
+        f"Mac's local time (now {when(now)}); “recorded” comes from the file name, “added” is "
+        "when it reached Aether."
     ]
     for number, recording in enumerate(shown, 1):
         lines += entry(number, recording)
@@ -297,7 +356,7 @@ async def search(store: Store, query: str, limit: int) -> str:
         hits = sum(folded.count(t) for t in terms)
         titled = all(t in label for t in terms)
         pattern = phrase_pattern if phrases and phrase_pattern else terms_pattern
-        rank = (present == len(terms), phrases, present, titled, hits, recording.created_at)
+        rank = (present == len(terms), phrases, present, titled, hits, recording.moment)
         scored.append((rank, recording, phrases or hits, excerpts(text, pattern)))
     scored.sort(key=lambda item: item[0], reverse=True)
     complete = [item for item in scored if item[0][0]][:limit]
@@ -446,7 +505,8 @@ async def reading(
                 )
         else:
             notes.append("This transcript has no timestamps.")
-    header = [f"# {recording.title}", f"Recorded {facts(recording)} · id {recording.id}"]
+    summary = facts(recording)
+    header = [f"# {recording.title}", f"{summary[:1].upper()}{summary[1:]} · id {recording.id}"]
     if recording.chat_title:
         header.append(f"Chat: {recording.chat_title}")
     header.append(f"Version: {label}.")

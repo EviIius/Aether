@@ -107,11 +107,14 @@ export function workingPhase(
       read: "Reading a page",
       calculate: "Calculating",
       time: "Checking the time",
+      library: "Searching your Library",
     };
     const label = (running && labels[running.kind]) || "Working";
     return {
       kind:
-        running?.kind === "search" || running?.kind === "read"
+        running?.kind === "search" ||
+        running?.kind === "read" ||
+        running?.kind === "library"
           ? "search"
           : "working",
       label,

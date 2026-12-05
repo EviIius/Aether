@@ -23,6 +23,8 @@ from pydantic import ValidationError
 
 from ..db import activity, messages
 from ..db.connections import now
+from ..errors import AppError
+from ..library.privacy import guard
 from ..providers.base import ChatRequest, ProviderMessage, ToolCall
 from ..schemas import (
     AgentInfo,
@@ -38,9 +40,10 @@ from ..search import citations
 from ..search.fixtures import Fixtures
 from ..search.merge import canonical
 from . import prompt
-from .tools import NUMBER, TOOLS, WEB_TOOLS, Outcome, private_text
+from .tools import NUMBER, ORDER, TOOLS, WEB_TOOLS, Outcome, private_text
 
 if TYPE_CHECKING:
+    from ..library.ingest import Library
     from ..runs.context import Context
     from ..runs.manager import Run, RunManager
 
@@ -51,6 +54,7 @@ class Budgets:
     searches: int = 4
     reads: int = 6
     calculations: int = 8
+    library: int = 3
     seconds: float = 180
     context: float = 0.7
     calls_per_step: int = 6
@@ -95,6 +99,21 @@ class Agent:
     ) -> None:
         self.manager, self.store, self.fixtures = manager, manager.store, fixtures
         self.budgets = budgets or Budgets()
+        self.library: Library | None = None  # Set once the Library service has started.
+
+    async def library_ready(self, model: ModelInfo, values: dict[str, Any]) -> bool:
+        """The Library tool needs ready files, an embedding model and, by default, a model
+        running on this Mac: Library text never goes to a remote model."""
+        if not values.get("agent.library", True) or not values.get("library.embedding"):
+            return False
+        if self.library is None or not self.library.available:
+            return False
+        try:
+            await guard(self.store, model.connection_id, values)
+        except AppError:
+            return False
+        row = await self.store.one("SELECT id FROM library_documents WHERE status='ready' LIMIT 1")
+        return row is not None
 
     def offer(
         self,
@@ -103,16 +122,21 @@ class Agent:
         context: Context,
         values: dict[str, Any],
         force_web: bool,
+        library: bool = False,
     ) -> list[str]:
         """Which tools this answer may use. Empty means today's single-shot path."""
         if not values.get("agent.enabled", True) or not model.tools or not model.chat_capable:
             return []
-        # Recording chats keep their unchanged path; Library keeps its own pipeline for now.
+        # Recording chats keep their unchanged path; Library chats keep their own pipeline.
         if context.has_recording or chat.library_enabled:
             return []
-        if not (chat.web_enabled or force_web):
+        web = chat.web_enabled or force_web
+        if not web and not library:
             return []
-        return list(WEB_TOOLS)
+        names = set(WEB_TOOLS if web else ["calculate", "current_time"])
+        if library:
+            names.add("library_search")
+        return [name for name in ORDER if name in names]
 
     async def __call__(
         self,
@@ -133,7 +157,9 @@ class Agent:
         if not run.message.agent:
             return
         rows = await self.store.rows(
-            "SELECT n,kind FROM message_sources WHERE message_id=?", (run.message.id,)
+            "SELECT n FROM message_sources WHERE message_id=? "
+            "UNION ALL SELECT n FROM message_library_sources WHERE message_id=?",
+            (run.message.id, run.message.id),
         )
         if not rows:
             return
@@ -143,10 +169,11 @@ class Agent:
         await self.store.batch(
             [
                 (
-                    "UPDATE message_sources SET cited=1 WHERE message_id=? AND n=?",
+                    f"UPDATE {table} SET cited=1 WHERE message_id=? AND n=?",
                     (run.message.id, n),
                 )
                 for n in ids
+                for table in ("message_sources", "message_library_sources")
             ]
             + [
                 (
@@ -184,7 +211,8 @@ class AgentRun:
         self.info = AgentInfo(tools=names)
         run.message.agent = self.info
         self.by_url: dict[str, Source] = {}
-        self.by_number: dict[int, Source] = {}
+        self.by_document: dict[str, Source] = {}
+        self.by_number: dict[int, Source] = {}  # Web and Library sources share one numbering.
         self.freshness: dict[str, str] = {}
         self.read: set[str] = set()
         self.failed: dict[str, str] = {}
@@ -247,7 +275,7 @@ class AgentRun:
             return existing
         domain = urlsplit(url).hostname or ""
         source = Source(
-            n=len(self.by_url) + 1,
+            n=len(self.by_number) + 1,
             url=url,
             title=title or domain or url,
             site_name=site or domain,
@@ -275,6 +303,52 @@ class AgentRun:
         self.sources_changed = True
         return source
 
+    async def issue_document(self, found: Source) -> Source:
+        """Number a Library file the first time a search returns it; later searches add
+        passages to the same number."""
+        key = found.document_id or found.title
+        existing = self.by_document.get(key)
+        if existing:
+            existing.passages += [p for p in found.passages if p not in existing.passages]
+            starts = [v for v in (existing.page_start, found.page_start) if v is not None]
+            ends = [v for v in (existing.page_end, found.page_end) if v is not None]
+            existing.page_start = min(starts) if starts else None
+            existing.page_end = max(ends) if ends else None
+            await self.store.execute(
+                "UPDATE message_library_sources SET page_start=?,page_end=?,passages_json=? "
+                "WHERE message_id=? AND n=?",
+                (
+                    existing.page_start,
+                    existing.page_end,
+                    json.dumps([p.model_dump() for p in existing.passages]),
+                    self.run.message.id,
+                    existing.n,
+                ),
+            )
+            self.sources_changed = True
+            return existing
+        source = found.model_copy(
+            update={"n": len(self.by_number) + 1, "cited": False, "passages": list(found.passages)}
+        )
+        await self.store.execute(
+            "INSERT INTO message_library_sources(message_id,n,document_id,filename,page_start,"
+            "page_end,passages_json) VALUES (?,?,(SELECT id FROM library_documents WHERE id=?),"
+            "?,?,?,?)",
+            (
+                self.run.message.id,
+                source.n,
+                source.document_id,
+                source.title,
+                source.page_start,
+                source.page_end,
+                json.dumps([p.model_dump() for p in source.passages]),
+            ),
+        )
+        self.by_document[key] = source
+        self.by_number[source.n] = source
+        self.sources_changed = True
+        return source
+
     # Loop ----------------------------------------------------------------------------
 
     def tokens(self, loop: ChatRequest) -> int:
@@ -297,7 +371,7 @@ class AgentRun:
             self.request.reasoning,
             tools=[TOOLS[name].schema() for name in self.names],
         )
-        loop.messages[0].content += "\n\n" + prompt.PROMPT
+        loop.messages[0].content += "\n\n" + prompt.build(self.names)
         if force_web:
             loop.messages[0].content += "\n" + prompt.SEARCH_FIRST
         window = self.request.context_length or 8192
@@ -392,10 +466,13 @@ class AgentRun:
 
     def footer(self, left: int) -> str:
         b = self.budgets
-        return (
-            f"Budget used: {self.info.searches} of {b.searches} searches, "
-            f"{self.info.reads} of {b.reads} page reads. Steps left: {left}."
-        )
+        used = []
+        if "web_search" in self.names:
+            used.append(f"{self.info.searches} of {b.searches} searches")
+            used.append(f"{self.info.reads} of {b.reads} page reads")
+        if "library_search" in self.names:
+            used.append(f"{self.info.library_searches} of {b.library} Library searches")
+        return f"Budget used: {', '.join(used)}. Steps left: {left}."
 
     def wrap(self, name: str, outcome: Outcome, left: int) -> str:
         return (
@@ -442,7 +519,7 @@ class AgentRun:
         await messages.save(self.store, self.run.message)
         data: dict[str, Any] = {"index": self.info.steps.index(step), "step": step.model_dump()}
         if self.sources_changed:
-            data["sources"] = [s.model_dump() for s in self.by_url.values()]
+            data["sources"] = [self.by_number[n].model_dump() for n in sorted(self.by_number)]
             self.sources_changed = False
         await self.run.emit("tool.finished", data)
         await activity.record(
@@ -499,6 +576,7 @@ class AgentRun:
             "search": ("searches", self.info.searches, self.budgets.searches),
             "read": ("reads", self.info.reads, self.budgets.reads),
             "calculate": (None, self.info.calculations, self.budgets.calculations),
+            "library": (None, self.info.library_searches, self.budgets.library),
         }.get(tool.kind)
         if limit and limit[1] >= limit[2]:
             if limit[0]:

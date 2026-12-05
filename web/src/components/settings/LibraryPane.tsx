@@ -179,6 +179,25 @@ export function LibraryView({
         />
         Only send library text to local models
       </label>
+      <label className="flex min-h-11 items-start gap-3 text-sm">
+        <Switch
+          className="mt-1"
+          aria-label="Let the model look in your Library on its own"
+          checked={data.agent_tool !== false}
+          disabled={busy}
+          onCheckedChange={(v) =>
+            void mutate("/settings", { "agent.library": v }, "PATCH")
+          }
+        />
+        <span>
+          Let the model look in your Library on its own
+          <small className="block text-xs text-fg-3">
+            Models that use tools can search these files when a question needs
+            them, in any chat, and cite what they find. Each search is listed in
+            Activity.
+          </small>
+        </span>
+      </label>
       <p className="text-sm text-fg-3">
         Turn on Library beside Web search in the composer to answer from these
         files with citations. Library turns off web search for that message.

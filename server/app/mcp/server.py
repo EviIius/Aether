@@ -168,9 +168,10 @@ TOOLS: list[dict[str, Any]] = [
         "name": "list_recordings",
         "title": "List recordings",
         "description": (
-            "List the user's recordings in Aether, newest first, with each one's date, length "
-            "and transcript status. Use it to find a recording by date or title, then call "
-            "read_transcript with its id. Times are the Mac's local time."
+            "List the user's recordings in Aether, newest first, with when each was recorded "
+            "(from its file name, when that has a date) and added, its length and transcript "
+            "status. Use it to find a recording by date or title, then call read_transcript with "
+            "its id. Times are the Mac's local time."
         ),
         "inputSchema": {
             "type": "object",
@@ -405,7 +406,7 @@ def resource(recording: catalog.Recording) -> dict[str, Any]:
     return {
         "uri": URI_PREFIX + recording.id + URI_SUFFIX,
         "name": recording.title,
-        "title": f"{recording.title} · {catalog.when(catalog.local(recording.created_at))}",
+        "title": f"{recording.title} · {catalog.when(recording.moment)}",
         "description": "Transcript · " + catalog.facts(recording),
         "mimeType": "text/plain",
         "annotations": {"lastModified": recording.created_at},

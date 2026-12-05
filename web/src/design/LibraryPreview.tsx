@@ -80,6 +80,7 @@ export function LibraryPreview() {
         ? null
         : { connection_id: "fake", model_id: "fake-embedding", dim: 8 },
     requires_local: true,
+    agent_tool: true,
     query_prefix: "",
     document_prefix: "",
     bytes: state === "Empty" ? 0 : document.bytes,

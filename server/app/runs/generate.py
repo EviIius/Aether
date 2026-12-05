@@ -166,7 +166,14 @@ async def generate(
             chat = await chats.chat(manager.store, run.message.chat_id)
             values = await settings.get(manager.store)
             tools = (
-                manager.agent.offer(model, chat, context, values, force_web)
+                manager.agent.offer(
+                    model,
+                    chat,
+                    context,
+                    values,
+                    force_web,
+                    await manager.agent.library_ready(model, values),
+                )
                 if manager.agent
                 else []
             )

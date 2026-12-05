@@ -168,6 +168,7 @@ export function attachRun(
             searches: 0,
             reads: 0,
             calculations: 0,
+            library_searches: 0,
             invalid_calls: 0,
             answered_early: false,
             loop_ms: 0,

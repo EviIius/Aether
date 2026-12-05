@@ -446,7 +446,7 @@ async def test_read_transcript(mcp_app: tuple[FastAPI, httpx.AsyncClient]) -> No
     _, client = mcp_app
     best = text(await tool(client, "read_transcript", {"recording_id": "a" * 32}))
     header, body = best.split("\n\n", 1)
-    assert header.startswith("# Team sync\nRecorded ") and "Chat: Weekly planning" in header
+    assert header.startswith("# Team sync\nAdded ") and "Chat: Weekly planning" in header
     assert "Version: best: cleaned up by Qwen Test." in header
     assert "Spell these names and terms exactly as written: ZORBEX, QUILLON, Avery." in header
     assert body.startswith("We reviewed the orchard storage plan.\n\nAvery owns")
@@ -487,6 +487,58 @@ async def test_read_transcript(mcp_app: tuple[FastAPI, httpx.AsyncClient]) -> No
     activity = (await client.get("/api/activity?limit=200")).json()["items"]
     reads = [i for i in activity if i["tool"] == "read_transcript" and i["status"] == "done"]
     assert reads[0]["summary"] == "Long lecture" and reads[0]["detail"] == "part 3 of 3"
+
+
+async def test_recorded_time_from_file_names(mcp_app: tuple[FastAPI, httpx.AsyncClient]) -> None:
+    app, client = mcp_app
+    added = catalog.local("2026-12-05T00:34:00+00:00")
+    found = catalog.recorded_at("2026-12-03_150214_000.m4a", added)
+    assert found and found[1] and found[0].strftime("%Y-%m-%d %H:%M:%S") == "2026-12-03 15:02:14"
+    for name, expected in (
+        ("20261203-150214.wav", "2026-12-03 15:02"),
+        ("Screen Recording 2026-12-03 at 3.02.14 PM.m4a", "2026-12-03 15:02"),
+        ("Standup 2026.12.01.m4a", "2026-12-01 12:00"),
+        ("2026-12-03 12.05 AM call.m4a", "2026-12-03 00:05"),
+    ):
+        stamp = catalog.recorded_at(name, added)
+        assert stamp and stamp[0].strftime("%Y-%m-%d %H:%M") == expected, name
+    for name in (
+        "Team sync.m4a",
+        "2026-13-01.m4a",
+        "2026-12-03 13.05 PM.m4a",
+        "2027-01-01.m4a",
+        "x120261203.m4a",
+        "2026-02-30 call.m4a",
+    ):
+        assert catalog.recorded_at(name, added) is None, name
+    await seed(
+        app,
+        [
+            {
+                "id": "f" * 32,
+                "filename": "2026-11-29_091500_000.m4a",
+                "created_at": "2026-12-04T23:59:00+00:00",
+                "chat": None,
+                "status": "ready",
+                "duration": 600.0,
+                "text": "Recorded last week, added tonight.",
+            }
+        ],
+    )
+    listed = text(await tool(client, "list_recordings"))
+    # Sorted by when it was recorded: after Dec 3, before the older uploads.
+    line = next(row for row in listed.splitlines() if row.startswith("4. 2026-11-29_091500_000"))
+    assert "— recorded Sun 29 Nov 2026, 9:15 AM · added " in line
+    assert "“recorded” comes from the file name" in listed
+    week = text(
+        await tool(client, "list_recordings", {"since": "2026-11-29", "until": "2026-11-29"})
+    )
+    assert week.startswith("1 of 1") and "091500" in week
+    read = text(await tool(client, "read_transcript", {"recording_id": "f" * 32}))
+    assert "\nRecorded Sun 29 Nov 2026, 9:15 AM · added " in read
+    resources = (await modern(client, "resources/list")).json()["result"]["resources"]
+    titles = [r["title"] for r in resources]
+    assert titles[2] == "2026-11-29_091500_000 · Sun 29 Nov 2026, 9:15 AM"
 
 
 def test_split_and_format_helpers() -> None:

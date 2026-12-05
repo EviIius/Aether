@@ -164,7 +164,8 @@ class Pipeline:
         )
 
     async def finalize(self, run: Run) -> None:
-        if not run.message.library or run.message.library.status != "used":
+        # Agent answers number Library and web sources together; the agent finalizes them.
+        if run.message.agent or not run.message.library or run.message.library.status != "used":
             return
         row = await self.store.one(
             "SELECT count(*) AS n FROM message_library_sources WHERE message_id=?",
