@@ -36,7 +36,7 @@ The browser tests run their own fake app on 127.0.0.1:18787 and a fake model run
 ## Using it
 
 - **Models:** choose a model in the picker; **Load** also selects it. Filters use the capabilities Ollama reports (vision, reasoning, tools). Sampling controls left at **Model default** are not sent.
-- **Web search:** uses the configured free providers, with Ollama Search preferred when its key is saved in Settings → Search. Keys stay in the local database. Chats that contain a recording don't search the web unless you allow it.
+- **Web search:** asks the first two working services in Settings → Search (Ollama Search when its key is saved, then SearXNG, Exa, DuckDuckGo and Brave) and blends their results. When a site blocks Aether, Ollama or Exa can read that page instead; that's only ever for pages from search results, never links you paste, and there's a switch for it. Each service shows why it isn't working, with the error code. Keys stay in the local database. Chats that contain a recording don't search the web unless you allow it.
 - **Shortcuts:** ⌘/Ctrl+K opens chat search and actions; ⌘/Ctrl+/ lists every shortcut.
 - **Images:** use **Create image** or **Edit photo** from the composer's Tools menu. The **Images** page holds the gallery, PNG export and storage controls.
 

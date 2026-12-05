@@ -257,6 +257,9 @@ class AgentRun:
         latest = next((m for m in reversed(request.messages) if m.role == "user"), None)
         self.question = FILE_BLOCKS.sub("", latest.content).strip() if latest else ""
         self.allowed: set[str] = set()
+        # Addresses a search service returned in this answer. Only these may go to a reader
+        # service when the Mac can't read them; links the user typed are read directly only.
+        self.found: set[str] = set()
         # Only the user's own words authorize links, never files, tool results or answers.
         for message in request.messages:
             if message.role != "user":

@@ -33,7 +33,7 @@ test("the model searches, reads and cites, with each step listed @smoke", async 
     page.getByRole("button", { name: "Choose model" }),
   ).toContainText("fake-tools");
   await page.locator(".composer textarea").fill("Who won the 2021 NBA Finals?");
-  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Send message" }).click();
   const answer = page.locator("article").filter({
     hasText: "Synthetic agent answer",
   });
@@ -68,7 +68,7 @@ test("turning the agent off keeps one search before the answer", async ({
   await request.patch("/api/settings", { data: { "agent.enabled": false } });
   await page.goto("/");
   await page.locator(".composer textarea").fill("Who won the 2021 NBA Finals?");
-  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Send message" }).click();
   await expect(
     page.locator("article").filter({ hasText: "Synthetic web answer" }),
   ).toBeVisible({ timeout: 20_000 });
@@ -79,7 +79,7 @@ test("turning the agent off keeps one search before the answer", async ({
 test("an answer without tools offers Search anyway", async ({ page }) => {
   await page.goto("/");
   await page.locator(".composer textarea").fill("#agent:direct hello");
-  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Send message" }).click();
   const reply = page
     .locator("article")
     .filter({ hasText: "Synthetic direct answer without tools." });
@@ -132,7 +132,7 @@ test("with Search off, the model looks in your Library and cites the file @smoke
     await page
       .locator(".composer textarea")
       .fill("#agent:library What color are invented lanterns?");
-    await page.keyboard.press("Enter");
+    await page.getByRole("button", { name: "Send message" }).click();
     const answer = page
       .locator("article")
       .filter({ hasText: "Your files say invented lanterns are blue" });

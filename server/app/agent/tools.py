@@ -25,6 +25,7 @@ from ..mcp import catalog
 from ..schemas import Passage, Source
 from ..search import cache
 from ..search.chunk import chunk
+from ..search.extract import Page
 from ..search.merge import canonical, merge
 from ..search.providers import Providers
 from ..search.rank import rank
@@ -221,10 +222,12 @@ async def web_search(agent: AgentRun, args: WebSearchArgs) -> Outcome:
     if not results:
         reason = "; ".join(errors)[:160] if errors else "no results"
         return Outcome(f"No results ({reason}).", "failed", "No results")
+    readers = Providers(agent.store, values, agent.fixtures).readers()
     blocks: list[str] = []
     numbers: list[int] = []
     for result in results:
         agent.allowed.add(result.url)
+        agent.found.add(result.url)
         agent.freshness[result.url] = args.freshness
         passage = Passage(source_url=result.url, ord=0, text=result.snippet or result.title)
         source = await agent.issue(
@@ -237,7 +240,7 @@ async def web_search(agent: AgentRun, args: WebSearchArgs) -> Outcome:
         )
         numbers.append(source.n)
         block = source_block(source, [passage])
-        if blocks_readers(result.url):
+        if blocks_readers(result.url) and not readers:
             block = block.replace("\nCitation label:", ' readable="no"\nCitation label:', 1)
             block = block.replace(
                 "</source>",
@@ -281,6 +284,20 @@ UNREADABLE = {
     "Private hosts are not allowed",
     "Private or unroutable addresses are not allowed",
 }
+
+
+def failure(exc: Exception) -> str:
+    """Why the Mac couldn't read a page, with the site's status code when there is one."""
+    text = str(exc)
+    if text in BLOCKING:
+        return "Blocks automated readers"
+    if isinstance(exc, (TimeoutError, socket.timeout)) or "timed out" in text:
+        return "Timed out"
+    if text == "too large":
+        return "Page too large"
+    if text.startswith("HTTP ") and text[5:].isdigit():
+        return f"Couldn't read the page ({text})"
+    return "Couldn't read the page"
 
 
 def page_budget(agent: AgentRun) -> int:
@@ -330,7 +347,11 @@ async def read_page(agent: AgentRun, args: ReadPageArgs) -> Outcome:
             "failed",
             agent.failed[url],
         )
-    if blocks_readers(url):
+    values = agent.values
+    service = Providers(agent.store, values, agent.fixtures)
+    # A reader service only ever sees addresses a search service returned in this answer.
+    readers = service.readers() if url in agent.found else []
+    if blocks_readers(url) and not readers:
         return Outcome(
             f"Refused: {site(url)} blocks automated reading. Rely on its snippet or read "
             "another result.",
@@ -338,28 +359,35 @@ async def read_page(agent: AgentRun, args: ReadPageArgs) -> Outcome:
             "Blocks automated readers",
         )
     agent.info.reads += 1
-    values = agent.values
+    freshness = agent.freshness.get(url, "any")
+    page: Page | None = None
+    refused = False
+    reason = via = ""
     try:
-        page = await cache.read(
-            agent.store,
-            url,
-            int(values["web.page_cache_days"]),
-            agent.fixtures,
-            agent.freshness.get(url, "any"),
-        )
+        if blocks_readers(url):
+            # This site refused the Mac's reader recently: don't ask it again.
+            page = await cache.lookup(agent.store, url, agent.fixtures, freshness)
+            reason = "Blocks automated readers"
+        else:
+            page = await cache.read(
+                agent.store, url, int(values["web.page_cache_days"]), agent.fixtures, freshness
+            )
     except asyncio.CancelledError:
         raise
     except Exception as exc:
         refused = str(exc) in UNREADABLE
-        if str(exc) in BLOCKING:
+        reason = failure(exc)
+        if reason == "Blocks automated readers":
             _blocked[site(url)] = monotonic() + BLOCK_SECONDS
-            reason = "Blocks automated readers"
-        elif isinstance(exc, (TimeoutError, socket.timeout)) or "timed out" in str(exc):
-            reason = "Timed out"
-        elif str(exc) == "too large":
-            reason = "Page too large"
-        else:
-            reason = "Couldn't read the page"
+    if page is None and readers and not refused:
+        try:
+            page, via = await service.read(url)
+            await cache.remember(agent.store, url, page, int(values["web.page_cache_days"]))
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            reason += " · " + str(exc)[:120]
+    if page is None:
         agent.failed[url] = reason
         await agent.store.execute(
             "INSERT OR REPLACE INTO web_reads VALUES (?,?,?,?,?,?)",
@@ -374,16 +402,16 @@ async def read_page(agent: AgentRun, args: ReadPageArgs) -> Outcome:
         )
         if refused:
             return Outcome("Page refused: not a public address.", "refused", "Not public")
-        if reason == "Blocks automated readers":
+        if reason.startswith("Blocks automated readers"):
             return Outcome(
                 f"Page unavailable: {site(url)} blocks automated reading. Don't try other "
                 "pages from this site; read another result.",
                 "failed",
                 reason,
             )
-        return Outcome(
-            f"Page unavailable ({reason.lower()}). Try another result.", "failed", reason
-        )
+        # The model gets the plain reason; the step and Activity keep the status code.
+        plain = reason.split(" · ")[0].split(" (")[0].lower()
+        return Outcome(f"Page unavailable ({plain}). Try another result.", "failed", reason)
     passages = await asyncio.to_thread(chunk, url, page.text)
     question = args.focus.strip() or agent.question
     ranked = rank(passages, question, [url]) if passages else []
@@ -414,7 +442,8 @@ async def read_page(agent: AgentRun, args: ReadPageArgs) -> Outcome:
     )
     if not chosen:
         return Outcome("The page has no readable text.", "failed", "No readable text")
-    return Outcome(source_block(source, chosen), detail=source.site_name, sources=[source.n])
+    detail = source.site_name + (f" · read through {via}" if via else "")
+    return Outcome(source_block(source, chosen), detail=detail, sources=[source.n])
 
 
 LIBRARY_TOKENS = 1600  # Passages per Library search, about the size of one page read.

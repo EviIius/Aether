@@ -15,7 +15,7 @@ from app.agent.tools import TOOLS, clean, shingles
 from app.providers.base import ChatRequest, ProviderMessage
 from app.providers.ollama import Ollama
 from app.schemas import SearchResult
-from app.search import cache
+from app.search import cache, providers
 from app.search.extract import Page
 from app.search.providers import Providers
 from tests.test_chat import chat_app, finish  # noqa: F401
@@ -34,6 +34,8 @@ def web(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     queries: list[str] = []
 
     async def request(self: Providers, provider: str, q: str, f: str) -> list[SearchResult]:
+        if provider != "exa":  # One synthetic service answers; blending asks the rest too.
+            raise ValueError(provider + " is off in tests")
         queries.append(q)
         return [
             SearchResult(
@@ -463,6 +465,7 @@ async def test_sites_that_block_readers_are_remembered(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     app, client, runtime = chat_app
+    await client.patch("/api/settings", json={"web.reader_fallback": False})
     fetches: list[str] = []
 
     async def blocked(store: Any, url: str, *args: Any) -> Page:
@@ -496,7 +499,8 @@ async def test_sites_that_block_readers_are_remembered(
     [
         (TimeoutError("timed out"), "Timed out"),
         (ValueError("too large"), "Page too large"),
-        (ValueError("HTTP 500"), "Couldn't read the page"),
+        (ValueError("HTTP 500"), "Couldn't read the page (HTTP 500)"),
+        (ValueError("certificate verify failed"), "Couldn't read the page"),
     ],
 )
 async def test_read_failures_say_why(
@@ -507,6 +511,7 @@ async def test_read_failures_say_why(
     reason: str,
 ) -> None:
     app, client, runtime = chat_app
+    await client.patch("/api/settings", json={"web.reader_fallback": False})
 
     async def failing(*args: Any, **kwargs: Any) -> Page:
         raise error
@@ -514,12 +519,100 @@ async def test_read_failures_say_why(
     monkeypatch.setattr(cache, "read", failing)
     run = await finish(app, await ask(client, "Who won the 2021 NBA Finals?"))
     agent = run.message.agent
-    assert agent and agent.steps[1].result == reason
+    assert agent and agent.steps[1].result == reason  # The step keeps the status code...
     assert tools._blocked == {}
-    assert (
-        f"Page unavailable ({reason.lower()})"
-        in model_calls(runtime)[-1]["messages"][-1]["content"]
+    plain = reason.split(" (")[0].lower()  # ...the model gets the plain reason.
+    assert f"Page unavailable ({plain})" in model_calls(runtime)[-1]["messages"][-1]["content"]
+
+
+async def test_blocked_pages_are_read_through_a_reader_service(
+    chat_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],  # noqa: F811
+    web: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app, client, runtime = chat_app
+    fetches: list[str] = []
+    reads: list[str] = []
+
+    async def blocked(store: Any, url: str, *args: Any) -> Page:
+        fetches.append(url)
+        raise ValueError("HTTP 403")
+
+    async def reader(url: str) -> Page:
+        reads.append(url)
+        return Page(url, "NBA Finals 2021", "", None, PAGE_TEXT)
+
+    monkeypatch.setattr(cache, "read", blocked)
+    monkeypatch.setattr(providers, "exa_read", reader)
+    run = await finish(app, await ask(client, "Who won the 2021 NBA Finals?"))
+    agent = run.message.agent
+    assert agent and agent.steps[1].status == "done"
+    assert agent.steps[1].result.endswith("read through Exa")
+    assert fetches == reads == ["https://example.org/2021"]
+    assert "Milwaukee Bucks defeated" in model_calls(runtime)[-1]["messages"][-1]["content"]
+    detail = (await client.get("/api/chats/" + run.message.chat_id)).json()
+    assert [s["kind"] for s in detail["sources"][run.message.id]] == ["page"]
+
+    # The site is remembered as blocking the Mac, and the copy the reader got is kept:
+    # the next answer reads it from the cache and nothing goes out at all.
+    run = await finish(app, await ask(client, "Who won the 2021 NBA Finals?"))
+    agent = run.message.agent
+    assert agent and agent.steps[1].status == "done"
+    assert fetches == reads == ["https://example.org/2021"]
+    search_result = model_calls(runtime)[-2]["messages"][-1]["content"]
+    assert 'readable="no"' not in search_result
+
+
+async def test_links_the_user_typed_never_go_to_a_reader_service(
+    chat_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],  # noqa: F811
+    web: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app, client, runtime = chat_app
+    reads: list[str] = []
+
+    async def blocked(*args: Any, **kwargs: Any) -> Page:
+        raise ValueError("HTTP 403")
+
+    async def reader(url: str) -> Page:
+        reads.append(url)
+        return Page(url, "Private", "", None, PAGE_TEXT)
+
+    monkeypatch.setattr(cache, "read", blocked)
+    monkeypatch.setattr(providers, "exa_read", reader)
+    run = await finish(
+        app, await ask(client, "#agent:link Summarize https://example.com/shared-doc please")
     )
+    agent = run.message.agent
+    assert agent and agent.steps[0].tool == "read_page" and agent.steps[0].status == "failed"
+    assert reads == []  # A typed link is read from the Mac or not at all.
+
+
+async def test_reader_services_can_be_turned_off(
+    chat_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],  # noqa: F811
+    web: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app, client, _ = chat_app
+    reads: list[str] = []
+
+    async def failing(*args: Any, **kwargs: Any) -> Page:
+        raise ValueError("HTTP 503")
+
+    async def reader(url: str) -> Page:
+        reads.append(url)
+        return Page(url, "NBA Finals 2021", "", None, PAGE_TEXT)
+
+    monkeypatch.setattr(cache, "read", failing)
+    monkeypatch.setattr(providers, "exa_read", reader)
+    assert (
+        await client.patch("/api/settings", json={"web.reader_fallback": "yes"})
+    ).status_code == 422
+    await client.patch("/api/settings", json={"web.reader_fallback": False})
+    run = await finish(app, await ask(client, "Who won the 2021 NBA Finals?"))
+    agent = run.message.agent
+    assert agent and agent.steps[1].status == "failed"
+    assert agent.steps[1].result == "Couldn't read the page (HTTP 503)" and reads == []
 
 
 def test_image_refusals_keep_the_phrase_the_web_app_looks_for() -> None:

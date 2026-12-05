@@ -391,6 +391,8 @@ async def test_pipeline_persists_exact_selected_table_without_modifying_read_pag
         }
 
     async def search(self: Providers, provider: str, q: str, f: str) -> list[SearchResult]:
+        if provider != "exa":  # One synthetic service answers; blending asks the rest too.
+            raise ValueError(provider + " is off in tests")
         return [
             SearchResult(
                 url="https://example.org/background", title="Product sales", provider="DuckDuckGo"
@@ -461,6 +463,8 @@ async def test_pipeline_cites_exact_sources_and_skips_without_traffic(
     monkeypatch.setattr(Ollama, "complete_json", complete)
 
     async def search(self: Providers, provider: str, q: str, f: str) -> list[SearchResult]:
+        if provider != "exa":  # One synthetic service answers; blending asks the rest too.
+            raise ValueError(provider + " is off in tests")
         assert f == "month"
         calls.append(q)
         return [
@@ -761,6 +765,8 @@ async def test_pipeline_failures_still_answer(
     monkeypatch.setattr(Ollama, "complete_json", complete)
 
     async def request(self: Providers, provider: str, q: str, f: str) -> list[SearchResult]:
+        if provider != "exa":  # One synthetic service answers; blending asks the rest too.
+            raise ValueError(provider + " is off in tests")
         if mode == "error":
             raise ValueError("all unavailable")
         if mode == "no-results":
@@ -960,6 +966,7 @@ async def test_exa_original_snippets_freshness_and_wire_formats(
         )
         args = json.loads(route.calls[-1].request.content)["params"]["arguments"]
         assert args["enableSummary"] is False and args["query"] == "public query"
+        assert args["type"] == "auto"  # Exa's recommended type; "fast" is a legacy type.
         assert args["maxAgeHours"] == 24 and "startPublishedDate" in args
         assert not route.calls[-1].request.headers.get("Authorization")
 
@@ -1233,6 +1240,8 @@ async def test_official_index_discovery_keeps_page_freshness(
         return {"task": "lookup", "queries": ["Project changes"], "freshness": "week"}
 
     async def search(self: Providers, provider: str, q: str, f: str) -> list[SearchResult]:
+        if provider != "exa":  # One synthetic service answers; blending asks the rest too.
+            raise ValueError(provider + " is off in tests")
         searches.append((q, f))
         return [SearchResult(url="https://example.org/notes", title="Notes", provider="SearXNG")]
 
@@ -1258,3 +1267,223 @@ async def test_official_index_discovery_keeps_page_freshness(
     assert run.message.status == "complete" and run.message.web.status == "used"
     assert searches == [(query, engine_freshness)]
     assert reads == ["week"] and run.message.web.freshness == "week"
+
+
+def result(url: str, provider: str) -> SearchResult:
+    return SearchResult(url=url, title=url, snippet=provider + " snippet", provider=provider)
+
+
+async def test_two_services_are_blended_and_agreement_ranks_first(
+    chat_app: tuple[FastAPI, httpx.AsyncClient, FastAPI], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app, _, _ = chat_app
+    values = {"web.provider_order": ["searxng", "exa", "ddgs"], "web.searxng_url": "http://x"}
+    service = Providers(app.state.store, values, Fixtures())
+    called: list[str] = []
+
+    async def request(provider: str, q: str, f: str) -> list[SearchResult]:
+        called.append(provider)
+        if provider == "searxng":
+            raise ValueError("SearXNG isn't running")
+        if provider == "exa":
+            return [result("https://a.org/1", "Exa"), result("https://shared.org/x", "Exa")]
+        return [result("https://www.shared.org/x/", "DuckDuckGo"), result("https://d.org", "D")]
+
+    monkeypatch.setattr(service, "request", request)
+    rows, error = await service.query("blend", "any")
+    # A failing service hands its turn on; two services answered and were blended.
+    assert error is None and sorted(called) == ["ddgs", "exa", "searxng"]
+    assert [r.url for r in rows] == [
+        "https://shared.org/x",  # Both services ranked it: it moves to the top.
+        "https://a.org/1",
+        "https://d.org",
+    ]
+    assert rows[0].provider == "Exa"  # The earlier service in the order keeps the snippet.
+
+
+async def test_a_slow_service_cannot_hold_up_an_answer(
+    chat_app: tuple[FastAPI, httpx.AsyncClient, FastAPI], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import asyncio
+
+    from app.search import providers
+
+    app, _, _ = chat_app
+    monkeypatch.setattr(providers, "GRACE", 0.05)
+    service = Providers(app.state.store, {"web.provider_order": ["exa", "ddgs"]}, Fixtures())
+    cancelled: list[str] = []
+
+    async def request(provider: str, q: str, f: str) -> list[SearchResult]:
+        if provider == "ddgs":
+            try:
+                await asyncio.sleep(30)
+            except asyncio.CancelledError:
+                cancelled.append(provider)
+                raise
+        return [result("https://a.org/1", "Exa")]
+
+    monkeypatch.setattr(service, "request", request)
+    async with asyncio.timeout(5):
+        rows, error = await service.query("slow", "any")
+    assert [r.url for r in rows] == ["https://a.org/1"] and error is None
+    assert cancelled == ["ddgs"]
+
+
+async def test_failures_say_their_status_code_and_show_in_settings(
+    chat_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],
+) -> None:
+    import respx
+
+    app, client, _ = chat_app
+    values = {"web.provider_order": ["ollama", "exa"], "web.ollama_api_key": "test-not-secret"}
+    service = Providers(app.state.store, values, Fixtures())
+    with respx.mock:
+        api = respx.post("https://ollama.com/api/web_search").mock(return_value=httpx.Response(402))
+        with pytest.raises(ValueError, match=r"needs credits or a paid plan \(HTTP 402\)"):
+            await service.request("ollama", "public query", "any")
+        status = {s.provider: s for s in await service.status()}
+        assert not status["ollama"].reachable
+        assert status["ollama"].error == "Ollama Search needs credits or a paid plan (HTTP 402)"
+        api.mock(return_value=httpx.Response(503))
+        with pytest.raises(ValueError, match=r"returned an error \(HTTP 503\)"):
+            await service.request("ollama", "public query", "any")
+        api.mock(
+            return_value=httpx.Response(
+                200, json={"results": [{"url": "https://example.org", "content": "Fine"}]}
+            )
+        )
+        await service.request("ollama", "public query", "any")
+        status = {s.provider: s for s in await service.status()}
+        assert status["ollama"].reachable and status["ollama"].error is None
+        # A different key starts with a clean slate.
+        api.mock(return_value=httpx.Response(401))
+        with pytest.raises(ValueError, match=r"key rejected \(HTTP 401\)"):
+            await service.request("ollama", "public query", "any")
+        service.values = {**values, "web.ollama_api_key": "another-test-key"}
+        assert {s.provider: s for s in await service.status()}["ollama"].reachable
+
+
+async def test_exa_says_when_it_found_nothing_and_when_its_free_tier_is_used_up(
+    chat_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],
+) -> None:
+    import respx
+
+    app, _, _ = chat_app
+    service = Providers(app.state.store, {"web.provider_order": ["exa"]}, Fixtures())
+    with respx.mock:
+        route = respx.post(EXA_URL).mock(
+            return_value=httpx.Response(
+                200,
+                json={
+                    "result": {
+                        "content": [{"type": "text", "text": "No search results found. Try again."}]
+                    }
+                },
+            )
+        )
+        assert await service.request("exa", "public query", "any") == []
+        route.mock(
+            return_value=httpx.Response(
+                200,
+                json={
+                    "result": {
+                        "content": [{"type": "text", "text": "You've hit Exa's free limit."}],
+                        "isError": True,
+                        "_meta": {"ai.exa/rateLimited": True},
+                    }
+                },
+            )
+        )
+        with pytest.raises(ValueError, match="rate limit"):
+            await service.request("exa", "public query", "any")
+        assert service.limited("exa")
+        status = {s.provider: s for s in await service.status()}
+        assert "rate-limited" in str(status["exa"].error)
+
+
+@pytest.mark.readers
+async def test_reader_services_read_a_page_and_say_why_they_cannot(
+    chat_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],
+) -> None:
+    import respx
+
+    app, _, _ = chat_app
+    values = {"web.provider_order": ["exa", "ollama"], "web.ollama_api_key": "test-not-secret"}
+    service = Providers(app.state.store, values, Fixtures())
+    assert service.readers() == ["exa", "ollama"]
+    url = "https://example.org/article"
+    text = (
+        "# Example article\nURL: https://example.org/article\nPublished: 2026-11-02\n"
+        "Author: Someone\n\n## Findings\n\nThe synthetic finding is 42."
+    )
+    with respx.mock:
+        exa = respx.post(EXA_URL).mock(
+            return_value=httpx.Response(
+                200, json={"result": {"content": [{"type": "text", "text": text}]}}
+            )
+        )
+        page, via = await service.read(url)
+        assert via == "Exa" and page.title == "Example article"
+        assert page.published_at == "2026-11-02"
+        assert page.text == "## Findings\n\nThe synthetic finding is 42."
+        call = json.loads(exa.calls[-1].request.content)["params"]
+        assert call["name"] == "web_fetch_exa" and call["arguments"]["urls"] == [url]
+        assert not exa.calls[-1].request.headers.get("Authorization")
+
+        # Exa can't read it: Ollama's reader is next, with the user's key.
+        exa.mock(
+            return_value=httpx.Response(
+                200,
+                json={
+                    "result": {
+                        "content": [{"type": "text", "text": "Error fetching URL(s): x: 403"}],
+                        "isError": True,
+                    }
+                },
+            )
+        )
+        ollama = respx.post("https://ollama.com/api/web_fetch").mock(
+            return_value=httpx.Response(
+                200, json={"title": "From Ollama", "content": "Ollama page text.", "links": []}
+            )
+        )
+        page, via = await service.read(url)
+        assert via == "Ollama" and page.text == "Ollama page text."
+        assert ollama.calls[-1].request.headers["Authorization"] == "Bearer test-not-secret"
+        assert json.loads(ollama.calls[-1].request.content) == {"url": url}
+
+        ollama.mock(return_value=httpx.Response(402))
+        with pytest.raises(ValueError, match=r"Exa .*error.*Ollama needs credits.*HTTP 402"):
+            await service.read(url)
+        ollama.mock(return_value=httpx.Response(429, headers={"Retry-After": "120"}))
+        with pytest.raises(ValueError, match="usage limit"):
+            await service.read(url)
+        assert service.readers() == ["exa"]  # Ollama waits out its retry time.
+
+    service.values = {**values, "web.reader_fallback": False}
+    assert service.readers() == []
+    replay = Fixtures(directory=Path("/nonexistent"))
+    assert Providers(app.state.store, values, replay).readers() == []
+
+
+async def test_a_saved_brave_key_puts_brave_in_the_search_order(
+    chat_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],
+) -> None:
+    app, client, _ = chat_app
+    settings = (await client.get("/api/settings")).json()
+    # Every service has a place in the order, Brave included.
+    assert settings["web.provider_order"] == ["ollama", "searxng", "exa", "ddgs", "brave"]
+    await client.patch("/api/settings", json={"web.brave_api_key": "test-not-secret"})
+    settings = (await client.get("/api/settings")).json()
+    assert settings["web.provider_order"][0] == "brave"
+    assert "test-not-secret" not in json.dumps(settings)
+    # Once the order includes Brave, a new key leaves the user's order alone.
+    await client.patch(
+        "/api/settings",
+        json={"web.provider_order": ["exa", "brave", "ollama", "searxng", "ddgs"]},
+    )
+    await client.patch("/api/settings", json={"web.brave_api_key": "another-test-key"})
+    assert (await client.get("/api/settings")).json()["web.provider_order"][:2] == [
+        "exa",
+        "brave",
+    ]

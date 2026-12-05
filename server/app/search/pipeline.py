@@ -111,6 +111,8 @@ class Pipeline:
         reasons: list[str] = []
         clock = monotonic()
         limit = int(values["web.max_sources"])
+        service = Providers(self.store, values, self.fixtures)
+        readers = service.readers()  # Every candidate here came back from a search service.
 
         async def fetch(result: SearchResult) -> None:
             await run.emit(
@@ -130,12 +132,6 @@ class Pipeline:
                     self.fixtures,
                     plan.freshness,
                 )
-                fetched[result.url] = page
-                await self.store.execute(
-                    "INSERT INTO web_reads VALUES (?,?,?,?,?,NULL)",
-                    (run.message.id, result.url, page.title, page.site_name, "unused"),
-                )
-                await run.emit("search.read", {"url": result.url, "status": "ok"})
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
@@ -145,6 +141,27 @@ class Pipeline:
                     else str(exc)[:160] or "connection failed"
                 )
                 self.fixtures.save_page_error(result.url, reason)
+                if readers and reason != "not a public address":
+                    try:
+                        page, _ = await service.read(result.url)
+                        await cache.remember(
+                            self.store, result.url, page, int(values["web.page_cache_days"])
+                        )
+                    except asyncio.CancelledError:
+                        raise
+                    except Exception as second:
+                        reason += " · " + str(second)[:120]
+                        page = None
+                else:
+                    page = None
+            if page is not None:
+                fetched[result.url] = page
+                await self.store.execute(
+                    "INSERT INTO web_reads VALUES (?,?,?,?,?,NULL)",
+                    (run.message.id, result.url, page.title, page.site_name, "unused"),
+                )
+                await run.emit("search.read", {"url": result.url, "status": "ok"})
+            else:
                 reasons.append(reason)
                 await self.store.execute(
                     "INSERT INTO web_reads VALUES (?,?,?,?,?,?)",

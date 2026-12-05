@@ -22,6 +22,7 @@ DEFAULTS: dict[str, Any] = {
     "web.searxng_url": "http://127.0.0.1:8888",
     "web.brave_api_key": None,
     "web.default_on": False,
+    "web.reader_fallback": True,
     "agent.enabled": True,
     "agent.library": True,
     "agent.transcripts": True,
@@ -45,6 +46,9 @@ DEFAULTS: dict[str, Any] = {
 }
 
 
+PROVIDERS = ("ollama", "searxng", "exa", "ddgs", "brave")
+
+
 async def get(store: Store, public: bool = False) -> dict[str, Any]:
     values = {
         **DEFAULTS,
@@ -53,6 +57,9 @@ async def get(store: Store, public: bool = False) -> dict[str, Any]:
             for r in await store.rows("SELECT * FROM settings")
         },
     }
+    # Every service has a place in the order, so a key saved for one is used.
+    order = list(values["web.provider_order"])
+    values["web.provider_order"] = order + [p for p in PROVIDERS if p not in order]
     if public:
         values["web.has_brave_api_key"] = bool(values.pop("web.brave_api_key", None))
         values["web.has_ollama_api_key"] = bool(values.pop("web.ollama_api_key", None))
@@ -95,14 +102,13 @@ async def patch(store: Store, values: dict[str, Any]) -> None:
         raise ValueError("Sources must be 4, 6 or 8")
     if "web.page_cache_days" in values and values["web.page_cache_days"] not in (1, 7, 30):
         raise ValueError("Cache days must be 1, 7 or 30")
-    if "web.provider_order" in values and (
-        set(values["web.provider_order"]) - {"ollama", "searxng", "exa", "ddgs", "brave"}
-    ):
+    if "web.provider_order" in values and (set(values["web.provider_order"]) - set(PROVIDERS)):
         raise ValueError("Unknown search provider")
     for key in (
         "auto_title",
         "include_current_date",
         "web.default_on",
+        "web.reader_fallback",
         "agent.enabled",
         "agent.library",
         "agent.transcripts",
@@ -171,6 +177,11 @@ async def patch(store: Store, values: dict[str, Any]) -> None:
     for key in ("library.query_prefix", "library.document_prefix"):
         if key in values and len(values[key]) > 1000:
             raise ValueError("Embedding prefixes can be up to 1,000 characters")
+    if values.get("web.brave_api_key") and "web.provider_order" not in values:
+        row = await store.one("SELECT value_json FROM settings WHERE key='web.provider_order'")
+        stored = json.loads(str(row["value_json"])) if row else DEFAULTS["web.provider_order"]
+        if "brave" not in stored:
+            values = {**values, "web.provider_order": ["brave", *stored]}
     await store.batch(
         [
             (

@@ -39,6 +39,11 @@ import {
 import { TranscriptionSettings } from "./TranscriptionSettings";
 import { LiveChatSettings } from "./LiveChatSettings";
 import { OllamaSearchKey } from "./OllamaSearchKey";
+import {
+  PROVIDER_NAMES,
+  searchState,
+  searchTrouble,
+} from "@/lib/search-status";
 import { Textarea } from "@/components/ui/textarea";
 import { api, type Bootstrap, type Model } from "@/lib/api";
 import type { components } from "@/lib/api-types";
@@ -528,7 +533,8 @@ export function LiveSettingsPane({
     return (
       <>
         <p className="text-sm text-fg-2">
-          Providers are tried in this order. Page fetches stay bounded.
+          Aether asks the first two services that work, in this order, and
+          blends their results.
         </p>
         {((bootstrap?.settings["web.provider_order"] as string[]) ?? []).map(
           (provider, i) => (
@@ -557,19 +563,11 @@ export function LiveSettingsPane({
               }}
             >
               <div className="flex flex-wrap items-center gap-2">
-                <span className="min-w-0 flex-1 capitalize">
-                  {provider === "ddgs"
-                    ? "DuckDuckGo"
-                    : provider === "ollama"
-                      ? "Ollama Search"
-                      : provider === "exa"
-                        ? "Exa"
-                        : provider}
+                <span className="min-w-0 flex-1">
+                  {PROVIDER_NAMES[provider] ?? provider}
                 </span>
                 <span className="text-xs text-fg-3">
-                  {status.data?.find((s) => s.provider === provider)?.reachable
-                    ? "Ready"
-                    : "Unavailable"}
+                  {searchState(status.data, provider)}
                 </span>
                 <Button
                   variant="outline"
@@ -639,34 +637,45 @@ export function LiveSettingsPane({
               )}
               {provider === "exa" && (
                 <p className="mt-2 text-sm text-fg-2">
-                  Free keyless fallback. Rate limits apply.
+                  Free, no key. Rate limits apply.
+                </p>
+              )}
+              {provider === "brave" && (
+                <div className="mt-2 flex flex-wrap items-end gap-2">
+                  <label className="min-w-0 flex-1 text-sm">
+                    Brave API key{" "}
+                    {bootstrap?.settings["web.has_brave_api_key"]
+                      ? "· Key saved"
+                      : ""}
+                    <Input
+                      type="password"
+                      value={brave}
+                      onChange={(e) => setBrave(e.target.value)}
+                    />
+                  </label>
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      void update(
+                        "/settings",
+                        { "web.brave_api_key": brave || null },
+                        "PATCH",
+                      );
+                      setBrave("");
+                    }}
+                  >
+                    Save key
+                  </Button>
+                </div>
+              )}
+              {searchTrouble(status.data, provider) && (
+                <p className="mt-2 text-sm text-fg-2" role="status">
+                  {searchTrouble(status.data, provider)}
                 </p>
               )}
             </div>
           ),
         )}
-        <label className="block text-sm">
-          Brave API key{" "}
-          {bootstrap?.settings["web.has_brave_api_key"] ? "· Key saved" : ""}
-          <Input
-            type="password"
-            value={brave}
-            onChange={(e) => setBrave(e.target.value)}
-          />
-        </label>
-        <Button
-          variant="outline"
-          onClick={() => {
-            void update(
-              "/settings",
-              { "web.brave_api_key": brave || null },
-              "PATCH",
-            );
-            setBrave("");
-          }}
-        >
-          Save key
-        </Button>
         <label className="flex min-h-11 items-center gap-3 text-sm">
           <Switch
             checked={Boolean(bootstrap?.settings["web.default_on"])}
@@ -675,6 +684,26 @@ export function LiveSettingsPane({
             }
           />
           Search on for new chats
+        </label>
+        <label className="flex min-h-11 items-start gap-3 text-sm">
+          <Switch
+            className="mt-1"
+            checked={bootstrap?.settings["web.reader_fallback"] !== false}
+            onCheckedChange={(value) =>
+              void update(
+                "/settings",
+                { "web.reader_fallback": value },
+                "PATCH",
+              )
+            }
+          />
+          <span>
+            Read blocked pages through your search service
+            <small className="block text-xs text-fg-3">
+              When a site blocks Aether, Ollama or Exa reads the page instead.
+              Only pages from search results, never links you paste.
+            </small>
+          </span>
         </label>
         <label className="flex min-h-11 items-start gap-3 text-sm">
           <Switch

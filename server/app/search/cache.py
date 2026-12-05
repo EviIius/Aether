@@ -10,9 +10,9 @@ from .fetch import read_network
 from .fixtures import Fixtures
 
 
-async def read(
-    store: Store, url: str, days: int, fixtures: Fixtures, freshness: str = "any"
-) -> Page:
+async def lookup(store: Store, url: str, fixtures: Fixtures, freshness: str = "any") -> Page | None:
+    if fixtures.recording or fixtures.directory:
+        return None
     date = datetime.now(UTC)
     # Retention and reuse are separate: a recent-information request must not
     # reuse an old snapshot merely because the user keeps pages for 7/30 days.
@@ -22,19 +22,19 @@ async def read(
         "AND (? IS NULL OR fetched_at>?)",
         (url, date.isoformat(), cutoff, cutoff),
     )
-    if cached and not fixtures.recording and not fixtures.directory:
-        return Page(
-            str(cached["final_url"]),
-            str(cached["title"] or ""),
-            str(cached["site_name"] or ""),
-            str(cached["published_at"]) if cached["published_at"] else None,
-            str(cached["text"]),
-        )
-    raw = fixtures.page(url)
-    if raw is None:
-        raw = await read_network(url)
-    fixtures.save_page(url, raw)
-    page = await extract_async(raw)
+    if not cached:
+        return None
+    return Page(
+        str(cached["final_url"]),
+        str(cached["title"] or ""),
+        str(cached["site_name"] or ""),
+        str(cached["published_at"]) if cached["published_at"] else None,
+        str(cached["text"]),
+    )
+
+
+async def remember(store: Store, url: str, page: Page, days: int) -> None:
+    date = datetime.now(UTC)
     await store.execute(
         "INSERT OR REPLACE INTO page_cache VALUES (?,?,?,?,?,?,NULL,?,?)",
         (
@@ -48,6 +48,20 @@ async def read(
             (date + timedelta(days=days)).isoformat(),
         ),
     )
+
+
+async def read(
+    store: Store, url: str, days: int, fixtures: Fixtures, freshness: str = "any"
+) -> Page:
+    cached = await lookup(store, url, fixtures, freshness)
+    if cached:
+        return cached
+    raw = fixtures.page(url)
+    if raw is None:
+        raw = await read_network(url)
+    fixtures.save_page(url, raw)
+    page = await extract_async(raw)
+    await remember(store, url, page, days)
     return page
 
 

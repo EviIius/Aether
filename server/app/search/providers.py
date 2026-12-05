@@ -1,6 +1,7 @@
 import asyncio
 import hashlib
 import json
+import re
 import weakref
 from datetime import UTC, datetime, timedelta
 from time import monotonic
@@ -11,7 +12,9 @@ from ddgs import DDGS
 
 from ..db.core import Store
 from ..schemas import SearchResult, SearchStatus
+from .extract import Page
 from .fixtures import Fixtures
+from .merge import canonical
 
 NAMES = {
     "ollama": "Ollama Search",
@@ -20,8 +23,18 @@ NAMES = {
     "ddgs": "DuckDuckGo",
     "brave": "Brave",
 }
-EXA_URL = "https://mcp.exa.ai/mcp?tools=web_search_advanced_exa"
+# Services that can read a page the Mac itself can't (a bot wall, a timeout), by name.
+READERS = {"ollama": "Ollama", "exa": "Exa"}
+EXA_URL = "https://mcp.exa.ai/mcp?tools=web_search_advanced_exa,web_fetch_exa"
+EXA_LIMITED = "ai.exa/rateLimited"  # Exa marks its free-tier limit in the result's _meta.
+BLEND = 2  # Ask two services per query and blend their rankings.
+GRACE = 3.0  # Once one service has answered, wait at most this long for the other.
+TROUBLE_SECONDS = 30 * 60  # How long a failure stays visible in Settings › Search.
+READ_CHARS = 40_000
 _COOLDOWNS: weakref.WeakKeyDictionary[Store, dict[str, float]] = weakref.WeakKeyDictionary()
+_TROUBLE: weakref.WeakKeyDictionary[Store, dict[str, tuple[float, str]]] = (
+    weakref.WeakKeyDictionary()
+)
 
 
 class RateLimited(ValueError):
@@ -33,12 +46,78 @@ class RateLimited(ValueError):
             self.seconds = 60
 
 
+def problem(name: str, status: int, keyless: bool = False) -> str:
+    """What an HTTP failure means, with its code, so a dead key or empty plan is visible."""
+    if status in (401, 403):
+        meaning = "refused the request" if keyless else "key rejected"
+    elif status == 402:
+        meaning = "needs credits or a paid plan"
+    elif status == 429:
+        meaning = "rate limit reached"
+    else:
+        meaning = "returned an error"
+    return f"{name} {meaning} (HTTP {status})"
+
+
+async def exa_call(tool: str, arguments: dict[str, Any], seconds: float = 8) -> dict[str, Any]:
+    """One bounded call to Exa's free keyless MCP endpoint; no SDK and no agent tools."""
+    async with (
+        asyncio.timeout(seconds),
+        httpx.AsyncClient(timeout=seconds, trust_env=False) as client,
+        client.stream(
+            "POST",
+            EXA_URL,
+            headers={"Accept": "application/json, text/event-stream"},
+            json={
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {"name": tool, "arguments": arguments},
+            },
+        ) as response,
+    ):
+        if response.status_code == 429:
+            raise RateLimited("Exa free search rate limit", response.headers.get("Retry-After"))
+        if response.status_code != 200:
+            raise ValueError(problem("Exa", response.status_code, keyless=True))
+        data = bytearray()
+        async for part in response.aiter_bytes():
+            data.extend(part)
+            if len(data) > 3_000_000:
+                raise ValueError("Exa response too large")
+        body = data.decode("utf-8")
+        if "text/event-stream" in response.headers.get("content-type", ""):
+            events = [
+                "\n".join(
+                    line[5:].lstrip() for line in event.splitlines() if line.startswith("data:")
+                )
+                for event in body.replace("\r\n", "\n").split("\n\n")
+            ]
+            first = next((event for event in events if event and event != "[DONE]"), None)
+            if first is None:
+                raise ValueError("Exa sent an empty reply")
+            payload = json.loads(first)
+        else:
+            payload = json.loads(body)
+    result = payload.get("result") or {}
+    if (result.get("_meta") or {}).get(EXA_LIMITED):
+        raise RateLimited("Exa free search rate limit", None)
+    if payload.get("error") or result.get("isError"):
+        raise ValueError("Exa search returned an error")
+    return result
+
+
+def exa_text(result: dict[str, Any]) -> str:
+    return next(
+        (str(c.get("text", "")) for c in result.get("content", []) if c.get("type") == "text"), ""
+    )
+
+
 async def exa_search(query: str, freshness: str) -> list[SearchResult]:
-    """One bounded, keyless search call; no SDK, agent tools or generated summaries."""
     arguments: dict[str, Any] = {
         "query": query,
         "numResults": 10,
-        "type": "fast",
+        "type": "auto",  # Exa's recommended type; "fast" is a legacy type.
         "enableSummary": False,
         "enableHighlights": True,
         "highlightsMaxCharacters": 1000,
@@ -48,45 +127,13 @@ async def exa_search(query: str, freshness: str) -> list[SearchResult]:
         days = {"day": 1, "week": 7, "month": 30, "year": 365}[freshness]
         arguments["startPublishedDate"] = (datetime.now(UTC) - timedelta(days=days)).isoformat()
         arguments["maxAgeHours"] = 1 if freshness == "day" else 24
-    async with asyncio.timeout(8), httpx.AsyncClient(timeout=8, trust_env=False) as client:
-        async with client.stream(
-            "POST",
-            EXA_URL,
-            headers={"Accept": "application/json, text/event-stream"},
-            json={
-                "jsonrpc": "2.0",
-                "id": 1,
-                "method": "tools/call",
-                "params": {"name": "web_search_advanced_exa", "arguments": arguments},
-            },
-        ) as response:
-            if response.status_code == 429:
-                raise RateLimited("Exa free search rate limit", response.headers.get("Retry-After"))
-            response.raise_for_status()
-            data = bytearray()
-            async for part in response.aiter_bytes():
-                data.extend(part)
-                if len(data) > 3_000_000:
-                    raise ValueError("Exa response too large")
-            body = data.decode("utf-8")
-            if "text/event-stream" in response.headers.get("content-type", ""):
-                events = [
-                    "\n".join(
-                        line[5:].lstrip() for line in event.splitlines() if line.startswith("data:")
-                    )
-                    for event in body.replace("\r\n", "\n").split("\n\n")
-                ]
-                payload = next(json.loads(event) for event in events if event and event != "[DONE]")
-            else:
-                payload = json.loads(body)
-    result = payload.get("result", {})
-    if payload.get("error") or result.get("isError"):
-        raise ValueError("Exa search returned an error")
+    result = await exa_call("web_search_advanced_exa", arguments)
     structured = result.get("structuredContent")
     if structured is None:
-        structured = json.loads(
-            next(c["text"] for c in result.get("content", []) if c.get("type") == "text")
-        )
+        text = exa_text(result)
+        if text.startswith("No search results"):
+            return []
+        structured = json.loads(text)
     return [
         SearchResult(
             url=row["url"],
@@ -99,10 +146,81 @@ async def exa_search(query: str, freshness: str) -> list[SearchResult]:
     ]
 
 
+EXA_FIELDS = re.compile(r"^(URL|Published|Author): ")
+
+
+async def exa_read(url: str) -> Page:
+    """Exa's reader, for a search result the Mac couldn't read itself."""
+    result = await exa_call("web_fetch_exa", {"urls": [url], "maxCharacters": READ_CHARS}, 12)
+    lines = exa_text(result).splitlines()
+    title, published, start = "", None, 0
+    if lines and lines[0].startswith("# "):
+        title, start = lines[0][2:].strip(), 1
+        while start < len(lines) and EXA_FIELDS.match(lines[start]):
+            if lines[start].startswith("Published: "):
+                published = lines[start][11:].strip() or None
+            start += 1
+    while lines and lines[-1].startswith("Error fetching "):
+        lines.pop()
+    text = "\n".join(lines[start:]).strip()
+    if not text or text.startswith("No content found"):
+        raise ValueError("Exa found no readable text")
+    return Page(url, "" if title == "(no title)" else title, "", published, text[:READ_CHARS])
+
+
+async def ollama_read(key: str, url: str) -> Page:
+    """Ollama's web_fetch, with the same key as Ollama Search."""
+    async with asyncio.timeout(12), httpx.AsyncClient(timeout=12, trust_env=False) as client:
+        response = await client.post(
+            "https://ollama.com/api/web_fetch",
+            json={"url": url},
+            headers={"Authorization": "Bearer " + key},
+        )
+        if response.status_code == 429:
+            raise RateLimited(
+                problem("Ollama", 429).replace("rate limit", "usage limit"),
+                response.headers.get("Retry-After"),
+            )
+        if response.status_code != 200:
+            raise ValueError(problem("Ollama", response.status_code))
+        data = response.json()
+    text = str(data.get("content") or "").strip()
+    if not text:
+        raise ValueError("Ollama found no readable text")
+    return Page(url, str(data.get("title") or ""), "", None, text[:READ_CHARS])
+
+
+def blend(batches: list[list[SearchResult]]) -> list[SearchResult]:
+    """Reciprocal-rank fusion: a page two services both rank well moves up.
+
+    Batches arrive in the user's provider order, so on a tie, and for the snippet
+    of a page both found, the earlier service wins."""
+    if len(batches) < 2:
+        return batches[0] if batches else []
+    scores: dict[str, float] = {}
+    rows: dict[str, SearchResult] = {}
+    for batch in batches:
+        seen: set[str] = set()
+        for rank, result in enumerate(batch, 1):
+            try:
+                key = canonical(result.url) or result.url
+            except (ValueError, UnicodeError):
+                key = result.url
+            if key in seen:
+                continue
+            seen.add(key)
+            scores[key] = scores.get(key, 0) + 1 / (60 + rank)
+            rows.setdefault(key, result)
+    order = {key: i for i, key in enumerate(rows)}
+    return [rows[k] for k in sorted(rows, key=lambda k: (-scores[k], order[k]))]
+
+
 class Providers:
     def __init__(self, store: Store, values: dict[str, Any], fixtures: Fixtures) -> None:
         self.store, self.values, self.fixtures = store, values, fixtures
         self.cooldowns = _COOLDOWNS.setdefault(store, {})
+        # The last failure of each service, so Settings can say what's wrong without a test.
+        self.trouble = _TROUBLE.setdefault(store, {})
 
     def cooldown_key(self, provider: str) -> str:
         key = str(self.values.get("web.ollama_api_key", "")) if provider == "ollama" else ""
@@ -110,6 +228,12 @@ class Providers:
 
     def limited(self, provider: str) -> bool:
         return self.cooldowns.get(self.cooldown_key(provider), 0) > monotonic()
+
+    def failing(self, provider: str) -> str | None:
+        found = self.trouble.get(self.cooldown_key(provider))
+        if found and found[0] + TROUBLE_SECONDS > monotonic():
+            return found[1]
+        return None
 
     def cache_key(self, queries: list[str] | str, freshness: str) -> str:
         config = {
@@ -142,6 +266,9 @@ class Providers:
             if self.limited(p):
                 reachable = False
                 error = NAMES[p] + " is rate-limited; using another provider until retry time"
+            elif configured and self.failing(p):
+                reachable = False
+                error = self.failing(p)
             if p == "searxng" and configured and not self.fixtures.directory:
                 try:
                     async with httpx.AsyncClient(timeout=2, trust_env=False) as client:
@@ -202,17 +329,13 @@ class Providers:
                                 "Authorization": "Bearer " + str(self.values["web.ollama_api_key"])
                             },
                         )
-                        if response.status_code in (401, 403, 429):
-                            if response.status_code == 429:
-                                raise RateLimited(
-                                    "Ollama search usage limit reached",
-                                    response.headers.get("Retry-After"),
-                                )
-                            raise ValueError(
-                                "Ollama search key rejected"
-                                if response.status_code in (401, 403)
-                                else "Ollama search usage limit reached"
+                        if response.status_code == 429:
+                            raise RateLimited(
+                                "Ollama Search usage limit reached (HTTP 429)",
+                                response.headers.get("Retry-After"),
                             )
+                        if response.status_code != 200:
+                            raise ValueError(problem(NAMES[provider], response.status_code))
                     elif provider == "searxng":
                         response = await client.get(
                             str(self.values["web.searxng_url"]).rstrip("/") + "/search",
@@ -236,13 +359,8 @@ class Providers:
                             params={"q": query, "count": "10", **fresh},
                             headers={"X-Subscription-Token": str(self.values["web.brave_api_key"])},
                         )
-                        if response.status_code in (401, 429):
-                            raise ValueError(
-                                "Brave key rejected"
-                                if response.status_code == 401
-                                else "Brave rate limit"
-                            )
-                    response.raise_for_status()
+                    if response.status_code != 200:
+                        raise ValueError(problem(NAMES[provider], response.status_code))
                     raw = response.json()
                     rows = (
                         raw.get("results", [])
@@ -267,23 +385,31 @@ class Providers:
                         for r in rows[:10]
                     ]
             self.fixtures.save_search(provider, query, freshness, out)
+            self.trouble.pop(self.cooldown_key(provider), None)
             return out
         except RateLimited as exc:
             self.cooldowns[self.cooldown_key(provider)] = monotonic() + exc.seconds
             raise
-        except httpx.ConnectError as exc:
-            raise ValueError(
-                "SearXNG isn't running" if provider == "searxng" else "connection failed"
-            ) from exc
-        except (TimeoutError, httpx.TimeoutException) as exc:
-            raise ValueError(NAMES[provider] + " timed out") from exc
-        except httpx.HTTPError as exc:
-            raise ValueError(NAMES[provider] + " returned an error") from exc
         except Exception as exc:
-            detail = str(exc).lower()
-            if provider == "ddgs" and any(w in detail for w in ("ratelimit", "rate limit", "429")):
-                raise ValueError("DuckDuckGo rate-limited this request") from exc
-            raise
+            reason = self.explain(provider, exc)
+            self.trouble[self.cooldown_key(provider)] = (monotonic(), reason)
+            if reason == str(exc):
+                raise
+            raise ValueError(reason) from exc
+
+    @staticmethod
+    def explain(provider: str, exc: Exception) -> str:
+        """A failure in words a person can act on."""
+        if isinstance(exc, httpx.ConnectError):
+            return "SearXNG isn't running" if provider == "searxng" else "connection failed"
+        if isinstance(exc, (TimeoutError, httpx.TimeoutException)):
+            return NAMES[provider] + " timed out"
+        if isinstance(exc, httpx.HTTPError):
+            return NAMES[provider] + " returned an error"
+        detail = str(exc).lower()
+        if provider == "ddgs" and any(w in detail for w in ("ratelimit", "rate limit", "429")):
+            return "DuckDuckGo rate-limited this request"
+        return str(exc)
 
     async def query(self, query: str, freshness: str) -> tuple[list[SearchResult], str | None]:
         key = self.cache_key(query, freshness)
@@ -295,28 +421,107 @@ class Providers:
             return [
                 SearchResult.model_validate(r) for r in json.loads(str(cached["results_json"]))
             ], None
+        order = [p for p in self.values["web.provider_order"] if self.configured(p)]
+        batches, errors, successful = await self.ask(order, query, freshness)
+        results = blend(batches)
+        if results:
+            await self.store.execute(
+                "INSERT OR REPLACE INTO search_cache VALUES (?,?,?)",
+                (
+                    key,
+                    json.dumps([r.model_dump() for r in results]),
+                    (datetime.now(UTC) + timedelta(minutes=30)).isoformat(),
+                ),
+            )
+            return results, None
+        return [], None if successful else "; ".join(errors) or "No search provider configured"
+
+    async def ask(
+        self, order: list[str], query: str, freshness: str
+    ) -> tuple[list[list[SearchResult]], list[str], bool]:
+        """Ask services in the user's order, two at a time, until two have results.
+
+        A failing service hands its turn to the next one. Once one service has
+        answered, the other gets GRACE seconds more, so one slow service can't
+        hold up an answer that's already there."""
+        waiting = list(order)
+        running: dict[asyncio.Task[list[SearchResult]], tuple[int, str]] = {}
+        found: list[tuple[int, list[SearchResult]]] = []
         errors: list[str] = []
         successful = False
-        for p in self.values["web.provider_order"]:
-            if not self.configured(p):
-                continue
+        deadline: float | None = None
+        try:
+            while waiting or running:
+                while waiting and len(running) + len(found) < BLEND:
+                    provider = waiting.pop(0)
+                    task = asyncio.create_task(self.request(provider, query, freshness))
+                    running[task] = (order.index(provider), provider)
+                if not running:
+                    break
+                timeout = None if deadline is None else max(0.0, deadline - monotonic())
+                done, _ = await asyncio.wait(
+                    running, timeout=timeout, return_when=asyncio.FIRST_COMPLETED
+                )
+                if not done:
+                    break
+                for task in done:
+                    index, provider = running.pop(task)
+                    try:
+                        results = task.result()
+                    except Exception as exc:
+                        self.fixtures.save_error(provider, query, freshness, str(exc)[:200])
+                        errors.append(str(exc)[:200])
+                        continue
+                    successful = True
+                    if results:
+                        found.append((index, results))
+                        if deadline is None:
+                            deadline = monotonic() + GRACE
+        finally:
+            for task in running:
+                task.cancel()
+            if running:
+                await asyncio.gather(*running, return_exceptions=True)
+        found.sort(key=lambda pair: pair[0])
+        return [batch for _, batch in found], errors, successful
+
+    def readers(self) -> list[str]:
+        """Services that may read a search result the Mac couldn't, in the user's order."""
+        if (
+            self.values.get("web.reader_fallback", True) is False
+            or self.fixtures.directory
+            or self.fixtures.recording
+        ):
+            return []
+        return [
+            p
+            for p in self.values.get("web.provider_order", [])
+            if p in READERS and self.configured(p) and not self.limited(p)
+        ]
+
+    async def read(self, url: str) -> tuple[Page, str]:
+        """Read a search result through a reader service. Never for links the user typed:
+        callers only pass addresses a search service returned in this answer."""
+        errors: list[str] = []
+        for provider in self.readers():
             try:
-                results = await self.request(p, query, freshness)
-                successful = True
-                if results:
-                    await self.store.execute(
-                        "INSERT OR REPLACE INTO search_cache VALUES (?,?,?)",
-                        (
-                            key,
-                            json.dumps([r.model_dump() for r in results]),
-                            (datetime.now(UTC) + timedelta(minutes=30)).isoformat(),
-                        ),
-                    )
-                    return results, None
+                if provider == "ollama":
+                    page = await ollama_read(str(self.values["web.ollama_api_key"]), url)
+                else:
+                    page = await exa_read(url)
+                return page, READERS[provider]
+            except asyncio.CancelledError:
+                raise
+            except RateLimited as exc:
+                self.cooldowns[self.cooldown_key(provider)] = monotonic() + exc.seconds
+                errors.append(str(exc))
+            except (TimeoutError, httpx.TimeoutException):
+                errors.append(READERS[provider] + " timed out")
+            except httpx.HTTPError:
+                errors.append(READERS[provider] + " couldn't connect")
             except Exception as exc:
-                self.fixtures.save_error(p, query, freshness, str(exc)[:200])
-                errors.append(str(exc)[:200])
-        return [], None if successful else "; ".join(errors) or "No search provider configured"
+                errors.append(str(exc)[:120] or READERS[provider] + " failed")
+        raise ValueError("; ".join(errors) or "No reader available")
 
     async def search(
         self, queries: list[str], freshness: str

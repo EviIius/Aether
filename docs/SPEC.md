@@ -998,7 +998,7 @@ Agents come later (Part F) and *reuse* this pipeline as tools.
 flowchart LR
   U[User message + Search on] --> P[Plan: 1 utility call → queries or skip]
   P -->|skip| G[Generate answer normally]
-  P --> S[Search: Ollama → SearXNG → Exa → DDG, per query, parallel]
+  P --> S[Search: two services blended per query, parallel]
   S --> M[Merge: RRF · canonical URLs · ≤2 per domain · blocklist]
   M --> F[Fetch ≤6 pages in parallel: SSRF-safe, cached]
   F --> X[Extract: trafilatura → Markdown with tables]
@@ -1200,15 +1200,25 @@ For a request to list a population with a qualifying condition, also return sele
 
 | Provider | Request | Parse | Common failure → reason |
 |---|---|---|---|
-| **Ollama Search** (first when configured; free account key) | `POST https://ollama.com/api/web_search`, `{query, max_results: 10}`; bearer key stays server-side | `results[]`: `url`, `title`, `content` | 401 → key rejected; 429 → respect Retry-After cooldown and continue to free fallbacks |
-| **Exa** (keyless fallback) | Bounded HTTP JSON-RPC request to the public MCP endpoint, `web_search_advanced_exa`; no SDK, summary or agent | Structured results: URL, title, highlights/text, published date | 429 → cooldown; provider error or empty results → next provider |
+| **Ollama Search** (first when configured; free account key) | `POST https://ollama.com/api/web_search`, `{query, max_results: 10}`; bearer key stays server-side | `results[]`: `url`, `title`, `content` | 401/403 → "key rejected (HTTP n)"; 402 → "needs credits or a paid plan (HTTP 402)"; 429 → respect Retry-After cooldown and continue to free fallbacks |
+| **Exa** (keyless fallback) | Bounded HTTP JSON-RPC request to the public MCP endpoint, `web_search_advanced_exa` with `type: "auto"` (Exa's recommended type; `fast` is legacy); no SDK, summary or agent | Structured results: URL, title, highlights/text, published date; the text "No search results…" → 0 results | 429, or a result whose `_meta` carries `ai.exa/rateLimited` → cooldown; provider error or empty results → next provider |
 | **SearXNG** (local fallback; runs on the Mac, Appendix F) | `GET {url}/search?q=…&format=json&categories=general&safesearch=0&language=en` + `&time_range=day\|week\|month\|year` when freshness ≠ any | `results[]`: `url`, `title`, `content`, `publishedDate` | 403 → "SearXNG JSON output is disabled (add json to search.formats)"; connection refused → "SearXNG isn't running" |
 | **DuckDuckGo** (`ddgs`, zero setup) | `DDGS(timeout=8).text(q, region="us-en", safesearch="moderate", timelimit="d\|w\|m\|y"\|None, max_results=10, backend="duckduckgo,brave")` in a thread (the bounded backend list legacy used) | `href`, `title`, `body` | rate limit → "DuckDuckGo rate-limited this request" |
-| **Brave** (optional key; about 1,000 free queries a month via a $5 monthly credit, then $5 per 1,000) | `GET https://api.search.brave.com/res/v1/web/search?q=…&count=10[&freshness=pd\|pw\|pm\|py]`, header `X-Subscription-Token` | `web.results[]`: `url`, `title`, `description`, `page_age` | 401 → "Brave key rejected"; 429 → "Brave rate limit" |
+| **Brave** (optional key; about 1,000 free queries a month via a $5 monthly credit, then $5 per 1,000) | `GET https://api.search.brave.com/res/v1/web/search?q=…&count=10[&freshness=pd\|pw\|pm\|py]`, header `X-Subscription-Token` | `web.results[]`: `url`, `title`, `description`, `page_age` | 401 → "Brave key rejected (HTTP 401)"; 429 → "Brave rate limit reached (HTTP 429)" |
 
-**User-approved default:** Ollama → SearXNG → Exa → DuckDuckGo. Brave is optional and is not in the default chain. Free providers can impose quotas; do not promise unlimited availability. E-AC6 follows this approved chain rather than requiring DuckDuckGo specifically.
+Every other HTTP failure names its status code ("… returned an error (HTTP 503)"), so a dead key or an empty plan is visible.
 
-**Fallback chain per query:** try providers in `web.provider_order`, skipping unconfigured ones or providers in a recorded rate-limit cooldown. An error or 0 results moves on to the next provider. Record which provider served each query, and show it in the sources panel ("via SearXNG").
+**User-approved default:** Ollama → SearXNG → Exa → DuckDuckGo, then Brave. Every service always has a place in `web.provider_order`; saving a first Brave key moves Brave to the front, since someone who adds a key wants it used. Free providers can impose quotas; do not promise unlimited availability. E-AC6 follows this approved chain rather than requiring DuckDuckGo specifically.
+
+**Blend per query:** ask services in `web.provider_order`, two at a time, skipping unconfigured ones and those in a rate-limit cooldown, until two have returned results. An error or 0 results hands that turn to the next service. Once one service has answered, the other gets 3 more seconds, so a slow service can't hold up an answer. Blend the two rankings with RRF (`1/(60 + rank)`): a page both rank moves up; on a tie, and for the snippet of a page both found, the earlier service wins. Record which provider served each result, and show it in the sources panel ("via SearXNG").
+
+**Visible failures:** each service's last failure is kept in memory for 30 minutes (per key, so a new key starts clean) and `GET /search/status` reports it, so Settings › Search can say "Not working: Ollama Search key rejected (HTTP 401)" without a test. A success clears it.
+
+**Reader services:** when the Mac can't read a page (a bot wall, a timeout, an HTTP error), Aether may read it through a reader service instead: Ollama's `POST https://ollama.com/api/web_fetch` (same key) or Exa's keyless `web_fetch_exa`, in `web.provider_order`, skipping services in cooldown. Rules:
+- Only addresses a search service returned in this answer. Links the user typed are read from the Mac or not at all.
+- A site that refused the Mac (401/403/429/451) is remembered for 6 hours; its pages go straight to the reader (or the cache) instead of being refused.
+- Pages read this way are cached like direct reads, and the step says "read through Exa".
+- Off with `web.reader_fallback: false` (Settings › Search), in fixture replay and while recording fixtures.
 
 **Merge rules:**
 
@@ -1343,7 +1353,9 @@ Who lost the 2021 NBA Finals? Show a table.
   - SearXNG: URL field (default `http://127.0.0.1:8888`), with a setup help link to Appendix F;
   - DuckDuckGo: no setup;
   - Brave: API key field, write-only, showing "Key saved" once set.
+- **Row status:** "Ready", "Not working" (with the last failure under the row) or "Not set up".
 - **Search on for new chats:** switch.
+- **Read blocked pages through your search service:** switch (`web.reader_fallback`, on by default): "When a site blocks Aether, Ollama or Exa reads the page instead. Only pages from search results, never links you paste."
 - **Sources per answer:** 4 / 6 / 8.
 - **Ranking model:** Off, or any embedding model found (for example `qwen3-embedding:0.6b`, already installed).
 - **Keep fetched pages for:** 1 / 7 / 30 days. Sources attached to messages are kept forever as passages.
