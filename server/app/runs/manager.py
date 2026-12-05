@@ -14,6 +14,7 @@ from .context import Context
 
 if TYPE_CHECKING:
     from ..agent.loop import Agent
+    from ..push import Push
 
 
 @dataclass
@@ -63,6 +64,7 @@ class RunManager:
         self.library_hook: Callable[[Run, ChatRequest, Context], Awaitable[None]] | None = None
         self.library_finalize: Callable[[Run], Awaitable[None]] | None = None
         self.agent: Agent | None = None
+        self.push: Push | None = None
         self.chat_locks: dict[str, asyncio.Lock] = {}
 
     def chat_lock(self, chat_id: str) -> asyncio.Lock:

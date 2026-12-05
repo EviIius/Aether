@@ -1,6 +1,8 @@
 import { AgentActivity } from "@/components/chat/AgentActivity";
 import { ActivityList } from "@/components/settings/ActivityPane";
 import { ConnectedAppsPane } from "@/components/settings/ConnectedAppsPane";
+import { NotificationsPane } from "@/components/settings/NotificationsPane";
+import type { PushEnvironment } from "@/lib/push";
 import type { AgentStep, Message, Source } from "@/lib/api";
 
 /** Synthetic agent states for /design. No real queries, pages or chats. */
@@ -359,6 +361,53 @@ export function AgentPreview() {
           origin="http://127.0.0.1:8787"
         />
       </div>
+      <div className="mt-6 rounded-lg border border-line p-4">
+        <h3 className="mb-2 text-sm">Settings › Notifications · one phone</h3>
+        <NotificationsPane
+          answers
+          onAnswersChange={() => {}}
+          env={HOME_SCREEN}
+          preview={{
+            public_key: "synthetic",
+            devices: [
+              {
+                id: "phone",
+                label: "iPhone",
+                service: "Apple",
+                created_at: "2026-12-05T10:00:00Z",
+                last_sent_at: "2026-12-05T10:05:00Z",
+              },
+              {
+                id: "laptop",
+                label: "Mac · Chrome",
+                service: "Google",
+                created_at: "2026-12-05T10:00:00Z",
+                last_error: "push service refused it (HTTP 403)",
+              },
+            ],
+          }}
+        />
+      </div>
+      <div className="mt-6 rounded-lg border border-line p-4">
+        <h3 className="mb-2 text-sm">
+          Settings › Notifications · iPhone Safari, not on the Home Screen
+        </h3>
+        <NotificationsPane
+          answers={false}
+          onAnswersChange={() => {}}
+          env={{ ...HOME_SCREEN, standalone: false }}
+          preview={{ public_key: "synthetic", devices: [] }}
+        />
+      </div>
     </section>
   );
 }
+
+const HOME_SCREEN: PushEnvironment = {
+  secure: true,
+  ios: true,
+  standalone: true,
+  serviceWorker: true,
+  pushManager: true,
+  notification: true,
+};

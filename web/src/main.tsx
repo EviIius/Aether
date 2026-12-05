@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { RouterProvider } from "react-router/dom";
 import { router } from "./router";
 import { registerPWA } from "./lib/pwa";
+import { watchPresence } from "./lib/push";
 import "./styles/fonts.css";
 import "./styles/globals.css";
 import "./styles/palettes.css";
@@ -16,3 +17,10 @@ createRoot(document.getElementById("root")!).render(
 );
 
 void registerPWA();
+watchPresence();
+// A tapped notification asks the open app to show its chat.
+navigator.serviceWorker?.addEventListener("message", (event) => {
+  const url = event.data?.type === "OPEN" ? event.data.url : null;
+  if (typeof url === "string" && url.startsWith("/") && !url.startsWith("//"))
+    void router.navigate(url);
+});

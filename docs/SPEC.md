@@ -1524,6 +1524,20 @@ Jake's workflow is: record, transcribe in Aether, then hand the transcript to Cl
 - **Switch and log.** Settings › Connected apps › *Let connected apps read transcripts* (`mcp.enabled`, on by default). When it's off, discovery and lists still answer, but every read is refused with a message saying where to turn it back on. Migration 016 adds `mcp_activity`. Activity shows each read "via Claude" (the client's self-reported name), in one timeline with the agent's tool calls.
 - **Never.** No write tools. No chats, memory or Library yet. No transcript text, titles or search terms in logs.
 
+## F7. Phone notifications: Web Push (built December 2026)
+
+A long answer on a local model can take a minute or more. F7 lets Jake send a question from the phone, put it away, and get a notification when the answer is ready. Jake approved the `pywebpush` dependency for this.
+
+- **Where notifications go.** Only to the browser makers' push services, by endpoint host: `*.push.apple.com`, `fcm.googleapis.com`, `*.push.services.mozilla.com`, `*.notify.windows.com` (HTTPS, port 443, no credentials). Any other endpoint is refused with `push_service_unknown` (422). Payloads are encrypted for the device (RFC 8291, `aes128gcm`), so the push service delivers them but can't read them. TTL is 6 hours.
+- **Keys and devices.** Migration 017 adds `push_devices` (endpoint, the device's `p256dh` and `auth`, a label, last sent, last error) and `push_key`: one VAPID key pair made on first use and kept in the database, so a restart or a restored backup doesn't break subscriptions. The VAPID contact is `mailto:aether@example.com` (Apple refuses `.local` contacts).
+- **API.** `GET /api/push` (public key and devices), `POST /api/push/devices` (a `PushManager.subscribe()` result plus a label; the same endpoint again updates it), `DELETE /api/push/devices/{id}`, `POST /api/push/test` (one device or all; says why each failed), `POST /api/push/presence` (`{device_id, visible}`).
+- **When.** An answer that finished (complete or failed) after at least 20 seconds, while Settings › Notifications › *An answer takes longer than 20 seconds* (`push.answers`, on by default) is on. The notification says "Answer ready" or "Answer failed" with the chat's title, and opens that chat. Stopped answers don't notify. Sending runs in the background: a slow or unreachable push service never delays or breaks an answer.
+- **Not while you're looking.** The app reports whether it's on screen (`visibilitychange`, and a beacon on `pagehide`). A device that said it's showing Aether in the last 15 minutes isn't notified; the others are.
+- **Failures.** A 404 or 410 from the push service means the device dropped the subscription: it's removed. Anything else is kept on the device as "push service refused it (HTTP n)" or "couldn't reach the push service" and shown in Settings.
+- **Settings › Notifications.** *Turn on for this device* (asks for permission, subscribes, registers), *Turn off on this device*, the device list with Test and Remove, and the switch. On iPhone and iPad, web notifications only reach Home Screen apps, so Safari in a tab shows how to add Aether to the Home Screen instead. On a page that isn't HTTPS, it says to open the Tailscale address.
+- **Service worker.** `push` shows the notification (title, body, tag, the app icon); only a same-site path is ever opened. `notificationclick` focuses an open Aether window and asks it to open the chat, or opens a new one.
+- **Next.** Routine results and approvals (P2) use the same `send()`. "A transcript is ready" needs Jake's approval first: it would read transcription state (AGENTS.md rule 3).
+
 ---
 
 # Part G. Design system and UI

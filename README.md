@@ -1,6 +1,6 @@
 # Aether
 
-Aether is a private AI workspace that runs on a Mac. Models run locally through Ollama; you use Aether from a browser or install it on your iPhone over Tailscale. Nothing leaves the Mac unless you turn on web search or have a connected app such as Claude read a transcript.
+Aether is a private AI workspace that runs on a Mac. Models run locally through Ollama; you use Aether from a browser or install it on your iPhone over Tailscale. Nothing leaves the Mac unless you turn on web search, turn on phone notifications, or have a connected app such as Claude read a transcript.
 
 - **Chat:** pick a model, attach documents and photos, branch replies, search the web with cited sources, or answer from your own files (Library).
 - **Recordings:** transcribe audio locally with whisper.cpp, review timestamps, download text, SRT or JSON, or let Claude read them directly.
@@ -37,6 +37,7 @@ The browser tests run their own fake app on 127.0.0.1:18787 and a fake model run
 
 - **Models:** choose a model in the picker; **Load** also selects it. Filters use the capabilities Ollama reports (vision, reasoning, tools). Sampling controls left at **Model default** are not sent.
 - **Web search:** asks the first two working services in Settings → Search (Ollama Search when its key is saved, then SearXNG, Exa, DuckDuckGo and Brave) and blends their results. When a site blocks Aether, Ollama or Exa can read that page instead; that's only ever for pages from search results, never links you paste, and there's a switch for it. Each service shows why it isn't working, with the error code. Keys stay in the local database. Chats that contain a recording don't search the web unless you allow it.
+- **Notifications:** Settings → Notifications pings your phone when a long answer is ready (not while Aether is on its screen). On iPhone, add Aether to the Home Screen first and turn it on from there. Notifications are encrypted for the device; Apple's or Google's push service delivers them but can't read them.
 - **Shortcuts:** ⌘/Ctrl+K opens chat search and actions; ⌘/Ctrl+/ lists every shortcut.
 - **Images:** use **Create image** or **Edit photo** from the composer's Tools menu. The **Images** page holds the gallery, PNG export and storage controls.
 

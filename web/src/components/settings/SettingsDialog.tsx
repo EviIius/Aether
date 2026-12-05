@@ -40,6 +40,7 @@ const basePanes = [
   "Appearance",
   "Data",
   "Activity",
+  "Notifications",
   "Connected apps",
   "Shortcuts",
   "About",

@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT / "server"))
 TARGETS = [ROOT / 'server/app' / name for name in ('agent', 'mcp', 'providers', 'runs', 'search', 'transcribe', 'documents', 'library', 'images')]
 TARGETS.append(ROOT / 'server/app/backup.py')
 TARGETS.append(ROOT / 'server/app/capacity.py')
+TARGETS.append(ROOT / 'server/app/push.py')
 hits: dict[str, set[int]] = {}
 
 def trace(frame, event, arg):

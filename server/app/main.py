@@ -24,6 +24,7 @@ from .api import (
     messages,
     models,
     presets,
+    push,
     runs,
     search,
     transcription,
@@ -41,6 +42,7 @@ from .images.uploads import ImageUploads
 from .library.ingest import Library
 from .library.pipeline import Pipeline as LibraryPipeline
 from .providers.registry import Registry
+from .push import Push
 from .runs.manager import RunManager
 from .search.pipeline import Pipeline
 from .security import SecurityMiddleware
@@ -76,6 +78,8 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
                 app.state.registry, "updated", 0
             )
             app.state.runs = RunManager(app.state.store, app.state.registry, config.data_dir)
+            app.state.push = Push(app.state.store)
+            app.state.runs.push = app.state.push
             app.state.search = Pipeline(app.state.runs, config.web_fixtures)
             app.state.runs.web_hook = app.state.search
             app.state.runs.web_finalize = app.state.search.finalize
@@ -112,6 +116,7 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
                 await app.state.image_uploads.close()
                 await app.state.transcription.close()
                 await app.state.runs.close()
+                await app.state.push.close()
                 await app.state.registry.close()
 
     app = FastAPI(
@@ -150,6 +155,7 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
         messages.router,
         models.router,
         presets.router,
+        push.router,
         runs.router,
         settings_api.router,
         search.router,

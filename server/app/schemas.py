@@ -946,3 +946,48 @@ class ActivityItem(BaseModel):
 class ActivityPage(BaseModel):
     items: list[ActivityItem]
     next: str | None = None
+
+
+class PushKeys(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    p256dh: str = Field(min_length=20, max_length=200)
+    auth: str = Field(min_length=8, max_length=100)
+
+
+class PushSubscribe(BaseModel):
+    """What the browser's PushManager.subscribe() returns, plus a name for the device."""
+
+    model_config = ConfigDict(extra="ignore")
+    endpoint: str = Field(min_length=12, max_length=1000)
+    keys: PushKeys
+    label: str = Field(default="", max_length=80)
+
+
+class PushDevice(BaseModel):
+    id: str
+    label: str
+    service: str
+    created_at: str
+    last_sent_at: str | None = None
+    last_error: str | None = None
+
+
+class PushState(BaseModel):
+    public_key: str
+    devices: list[PushDevice]
+
+
+class PushPresence(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    device_id: str = Field(min_length=1, max_length=64)
+    visible: bool
+
+
+class PushTest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    device_id: str | None = Field(default=None, max_length=64)
+
+
+class PushResult(BaseModel):
+    sent: int
+    failed: list[str] = Field(default_factory=list)

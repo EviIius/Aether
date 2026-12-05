@@ -1,6 +1,7 @@
 import { BackupPane } from "./BackupPane";
 import { ActivityPane } from "./ActivityPane";
 import { ConnectedAppsPane } from "./ConnectedAppsPane";
+import { NotificationsPane } from "./NotificationsPane";
 import { ModelRename } from "./ModelRename";
 import { failureCopy, failureDetail } from "@/lib/errors";
 import config from "../../../../shared/config.json";
@@ -870,6 +871,15 @@ export function LiveSettingsPane({
   if (pane === "Activity")
     return (
       <ActivityPane onOpen={() => useUI.getState().set({ settings: false })} />
+    );
+  if (pane === "Notifications")
+    return (
+      <NotificationsPane
+        answers={bootstrap?.settings["push.answers"] !== false}
+        onAnswersChange={(value) =>
+          void update("/settings", { "push.answers": value }, "PATCH")
+        }
+      />
     );
   if (pane === "Connected apps")
     return (
