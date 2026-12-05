@@ -84,6 +84,7 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
                 app.state.store, config.transcribe_home, config.data_dir
             )
             app.state.cleanup = Cleanups(app.state.transcription, app.state.runs)
+            app.state.runs.agent.transcription = app.state.transcription
             if config.image_home:
                 app.state.transcription.engine.capacity = app.state.capacity
             app.state.library = Library(app.state.store, app.state.runs, config.data_dir)

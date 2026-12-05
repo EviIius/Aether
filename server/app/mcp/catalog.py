@@ -387,8 +387,10 @@ def count(number: int, noun: str) -> str:
     return f"{number:,} {noun}{'' if number == 1 else 's'}"
 
 
-async def glossary(engine: Engine) -> list[str]:
+async def glossary(engine: Engine | None) -> list[str]:
     """The transcription glossary's preferred spellings, if the engine is set up."""
+    if engine is None:
+        return []
     try:
         value = await GlossaryFile(engine).read()
     except AppError:
@@ -467,7 +469,7 @@ class Reading:
 
 async def reading(
     store: Store,
-    engine: Engine,
+    engine: Engine | None,
     recording: Recording,
     version: Version = "best",
     timestamps: bool = False,
@@ -521,15 +523,16 @@ async def reading(
 
 async def read(
     store: Store,
-    engine: Engine,
+    engine: Engine | None,
     identifier: str,
     version: Version,
     timestamps: bool,
     part: int,
+    size: int = PART_CHARS,
 ) -> tuple[str, Recording, int]:
     recording = await find(store, identifier)
     value = await reading(store, engine, recording, version, timestamps)
-    parts = split(value.text)
+    parts = split(value.text, size)
     if part > len(parts):
         raise Refusal(
             f"“{recording.title}” has {len(parts)} part{'s' if len(parts) != 1 else ''}; "

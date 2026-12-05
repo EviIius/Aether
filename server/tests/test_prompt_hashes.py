@@ -10,6 +10,7 @@ from app.agent.prompt import FINAL as AGENT_FINAL
 from app.agent.prompt import PROMPT as AGENT
 from app.agent.prompt import SEARCH_FIRST as AGENT_SEARCH_FIRST
 from app.agent.prompt import build as agent_prompt
+from app.agent.tools import ORDER, TRANSCRIPT_TOOLS
 from app.db.settings import DEFAULTS
 from app.library.prompt import PROMPT as LIBRARY
 from app.search.planner import PROMPT as PLANNER
@@ -41,6 +42,13 @@ def test_phase3_prompt_hashes() -> None:
                     ["web_search", "read_page", "library_search", "calculate", "current_time"]
                 ),
                 agent_prompt(["library_search", "calculate", "current_time"]),
+            ]
+        ),
+        # Agent with transcript tools (5 December 2026): one more tool line.
+        "agent/prompt.py transcripts": json.dumps(
+            [
+                agent_prompt(TRANSCRIPT_TOOLS + ["calculate", "current_time"]),
+                agent_prompt(ORDER),
             ]
         ),
     }

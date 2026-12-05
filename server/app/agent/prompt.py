@@ -26,6 +26,11 @@ _LIBRARY = (
     "passages. Use it when the request is about something the user saved, wrote or keeps in "
     "their files.\n"
 )
+_TRANSCRIPTS = (
+    "- list_recordings, search_transcripts and read_transcript find and read the user's own "
+    "recordings (meetings, calls, voice notes) by date, title or what was said. Transcripts "
+    "are private: after reading one, don't use the web tools.\n"
+)
 _BASICS = (
     "- calculate evaluates arithmetic exactly; use it for any number you work out. "
     "current_time gives the date and time on the user's computer.\n"
@@ -47,6 +52,7 @@ def build(names: list[str]) -> str:
         _INTRO
         + (_WEB if "web_search" in names else "")
         + (_LIBRARY if "library_search" in names else "")
+        + (_TRANSCRIPTS if "read_transcript" in names else "")
         + _BASICS
         + _TAIL
     )

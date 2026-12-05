@@ -30,7 +30,14 @@ test("Settings shows how to connect Claude and turns reads off and on @smoke", a
   await expect(pane).toContainText("make connect-claude");
   await expect(pane).toContainText("http://127.0.0.1:8787/mcp");
   await expect(pane).not.toContainText("From your other devices");
-  const toggle = pane.getByRole("switch");
+  const toggle = pane.getByRole("switch", {
+    name: /Let connected apps read transcripts/,
+  });
+  await expect(
+    pane.getByRole("switch", {
+      name: /Let Aether's model read your transcripts/,
+    }),
+  ).toBeChecked();
   await expect(toggle).toBeChecked();
   await toggle.click();
   await expect(toggle).not.toBeChecked();

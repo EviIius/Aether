@@ -850,6 +850,10 @@ export function LiveSettingsPane({
           void update("/settings", { "mcp.enabled": value }, "PATCH")
         }
         origin={window.location.origin}
+        agent={bootstrap?.settings["agent.transcripts"] !== false}
+        onAgentChange={(value) =>
+          void update("/settings", { "agent.transcripts": value }, "PATCH")
+        }
       />
     );
   return null;

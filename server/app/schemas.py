@@ -618,7 +618,9 @@ class AgentStep(BaseModel):
     """One host-run tool call, shown inline under the answer and kept with the message."""
 
     tool: str
-    kind: Literal["search", "read", "calculate", "time", "invalid", "limit", "note", "library"]
+    kind: Literal[
+        "search", "read", "calculate", "time", "invalid", "limit", "note", "library", "transcript"
+    ]
     label: str
     detail: str = ""
     status: Literal["running", "done", "failed", "skipped"] = "running"
@@ -636,6 +638,7 @@ class AgentInfo(BaseModel):
     reads: int = 0
     calculations: int = 0
     library_searches: int = 0
+    transcript_calls: int = 0
     invalid_calls: int = 0
     limit_reached: Literal["steps", "searches", "reads", "time", "context"] | None = None
     answered_early: bool = False

@@ -173,6 +173,7 @@ async def generate(
                     values,
                     force_web,
                     await manager.agent.library_ready(model, values),
+                    await manager.agent.transcripts_ready(model, values),
                 )
                 if manager.agent
                 else []

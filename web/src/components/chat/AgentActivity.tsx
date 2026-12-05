@@ -9,6 +9,7 @@ import {
   Calculator,
   ChevronDown,
   Clock,
+  FileAudio,
   FileText,
   Globe,
   OctagonAlert,
@@ -58,6 +59,8 @@ export function stepCopy(step: AgentStep) {
       return step.status === "running"
         ? "Checking the date and time…"
         : "Checked the date and time";
+    case "transcript":
+      return transcriptCopy(step, result);
     case "library":
       if (step.status === "running")
         return `Searching your Library for “${step.detail}”…`;
@@ -73,10 +76,35 @@ export function stepCopy(step: AgentStep) {
   }
 }
 
+function transcriptCopy(step: AgentStep, result: string) {
+  const failed = step.status === "failed" || step.status === "skipped";
+  if (step.tool === "read_transcript") {
+    if (step.status === "running") return "Reading a transcript…";
+    if (failed) return `Couldn't read that recording${result}`;
+    return `Read the transcript of “${step.detail}”${
+      step.result.includes(" · part ")
+        ? ` · ${step.result.split(" · ")[1]}`
+        : ""
+    }`;
+  }
+  if (step.tool === "search_transcripts") {
+    if (step.status === "running")
+      return `Searching your recordings for “${step.detail}”…`;
+    if (failed)
+      return `Couldn't search your recordings for “${step.detail}”${result}`;
+    return `Searched your recordings for “${step.detail}”${result}`;
+  }
+  const matching = step.detail ? ` matching “${step.detail}”` : "";
+  if (step.status === "running") return "Looking through your recordings…";
+  if (failed) return `Couldn't list your recordings${result}`;
+  return `Listed your recordings${matching}${result}`;
+}
+
 const ICONS = {
   search: Globe,
   read: FileText,
   library: BookOpen,
+  transcript: FileAudio,
   calculate: Calculator,
   time: Clock,
   invalid: OctagonAlert,
@@ -99,6 +127,10 @@ export function agentSummary(message: Message) {
   const searches = done.filter((s) => s.kind === "search").length;
   const reads = done.filter((s) => s.kind === "read").length;
   const library = done.filter((s) => s.kind === "library").length;
+  const transcripts = done.filter((s) => s.tool === "read_transcript").length;
+  const looked = done.filter(
+    (s) => s.kind === "transcript" && s.tool !== "read_transcript",
+  ).length;
   const others = done.filter((s) =>
     ["calculate", "time"].includes(s.kind),
   ).length;
@@ -113,6 +145,12 @@ export function agentSummary(message: Message) {
   if (library)
     parts.push(
       `${parts.length ? "searched" : "Searched"} your Library${library > 1 ? ` ${library}×` : ""}`,
+    );
+  if (looked && !transcripts)
+    parts.push(`${parts.length ? "looked" : "Looked"} through your recordings`);
+  if (transcripts)
+    parts.push(
+      `${parts.length ? "read" : "Read"} ${transcripts} transcript${transcripts === 1 ? "" : "s"}`,
     );
   if (others && !parts.length)
     parts.push(

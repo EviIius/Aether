@@ -48,10 +48,14 @@ export function ConnectedAppsPane({
   enabled,
   onEnabledChange,
   origin,
+  agent = true,
+  onAgentChange,
 }: {
   enabled: boolean;
   onEnabledChange: (value: boolean) => void;
   origin: string;
+  agent?: boolean;
+  onAgentChange?: (value: boolean) => void;
 }) {
   const tailnet = tailnetEndpoint(origin);
   return (
@@ -104,6 +108,26 @@ export function ConnectedAppsPane({
             value={tailnet}
           />
         )}
+      </section>
+      <section className="space-y-3" aria-labelledby="aether-reads-transcripts">
+        <h3 id="aether-reads-transcripts" className="font-medium">
+          Aether's own model
+        </h3>
+        <label className="flex min-h-11 items-start gap-3 text-sm">
+          <Switch
+            className="mt-1"
+            checked={agent}
+            onCheckedChange={onAgentChange}
+          />
+          <span>
+            Let Aether's model read your transcripts
+            <small className="block text-xs text-fg-3">
+              Models on this Mac that use tools can list, search and read your
+              recordings when a question needs them. Once one is read, web
+              search stays off in that chat.
+            </small>
+          </span>
+        </label>
       </section>
     </div>
   );

@@ -347,7 +347,14 @@ def test_offer_only_with_tools_web_and_no_recording() -> None:
         "calculate",
         "current_time",
     ]
-    assert agent.offer(model, chat, context, values, False, True) == tools.ORDER
+    both = [name for name in tools.ORDER if name not in tools.TRANSCRIPT_TOOLS]
+    assert agent.offer(model, chat, context, values, False, True) == both
+    assert agent.offer(model, chat, context, values, False, True, True) == tools.ORDER
+    assert agent.offer(model, off, context, values, False, False, True) == [
+        *tools.TRANSCRIPT_TOOLS,
+        "calculate",
+        "current_time",
+    ]
     assert agent.offer(model, library, context, values, False, True) == []
 
 

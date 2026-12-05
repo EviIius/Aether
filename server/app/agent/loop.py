@@ -40,12 +40,13 @@ from ..search import citations
 from ..search.fixtures import Fixtures
 from ..search.merge import canonical
 from . import prompt
-from .tools import NUMBER, ORDER, TOOLS, WEB_TOOLS, Outcome, private_text
+from .tools import NUMBER, ORDER, TOOLS, TRANSCRIPT_TOOLS, WEB_TOOLS, Outcome, private_text
 
 if TYPE_CHECKING:
     from ..library.ingest import Library
     from ..runs.context import Context
     from ..runs.manager import Run, RunManager
+    from ..transcribe.jobs import TranscriptionManager
 
 
 @dataclass(frozen=True)
@@ -55,6 +56,7 @@ class Budgets:
     reads: int = 6
     calculations: int = 8
     library: int = 3
+    transcripts: int = 6
     seconds: float = 180
     context: float = 0.7
     calls_per_step: int = 6
@@ -100,6 +102,33 @@ class Agent:
         self.manager, self.store, self.fixtures = manager, manager.store, fixtures
         self.budgets = budgets or Budgets()
         self.library: Library | None = None  # Set once the Library service has started.
+        self.transcription: TranscriptionManager | None = None  # Read-only: transcripts.
+
+    async def transcripts_ready(self, model: ModelInfo, values: dict[str, Any]) -> bool:
+        """Transcripts are private: only for a model on this Mac, and only when one is ready."""
+        if not values.get("agent.transcripts", True):
+            return False
+        try:
+            await guard(self.store, model.connection_id, {"library.requires_local": True})
+        except AppError:
+            return False
+        row = await self.store.one(
+            "SELECT attachment_id FROM transcripts WHERE status='ready' LIMIT 1"
+        )
+        return row is not None
+
+    async def read_transcripts_before(self, run: Run) -> bool:
+        """Whether an earlier answer in this chat read a transcript: its words may be in the
+        history now, so the web stays closed for the rest of the chat."""
+        rows = await self.store.rows(
+            "SELECT agent_json FROM messages WHERE chat_id=? AND id<>? AND agent_json LIKE ?",
+            (run.message.chat_id, run.message.id, "%transcript%"),
+        )
+        for row in rows:
+            steps = json.loads(row["agent_json"] or "{}").get("steps") or []
+            if any(s.get("kind") == "transcript" and s.get("status") == "done" for s in steps):
+                return True
+        return False
 
     async def library_ready(self, model: ModelInfo, values: dict[str, Any]) -> bool:
         """The Library tool needs ready files, an embedding model and, by default, a model
@@ -123,6 +152,7 @@ class Agent:
         values: dict[str, Any],
         force_web: bool,
         library: bool = False,
+        transcripts: bool = False,
     ) -> list[str]:
         """Which tools this answer may use. Empty means today's single-shot path."""
         if not values.get("agent.enabled", True) or not model.tools or not model.chat_capable:
@@ -131,11 +161,13 @@ class Agent:
         if context.has_recording or chat.library_enabled:
             return []
         web = chat.web_enabled or force_web
-        if not web and not library:
+        if not web and not library and not transcripts:
             return []
         names = set(WEB_TOOLS if web else ["calculate", "current_time"])
         if library:
             names.add("library_search")
+        if transcripts:
+            names.update(TRANSCRIPT_TOOLS)
         return [name for name in ORDER if name in names]
 
     async def __call__(
@@ -150,6 +182,7 @@ class Agent:
         force_web: bool = False,
     ) -> None:
         state = AgentRun(self, run, request, context, names, values, step, slot)
+        state.transcript_read = await self.read_transcripts_before(run)
         await state.loop(force_web)
 
     async def finalize(self, run: Run) -> None:
@@ -219,6 +252,7 @@ class AgentRun:
         self.queries: list[str] = []
         self.providers: list[str] = []
         self.sources_changed = False
+        self.transcript_read = False
         self.private = private_text(self)
         latest = next((m for m in reversed(request.messages) if m.role == "user"), None)
         self.question = FILE_BLOCKS.sub("", latest.content).strip() if latest else ""
@@ -472,6 +506,8 @@ class AgentRun:
             used.append(f"{self.info.reads} of {b.reads} page reads")
         if "library_search" in self.names:
             used.append(f"{self.info.library_searches} of {b.library} Library searches")
+        if "read_transcript" in self.names:
+            used.append(f"{self.info.transcript_calls} of {b.transcripts} recording look-ups")
         return f"Budget used: {', '.join(used)}. Steps left: {left}."
 
     def wrap(self, name: str, outcome: Outcome, left: int) -> str:
@@ -577,6 +613,7 @@ class AgentRun:
             "read": ("reads", self.info.reads, self.budgets.reads),
             "calculate": (None, self.info.calculations, self.budgets.calculations),
             "library": (None, self.info.library_searches, self.budgets.library),
+            "transcript": (None, self.info.transcript_calls, self.budgets.transcripts),
         }.get(tool.kind)
         if limit and limit[1] >= limit[2]:
             if limit[0]:
@@ -588,6 +625,8 @@ class AgentRun:
             )
         else:
             outcome = await self.race(tool.run(self, args), deadline)
+        if outcome.label:
+            step.detail = summary = outcome.label[:200]
         await self.end(step, outcome, tool.tier, summary, clock)
         return self.wrap(call.name, outcome, left)
 

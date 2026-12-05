@@ -21,6 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..errors import AppError
 from ..library.retrieve import retrieve
+from ..mcp import catalog
 from ..schemas import Passage, Source
 from ..search import cache
 from ..search.chunk import chunk
@@ -74,6 +75,34 @@ class LibrarySearchArgs(Arguments):
     )
 
 
+class ListRecordingsArgs(Arguments):
+    query: str = Field(
+        default="", max_length=200, description="Words from the recording's title or chat name."
+    )
+    since: str | None = Field(
+        default=None, max_length=40, description="Only recordings from this date on (YYYY-MM-DD)."
+    )
+    until: str | None = Field(
+        default=None, max_length=40, description="Only recordings up to this date (YYYY-MM-DD)."
+    )
+    limit: int = Field(default=10, ge=1, le=30, description="How many to list.")
+
+
+class SearchTranscriptsArgs(Arguments):
+    query: str = Field(
+        min_length=1, max_length=200, description="Words or a phrase said in the recording."
+    )
+
+
+class ReadTranscriptArgs(Arguments):
+    recording_id: str = Field(
+        min_length=1,
+        max_length=200,
+        description="The id from list_recordings or search_transcripts.",
+    )
+    part: int = Field(default=1, ge=1, le=1000, description="Which part of a long transcript.")
+
+
 class NoArgs(Arguments):
     pass
 
@@ -86,13 +115,14 @@ class Outcome:
     status: Literal["done", "failed", "refused", "skipped"] = "done"
     detail: str = ""
     sources: list[int] = field(default_factory=list)
+    label: str = ""  # A better name for what was used (a recording's title), once known.
 
 
 @dataclass(frozen=True)
 class Tool:
     name: str
     tier: Tier
-    kind: Literal["search", "read", "calculate", "time", "library"]
+    kind: Literal["search", "read", "calculate", "time", "library", "transcript"]
     label: str
     description: str
     arguments: type[Arguments]
@@ -158,7 +188,22 @@ def private_text(agent: AgentRun) -> set[tuple[str, ...]]:
     return found
 
 
+TRANSCRIPT_READ = Outcome(
+    "Refused: this answer has read the user's private recordings, so it can't use the web. "
+    "Answer from what you have.",
+    "refused",
+    "A transcript was read",
+)
+
+
+def web_closed(agent: AgentRun) -> bool:
+    """Like chats with a recording: once a transcript is in this answer, nothing goes out."""
+    return agent.transcript_read and agent.values.get("transcription.block_web", True) is not False
+
+
 async def web_search(agent: AgentRun, args: WebSearchArgs) -> Outcome:
+    if web_closed(agent):
+        return TRANSCRIPT_READ
     if shingles(args.query) & agent.private:
         return Outcome(
             "Refused: the query repeats text from the user's attached files. Search with your "
@@ -244,6 +289,8 @@ def page_budget(agent: AgentRun) -> int:
 
 
 async def read_page(agent: AgentRun, args: ReadPageArgs) -> Outcome:
+    if web_closed(agent):
+        return TRANSCRIPT_READ
     number = NUMBER.match(args.url)
     if number:
         issued = agent.by_number.get(int(number[1]))
@@ -428,6 +475,56 @@ async def library_search(agent: AgentRun, args: LibrarySearchArgs) -> Outcome:
     )
 
 
+LISTED = re.compile(r"(?m)^\d+\. ")
+
+
+def part_size(agent: AgentRun) -> int:
+    """At most a third of this model's window per transcript part, and never above 60K."""
+    window = agent.request.context_length or 8192
+    return max(2000, min(catalog.PART_CHARS, int(0.33 * window / max(agent.context.ratio, 0.05))))
+
+
+def seen(agent: AgentRun, text: str) -> None:
+    agent.transcript_read = True
+    agent.private |= shingles(text)
+
+
+async def list_recordings(agent: AgentRun, args: ListRecordingsArgs) -> Outcome:
+    agent.info.transcript_calls += 1
+    try:
+        text = await catalog.listing(agent.store, args.query, args.since, args.until, args.limit)
+    except catalog.Refusal as refusal:
+        return Outcome(str(refusal), "failed", "Not a date")
+    seen(agent, text)
+    shown = len(LISTED.findall(text))
+    return Outcome(text, detail=f"{shown} recording{'' if shown == 1 else 's'}")
+
+
+async def search_transcripts(agent: AgentRun, args: SearchTranscriptsArgs) -> Outcome:
+    agent.info.transcript_calls += 1
+    try:
+        text = await catalog.search(agent.store, args.query, 5)
+    except catalog.Refusal as refusal:
+        return Outcome(str(refusal), "failed", "No words to search")
+    seen(agent, text)
+    found = len(LISTED.findall(text))
+    return Outcome(text, detail=f"{found or 'No'} match{'' if found == 1 else 'es'}")
+
+
+async def read_transcript(agent: AgentRun, args: ReadTranscriptArgs) -> Outcome:
+    agent.info.transcript_calls += 1
+    engine = agent.agent.transcription.engine if agent.agent.transcription else None
+    try:
+        text, recording, parts = await catalog.read(
+            agent.store, engine, args.recording_id, "best", False, args.part, part_size(agent)
+        )
+    except catalog.Refusal as refusal:
+        return Outcome(str(refusal).split("\n")[0], "failed", "Not found or not ready")
+    seen(agent, text)
+    part = f" · part {args.part} of {parts}" if parts > 1 else ""
+    return Outcome(text, detail=recording.title + part, label=recording.title)
+
+
 async def calculate(agent: AgentRun, args: CalculateArgs) -> Outcome:
     agent.info.calculations += 1
     try:
@@ -480,6 +577,37 @@ TOOLS: dict[str, Tool] = {
             lambda args: args.query,
         ),
         Tool(
+            "list_recordings",
+            "read",
+            "transcript",
+            "Listed your recordings",
+            "List the user's recordings (meetings, calls, voice notes), newest first, with "
+            "dates, lengths and ids.",
+            ListRecordingsArgs,
+            list_recordings,
+            lambda args: args.query,
+        ),
+        Tool(
+            "search_transcripts",
+            "read",
+            "transcript",
+            "Searched your recordings",
+            "Find the user's recordings by what was said in them. Returns short excerpts and ids.",
+            SearchTranscriptsArgs,
+            search_transcripts,
+            lambda args: args.query,
+        ),
+        Tool(
+            "read_transcript",
+            "read",
+            "transcript",
+            "Read a transcript",
+            "Read one recording's transcript by its id. Long ones come in parts.",
+            ReadTranscriptArgs,
+            read_transcript,
+            lambda args: args.recording_id,
+        ),
+        Tool(
             "calculate",
             "read",
             "calculate",
@@ -504,4 +632,12 @@ TOOLS: dict[str, Tool] = {
 
 WEB_TOOLS = ["web_search", "read_page", "calculate", "current_time"]
 # The order tools are offered in; a web-only set keeps P1's exact order and payload.
-ORDER = ["web_search", "read_page", "library_search", "calculate", "current_time"]
+TRANSCRIPT_TOOLS = ["list_recordings", "search_transcripts", "read_transcript"]
+ORDER = [
+    "web_search",
+    "read_page",
+    "library_search",
+    *TRANSCRIPT_TOOLS,
+    "calculate",
+    "current_time",
+]

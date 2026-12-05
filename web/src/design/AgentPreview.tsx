@@ -44,6 +44,7 @@ const message = (
     reads: 1,
     calculations: 0,
     library_searches: 0,
+    transcript_calls: 0,
     invalid_calls: 0,
     answered_early: false,
     loop_ms: 6400,
@@ -74,7 +75,37 @@ const library = (patch: Partial<AgentStep> = {}) =>
     ...patch,
   });
 
+const recording = (patch: Partial<AgentStep> = {}) =>
+  step({
+    tool: "read_transcript",
+    kind: "transcript",
+    label: "Read a transcript",
+    detail: "Synthetic team sync",
+    result: "Synthetic team sync",
+    ...patch,
+  });
+
 const states: { name: string; message: Message; answer?: boolean }[] = [
+  {
+    name: "Done · listed and read a recording, web refused after",
+    message: message(
+      [
+        recording({
+          tool: "list_recordings",
+          label: "Listed your recordings",
+          detail: "",
+          result: "5 recordings",
+        }),
+        recording({ result: "Synthetic team sync · part 1 of 2" }),
+        step({ status: "failed", result: "A transcript was read" }),
+      ],
+      {
+        content:
+          "From your synthetic team sync: the orchard plan was approved.",
+      },
+      { searches: 0, reads: 0, transcript_calls: 2 },
+    ),
+  },
   {
     name: "Live · searching your Library",
     message: message(

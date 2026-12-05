@@ -38,6 +38,7 @@ const message = (
     reads: 1,
     calculations: 0,
     library_searches: 0,
+    transcript_calls: 0,
     invalid_calls: 0,
     answered_early: false,
     loop_ms: 4200,
@@ -210,5 +211,55 @@ describe("the Library tool", () => {
       kind: "search",
       label: "Searching your Library",
     });
+  });
+});
+
+describe("the transcript tools", () => {
+  const read = step({
+    tool: "read_transcript",
+    kind: "transcript",
+    label: "Read a transcript",
+    detail: "Team sync",
+    result: "Team sync · part 1 of 3",
+  });
+
+  it("names the recording, not its id", () => {
+    expect(stepCopy(read)).toBe(
+      "Read the transcript of “Team sync” · part 1 of 3",
+    );
+    expect(stepCopy({ ...read, result: "Team sync" })).toBe(
+      "Read the transcript of “Team sync”",
+    );
+    expect(stepCopy({ ...read, status: "running" })).toBe(
+      "Reading a transcript…",
+    );
+    expect(
+      stepCopy({ ...read, status: "failed", result: "Not found or not ready" }),
+    ).toBe("Couldn't read that recording · Not found or not ready");
+    const search = {
+      ...read,
+      tool: "search_transcripts",
+      detail: "storage",
+      result: "2 matches",
+    };
+    expect(stepCopy(search)).toBe(
+      "Searched your recordings for “storage” · 2 matches",
+    );
+    const list = {
+      ...read,
+      tool: "list_recordings",
+      detail: "",
+      result: "5 recordings",
+    };
+    expect(stepCopy(list)).toBe("Listed your recordings · 5 recordings");
+    expect(stepCopy({ ...list, detail: "sync" })).toBe(
+      "Listed your recordings matching “sync” · 5 recordings",
+    );
+    expect(agentSummary(message([list, read]))).toBe(
+      "Read 1 transcript · 4.2 s",
+    );
+    expect(agentSummary(message([list]))).toBe(
+      "Looked through your recordings · 4.2 s",
+    );
   });
 });

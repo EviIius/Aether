@@ -1425,6 +1425,11 @@ export interface components {
              */
             library_searches: number;
             /**
+             * Transcript Calls
+             * @default 0
+             */
+            transcript_calls: number;
+            /**
              * Invalid Calls
              * @default 0
              */
@@ -1453,7 +1458,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "search" | "read" | "calculate" | "time" | "invalid" | "limit" | "note" | "library";
+            kind: "search" | "read" | "calculate" | "time" | "invalid" | "limit" | "note" | "library" | "transcript";
             /** Label */
             label: string;
             /**

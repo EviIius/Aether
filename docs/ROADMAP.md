@@ -25,7 +25,7 @@ Aether is moving from a local chat app to a personal agent that runs on the Mac 
 - Home feed: what Aether did for you and what needs your approval.
 - Routines inside chat: a chat thread with a schedule ("every weekday at 7, brief me…").
 - Editable memory, phone notifications, screen capture, a full Settings page and a top-level Library.
-- Read-only transcript tools for the agent.
+- **Done:** read-only transcript tools for the agent, local models only; web search stays off in a chat once a transcript is read.
 
 ## P3 · Reach
 

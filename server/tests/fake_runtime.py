@@ -64,6 +64,9 @@ def agent_script(
             "libleak": call("library_search", {"query": "orchard ledger"}),
             "libtwice": call("library_search", {"query": "invented lanterns"}),
             "mixed": call("web_search", {"query": "synthetic finals"}),
+            "rec": call("list_recordings", {}),
+            "recweb": call("search_transcripts", {"query": "storage"}),
+            "recpart": call("read_transcript", {"recording_id": "long lecture"}),
         }
         if mode in first:
             return first[mode], "Let me check." if mode == "preamble" else ""
@@ -73,6 +76,16 @@ def agent_script(
         r'<source id="(\d+)" file=',
         "\n".join(str(m.get("content", "")) for m in after if m.get("role") == "tool"),
     )
+    tool_text = "\n".join(str(m.get("content", "")) for m in after if m.get("role") == "tool")
+    ready = re.findall(r"(?m)^\d+\. .*words.*\n\s+id: ([0-9a-f]{32})", tool_text)
+    if mode == "rec" and done == 1:
+        return call("read_transcript", {"recording_id": ready[0] if ready else "none"}), ""
+    if mode == "recweb" and done == 1:
+        return call("web_search", {"query": "synthetic storage vendors"}), ""
+    if mode == "recpart" and done == 1:
+        return call("read_transcript", {"recording_id": "long lecture", "part": 2}), ""
+    if mode in ("rec", "recweb", "recpart"):
+        return [], "Synthetic answer from your recordings."
     if mode == "mixed" and done == 1:
         return call("library_search", {"query": "invented lanterns"}), ""
     if mode == "libread" and done == 1:
