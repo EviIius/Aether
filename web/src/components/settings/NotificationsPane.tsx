@@ -86,11 +86,15 @@ export function DeviceRow({
 export function NotificationsPane({
   answers,
   onAnswersChange,
+  routines = true,
+  onRoutinesChange = () => {},
   env,
   preview,
 }: {
   answers: boolean;
   onAnswersChange: (value: boolean) => void;
+  routines?: boolean;
+  onRoutinesChange?: (value: boolean) => void;
   env?: PushEnvironment;
   preview?: PushState;
 }) {
@@ -216,6 +220,20 @@ export function NotificationsPane({
             An answer takes longer than 20 seconds
             <small className="block text-xs text-fg-3">
               Not while Aether is on that device's screen.
+            </small>
+          </span>
+        </label>
+        <label className="flex min-h-11 items-start gap-3 text-sm">
+          <Switch
+            className="mt-1"
+            checked={routines}
+            onCheckedChange={onRoutinesChange}
+          />
+          <span>
+            A routine runs
+            <small className="block text-xs text-fg-3">
+              With the start of its answer, so a morning brief reads from the
+              lock screen.
             </small>
           </span>
         </label>

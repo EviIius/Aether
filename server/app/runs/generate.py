@@ -253,6 +253,6 @@ async def generate(
             except (Exception, asyncio.CancelledError):
                 pass  # Title failure/cancellation keeps the completed answer and fallback.
         if manager.push:
-            manager.push.later(run.message, stats.total_ms / 1000)
+            manager.push.later(run.message, stats.total_ms / 1000, run.routine)
         await run.emit("run.closed", {})
         asyncio.get_running_loop().call_later(900, manager.runs.pop, run.id, None)

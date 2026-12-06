@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Pin } from "lucide-react";
+import { AlarmClock, Pin } from "lucide-react";
 import { Link } from "react-router";
 import type { Chat } from "@/lib/api";
 function group(chat: Chat) {
@@ -20,6 +20,7 @@ function group(chat: Chat) {
 }
 export function ChatList({
   activeChats = [],
+  routineChats = [],
   chats,
   selected,
   search,
@@ -30,6 +31,7 @@ export function ChatList({
   grouped = true,
 }: {
   activeChats?: string[];
+  routineChats?: string[];
   chats: Chat[];
   selected?: string;
   search: string;
@@ -86,6 +88,13 @@ export function ChatList({
                   role="img"
                   aria-label="Generating response"
                   className="size-1.5 shrink-0 rounded-full bg-brand"
+                />
+              )}
+              {routineChats.includes(chat.id) && (
+                <AlarmClock
+                  className="size-4 shrink-0 text-fg-3"
+                  role="img"
+                  aria-label="Routine"
                 />
               )}
               {chat.pinned && (

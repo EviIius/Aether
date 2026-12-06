@@ -8,6 +8,7 @@ import { WorkspaceNavigation } from "./WorkspaceNavigation";
 export function HistoryList({
   folders,
   activeChats,
+  routineChats,
   search,
   setSearch,
   history,
@@ -18,6 +19,7 @@ export function HistoryList({
 }: {
   folders?: ReactNode;
   activeChats?: string[];
+  routineChats?: string[];
   search: string;
   setSearch: Dispatch<SetStateAction<string>>;
   history: {
@@ -57,6 +59,7 @@ export function HistoryList({
       ) : historyItems.length ? (
         <ChatList
           activeChats={activeChats}
+          routineChats={routineChats}
           chats={historyItems}
           selected={chatId}
           search={search}

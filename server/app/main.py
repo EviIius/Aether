@@ -25,6 +25,7 @@ from .api import (
     models,
     presets,
     push,
+    routines,
     runs,
     search,
     transcription,
@@ -43,6 +44,7 @@ from .library.ingest import Library
 from .library.pipeline import Pipeline as LibraryPipeline
 from .providers.registry import Registry
 from .push import Push
+from .routines import Routines
 from .runs.manager import RunManager
 from .search.pipeline import Pipeline
 from .security import SecurityMiddleware
@@ -106,6 +108,8 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
                 images=app.state.images if config.image_home else None,
             )
             await app.state.backups.start()
+            app.state.routines = Routines(app)
+            await app.state.routines.start()
             try:
                 yield
             finally:
@@ -115,6 +119,7 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
                 await app.state.documents.close()
                 await app.state.image_uploads.close()
                 await app.state.transcription.close()
+                await app.state.routines.close()
                 await app.state.runs.close()
                 await app.state.push.close()
                 await app.state.registry.close()
@@ -156,6 +161,7 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
         models.router,
         presets.router,
         push.router,
+        routines.router,
         runs.router,
         settings_api.router,
         search.router,

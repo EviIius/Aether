@@ -15,12 +15,14 @@ import {
   type Dispatch,
   type SetStateAction,
   Suspense,
+  useContext,
   useEffect,
   useRef,
   useState,
   type RefObject,
 } from "react";
-import { TriangleAlert } from "lucide-react";
+import { AlarmClock, TriangleAlert } from "lucide-react";
+import { RoutineRuns } from "@/lib/routines";
 import { modelLabel, replyState } from "@/lib/chat-presentation";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -422,6 +424,7 @@ export const MessageRow = memo(function MessageRow({
   imagePreview,
 }: MessageRowProps) {
   const fresh = useFreshRow(message.id);
+  const routineRun = useContext(RoutineRuns).has(message.id);
   const content = (
     <article
       aria-label={`${message.role} message`}
@@ -442,7 +445,9 @@ export const MessageRow = memo(function MessageRow({
     >
       <h2 className="sr-only">
         {message.role === "user"
-          ? "You said"
+          ? routineRun
+            ? "Your routine asked"
+            : "You said"
           : `${message.model?.model_id ?? "Assistant"} replied`}
       </h2>
       {message.role === "user" ? (
@@ -481,6 +486,15 @@ export const MessageRow = memo(function MessageRow({
               model={selectedModel}
               fixtures={attachmentFixtures}
             />
+            {routineRun && (
+              <p
+                data-slot="routine-run"
+                className="mb-1 flex items-center justify-end gap-1 text-xs text-fg-3"
+              >
+                <AlarmClock aria-hidden className="size-3.5" />
+                Routine
+              </p>
+            )}
             <div className="user-bubble ml-auto w-fit">
               {message.kind === "image" && (
                 <Suspense

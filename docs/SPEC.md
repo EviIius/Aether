@@ -1536,7 +1536,20 @@ A long answer on a local model can take a minute or more. F7 lets Jake send a qu
 - **Failures.** A 404 or 410 from the push service means the device dropped the subscription: it's removed. Anything else is kept on the device as "push service refused it (HTTP n)" or "couldn't reach the push service" and shown in Settings.
 - **Settings › Notifications.** *Turn on for this device* (asks for permission, subscribes, registers), *Turn off on this device*, the device list with Test and Remove, and the switch. On iPhone and iPad, web notifications only reach Home Screen apps, so Safari in a tab shows how to add Aether to the Home Screen instead. On a page that isn't HTTPS, it says to open the Tailscale address.
 - **Service worker.** `push` shows the notification (title, body, tag, the app icon); only a same-site path is ever opened. `notificationclick` focuses an open Aether window and asks it to open the chat, or opens a new one.
-- **Next.** Routine results and approvals (P2) use the same `send()`. "A transcript is ready" needs Jake's approval first: it would read transcription state (AGENTS.md rule 3).
+- **Next.** Approvals (P2) use the same `send()`. "A transcript is ready" needs Jake's approval first: it would read transcription state (AGENTS.md rule 3).
+
+## F8. Routines, built into chat (built December 2026)
+
+There is no Routines page. A routine is a chat thread with a schedule (overhaul plan §2, replacing Workflow Studio).
+
+- **Make one.** In a chat's menu, *Repeat on a schedule…* opens a dialog: what to ask each time (prefilled with the last thing asked in that chat), the days (Every day, Weekdays or any set of days), and the time. The schedule keeps the device's time zone (`Intl…timeZone`), so 7:00 stays 7:00 across daylight saving.
+- **The thread is the routine.** Each run sends the prompt as a new turn on the chat's current branch, through the same path as a typed message (`start_message`), so it uses the chat's model, web and Library settings. The turn is labelled *Routine*. The header shows a chip ("Weekdays · 7:00 AM") with Run now, Pause/Resume, Edit routine… and Remove routine; the sidebar row shows a clock. Removing a routine keeps the chat; deleting the chat removes its routine.
+- **Schedule.** Migration 018 adds `routines` (one per chat: prompt, `{days, time, tz}`, enabled, next/last run, last status) and `routine_runs` (when it was due, status, the messages it added, why it was skipped). A scheduler task wakes for the soonest run (at least once a minute, and on every change).
+- **One at a time, no bursts.** A run more than 15 minutes late (Aether was off) is skipped, recorded as "Aether wasn't running then." and never replayed. If the chat is still answering at run time, that run is skipped ("The chat was still answering."). Runs still marked running at startup become errors ("Interrupted because the server restarted."). Run now doesn't move the schedule.
+- **Notifications.** Every routine run notifies (Settings › Notifications › *A routine runs*, `push.routines`, on by default): the chat's title, then the start of the answer as plain text, so a morning brief reads from the lock screen. Not while Aether is on that device's screen. Runs don't also send the long-answer notification.
+- **While the app is open,** `GET /api/routines` refreshes every minute (paused in the background); a new run makes the thread refetch and stream it live.
+- **API.** `GET /api/routines`, `PUT /api/chats/{id}/routine` (`{prompt, schedule, enabled}`; replaces an existing one), `PATCH /api/routines/{id}`, `DELETE /api/routines/{id}`, `POST /api/routines/{id}/run` (202, a `RunResponse`).
+- **Not yet.** Creating a routine by typing "every weekday at 7, brief me…" in the composer; the "file appeared in `~/Aether/Inbox`" trigger; Home feed cards; Settings › Routines; trusted write tools.
 
 ---
 

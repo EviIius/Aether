@@ -991,3 +991,53 @@ class PushTest(BaseModel):
 class PushResult(BaseModel):
     sent: int
     failed: list[str] = Field(default_factory=list)
+
+
+class RoutineSchedule(BaseModel):
+    """When a routine runs: these weekdays (0 = Monday) at this local time, in this zone."""
+
+    model_config = ConfigDict(extra="forbid")
+    days: list[int] = Field(min_length=1, max_length=7)
+    time: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    tz: str = Field(default="UTC", min_length=1, max_length=64)
+
+    @model_validator(mode="after")
+    def check(self) -> "RoutineSchedule":
+        from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+        if len(set(self.days)) != len(self.days) or any(d < 0 or d > 6 for d in self.days):
+            raise ValueError("Days are 0 (Monday) to 6 (Sunday), each once")
+        self.days = sorted(self.days)
+        try:
+            ZoneInfo(self.tz)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ValueError("Unknown time zone") from exc
+        return self
+
+
+class RoutineInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    prompt: str = Field(min_length=1, max_length=4000)
+    schedule: RoutineSchedule
+    enabled: bool = True
+
+
+class RoutinePatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    prompt: str | None = Field(default=None, min_length=1, max_length=4000)
+    schedule: RoutineSchedule | None = None
+    enabled: bool | None = None
+
+
+class Routine(BaseModel):
+    id: str
+    chat_id: str
+    chat_title: str
+    prompt: str
+    schedule: RoutineSchedule
+    enabled: bool
+    next_run_at: str | None = None
+    last_run_at: str | None = None
+    last_status: str | None = None
+    created_at: str
+    run_message_ids: list[str] = Field(default_factory=list)

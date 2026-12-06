@@ -9,6 +9,7 @@ import asyncio
 import base64
 import json
 import logging
+import re
 from time import monotonic
 from typing import Any
 from urllib.parse import urlsplit
@@ -56,6 +57,16 @@ def service(endpoint: str) -> str | None:
         ),
         None,
     )
+
+
+MARKUP = re.compile(r"\[(\d+)\]|[*_`#>]+|\[([^\]]*)\]\([^)]*\)")
+
+
+def preview(text: str, size: int = 160) -> str:
+    """The start of an answer as plain text, for a notification."""
+    plain = MARKUP.sub(lambda m: m[2] or "", text)
+    plain = " ".join(plain.split())
+    return plain if len(plain) <= size else plain[: size - 1].rstrip() + "…"
 
 
 def b64(data: bytes) -> str:
@@ -204,28 +215,45 @@ class Push:
                 )
         return sent, failed
 
-    async def answer_finished(self, message: Message, seconds: float) -> None:
-        """Tell the phone a long answer is ready, unless it's showing Aether already."""
-        if seconds < LONG_ANSWER or message.status not in ("complete", "error"):
+    async def answer_finished(
+        self, message: Message, seconds: float, routine: str | None = None
+    ) -> None:
+        """Tell the phone a long answer, or any routine run, is ready, unless it's showing
+        Aether already."""
+        if message.status not in ("complete", "error"):
+            return
+        if routine is None and seconds < LONG_ANSWER:
             return
         if not await self.store.one("SELECT 1 FROM push_devices LIMIT 1"):
             return
-        if (await settings.get(self.store)).get("push.answers", True) is False:
+        key = "push.routines" if routine else "push.answers"
+        if (await settings.get(self.store)).get(key, True) is False:
             return
         chat = await self.store.one("SELECT title FROM chats WHERE id=?", (message.chat_id,))
+        title = str(chat["title"]) if chat else "Aether"
+        if routine:
+            await self.send(
+                title,
+                preview(message.content)
+                if message.status == "complete"
+                else "This routine's run failed. Open it to see why.",
+                "/c/" + message.chat_id,
+                "routine-" + routine,
+            )
+            return
         await self.send(
             "Answer ready" if message.status == "complete" else "Answer failed",
-            str(chat["title"]) if chat else "Open Aether to read it.",
+            title,
             "/c/" + message.chat_id,
             "answer-" + message.chat_id,
         )
 
-    def later(self, message: Message, seconds: float) -> None:
+    def later(self, message: Message, seconds: float, routine: str | None = None) -> None:
         """Send in the background: a slow push service never holds up a run."""
 
         async def run() -> None:
             try:
-                await self.answer_finished(message, seconds)
+                await self.answer_finished(message, seconds, routine)
             except Exception as exc:  # noqa: BLE001
                 log.info("answer notification failed: %s", type(exc).__name__)
 

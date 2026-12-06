@@ -879,6 +879,10 @@ export function LiveSettingsPane({
         onAnswersChange={(value) =>
           void update("/settings", { "push.answers": value }, "PATCH")
         }
+        routines={bootstrap?.settings["push.routines"] !== false}
+        onRoutinesChange={(value) =>
+          void update("/settings", { "push.routines": value }, "PATCH")
+        }
       />
     );
   if (pane === "Connected apps")

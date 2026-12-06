@@ -14,6 +14,8 @@ import { useChatImages } from "@/hooks/useChatImages";
 import { useUploads } from "@/hooks/useUploads";
 import { useModelOps } from "@/hooks/useModelOps";
 import { useShortcuts } from "@/hooks/useShortcuts";
+import { useRoutines } from "@/hooks/useRoutines";
+import { RoutineRuns } from "@/lib/routines";
 import { ChatMenu } from "./ChatMenu";
 import { HistoryList } from "./HistoryList";
 import { EmptyState } from "./EmptyState";
@@ -795,6 +797,12 @@ export function LiveAppShell() {
     current?.model_id,
   );
   const controlsDirty = useControlDrafts((s) => !!s.drafts[controlDraftKey]);
+  // A new routine starts from the last thing asked in the open chat.
+  const routineUI = useRoutines(query, (chat) =>
+    chat.id === chatId
+      ? ([...visible].reverse().find((m) => m.role === "user")?.content ?? "")
+      : "",
+  );
   const menu = (chat: Chat) => (
     <ChatMenu
       chat={chat}
@@ -803,6 +811,8 @@ export function LiveAppShell() {
       setAction={setAction}
       folders={folderList.data}
       onFolderAction={onFolderAction}
+      routine={routineUI.byChat.has(chat.id)}
+      onRoutine={() => routineUI.edit(chat)}
     />
   );
   const list = (
@@ -831,6 +841,7 @@ export function LiveAppShell() {
       activeChats={Object.values(runs)
         .filter((run) => run.stage !== "done")
         .map((run) => run.chatId)}
+      routineChats={routineUI.chatIds}
     />
   );
   let visible = visiblePath(
@@ -977,6 +988,7 @@ export function LiveAppShell() {
                   }
                 />
               )}
+              {routineUI.chip(detail.data?.chat.id)}
               <IconButton
                 label="Chat controls"
                 className="relative"
@@ -1022,7 +1034,7 @@ export function LiveAppShell() {
           ) : !chatId ? (
             <EmptyState composer={composer} />
           ) : (
-            <>
+            <RoutineRuns.Provider value={routineUI.runIds}>
               <LiveThread
                 onStop={stop}
                 onAnswerNow={() => {
@@ -1115,7 +1127,7 @@ export function LiveAppShell() {
                 </Button>
                 {composer}
               </div>
-            </>
+            </RoutineRuns.Provider>
           )}
         </main>
         <Panels
@@ -1190,6 +1202,7 @@ export function LiveAppShell() {
             }
           }}
         />
+        {routineUI.dialog}
       </div>
     </WorkspaceContext.Provider>
   );

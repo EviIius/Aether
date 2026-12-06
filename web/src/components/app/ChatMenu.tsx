@@ -28,6 +28,8 @@ export function ChatMenu({
   ui,
   mutate,
   setAction,
+  routine,
+  onRoutine,
 }: {
   folders?: Folder[];
   onFolderAction?: (action: FolderAction) => void;
@@ -35,6 +37,9 @@ export function ChatMenu({
   ui: ReturnType<typeof useUI.getState>;
   mutate: (url: string, body: unknown, method?: string) => Promise<boolean>;
   setAction: Dispatch<SetStateAction<ChatAction | null>>;
+  /** Whether this chat is a routine, and how to make or edit one. */
+  routine?: boolean;
+  onRoutine?: () => void;
 }) {
   return (
     <DropdownMenu modal={false}>
@@ -68,6 +73,16 @@ export function ChatMenu({
         >
           {chat.pinned ? "Unpin" : "Pin"}
         </DropdownMenuItem>
+        {onRoutine && (
+          <DropdownMenuItem
+            onSelect={() => {
+              ui.set({ sidebar: false });
+              onRoutine();
+            }}
+          >
+            {routine ? "Edit routine…" : "Repeat on a schedule…"}
+          </DropdownMenuItem>
+        )}
         {(["md", "json"] as const).map((format) => (
           <DropdownMenuItem
             key={format}

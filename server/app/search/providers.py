@@ -103,7 +103,9 @@ async def exa_call(tool: str, arguments: dict[str, Any], seconds: float = 8) -> 
     if (result.get("_meta") or {}).get(EXA_LIMITED):
         raise RateLimited("Exa free search rate limit", None)
     if payload.get("error") or result.get("isError"):
-        raise ValueError("Exa search returned an error")
+        # "Error fetching URL(s): https://…: CRAWL_NOT_FOUND" → keep the reason at the end.
+        detail = exa_text(result).rsplit(": ", 1)[-1].strip()[:60] if result.get("isError") else ""
+        raise ValueError("Exa returned an error" + (f" ({detail})" if detail else ""))
     return result
 
 

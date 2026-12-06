@@ -14,6 +14,7 @@ TARGETS = [ROOT / 'server/app' / name for name in ('agent', 'mcp', 'providers', 
 TARGETS.append(ROOT / 'server/app/backup.py')
 TARGETS.append(ROOT / 'server/app/capacity.py')
 TARGETS.append(ROOT / 'server/app/push.py')
+TARGETS.append(ROOT / 'server/app/routines.py')
 hits: dict[str, set[int]] = {}
 
 def trace(frame, event, arg):
