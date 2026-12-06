@@ -28,6 +28,8 @@ READERS = {"ollama": "Ollama", "exa": "Exa"}
 EXA_URL = "https://mcp.exa.ai/mcp?tools=web_search_advanced_exa,web_fetch_exa"
 EXA_LIMITED = "ai.exa/rateLimited"  # Exa marks its free-tier limit in the result's _meta.
 BLEND = 2  # Ask two services per query and blend their rankings.
+# Already a blend of several engines, on this Mac, with no quota: one is enough.
+SELF_SUFFICIENT = {"searxng"}
 GRACE = 3.0  # Once one service has answered, wait at most this long for the other.
 TROUBLE_SECONDS = 30 * 60  # How long a failure stays visible in Settings › Search.
 READ_CHARS = 40_000
@@ -454,16 +456,23 @@ class Providers:
 
         A failing service hands its turn to the next one. Once one service has
         answered, the other gets GRACE seconds more, so one slow service can't
-        hold up an answer that's already there."""
+        hold up an answer that's already there. A metasearch on this Mac (SearXNG)
+        is enough on its own: while it's asked or has answered, no other service
+        is, so quota-limited services are only used when it fails or finds nothing."""
         waiting = list(order)
         running: dict[asyncio.Task[list[SearchResult]], tuple[int, str]] = {}
         found: list[tuple[int, list[SearchResult]]] = []
         errors: list[str] = []
         successful = False
         deadline: float | None = None
+
+        def wanted() -> int:
+            asked = [p for _, p in running.values()] + [order[i] for i, _ in found]
+            return 1 if any(p in SELF_SUFFICIENT for p in asked) else BLEND
+
         try:
             while waiting or running:
-                while waiting and len(running) + len(found) < BLEND:
+                while waiting and len(running) + len(found) < wanted():
                     provider = waiting.pop(0)
                     task = asyncio.create_task(self.request(provider, query, freshness))
                     running[task] = (order.index(provider), provider)

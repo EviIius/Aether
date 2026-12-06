@@ -1273,6 +1273,39 @@ def result(url: str, provider: str) -> SearchResult:
     return SearchResult(url=url, title=url, snippet=provider + " snippet", provider=provider)
 
 
+async def test_searxng_on_this_mac_answers_alone_and_others_only_back_it_up(
+    chat_app: tuple[FastAPI, httpx.AsyncClient, FastAPI], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app, _, _ = chat_app
+    values = {"web.provider_order": ["searxng", "exa", "ddgs"], "web.searxng_url": "http://x"}
+    service = Providers(app.state.store, values, Fixtures())
+    called: list[str] = []
+    empty = False
+
+    async def request(provider: str, q: str, f: str) -> list[SearchResult]:
+        called.append(provider)
+        if provider == "searxng":
+            return [] if empty else [result("https://local.org/1", "SearXNG")]
+        return [result(f"https://{provider}.org/1", provider)]
+
+    monkeypatch.setattr(service, "request", request)
+    rows, error = await service.query("alone", "any")
+    # No quota-limited service is asked while the local metasearch answers.
+    assert error is None and called == ["searxng"]
+    assert [r.url for r in rows] == ["https://local.org/1"]
+
+    empty, called[:] = True, []
+    rows, error = await service.query("nothing local", "any")
+    assert error is None and called[0] == "searxng" and sorted(called[1:]) == ["ddgs", "exa"]
+    assert {r.url for r in rows} == {"https://exa.org/1", "https://ddgs.org/1"}
+
+    # Put second, SearXNG blends like any other service.
+    service.values = {**values, "web.provider_order": ["exa", "searxng", "ddgs"]}
+    empty, called[:] = False, []
+    await service.query("second", "any")
+    assert sorted(called) == ["exa", "searxng"]
+
+
 async def test_two_services_are_blended_and_agreement_ranks_first(
     chat_app: tuple[FastAPI, httpx.AsyncClient, FastAPI], monkeypatch: pytest.MonkeyPatch
 ) -> None:
