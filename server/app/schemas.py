@@ -1020,6 +1020,7 @@ class RoutineInput(BaseModel):
     prompt: str = Field(min_length=1, max_length=4000)
     schedule: RoutineSchedule
     enabled: bool = True
+    web: bool = True
 
 
 class RoutinePatch(BaseModel):
@@ -1027,6 +1028,7 @@ class RoutinePatch(BaseModel):
     prompt: str | None = Field(default=None, min_length=1, max_length=4000)
     schedule: RoutineSchedule | None = None
     enabled: bool | None = None
+    web: bool | None = None
 
 
 class Routine(BaseModel):
@@ -1036,6 +1038,7 @@ class Routine(BaseModel):
     prompt: str
     schedule: RoutineSchedule
     enabled: bool
+    web: bool = True
     next_run_at: str | None = None
     last_run_at: str | None = None
     last_status: str | None = None

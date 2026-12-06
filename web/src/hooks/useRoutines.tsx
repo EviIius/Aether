@@ -47,6 +47,7 @@ export function useRoutines(
     chat: Chat;
     prompt: string;
   } | null>(null);
+  // A Library chat's routine starts with web search off: it's about your files.
   const refresh = () => query.invalidateQueries({ queryKey: ["routines"] });
   const guard = async (work: () => Promise<unknown>, done?: string) => {
     try {
@@ -117,6 +118,7 @@ export function useRoutines(
       open
       routine={current}
       defaultPrompt={editing.prompt}
+      defaultWeb={!editing.chat.library_enabled}
       onClose={() => setEditing(null)}
       onSave={(draft: RoutineDraft) =>
         guard(

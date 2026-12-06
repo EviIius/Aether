@@ -46,6 +46,9 @@ class RateLimited(ValueError):
             self.seconds = 60
 
 
+UNPAID = 30 * 60  # A service out of credits won't have them back in a minute.
+
+
 def problem(name: str, status: int, keyless: bool = False) -> str:
     """What an HTTP failure means, with its code, so a dead key or empty plan is visible."""
     if status in (401, 403):
@@ -183,6 +186,8 @@ async def ollama_read(key: str, url: str) -> Page:
                 problem("Ollama", 429).replace("rate limit", "usage limit"),
                 response.headers.get("Retry-After"),
             )
+        if response.status_code == 402:
+            raise RateLimited(problem("Ollama", 402), str(UNPAID))
         if response.status_code != 200:
             raise ValueError(problem("Ollama", response.status_code))
         data = response.json()
@@ -265,12 +270,12 @@ class Providers:
             configured = self.configured(p)
             reachable = configured
             error = None
-            if self.limited(p):
-                reachable = False
-                error = NAMES[p] + " is rate-limited; using another provider until retry time"
-            elif configured and self.failing(p):
+            if configured and self.failing(p):
                 reachable = False
                 error = self.failing(p)
+            elif self.limited(p):
+                reachable = False
+                error = NAMES[p] + " is rate-limited; using another provider until retry time"
             if p == "searxng" and configured and not self.fixtures.directory:
                 try:
                     async with httpx.AsyncClient(timeout=2, trust_env=False) as client:
@@ -336,6 +341,8 @@ class Providers:
                                 "Ollama Search usage limit reached (HTTP 429)",
                                 response.headers.get("Retry-After"),
                             )
+                        if response.status_code == 402:
+                            raise RateLimited(problem(NAMES[provider], 402), str(UNPAID))
                         if response.status_code != 200:
                             raise ValueError(problem(NAMES[provider], response.status_code))
                     elif provider == "searxng":
@@ -391,6 +398,8 @@ class Providers:
             return out
         except RateLimited as exc:
             self.cooldowns[self.cooldown_key(provider)] = monotonic() + exc.seconds
+            if "HTTP 402" in str(exc):
+                self.trouble[self.cooldown_key(provider)] = (monotonic(), str(exc))
             raise
         except Exception as exc:
             reason = self.explain(provider, exc)
@@ -516,6 +525,8 @@ class Providers:
                 raise
             except RateLimited as exc:
                 self.cooldowns[self.cooldown_key(provider)] = monotonic() + exc.seconds
+                if "HTTP 402" in str(exc):
+                    self.trouble[self.cooldown_key(provider)] = (monotonic(), str(exc))
                 errors.append(str(exc))
             except (TimeoutError, httpx.TimeoutException):
                 errors.append(READERS[provider] + " timed out")

@@ -2919,6 +2919,11 @@ export interface components {
             schedule: components["schemas"]["RoutineSchedule"];
             /** Enabled */
             enabled: boolean;
+            /**
+             * Web
+             * @default true
+             */
+            web: boolean;
             /** Next Run At */
             next_run_at?: string | null;
             /** Last Run At */
@@ -2940,6 +2945,11 @@ export interface components {
              * @default true
              */
             enabled: boolean;
+            /**
+             * Web
+             * @default true
+             */
+            web: boolean;
         };
         /** RoutinePatch */
         RoutinePatch: {
@@ -2948,6 +2958,8 @@ export interface components {
             schedule?: components["schemas"]["RoutineSchedule"] | null;
             /** Enabled */
             enabled?: boolean | null;
+            /** Web */
+            web?: boolean | null;
         };
         /**
          * RoutineSchedule

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
@@ -21,6 +22,7 @@ export type RoutineDraft = {
   prompt: string;
   schedule: RoutineSchedule;
   enabled: boolean;
+  web: boolean;
 };
 
 /** Make a chat a routine, or edit its routine: what to ask, which days, what time. */
@@ -28,6 +30,7 @@ export function RoutineDialog({
   open,
   routine,
   defaultPrompt,
+  defaultWeb = true,
   onClose,
   onSave,
   onRemove,
@@ -35,6 +38,7 @@ export function RoutineDialog({
   open: boolean;
   routine?: Routine;
   defaultPrompt: string;
+  defaultWeb?: boolean;
   onClose: () => void;
   onSave: (draft: RoutineDraft) => Promise<boolean>;
   onRemove?: () => void;
@@ -44,6 +48,7 @@ export function RoutineDialog({
     routine?.schedule.days ?? WEEKDAYS,
   );
   const [time, setTime] = useState(routine?.schedule.time ?? "07:00");
+  const [web, setWeb] = useState(routine?.web ?? defaultWeb);
   const [saving, setSaving] = useState(false);
   const valid = !!prompt.trim() && days.length > 0 && /^\d\d:\d\d$/.test(time);
   const toggle = (day: number) =>
@@ -61,6 +66,7 @@ export function RoutineDialog({
       prompt: prompt.trim(),
       schedule: { days, time, tz: routine?.schedule.tz ?? localZone() },
       enabled: routine?.enabled ?? true,
+      web,
     });
     setSaving(false);
     if (ok) onClose();
@@ -133,6 +139,16 @@ export function RoutineDialog({
             onChange={(e) => setTime(e.target.value)}
             className="w-40"
           />
+        </label>
+        <label className="flex min-h-11 items-start gap-3 text-sm">
+          <Switch className="mt-1" checked={web} onCheckedChange={setWeb} />
+          <span>
+            Search the web each time
+            <small className="block text-xs text-fg-3">
+              For news and anything current. Turn off for routines that only
+              need your files or recordings.
+            </small>
+          </span>
         </label>
         <div className="flex flex-wrap justify-end gap-2">
           {routine && onRemove && (

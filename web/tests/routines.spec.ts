@@ -46,6 +46,9 @@ for (const width of [390, 1440]) {
     await expect(
       dialog.getByRole("button", { name: "Weekdays" }),
     ).toHaveAttribute("aria-pressed", "true");
+    await expect(
+      dialog.getByRole("switch", { name: /Search the web each time/ }),
+    ).toBeChecked();
     await dialog.getByRole("button", { name: "Sat" }).click();
     await dialog.getByLabel("Time", { exact: true }).fill("06:45");
     await dialog.getByRole("button", { name: "Make it a routine" }).click();
@@ -58,6 +61,7 @@ for (const width of [390, 1440]) {
     const saved = await mine();
     expect(saved.schedule.days).toEqual([0, 1, 2, 3, 4, 5]);
     expect(saved.schedule.tz).toBeTruthy();
+    expect(saved.web).toBe(true);
 
     // Open the chip's menu once the previous one has finished closing.
     const choose = async (item: string) => {

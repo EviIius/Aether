@@ -1344,6 +1344,12 @@ async def test_failures_say_their_status_code_and_show_in_settings(
         status = {s.provider: s for s in await service.status()}
         assert not status["ollama"].reachable
         assert status["ollama"].error == "Ollama Search needs credits or a paid plan (HTTP 402)"
+        # Out of credits: rested for half an hour instead of asked on every search.
+        assert service.limited("ollama")
+        with pytest.raises(ValueError, match="rate-limited"):
+            await service.request("ollama", "public query", "any")
+        assert api.call_count == 1
+        service.cooldowns.clear()
         api.mock(return_value=httpx.Response(503))
         with pytest.raises(ValueError, match=r"returned an error \(HTTP 503\)"):
             await service.request("ollama", "public query", "any")
@@ -1455,6 +1461,8 @@ async def test_reader_services_read_a_page_and_say_why_they_cannot(
         ollama.mock(return_value=httpx.Response(402))
         with pytest.raises(ValueError, match=r"Exa .*error.*Ollama needs credits.*HTTP 402"):
             await service.read(url)
+        assert service.readers() == ["exa"]  # Out of credits: rested, not retried each read.
+        service.cooldowns.clear()
         ollama.mock(return_value=httpx.Response(429, headers={"Retry-After": "120"}))
         with pytest.raises(ValueError, match="usage limit"):
             await service.read(url)

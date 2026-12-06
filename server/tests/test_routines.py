@@ -233,3 +233,23 @@ async def test_runs_interrupted_by_a_restart_are_marked(
     row = await app.state.store.one("SELECT status,detail FROM routine_runs WHERE id='r1'")
     assert row and row["status"] == "error" and "restarted" in str(row["detail"])
     await app.state.routines.close()
+
+
+async def test_routines_search_the_web_unless_told_not_to(
+    routines: tuple[FastAPI, httpx.AsyncClient, Clock],
+) -> None:
+    """A news routine made in a chat that began without web search still searches."""
+    app, client, _ = routines
+    chat = await new_chat(client, web=False)
+    routine = (await client.put(f"/api/chats/{chat}/routine", json=routine_body())).json()
+    assert routine["web"] is True
+    await client.post(f"/api/routines/{routine['id']}/run")
+    await settle(app)
+    assert (await client.get(f"/api/chats/{chat}")).json()["chat"]["web_enabled"] is True
+
+    # Switched off for the routine: its runs don't search, even if the chat had it on.
+    off = await client.patch(f"/api/routines/{routine['id']}", json={"web": False})
+    assert off.json()["web"] is False
+    await client.post(f"/api/routines/{routine['id']}/run")
+    await settle(app)
+    assert (await client.get(f"/api/chats/{chat}")).json()["chat"]["web_enabled"] is False

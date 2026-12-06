@@ -1,5 +1,5 @@
 SHELL := /bin/sh
-.PHONY: setup dev dev-server fake-runtime api-types build check e2e e2e-smoke fmt record-fixtures eval-web eval-library deploy connect-claude
+.PHONY: setup dev dev-server fake-runtime api-types build check e2e e2e-smoke fmt record-fixtures eval-web eval-library deploy connect-claude searxng
 setup:
 	./scripts/setup.sh
 dev:
@@ -45,3 +45,6 @@ deploy:
 # Let Claude's desktop app read Aether's transcripts (ARGS=--remove to undo). Run after deploy.
 connect-claude:
 	. scripts/tool-env.sh; uv run --directory server python ../scripts/connect_claude.py $(ARGS)
+# Run SearXNG on this Mac as Aether's free, keyless web search (ARGS=--remove to stop it).
+searxng:
+	. scripts/tool-env.sh; uv run --directory server python ../scripts/searxng.py $(ARGS)

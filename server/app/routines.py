@@ -78,6 +78,7 @@ class Routines:
             prompt=str(row["prompt"]),
             schedule=RoutineSchedule.model_validate_json(str(row["schedule_json"])),
             enabled=bool(row["enabled"]),
+            web=bool(row["web"]),
             next_run_at=row["next_run_at"],
             last_run_at=row["last_run_at"],
             last_status=row["last_status"],
@@ -109,10 +110,10 @@ class Routines:
         date = now()
         await self.store.execute(
             "INSERT INTO routines (id,chat_id,prompt,schedule_json,enabled,next_run_at,"
-            "created_at,updated_at) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(chat_id) DO UPDATE "
-            "SET prompt=excluded.prompt,schedule_json=excluded.schedule_json,"
+            "created_at,updated_at,web) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(chat_id) DO "
+            "UPDATE SET prompt=excluded.prompt,schedule_json=excluded.schedule_json,"
             "enabled=excluded.enabled,next_run_at=excluded.next_run_at,"
-            "updated_at=excluded.updated_at",
+            "updated_at=excluded.updated_at,web=excluded.web",
             (
                 uid(),
                 chat_id,
@@ -122,6 +123,7 @@ class Routines:
                 self.upcoming(body.schedule, body.enabled),
                 date,
                 date,
+                int(body.web),
             ),
         )
         self.wake.set()
@@ -133,15 +135,17 @@ class Routines:
         row = await self.row(identifier)
         schedule = body.schedule or RoutineSchedule.model_validate_json(str(row["schedule_json"]))
         enabled = bool(row["enabled"]) if body.enabled is None else body.enabled
+        web = bool(row["web"]) if body.web is None else body.web
         await self.store.execute(
-            "UPDATE routines SET prompt=?,schedule_json=?,enabled=?,next_run_at=?,updated_at=? "
-            "WHERE id=?",
+            "UPDATE routines SET prompt=?,schedule_json=?,enabled=?,next_run_at=?,updated_at=?,"
+            "web=? WHERE id=?",
             (
                 body.prompt or row["prompt"],
                 schedule.model_dump_json(),
                 int(enabled),
                 self.upcoming(schedule, enabled),
                 now(),
+                int(web),
                 identifier,
             ),
         )
@@ -233,9 +237,14 @@ class Routines:
         chat = await chats.chat(self.store, str(row["chat_id"]))
         request = cast(Request, SimpleNamespace(app=self.app))
         async with self.app.state.runs.chat_lock(chat.id):
-            response: RunResponse = await start_message(
-                chat.id, Send(content=str(row["prompt"]), parent_id=chat.current_leaf_id), request
+            # The routine decides whether its runs may search the web, whatever the chat was
+            # last set to: a news brief needs it even if the chat began without it.
+            send = Send(
+                content=str(row["prompt"]),
+                parent_id=chat.current_leaf_id,
+                web=bool(row["web"]),
             )
+            response: RunResponse = await start_message(chat.id, send, request)
         return response
 
     async def record(
