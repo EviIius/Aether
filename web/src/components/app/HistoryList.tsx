@@ -44,7 +44,7 @@ export function HistoryList({
           onChange={(e) => setSearch(e.target.value)}
           className="min-h-11 border-0 bg-surface-2 pl-9 pr-12 shadow-none"
         />
-        <kbd className="pointer-events-none absolute right-3 top-3.5 meta">
+        <kbd className="kbd-hint pointer-events-none absolute right-3 top-3.5 meta">
           ⌘K
         </kbd>
       </div>

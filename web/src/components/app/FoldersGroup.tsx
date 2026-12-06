@@ -42,7 +42,10 @@ export function FoldersGroup({
   return (
     <section aria-label="Folders">
       <div className="flex items-center justify-between pl-3">
-        <h2 className="text-[11px] uppercase tracking-wide text-fg-3">
+        <h2
+          data-slot="history-group"
+          className="text-[11px] uppercase tracking-wide text-fg-3"
+        >
           Folders
         </h2>
         <IconButton

@@ -99,3 +99,104 @@ for (const width of [390, 1440]) {
     await expect(page.locator("article")).toHaveCount(4);
   });
 }
+
+test("typing a schedule offers a routine with it filled in @smoke", async ({
+  page,
+  request,
+}) => {
+  const id = await chatWithAnswer(
+    request,
+    "Every Monday and Thursday at 6:30pm, brief me on synthetic markets",
+  );
+  await page.goto(`/c/${id}`);
+  const offer = page.getByRole("region", { name: "Make this a routine" });
+  await expect(offer).toContainText("Mon, Thu · 6:30 PM");
+  await expect(offer).toContainText("Brief me on synthetic markets");
+  await offer.getByRole("button", { name: "Set up routine" }).click();
+  await expect(offer).toBeHidden();
+  const dialog = page.getByRole("dialog", { name: "Repeat on a schedule" });
+  await expect(
+    dialog.getByRole("textbox", { name: "What to ask each time" }),
+  ).toHaveValue("Brief me on synthetic markets");
+  await expect(dialog.getByLabel("Time", { exact: true })).toHaveValue("18:30");
+  await expect(dialog.getByRole("button", { name: "Mon" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(dialog.getByRole("button", { name: "Tue" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  await dialog.getByRole("button", { name: "Make it a routine" }).click();
+  await expect(
+    page.locator("header.topbar").getByRole("button", { name: /^Routine: / }),
+  ).toHaveAccessibleName("Routine: Mon, Thu · 6:30 PM");
+  const routine = (await (await request.get("/api/routines")).json()).find(
+    (r: { chat_id: string }) => r.chat_id === id,
+  );
+  expect(routine.prompt).toBe("Brief me on synthetic markets");
+  await request.delete(`/api/routines/${routine.id}`);
+
+  // An offer you used or dismissed doesn't come back.
+  await page.reload();
+  await expect(page.locator("article")).toHaveCount(2);
+  await expect(offer).toBeHidden();
+  const other = await chatWithAnswer(
+    request,
+    "every weekday at 7 send me a synthetic weather summary",
+  );
+  await page.goto(`/c/${other}`);
+  await expect(offer).toContainText("Weekdays · 7:00 AM");
+  await offer.getByRole("button", { name: "Not now" }).click();
+  await expect(offer).toBeHidden();
+  await page.reload();
+  await expect(page.locator("article")).toHaveCount(2);
+  await expect(offer).toBeHidden();
+});
+
+test("Settings › Routines lists them, and the new chat shows what ran", async ({
+  page,
+  request,
+}) => {
+  const id = await chatWithAnswer(request, "Brief me on the synthetic tides");
+  const routine = await (
+    await request.put(`/api/chats/${id}/routine`, {
+      data: {
+        prompt: "Brief me on the synthetic tides",
+        schedule: { days: [0, 1, 2, 3, 4, 5, 6], time: "07:15", tz: "UTC" },
+        web: false,
+      },
+    })
+  ).json();
+  await request.post(`/api/routines/${routine.id}/run`, { data: {} });
+  await expect
+    .poll(async () => {
+      const mine = (await (await request.get("/api/routines")).json()).find(
+        (r: { id: string }) => r.id === routine.id,
+      );
+      return mine.last_status;
+    })
+    .toBe("complete");
+
+  await page.goto("/");
+  const feed = page.getByRole("region", { name: "Since you were last here" });
+  const row = feed.getByRole("link", { name: /Ran/ }).first();
+  await expect(row).toBeVisible();
+  await row.click();
+  await expect(page).toHaveURL(new RegExp(`/c/${id}$`));
+
+  await page.keyboard.press("Control+,");
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await settings.getByRole("button", { name: "Routines", exact: true }).click();
+  const list = settings.getByRole("list", { name: "Routines" });
+  const item = list
+    .getByRole("listitem")
+    .filter({ hasText: "Every day · 7:15 AM" });
+  await expect(item).toHaveCount(1);
+  await item.getByRole("button", { name: /^Pause / }).click();
+  await expect(item).toContainText("Paused");
+  await item.getByRole("button", { name: /^Resume / }).click();
+  await expect(item).not.toContainText("Paused");
+  await item.getByRole("button", { name: /^Stop repeating / }).click();
+  await expect(item).toHaveCount(0);
+});

@@ -22,21 +22,44 @@ Aether is moving from a local chat app to a personal agent that runs on the Mac 
 
 ## P2 · Everyday use
 
-- Home feed: what Aether did for you and what needs your approval.
-- **Done:** routines inside chat: a chat thread with a schedule, with the start of each answer on your phone. See SPEC §F8. Next: making one by typing "every weekday at 7, brief me…".
+- **Done:** home feed on the new chat: routines that ran in the last day and memory suggestions waiting for a Save. See SPEC §F8–F9.
+- **Done:** routines inside chat: a chat thread with a schedule, with the start of each answer on your phone. Type "every weekday at 7, brief me…" and Aether offers to make it one; Settings › Routines lists them all. See SPEC §F8.
 - **Done:** phone notifications over Web Push. See SPEC §F7.
 - **Done:** editable memory: the model suggests, you tap Save (the first approval card), listed and editable in Settings › Memory, local models only by default. See SPEC §F9.
-- **Done:** free search on the Mac (`make searxng`), blended providers, and reader fallbacks for blocked pages.
-- Screen capture, a full Settings page and a top-level Library.
+- **Done:** free search on the Mac (`make searxng`): SearXNG answers alone when it can, so services with quotas are only a backup. Blended providers and reader fallbacks for blocked pages.
+- **Done:** the Industrial palette (Settings › Appearance): an instrument-panel look with mono labels and one signal-orange key.
 - **Done:** read-only transcript tools for the agent, local models only; web search stays off in a chat once a transcript is read.
+- **Next:** the Qwen4 bake-off on real prompts; a full Settings page and a top-level Library.
 
-## P3 · Reach
+## P3 · Aether works while you're away
 
-- More of Aether over MCP: Library and memory search next to the transcript tools.
-- An MCP client with per-tool tiers; write tools for notes, reminders and files with approval.
+The theme: automation and your own corpus. Everything here runs on the Mac, on a schedule, and asks before it changes anything outside Aether.
 
-## Later
+1. **Watches.** "Tell me when this page changes" or "when there's news about X": a routine that fetches a page or runs a SearXNG query, keeps a snapshot, and notifies only when something new appears. Snapshots go to the Library, so a watch builds a history you can ask about.
+2. **Your own corpus.**
+   - *Save to Library* on any source, answer or routine result; routine results can file themselves into a collection ("Daily briefs").
+   - *Add a site:* crawl a site you choose into a collection: same host only, robots.txt respected, rate-limited and size-capped, refreshed on a schedule. Uses the existing fetch, extract and embedding pipeline.
+   - *Feeds:* subscribe to RSS or Atom; new items land in a collection and a routine can summarise them.
+   - Every collection is searchable by the agent (`library_search`) and, with an OK, over MCP.
+3. **The meeting pipeline.** Recorder → a watched folder on the Mac → transcript → a "detailed notes" routine → notes saved to the Library and a notes folder, with a push when they're ready. The transcription side stays frozen; the folder watch and notes routine are read-only consumers and need an explicit OK first (AGENTS.md rule 3).
+4. **An inbox for approvals.** The home feed becomes the one place for everything waiting on you: memory suggestions, notes to save, reminders to create, watch alerts. Phone notifications get Approve and Dismiss buttons.
+5. **Write tools, always with approval.** Create a note or a reminder (through macOS Shortcuts), save a file into `~/Aether/Outputs`, send something to your phone. A routine can be marked trusted for its own write tools.
+6. **An MCP client** with per-tool tiers, so connected servers (calendar, mail, files) become tools the agent can use under the same rules.
+7. **Search you can lean on.** SearXNG health in Settings with a one-tap restart, per-engine status, a daily result cache, and sites you trust ranked first and sites you don't hidden.
+8. **Proof it works.** The agent eval set grows to cover routines, watches and the corpus, and runs before any model or prompt change.
 
-Browser use in a separate profile, iMessage drafts, computer use in a VM, and voice.
+## P4 · One place for everything
+
+The theme: robustness and reach, so Aether can replace the other tabs.
+
+1. **Projects.** Chats, collections, routines, memory and instructions grouped per project, each with its own defaults.
+2. **Across your meetings.** People, decisions and action items pulled out of transcripts into a timeline you can ask ("what did we decide about the vendor last month?"), with links back to the moment in the recording.
+3. **Deep research.** A longer mode that plans, delegates to sub-agents with their own budgets, and writes a cited report into the Library.
+4. **Acting on your behalf (act tier).** Browser use in a separate profile for signed-in sites, drafts for Messages and Mail; every action asks first.
+5. **Everywhere on your devices.** A share-sheet "Send to Aether" on the iPhone, a quick-ask hotkey and menu-bar item on the Mac, and Home Screen widgets for routine results.
+6. **Never lose anything.** Scheduled encrypted backups to another disk, monthly restore rehearsals, and a health page (models, SearXNG, disk, queues) that notifies you when something needs attention.
+7. **Voice.** Push-to-talk on the phone and spoken answers, all local (needs an OK where it touches transcription).
+
+Not planned: more image generation. The image tools stay as they are.
 
 Transcription stays exactly as it is throughout; see `AGENTS.md`.

@@ -4,7 +4,7 @@ export function StatsLine({ message }: { message: Message }) {
   const s = message.stats;
   if (!s) return null;
   return (
-    <p className="meta break-words">
+    <p className="meta break-words" data-slot="stats-line">
       {message.model ? modelLabel(message.model) : "Assistant"} ·{" "}
       {s.tokens_estimated ? "≈" : ""}
       {s.tokens_per_sec.toFixed(1)} tok/s · {s.completion_tokens} tokens ·{" "}

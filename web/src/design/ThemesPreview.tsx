@@ -509,6 +509,11 @@ const MOTION: Record<
     mark: "Dot bobs",
     send: "Lifts 8 px, eased",
   },
+  industrial: {
+    greeting: "Typed in mono caps, like a device display",
+    mark: "Dot blinks like an LED",
+    send: "Clicks 3 px from 97 %, 120 ms",
+  },
   lime: {
     greeting: "Slot-machine roll with a spring",
     mark: "Dot bounces and squashes",

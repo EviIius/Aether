@@ -6,6 +6,7 @@ import {
   modelLabel,
   replyState,
   thinkingLabel,
+  thinkingName,
   recentChats,
 } from "./chat-presentation";
 import { modelRows } from "./model-groups";
@@ -46,6 +47,13 @@ describe("truthful chat presentation", () => {
       modelLabel({ model_id: "qwen-anything", display_name: "qwen-anything" }),
     ).toBe("qwen-anything");
     expect(thinkingLabel("xhigh")).toBe("Max");
+    // Qwen4 offers both xhigh and max: one "Max" only.
+    const qwen4 = ["off", "low", "medium", "high", "xhigh", "max"];
+    const labels = qwen4.map((level) => thinkingLabel(level, qwen4));
+    expect(labels).toEqual(["Off", "Low", "Medium", "High", "Extra", "Max"]);
+    expect(new Set(labels).size).toBe(labels.length);
+    expect(thinkingName("xhigh", qwen4)).toBe("Extra high");
+    expect(thinkingName("auto", qwen4)).toBe("Model default");
   });
   it("shows stopped and empty outcomes without classifying reasoning as an answer", () => {
     expect(replyState({ ...base, status: "stopped", content: "I'd" })).toBe(

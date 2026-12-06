@@ -1093,8 +1093,21 @@ html[data-compact-viewport] .model-picker-close-footer {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
+  gap: 4px;
+  min-width: 32px;
   height: 36px;
+  color: var(--text-3);
+}
+.composer-context[data-level="high"] {
+  color: var(--warning);
+}
+.composer-context[data-level="over"] {
+  color: var(--danger);
+}
+.composer-context-pct {
+  font-family: var(--font-code);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
 .composer-send-wrap {
   display: inline-flex;
@@ -1117,9 +1130,11 @@ html[data-compact-viewport] .model-picker-close-footer {
 .composer-tools-menu {
   display: flex;
   flex-direction: column;
-  width: min(328px, calc(100vw - 24px));
+  width: min(340px, calc(100vw - 24px));
+  /* Tall enough for four tools and one row of thinking levels, so nothing scrolls
+     under the Thinking row unless the screen is short. */
   max-height: min(
-    328px,
+    440px,
     var(--radix-dropdown-menu-content-available-height),
     calc(
       var(--viewport-h, 100dvh) -
@@ -1141,6 +1156,8 @@ html[data-compact-viewport] .model-picker-close-footer {
 .composer-tools-actions {
   min-height: 0;
   overflow-y: auto;
+  /* On a short screen the list scrolls; the fade says there's more. */
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent);
   overscroll-behavior: contain;
   scroll-padding-block: 4px;
   scrollbar-width: thin;
@@ -1234,6 +1251,22 @@ html[data-compact-viewport] .model-picker-close-footer {
 .composer-thinking-levels [data-state="checked"] {
   background: var(--brand-soft);
   color: var(--brand);
+}
+/* The model's own default level: a small dot under the label. */
+.composer-thinking-levels [data-default] {
+  position: relative;
+}
+.composer-thinking-levels [data-default]::after {
+  content: "";
+  position: absolute;
+  bottom: 5px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.55;
 }
 .composer-note {
   max-width: var(--thread-w);
@@ -1624,7 +1657,7 @@ html[data-compact-viewport] .model-picker-close-footer {
     gap: 4px;
   }
   .composer-context {
-    width: 24px;
+    min-width: 24px;
   }
   .attachment-presence {
     --attachment-width: 208px;
@@ -1898,4 +1931,30 @@ html[data-compact-viewport] .model-picker-close-footer {
 }
 .message-row:not(.message-row-user) + .message-row-user {
   padding-top: calc(var(--spacing) * 12);
+}
+
+/* Keyboard hints (⌘K) mean nothing on a touch screen. */
+@media (pointer: coarse) {
+  kbd.kbd-hint {
+    display: none;
+  }
+}
+/* Per-answer speed lines are for desktop; on a phone they're in the answer's ⓘ. */
+@media (max-width: 639px) {
+  [data-slot="stats-line"] {
+    display: none;
+  }
+}
+/* On a phone the Settings sections scroll sideways: fade both ends so it shows. */
+@media (max-width: 639px) {
+  .settings-nav {
+    mask-image: linear-gradient(
+      90deg,
+      transparent,
+      #000 16px,
+      #000 calc(100% - 16px),
+      transparent
+    );
+    scrollbar-width: none;
+  }
 }

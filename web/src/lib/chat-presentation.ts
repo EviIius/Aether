@@ -11,8 +11,17 @@ export function modelLabel(model?: Pick<Model, "model_id" | "display_name">) {
     ? model.display_name
     : (displayAliases[model.model_id] ?? model.display_name ?? model.model_id);
 }
-export function thinkingLabel(level: string) {
-  return level === "xhigh" ? "Max" : level[0].toUpperCase() + level.slice(1);
+/** A short label for a thinking level. `xhigh` reads "Max" for models whose top level it
+ * is, and "Extra" next to a real `max` (Qwen4 offers both). */
+export function thinkingLabel(level: string, options: readonly string[] = []) {
+  if (level === "xhigh") return options.includes("max") ? "Extra" : "Max";
+  return level[0].toUpperCase() + level.slice(1);
+}
+/** The spoken and tooltip name for a thinking level. */
+export function thinkingName(level: string, options: readonly string[] = []) {
+  if (level === "auto") return "Model default";
+  if (level === "xhigh" && options.includes("max")) return "Extra high";
+  return thinkingLabel(level, options);
 }
 export function followupImage(path: Message[]): ImageJob | undefined {
   const last = path.at(-1);

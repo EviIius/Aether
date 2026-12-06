@@ -11,6 +11,7 @@
   if (
     ![
       "cobalt",
+      "industrial",
       "lime",
       "paper",
       "ember",

@@ -38,6 +38,7 @@ const basePanes = [
   "Models",
   "Presets",
   "Memory",
+  "Routines",
   "Appearance",
   "Data",
   "Activity",
@@ -88,7 +89,7 @@ export function SettingsDialog({
     >
       <DialogContent
         showCloseButton={false}
-        className="settings-dialog flex max-h-[min(640px,90dvh)] max-w-[920px] sm:max-w-[920px] flex-col overflow-hidden p-6 sm:w-[calc(100vw-48px)]"
+        className="settings-dialog flex max-h-[min(760px,90dvh)] max-w-[920px] sm:max-w-[920px] flex-col overflow-hidden p-6 sm:w-[calc(100vw-48px)]"
       >
         <header className="flex shrink-0 items-center justify-between gap-3">
           <DialogTitle>Settings</DialogTitle>
@@ -103,14 +104,14 @@ export function SettingsDialog({
           <nav
             ref={bindNavigation}
             aria-label="Settings sections"
-            className="flex shrink-0 gap-1 overflow-x-auto px-2 py-1 sm:w-40 sm:flex-col sm:px-0"
+            className="settings-nav flex shrink-0 gap-1 overflow-x-auto px-2 py-1 sm:w-40 sm:flex-col sm:overflow-x-visible sm:overflow-y-auto sm:px-0"
           >
             {panes.map((name) => (
               <Button
                 key={name === "Search" ? "Web search" : name}
                 variant="ghost"
                 onClick={() => setPane(name)}
-                className={`min-h-11 shrink-0 justify-start ${pane === name ? "bg-brand-soft text-brand" : ""}`}
+                className={`min-h-11 shrink-0 justify-start sm:min-h-9 pointer-coarse:min-h-11 ${pane === name ? "bg-brand-soft text-brand" : ""}`}
                 aria-current={pane === name ? "page" : undefined}
               >
                 {name === "Search" ? "Web search" : name}

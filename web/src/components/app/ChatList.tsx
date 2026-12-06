@@ -60,7 +60,10 @@ export function ChatList({
         return (
           <div key={chat.id}>
             {grouped && show && (
-              <p className="mt-4 px-3 py-2 text-[11px] tracking-wide text-fg-3 uppercase">
+              <p
+                data-slot="history-group"
+                className="mt-4 px-3 py-2 text-[11px] tracking-wide text-fg-3 uppercase"
+              >
                 {heading}
               </p>
             )}

@@ -31,6 +31,7 @@ export function RoutineDialog({
   routine,
   defaultPrompt,
   defaultWeb = true,
+  defaultSchedule,
   onClose,
   onSave,
   onRemove,
@@ -39,15 +40,19 @@ export function RoutineDialog({
   routine?: Routine;
   defaultPrompt: string;
   defaultWeb?: boolean;
+  /** From a typed "every weekday at 7…": the days and time to start with. */
+  defaultSchedule?: { days: number[]; time: string };
   onClose: () => void;
   onSave: (draft: RoutineDraft) => Promise<boolean>;
   onRemove?: () => void;
 }) {
   const [prompt, setPrompt] = useState(routine?.prompt ?? defaultPrompt);
   const [days, setDays] = useState<number[]>(
-    routine?.schedule.days ?? WEEKDAYS,
+    routine?.schedule.days ?? defaultSchedule?.days ?? WEEKDAYS,
   );
-  const [time, setTime] = useState(routine?.schedule.time ?? "07:00");
+  const [time, setTime] = useState(
+    routine?.schedule.time ?? defaultSchedule?.time ?? "07:00",
+  );
   const [web, setWeb] = useState(routine?.web ?? defaultWeb);
   const [saving, setSaving] = useState(false);
   const valid = !!prompt.trim() && days.length > 0 && /^\d\d:\d\d$/.test(time);

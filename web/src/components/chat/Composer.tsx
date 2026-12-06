@@ -323,6 +323,7 @@ export function Composer({
   const estimatedInput = Math.round(
     (context?.used_tokens ?? 0) + value.length * 0.3,
   );
+  const usedShare = context ? estimatedInput / context.context_length : 0;
   const contextLabel = context
     ? `${estimatedInput.toLocaleString()} of ${context.context_length.toLocaleString()} total tokens; ${budget.available.toLocaleString()} input allowance; ${budget.reserve.toLocaleString()} reserved for response; 256 safety margin`
     : "Context usage unavailable";
@@ -772,6 +773,7 @@ export function Composer({
                 web={web && !webBlocked}
                 library={libraryControl}
                 thinkValue={thinkValue}
+                levels={model?.reasoning?.options}
                 onWebChange={onWebChange}
                 onThinkChange={onThinkChange}
                 openTools={() => setToolsOpen(true)}
@@ -904,6 +906,13 @@ export function Composer({
                       role="img"
                       aria-label={contextLabel}
                       className="composer-context"
+                      data-level={
+                        usedShare > 1
+                          ? "over"
+                          : usedShare >= 0.8
+                            ? "high"
+                            : undefined
+                      }
                     >
                       <svg
                         viewBox="0 0 20 20"
@@ -915,7 +924,7 @@ export function Composer({
                           cy="10"
                           r="8"
                           fill="none"
-                          stroke="var(--line)"
+                          stroke="var(--line-strong)"
                           strokeWidth="2"
                         />
                         <circle
@@ -923,17 +932,19 @@ export function Composer({
                           cy="10"
                           r="8"
                           fill="none"
-                          stroke="var(--text-3)"
+                          stroke="currentColor"
                           strokeWidth="2"
                           data-slot="context-ring"
-                          strokeDasharray={
-                            context
-                              ? `${Math.min(1, (context.used_tokens + value.length * 0.3) / context.context_length) * 51} 51`
-                              : "0 51"
-                          }
+                          strokeDasharray={`${Math.min(1, usedShare) * 51} 51`}
                           transform="rotate(-90 10 10)"
                         />
                       </svg>
+                      {/* A number, so a part-filled ring never reads as a spinner. */}
+                      {context && usedShare >= 0.01 && (
+                        <span className="composer-context-pct" aria-hidden>
+                          {Math.round(usedShare * 100)}%
+                        </span>
+                      )}
                     </span>
                   </TooltipTrigger>
                   <TooltipContent>
@@ -1039,9 +1050,7 @@ export function Composer({
             {(recordingReady
               ? ["Summarize", "Action items", "Decisions"]
               : [
-                  ...(onPhotoFile && imageStatus?.editing_available
-                    ? ["Edit a photo"]
-                    : []),
+                  ...(onWebChange && !webBlocked ? ["Today's news"] : []),
                   ...(transcriptionReady ? ["Transcribe a recording"] : []),
                   ...(libraryControl ? ["Ask my files"] : []),
                   ...recentPrompts.slice(0, 2),
@@ -1053,8 +1062,12 @@ export function Composer({
                 className="min-h-11 rounded-full bg-surface text-sm"
                 title={label}
                 onClick={() => {
-                  if (!recordingReady && label === "Edit a photo") {
-                    photoInput.current?.click();
+                  if (!recordingReady && label === "Today's news") {
+                    onWebChange?.(true);
+                    updateDraft(
+                      "What are today's top news stories? Give me the key points with sources.",
+                    );
+                    textarea.current?.focus();
                     return;
                   }
                   if (!recordingReady && label === "Transcribe a recording") {

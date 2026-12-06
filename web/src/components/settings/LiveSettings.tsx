@@ -2,6 +2,7 @@ import { BackupPane } from "./BackupPane";
 import { ActivityPane } from "./ActivityPane";
 import { ConnectedAppsPane } from "./ConnectedAppsPane";
 import { MemoryPane } from "./MemoryPane";
+import { RoutinesPane } from "./RoutinesPane";
 import { NotificationsPane } from "./NotificationsPane";
 import { ModelRename } from "./ModelRename";
 import { failureCopy, failureDetail } from "@/lib/errors";
@@ -56,11 +57,14 @@ export function LiveSettingsPane({
   bootstrap,
   models,
   onModelAction,
+  onClose,
   request = api,
   queryScope = [],
 }: {
   request?: typeof api;
   queryScope?: string[];
+  /** Close Settings, e.g. after opening a routine's chat. */
+  onClose?: () => void;
   pane: string;
   bootstrap?: Bootstrap;
   models: Model[];
@@ -536,7 +540,8 @@ export function LiveSettingsPane({
       <>
         <p className="text-sm text-fg-2">
           Aether asks the first two services that work, in this order, and
-          blends their results.
+          blends their results. SearXNG on this Mac answers on its own when it
+          comes first, so services with limits are only asked if it fails.
         </p>
         {((bootstrap?.settings["web.provider_order"] as string[]) ?? []).map(
           (provider, i) => (
@@ -873,6 +878,7 @@ export function LiveSettingsPane({
     return (
       <ActivityPane onOpen={() => useUI.getState().set({ settings: false })} />
     );
+  if (pane === "Routines") return <RoutinesPane onOpen={onClose} />;
   if (pane === "Memory")
     return (
       <MemoryPane

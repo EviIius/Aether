@@ -46,6 +46,7 @@ export function useRoutines(
   const [editing, setEditing] = useState<{
     chat: Chat;
     prompt: string;
+    schedule?: { days: number[]; time: string };
   } | null>(null);
   // A Library chat's routine starts with web search off: it's about your files.
   const refresh = () => query.invalidateQueries({ queryKey: ["routines"] });
@@ -86,6 +87,12 @@ export function useRoutines(
     );
   const edit = (chat: Chat) =>
     setEditing({ chat, prompt: defaultPrompt(chat) });
+  /** Open the dialog from a typed schedule ("every weekday at 7, brief me…"). */
+  const offer = (
+    chat: Chat,
+    prompt: string,
+    schedule: { days: number[]; time: string },
+  ) => setEditing({ chat, prompt, schedule });
   const chip = (chatId: string | undefined) => {
     const routine = chatId ? byChat.get(chatId) : undefined;
     if (!routine) return null;
@@ -118,6 +125,7 @@ export function useRoutines(
       open
       routine={current}
       defaultPrompt={editing.prompt}
+      defaultSchedule={editing.schedule}
       defaultWeb={!editing.chat.library_enabled}
       onClose={() => setEditing(null)}
       onSave={(draft: RoutineDraft) =>
@@ -149,6 +157,7 @@ export function useRoutines(
     runIds,
     chatIds: routines.data?.map((r) => r.chat_id) ?? [],
     edit,
+    offer,
     chip,
     dialog,
   };

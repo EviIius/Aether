@@ -191,7 +191,11 @@ export function ModelPicker({
         )}
       </span>
       <span className="truncate font-medium">
-        {current ? modelLabel(current) : "Choose model"}
+        {current
+          ? modelLabel(current)
+          : state === "loading"
+            ? "Loading models…"
+            : "Choose model"}
       </span>
       {loadingModel && (
         <span role="status" className="text-xs text-fg-2">

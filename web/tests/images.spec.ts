@@ -73,6 +73,10 @@ for (const width of [390, 1440])
       });
       await page.keyboard.press("Escape");
       await page
+        .getByRole("region", { name: "Image storage" })
+        .locator("summary")
+        .click();
+      await page
         .getByRole("button", {
           name: "Remove all saved image files",
           exact: true,

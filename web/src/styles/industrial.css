@@ -1,0 +1,210 @@
+/* TH1 · Industrial: an instrument panel rather than a chat app. Square-cut hardware,
+   hairline rules, a dot grid behind the new chat, labels in mono capitals like a
+   device's silkscreen, an LED for the model, and one signal-orange key (Send).
+   Colours are in palettes.css and pass check_contrast.py; this file is shape and type.
+   Nothing here moves: motion stays in motion.css and honours Reduce motion. */
+
+[data-palette="industrial"] {
+  --radius-sm: 2px;
+  --radius-md: 4px;
+  --radius-lg: 6px;
+  --radius-xl: 8px;
+  --radius-composer: 8px;
+  --shadow-composer: none;
+  --grid-dot: color-mix(in srgb, var(--text-3) 26%, transparent);
+  --silk: var(--font-code);
+}
+
+/* Silkscreen labels: small mono capitals with open tracking. */
+[data-palette="industrial"]
+  :is(
+    .composer-tools-heading,
+    .composer-thinking-label,
+    [data-slot="history-group"],
+    .settings-pane legend,
+    .settings-pane h3,
+    [data-slot="dialog-description"]
+  ) {
+  font-family: var(--silk);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+[data-palette="industrial"] .settings-pane > h2 {
+  font-family: var(--silk);
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+[data-palette="industrial"] :is(.meta, .composer-context-pct) {
+  font-family: var(--silk);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+
+/* The new chat sits on a dot grid, like a breadboard. */
+[data-palette="industrial"] .empty-chat::before {
+  background-image: radial-gradient(
+    circle at 1px 1px,
+    var(--grid-dot) 1px,
+    transparent 1.2px
+  );
+  background-size: 18px 18px;
+  -webkit-mask-image: radial-gradient(
+    75% 60% at 50% 42%,
+    #000 40%,
+    transparent 100%
+  );
+  mask-image: radial-gradient(75% 60% at 50% 42%, #000 40%, transparent 100%);
+}
+/* The greeting reads like a display: mono capitals, typed out with a block caret. */
+[data-palette="industrial"] .greeting {
+  font-family: var(--silk);
+  font-size: 26px;
+  line-height: 34px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+[data-palette="industrial"] .greet-caret {
+  width: 0.6em;
+  background: var(--brand-fill);
+}
+[data-palette="industrial"] .empty-chat > p {
+  font-family: var(--silk);
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/* Panels: flat plates with hairline edges instead of soft shadows. */
+[data-palette="industrial"] .topbar {
+  border-bottom: 1px solid var(--line);
+}
+[data-palette="industrial"] .sidebar-desktop {
+  border-right: 1px solid var(--line);
+}
+[data-palette="industrial"] .composer {
+  border-color: var(--line-strong);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--surface) 60%, #fff 40%);
+}
+[data-palette="industrial"][data-theme="dark"] .composer {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04);
+}
+[data-palette="industrial"] .composer:focus-within {
+  border-color: var(--brand-fill);
+  box-shadow: 0 0 0 1px var(--brand-fill);
+}
+[data-palette="industrial"]
+  :is(
+    [data-slot="dialog-content"],
+    [data-slot="popover-content"],
+    [data-slot="dropdown-menu-content"],
+    [data-slot="select-content"],
+    [data-slot="sheet-content"],
+    [data-slot="drawer-content"]
+  ) {
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 12px 32px -16px rgb(0 0 0 / 0.45);
+}
+
+/* Keys: outline buttons get a hard bottom edge, like a pressed-in switch cap. */
+[data-palette="industrial"]
+  :is(
+    [data-slot="button"][data-variant="outline"],
+    [data-slot="segmented-choice"]
+  ) {
+  border-color: var(--line-strong);
+  box-shadow: inset 0 -2px 0
+    color-mix(in srgb, var(--line-strong) 70%, transparent);
+}
+[data-palette="industrial"]
+  [data-slot="button"][data-variant="outline"]:active {
+  box-shadow: none;
+  transform: translateY(1px);
+}
+[data-palette="industrial"]
+  :is([data-slot="button"][data-variant="default"], .bg-brand-fill) {
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 rgb(0 0 0 / 0.22);
+}
+/* Switches are rocker toggles, not pills. */
+[data-palette="industrial"] [data-slot="switch-track"],
+[data-palette="industrial"] .composer-switch {
+  border-radius: 3px;
+}
+[data-palette="industrial"] [data-slot="switch-thumb"],
+[data-palette="industrial"] .composer-switch::before {
+  border-radius: 2px;
+}
+/* Thinking levels: a row of keys. */
+[data-palette="industrial"] .composer-thinking-levels {
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line-strong);
+}
+[data-palette="industrial"] .composer-thinking-levels [role="menuitemradio"] {
+  font-family: var(--silk);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+[data-palette="industrial"] .composer-thinking-levels [data-state="checked"] {
+  background: var(--brand-fill);
+  color: var(--on-brand-fill);
+}
+
+/* The model's status dot is an LED. */
+[data-palette="industrial"] [data-slot="model-status"] {
+  text-shadow: 0 0 6px currentColor;
+}
+
+/* History: the open chat is marked by an orange rail. */
+[data-palette="industrial"] [data-slot="history-row"][data-current] {
+  border-left-color: var(--brand-fill);
+}
+
+/* Messages: your turns are square plates; citations are tags, not pills. */
+[data-palette="industrial"] .user-bubble {
+  border: 1px solid var(--line);
+}
+[data-palette="industrial"] .citation-pill {
+  border-radius: 2px;
+  font-family: var(--silk);
+  font-size: 11px;
+}
+[data-palette="industrial"] [data-testid="agent-activity"] {
+  font-family: var(--silk);
+  font-size: 11.5px;
+}
+[data-palette="industrial"]
+  [data-slot="memory-suggestion"][data-state="pending"] {
+  border-left: 3px solid var(--brand-fill);
+}
+
+/* Focus: a crisp orange ring. */
+[data-palette="industrial"] :focus-visible {
+  outline-color: var(--brand-fill);
+}
+
+/* Every round control in the composer becomes a square-cut key. Send stays the one
+   orange key. */
+[data-palette="industrial"]
+  :is(
+    .composer-attach,
+    .composer-attach > button,
+    .composer-tools,
+    .composer-tool-chip,
+    .composer-tool-chip > button,
+    .composer-send-wrap [data-slot="button"],
+    [data-slot="suggestion-chips"] > button,
+    .composer .rounded-full
+  ) {
+  border-radius: var(--radius-md);
+}
+[data-palette="industrial"] [data-slot="suggestion-chips"] > button {
+  border-color: var(--line-strong);
+  box-shadow: inset 0 -2px 0
+    color-mix(in srgb, var(--line-strong) 70%, transparent);
+}

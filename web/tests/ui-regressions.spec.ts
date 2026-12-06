@@ -131,6 +131,7 @@ for (const width of [320, 390, 768, 1440]) {
         "Web search",
         "Transcription",
         "Memory",
+        "Routines",
         "Appearance",
         "Data",
         "Notifications",

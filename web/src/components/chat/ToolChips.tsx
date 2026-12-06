@@ -6,6 +6,7 @@ export function ToolChips({
   web,
   library,
   thinkValue,
+  levels,
   onWebChange,
   onThinkChange,
   openTools,
@@ -14,6 +15,8 @@ export function ToolChips({
   web: boolean;
   library?: LibraryTools;
   thinkValue?: string;
+  /** The model's thinking levels, so a level reads the same as in the Tools menu. */
+  levels?: readonly string[];
   onWebChange?: (value: boolean) => void;
   onThinkChange?: (value: string | null) => void;
   openTools: () => void;
@@ -57,7 +60,7 @@ export function ToolChips({
           "Thinking",
           thinkValue === "off"
             ? "No thinking"
-            : `Think · ${thinkingLabel(thinkValue)}`,
+            : `Think · ${thinkingLabel(thinkValue, levels)}`,
           <Brain />,
           () => onThinkChange?.(null),
         )}

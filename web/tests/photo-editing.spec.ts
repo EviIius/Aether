@@ -131,6 +131,10 @@ test("photo upload, lost acceptance replay, reference comparison and clear prese
   const chat = page.url();
   await page.goto("/images");
   await page
+    .getByRole("region", { name: "Image storage" })
+    .locator("summary")
+    .click();
+  await page
     .getByRole("button", { name: "Clear inactive photo inputs", exact: true })
     .click();
   const clear = page.getByRole("dialog", {

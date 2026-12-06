@@ -5,6 +5,7 @@
  */
 export const PALETTE_IDS = [
   "cobalt",
+  "industrial",
   "lime",
   "paper",
   "ember",
@@ -40,6 +41,33 @@ export const PALETTES: readonly Palette[] = [
     greeting: "rise",
     reveal: "circle",
     words: null,
+  },
+  {
+    id: "industrial",
+    name: "Industrial",
+    description:
+      "An instrument panel: aluminium greys, mono labels and one signal-orange key.",
+    modes: ["light", "dark"],
+    greeting: "type",
+    reveal: "fade",
+    words: [
+      "Calibrating",
+      "Sampling",
+      "Metering",
+      "Routing",
+      "Patching",
+      "Quantizing",
+      "Indexing",
+      "Tuning",
+      "Logging",
+      "Zeroing",
+      "Soldering",
+      "Machining",
+      "Assembling",
+      "Bench-testing",
+      "Gain staging",
+      "Recording",
+    ],
   },
   {
     id: "lime",

@@ -75,7 +75,7 @@ export function Sidebar({
           {!collapsed && (
             <>
               <span className="flex-1 text-left">Search chats</span>
-              <kbd className="meta">⌘K</kbd>
+              <kbd className="meta kbd-hint">⌘K</kbd>
             </>
           )}
         </Button>

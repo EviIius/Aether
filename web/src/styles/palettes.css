@@ -426,6 +426,63 @@
   --code-bg: #061c2b;
 }
 
+/* Industrial: an instrument panel. Brushed-aluminium greys by day, graphite by night,
+   one signal-orange key. Materials (shape, labels, the dot grid) are in industrial.css. */
+[data-palette="industrial"] {
+  --bg: #e6e5e1;
+  --bg-sidebar: #dcdbd6;
+  --surface: #f3f2ee;
+  --surface-2: #e9e8e3;
+  --surface-3: #dbd9d3;
+  --user-bubble: #dad8d2;
+  --line: #cbc9c2;
+  --line-strong: #aeaba3;
+  --line-input: #7f7c75;
+  --text: #121212;
+  --text-2: #43413c;
+  --text-3: #5a5751;
+  --brand: #9b3200;
+  --brand-hover: #852b00;
+  --brand-soft: #f3d7c6;
+  --on-brand: #ffffff;
+  --brand-fill: #ff5a14;
+  --on-brand-fill: #121212;
+  --success: #1b6b3a;
+  --warning: #7d5000;
+  --danger: #ad2418;
+  --cite-bg: #dcdad4;
+  --cite-text: #2a2926;
+  --cite-bg-hover: #d0cec7;
+  --code-bg: #ecebe6;
+}
+[data-palette="industrial"][data-theme="dark"] {
+  --bg: #121212;
+  --bg-sidebar: #0c0c0c;
+  --surface: #1b1b1b;
+  --surface-2: #232323;
+  --surface-3: #2d2d2d;
+  --user-bubble: #252525;
+  --line: #2f2f2f;
+  --line-strong: #454545;
+  --line-input: #7a7771;
+  --text: #ecebe8;
+  --text-2: #b6b3ad;
+  --text-3: #99968f;
+  --brand: #ff7a33;
+  --brand-hover: #ff9457;
+  --brand-soft: #3b2216;
+  --on-brand: #121212;
+  --brand-fill: #ff5a14;
+  --on-brand-fill: #121212;
+  --success: #5fd394;
+  --warning: #f2b455;
+  --danger: #ff8a7a;
+  --cite-bg: #272727;
+  --cite-text: #d9d7d1;
+  --cite-bg-hover: #313131;
+  --code-bg: #0d0d0d;
+}
+
 /* Personality: the same in light and dark. Motion durations respect J5 (small <= 200 ms, large <= 320 ms). */
 :root {
   --aura: color-mix(in srgb, var(--brand-fill) 7%, transparent);
@@ -473,6 +530,17 @@
   --send-shift: 4px;
   --reveal-dur: var(--dur-med);
   --mark-draw: 1.6s;
+}
+/* Industrial swaps the aura for a dot grid and moves like a machine: short, exact. */
+[data-palette="industrial"] {
+  --aura: transparent;
+  --send-dur: var(--dur-fast);
+  --send-ease: cubic-bezier(0.2, 0, 0, 1);
+  --send-shift: 3px;
+  --send-scale: 0.97;
+  --reveal-dur: var(--dur-med);
+  --mark-draw: 1.2s;
+  --mark-draw-ease: cubic-bezier(0.2, 0, 0, 1);
 }
 /* Aero swaps the aura for a full scene (PaletteScene) and uses the era's humanist sans. */
 [data-palette="aero"] {

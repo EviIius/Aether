@@ -342,55 +342,63 @@ export function ImagesView({
         </p>
       )}
       {storage && !embedded && (
-        <section
-          className="my-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line p-4"
-          aria-label="Image storage"
-        >
-          <div>
-            <p className="font-medium">
+        // One line by default; the ledger and the bulk removals fold away.
+        <section aria-label="Image storage" className="my-5">
+          <details className="image-storage rounded-xl border border-line">
+            <summary className="flex min-h-11 cursor-pointer items-center gap-2 px-4 py-2 font-medium">
               {storage.outputs} saved images ·{" "}
               {bytes(storage.image_bytes + storage.metadata_bytes)}
-            </p>
-            <p className="mt-1 text-sm text-fg-2">
-              {storage.versions} additional versions · Images{" "}
-              {bytes(storage.image_bytes)} · Details{" "}
-              {bytes(storage.metadata_bytes)}
-            </p>
-            <p className="mt-1 text-sm text-fg-2">
-              Photo inputs {bytes(storage.reference_bytes)} · Reference details{" "}
-              {bytes(storage.reference_metadata_bytes)} · Export copies{" "}
-              {bytes(storage.export_bytes)} · Storage records{" "}
-              {bytes(storage.measurement_bytes)}
-            </p>
-            <p className="mt-1 text-xs text-fg-3">
-              Image backups {bytes(storage.backup_bytes)} · Request history{" "}
-              {bytes(storage.manifest_bytes)} · Shared app database{" "}
-              {bytes(storage.database_bytes)} · Free {bytes(storage.free_bytes)}
-            </p>
-            <p className="mt-1 text-xs text-fg-3">
-              Each version is a full PNG. Shared model weights are separate.
-              Removing outputs keeps history and the last seven backups.
-            </p>
-          </div>
-          <Button
-            variant="outline"
-            className="h-11"
-            disabled={!storage.outputs}
-            onClick={() => setRemoving("all")}
-          >
-            Remove all saved image files
-          </Button>
-          <Button
-            variant="outline"
-            className="h-11"
-            disabled={
-              !storage.references ||
-              jobs.some((job) => job.mode === "edit" && active.has(job.state))
-            }
-            onClick={() => setRemoving("inputs")}
-          >
-            Clear inactive photo inputs
-          </Button>
+              <span className="ml-auto text-sm font-normal text-fg-2">
+                Storage
+              </span>
+            </summary>
+            <section className="flex flex-wrap items-center justify-between gap-3 border-t border-line p-4">
+              <div>
+                <p className="text-sm text-fg-2">
+                  {storage.versions} additional versions · Images{" "}
+                  {bytes(storage.image_bytes)} · Details{" "}
+                  {bytes(storage.metadata_bytes)}
+                </p>
+                <p className="mt-1 text-sm text-fg-2">
+                  Photo inputs {bytes(storage.reference_bytes)} · Reference
+                  details {bytes(storage.reference_metadata_bytes)} · Export
+                  copies {bytes(storage.export_bytes)} · Storage records{" "}
+                  {bytes(storage.measurement_bytes)}
+                </p>
+                <p className="mt-1 text-xs text-fg-3">
+                  Image backups {bytes(storage.backup_bytes)} · Request history{" "}
+                  {bytes(storage.manifest_bytes)} · Shared app database{" "}
+                  {bytes(storage.database_bytes)} · Free{" "}
+                  {bytes(storage.free_bytes)}
+                </p>
+                <p className="mt-1 text-xs text-fg-3">
+                  Each version is a full PNG. Shared model weights are separate.
+                  Removing outputs keeps history and the last seven backups.
+                </p>
+              </div>
+              <Button
+                variant="outline"
+                className="h-11 text-danger"
+                disabled={!storage.outputs}
+                onClick={() => setRemoving("all")}
+              >
+                Remove all saved image files
+              </Button>
+              <Button
+                variant="outline"
+                className="h-11 text-danger"
+                disabled={
+                  !storage.references ||
+                  jobs.some(
+                    (job) => job.mode === "edit" && active.has(job.state),
+                  )
+                }
+                onClick={() => setRemoving("inputs")}
+              >
+                Clear inactive photo inputs
+              </Button>
+            </section>
+          </details>
         </section>
       )}
       <div className="my-5 flex flex-wrap gap-2" aria-label="Image job filters">

@@ -3,6 +3,8 @@ import type { PhotoEditor } from "@/hooks/usePhotoEdit";
 import type { PhotoCommand } from "@/components/chat/PhotoEditingHost";
 import type { ImageIteration } from "@/components/chat/ImageActions";
 import { FoldersGroup } from "./FoldersGroup";
+import { RoutineOffer } from "@/components/chat/RoutineOffer";
+import { parseSchedule } from "@/lib/routines";
 import { WorkspaceContext } from "./WorkspaceNavigation";
 import type { FolderAction } from "./FolderDialog";
 import { lazy, Suspense } from "react";
@@ -19,6 +21,7 @@ import { RoutineRuns } from "@/lib/routines";
 import { ChatMenu } from "./ChatMenu";
 import { HistoryList } from "./HistoryList";
 import { EmptyState } from "./EmptyState";
+import { HomeFeed } from "./HomeFeed";
 import { Panels } from "./Panels";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Outlet, useLocation, useMatch, useNavigate } from "react-router";
@@ -803,6 +806,26 @@ export function LiveAppShell() {
       ? ([...visible].reverse().find((m) => m.role === "user")?.content ?? "")
       : "",
   );
+  // "every weekday at 7, brief me…" in the last message: offer to make it a routine.
+  const [dismissedOffers, setDismissedOffers] = useState<string[]>(() => {
+    try {
+      return JSON.parse(
+        localStorage.getItem("routine-offers-dismissed") ?? "[]",
+      );
+    } catch {
+      return [];
+    }
+  });
+  const dismissOffer = (id: string) =>
+    setDismissedOffers((current) => {
+      const next = [...current.slice(-49), id];
+      try {
+        localStorage.setItem("routine-offers-dismissed", JSON.stringify(next));
+      } catch {
+        /* Storage may be unavailable; the offer just comes back next time. */
+      }
+      return next;
+    });
   const menu = (chat: Chat) => (
     <ChatMenu
       chat={chat}
@@ -853,6 +876,15 @@ export function LiveAppShell() {
     visible = visible.map((m) => (m.id === live.id ? live : m));
     if (!visible.some((m) => m.id === live.id)) visible.push(live);
   }
+  const lastUser = [...visible].reverse().find((m) => m.role === "user");
+  const parsedOffer =
+    chatId && lastUser && !running && !routineUI.byChat.has(chatId)
+      ? parseSchedule(lastUser.content)
+      : null;
+  const routineOffer =
+    parsedOffer && lastUser && !dismissedOffers.includes(lastUser.id)
+      ? { ...parsedOffer, id: lastUser.id }
+      : null;
   const runId = runEntry?.[1].message.id;
   const all = useMemo(() => {
     const rows = [...(detail.data?.messages ?? [])];
@@ -964,7 +996,11 @@ export function LiveAppShell() {
                   </IconButton>
                 )}
                 <ModelPicker
-                  state={models.isLoading ? "loading" : "ready"}
+                  state={
+                    models.isLoading || bootstrap.isLoading
+                      ? "loading"
+                      : "ready"
+                  }
                   models={models.data ?? []}
                   connections={bootstrap.data?.connections}
                   current={current}
@@ -1032,7 +1068,16 @@ export function LiveAppShell() {
               }
             />
           ) : !chatId ? (
-            <EmptyState composer={composer} />
+            <EmptyState
+              composer={composer}
+              feed={
+                <HomeFeed
+                  onSettings={(pane) =>
+                    ui.set({ settings: true, settingsPane: pane })
+                  }
+                />
+              }
+            />
           ) : (
             <RoutineRuns.Provider value={routineUI.runIds}>
               <LiveThread
@@ -1125,6 +1170,21 @@ export function LiveAppShell() {
                 >
                   <ArrowDown />
                 </Button>
+                {routineOffer && detail.data && (
+                  <RoutineOffer
+                    schedule={routineOffer.schedule}
+                    prompt={routineOffer.prompt}
+                    onSetUp={() => {
+                      routineUI.offer(
+                        detail.data!.chat,
+                        routineOffer.prompt,
+                        routineOffer.schedule,
+                      );
+                      dismissOffer(routineOffer.id);
+                    }}
+                    onDismiss={() => dismissOffer(routineOffer.id)}
+                  />
+                )}
                 {composer}
               </div>
             </RoutineRuns.Provider>
@@ -1144,6 +1204,7 @@ export function LiveAppShell() {
             <Suspense fallback={<p role="status">Loading settings…</p>}>
               <LiveSettingsPane
                 pane={pane}
+                onClose={() => ui.set({ settings: false })}
                 bootstrap={bootstrap.data}
                 models={models.data ?? []}
                 onModelAction={(model) =>

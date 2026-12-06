@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import type { Model } from "@/lib/api";
 import type { LibraryControl } from "./LibraryControl";
-import { thinkingLabel } from "@/lib/chat-presentation";
+import { thinkingLabel, thinkingName } from "@/lib/chat-presentation";
 
 export type LibraryTools = React.ComponentProps<typeof LibraryControl>;
 export function ToolsMenu({
@@ -50,6 +50,11 @@ export function ToolsMenu({
   thinkValue?: string;
   onThinkChange?: (value: string | null) => void;
 }) {
+  const levels = model?.reasoning?.options ?? [];
+  // When the model names its default level, that level stands for "send nothing", so the
+  // row is just the model's levels (Qwen4: Off … Max, High marked as its default).
+  const fallback = model?.reasoning?.default;
+  const preset = fallback && levels.includes(fallback) ? fallback : undefined;
   return (
     <DropdownMenu modal={false} open={open} onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>
@@ -183,10 +188,12 @@ export function ToolsMenu({
             </DropdownMenuLabel>
             <DropdownMenuRadioGroup
               className="composer-thinking-levels"
-              value={thinkValue ?? "auto"}
+              value={thinkValue ?? preset ?? "auto"}
               aria-label="Thinking"
               onValueChange={(level) =>
-                onThinkChange?.(level === "auto" ? null : level)
+                onThinkChange?.(
+                  level === "auto" || level === preset ? null : level,
+                )
               }
               onKeyDown={(e) => {
                 if (!["ArrowLeft", "ArrowRight"].includes(e.key)) return;
@@ -207,17 +214,24 @@ export function ToolsMenu({
                 }
               }}
             >
-              {["auto", ...(model?.reasoning?.options ?? [])].map((level) => (
+              {(preset ? levels : ["auto", ...levels]).map((level) => (
                 <DropdownMenuRadioItem
                   key={level}
                   value={level}
                   onSelect={(e) => e.preventDefault()}
-                  title={level === "auto" ? "Model default" : undefined}
+                  data-default={level === preset || undefined}
+                  title={
+                    level === preset
+                      ? `${thinkingName(level, levels)} (model default)`
+                      : thinkingName(level, levels)
+                  }
                   aria-label={
-                    level === "auto" ? "Model default" : thinkingLabel(level)
+                    level === preset
+                      ? `${thinkingName(level, levels)}, model default`
+                      : thinkingName(level, levels)
                   }
                 >
-                  {level === "auto" ? "Default" : thinkingLabel(level)}
+                  {level === "auto" ? "Default" : thinkingLabel(level, levels)}
                 </DropdownMenuRadioItem>
               ))}
             </DropdownMenuRadioGroup>
