@@ -23,8 +23,11 @@ Aether is moving from a local chat app to a personal agent that runs on the Mac 
 ## P2 · Everyday use
 
 - Home feed: what Aether did for you and what needs your approval.
-- Routines inside chat: a chat thread with a schedule ("every weekday at 7, brief me…").
-- Editable memory, phone notifications, screen capture, a full Settings page and a top-level Library.
+- **Done:** routines inside chat: a chat thread with a schedule, with the start of each answer on your phone. See SPEC §F8. Next: making one by typing "every weekday at 7, brief me…".
+- **Done:** phone notifications over Web Push. See SPEC §F7.
+- **Done:** editable memory: the model suggests, you tap Save (the first approval card), listed and editable in Settings › Memory, local models only by default. See SPEC §F9.
+- **Done:** free search on the Mac (`make searxng`), blended providers, and reader fallbacks for blocked pages.
+- Screen capture, a full Settings page and a top-level Library.
 - **Done:** read-only transcript tools for the agent, local models only; web search stays off in a chat once a transcript is read.
 
 ## P3 · Reach

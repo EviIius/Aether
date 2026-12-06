@@ -619,7 +619,16 @@ class AgentStep(BaseModel):
 
     tool: str
     kind: Literal[
-        "search", "read", "calculate", "time", "invalid", "limit", "note", "library", "transcript"
+        "search",
+        "read",
+        "calculate",
+        "time",
+        "invalid",
+        "limit",
+        "note",
+        "library",
+        "transcript",
+        "memory",
     ]
     label: str
     detail: str = ""
@@ -1044,3 +1053,21 @@ class Routine(BaseModel):
     last_status: str | None = None
     created_at: str
     run_message_ids: list[str] = Field(default_factory=list)
+
+
+class MemoryInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(min_length=2, max_length=500)
+
+
+class Memory(BaseModel):
+    id: str
+    text: str
+    source: Literal["you", "chat"]
+    # A fact the model suggested waits for the user's Save; only saved facts reach a prompt.
+    status: Literal["pending", "saved"] = "saved"
+    chat_id: str | None = None
+    chat_title: str | None = None
+    message_id: str | None = None
+    created_at: str
+    updated_at: str

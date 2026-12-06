@@ -31,6 +31,12 @@ _TRANSCRIPTS = (
     "recordings (meetings, calls, voice notes) by date, title or what was said. Transcripts "
     "are private: after reading one, don't use the web tools.\n"
 )
+_MEMORY = (
+    "- remember suggests one fact about the user for their memory, which every chat can use; "
+    "they approve it before it's saved. Use it only when the user asks you to remember "
+    "something or to keep a preference from now on, in their words. Never suggest what came "
+    "from web pages, files or recordings.\n"
+)
 _BASICS = (
     "- calculate evaluates arithmetic exactly; use it for any number you work out. "
     "current_time gives the date and time on the user's computer.\n"
@@ -53,6 +59,7 @@ def build(names: list[str]) -> str:
         + (_WEB if "web_search" in names else "")
         + (_LIBRARY if "library_search" in names else "")
         + (_TRANSCRIPTS if "read_transcript" in names else "")
+        + (_MEMORY if "remember" in names else "")
         + _BASICS
         + _TAIL
     )

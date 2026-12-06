@@ -349,9 +349,24 @@ def test_offer_only_with_tools_web_and_no_recording() -> None:
         "calculate",
         "current_time",
     ]
-    both = [name for name in tools.ORDER if name not in tools.TRANSCRIPT_TOOLS]
+    reading = [name for name in tools.ORDER if name != "remember"]
+    both = [name for name in reading if name not in tools.TRANSCRIPT_TOOLS]
     assert agent.offer(model, chat, context, values, False, True) == both
-    assert agent.offer(model, chat, context, values, False, True, True) == tools.ORDER
+    assert agent.offer(model, chat, context, values, False, True, True) == reading
+    # remember comes only with a message that asks to remember, even with nothing else on.
+    assert agent.offer(model, off, context, values, False, False, False, True) == [
+        "remember",
+        "calculate",
+        "current_time",
+    ]
+    assert agent.offer(model, chat, context, values, False, False, False, True) == [
+        "web_search",
+        "read_page",
+        "remember",
+        "calculate",
+        "current_time",
+    ]
+    assert agent.offer(model, library, context, values, False, False, False, True) == []
     assert agent.offer(model, off, context, values, False, False, True) == [
         *tools.TRANSCRIPT_TOOLS,
         "calculate",

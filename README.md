@@ -7,7 +7,7 @@ Aether is a private AI workspace that runs on a Mac. Models run locally through 
 - **Images:** create images in chat and edit photos with a local FLUX.2 klein 4B worker; keep results in the gallery.
 - **Themes:** eight palettes in light and dark, with restrained motion.
 
-Where it's heading (agent tools, routines inside chat, memory, and an MCP server so other agents can use Aether) is in [the roadmap](docs/ROADMAP.md). The architecture is in [the build spec](docs/SPEC.md); transcription is covered by [its own spec](docs/TRANSCRIPTION-SPEC.md).
+Where it's heading (approvals for agent actions, a home feed, and more tools) is in [the roadmap](docs/ROADMAP.md). The architecture is in [the build spec](docs/SPEC.md); transcription is covered by [its own spec](docs/TRANSCRIPTION-SPEC.md).
 
 ## Setup and development
 
@@ -39,6 +39,7 @@ The browser tests run their own fake app on 127.0.0.1:18787 and a fake model run
 - **Free web search on your Mac:** `make searxng` installs [SearXNG](https://github.com/searxng/searxng) (open-source metasearch, no key, no quota) as a background service on `127.0.0.1:8888`, asks Google, Bing, Brave, DuckDuckGo, Wikipedia and Mojeek from your Mac, and puts it first in Aether's search order. Re-run it to update; `make searxng ARGS=--remove` stops it.
 - **Web search:** asks the first two working services in Settings → Search (Ollama Search when its key is saved, then SearXNG, Exa, DuckDuckGo and Brave) and blends their results. When a site blocks Aether, Ollama or Exa can read that page instead; that's only ever for pages from search results, never links you paste, and there's a switch for it. Each service shows why it isn't working, with the error code. Keys stay in the local database. Chats that contain a recording don't search the web unless you allow it.
 - **Routines:** in a chat's menu, *Repeat on a schedule…* makes the chat a routine: Aether asks the same thing on the days and time you pick, each run adds a turn to the thread, and your phone gets the start of the answer. The header chip runs, pauses, edits or removes it.
+- **Memory:** say "remember that…" in a chat and tap **Save** on the suggestion under the answer, or add facts in Settings → Memory; every chat and routine can then use them. Nothing is kept until you save it, each fact shows where it came from, and you can edit or remove it. By default only models on your Mac see your memory, and it's never put in web searches.
 - **Notifications:** Settings → Notifications pings your phone when a long answer is ready (not while Aether is on its screen). On iPhone, add Aether to the Home Screen first and turn it on from there. Notifications are encrypted for the device; Apple's or Google's push service delivers them but can't read them.
 - **Shortcuts:** ⌘/Ctrl+K opens chat search and actions; ⌘/Ctrl+/ lists every shortcut.
 - **Images:** use **Create image** or **Edit photo** from the composer's Tools menu. The **Images** page holds the gallery, PNG export and storage controls.

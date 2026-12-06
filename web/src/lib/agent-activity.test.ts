@@ -6,6 +6,7 @@ import {
   liveLabel,
   stepCopy,
 } from "@/components/chat/AgentActivity";
+import { suggestions } from "@/components/chat/MemoryApproval";
 import { activityLine } from "@/components/settings/ActivityPane";
 import { workingPhase } from "./status-words";
 
@@ -260,6 +261,54 @@ describe("the transcript tools", () => {
     );
     expect(agentSummary(message([list]))).toBe(
       "Looked through your recordings · 4.2 s",
+    );
+  });
+});
+
+describe("the memory tool", () => {
+  const suggested = step({
+    tool: "remember",
+    kind: "memory",
+    label: "Suggested a memory",
+    detail: "Prefers metric units",
+    result: "Waiting for you",
+  });
+
+  it("says what it suggested, and counts it in the summary", () => {
+    expect(stepCopy(suggested)).toBe(
+      "Suggested remembering “Prefers metric units”",
+    );
+    expect(stepCopy({ ...suggested, result: "Already saved" })).toBe(
+      "Already remembered “Prefers metric units”",
+    );
+    expect(stepCopy({ ...suggested, status: "running", result: "" })).toBe(
+      "Suggesting a memory…",
+    );
+    expect(
+      stepCopy({ ...suggested, status: "failed", result: "Invalid arguments" }),
+    ).toBe("Couldn't suggest “Prefers metric units” · Invalid arguments");
+    expect(agentSummary(message([suggested]))).toBe(
+      "Suggested a memory · 4.2 s",
+    );
+    expect(agentSummary(message([step({}), suggested, suggested]))).toBe(
+      "Searched the web · suggested 2 memories · 4.2 s",
+    );
+    expect(
+      suggestions([suggested, { ...suggested, result: "Already saved" }]),
+    ).toHaveLength(1);
+    const item = {
+      id: "1",
+      created_at: "2026-12-06T07:00:00+00:00",
+      tool: "remember",
+      tier: "write" as const,
+      summary: "Prefers metric units",
+      status: "done" as const,
+    };
+    expect(activityLine(item)).toBe(
+      "Suggested remembering “Prefers metric units”",
+    );
+    expect(activityLine({ ...item, status: "failed" })).toBe(
+      "Couldn't suggest “Prefers metric units”",
     );
   });
 });

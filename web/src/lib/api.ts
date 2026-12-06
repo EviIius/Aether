@@ -68,3 +68,4 @@ export type AgentInfo = components["schemas"]["AgentInfo"];
 export type ActivityItem = components["schemas"]["ActivityItem"];
 export type ActivityPage = components["schemas"]["ActivityPage"];
 export type BackupStatus = components["schemas"]["BackupStatus"];
+export type MemoryItem = components["schemas"]["Memory"];

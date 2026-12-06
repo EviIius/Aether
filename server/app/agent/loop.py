@@ -40,7 +40,16 @@ from ..search import citations
 from ..search.fixtures import Fixtures
 from ..search.merge import canonical
 from . import prompt
-from .tools import NUMBER, ORDER, TOOLS, TRANSCRIPT_TOOLS, WEB_TOOLS, Outcome, private_text
+from .tools import (
+    NUMBER,
+    ORDER,
+    TOOLS,
+    TRANSCRIPT_TOOLS,
+    WEB_TOOLS,
+    Outcome,
+    private_text,
+    shingles,
+)
 
 if TYPE_CHECKING:
     from ..library.ingest import Library
@@ -57,6 +66,7 @@ class Budgets:
     calculations: int = 8
     library: int = 3
     transcripts: int = 6
+    memory: int = 3
     seconds: float = 180
     context: float = 0.7
     calls_per_step: int = 6
@@ -153,6 +163,7 @@ class Agent:
         force_web: bool,
         library: bool = False,
         transcripts: bool = False,
+        memory: bool = False,
     ) -> list[str]:
         """Which tools this answer may use. Empty means today's single-shot path."""
         if not values.get("agent.enabled", True) or not model.tools or not model.chat_capable:
@@ -161,13 +172,15 @@ class Agent:
         if context.has_recording or chat.library_enabled:
             return []
         web = chat.web_enabled or force_web
-        if not web and not library and not transcripts:
+        if not web and not library and not transcripts and not memory:
             return []
         names = set(WEB_TOOLS if web else ["calculate", "current_time"])
         if library:
             names.add("library_search")
         if transcripts:
             names.update(TRANSCRIPT_TOOLS)
+        if memory:
+            names.add("remember")
         return [name for name in ORDER if name in names]
 
     async def __call__(
@@ -256,6 +269,11 @@ class AgentRun:
         self.private = private_text(self)
         latest = next((m for m in reversed(request.messages) if m.role == "user"), None)
         self.question = FILE_BLOCKS.sub("", latest.content).strip() if latest else ""
+        # 5-word runs of the user's memory, minus what they asked just now: a search may
+        # use the question's words, never facts the question didn't bring up.
+        self.remembered: set[tuple[str, ...]] = set().union(
+            *(shingles(fact, 5) for fact in context.memory)
+        ) - shingles(self.question, 5)
         self.allowed: set[str] = set()
         # Addresses a search service returned in this answer. Only these may go to a reader
         # service when the Mac can't read them; links the user typed are read directly only.
@@ -617,6 +635,11 @@ class AgentRun:
             "calculate": (None, self.info.calculations, self.budgets.calculations),
             "library": (None, self.info.library_searches, self.budgets.library),
             "transcript": (None, self.info.transcript_calls, self.budgets.transcripts),
+            "memory": (
+                None,
+                sum(1 for s in self.info.steps if s.kind == "memory" and s.status == "done"),
+                self.budgets.memory,
+            ),
         }.get(tool.kind)
         if limit and limit[1] >= limit[2]:
             if limit[0]:

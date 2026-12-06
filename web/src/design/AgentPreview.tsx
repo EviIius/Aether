@@ -1,9 +1,10 @@
 import { AgentActivity } from "@/components/chat/AgentActivity";
 import { ActivityList } from "@/components/settings/ActivityPane";
 import { ConnectedAppsPane } from "@/components/settings/ConnectedAppsPane";
+import { MemoryPane } from "@/components/settings/MemoryPane";
 import { NotificationsPane } from "@/components/settings/NotificationsPane";
 import type { PushEnvironment } from "@/lib/push";
-import type { AgentStep, Message, Source } from "@/lib/api";
+import type { AgentStep, MemoryItem, Message, Source } from "@/lib/api";
 
 /** Synthetic agent states for /design. No real queries, pages or chats. */
 const step = (patch: Partial<AgentStep>): AgentStep => ({
@@ -87,7 +88,75 @@ const recording = (patch: Partial<AgentStep> = {}) =>
     ...patch,
   });
 
-const states: { name: string; message: Message; answer?: boolean }[] = [
+const remembered = (patch: Partial<AgentStep> = {}) =>
+  step({
+    tool: "remember",
+    kind: "memory",
+    label: "Suggested a memory",
+    detail: "Prefers metric units",
+    result: "Waiting for you",
+    ...patch,
+  });
+
+const metric = (patch: Partial<MemoryItem> = {}): MemoryItem => ({
+  id: "metric",
+  text: "Prefers metric units",
+  source: "chat",
+  status: "pending",
+  chat_id: "design",
+  chat_title: "Synthetic trip planning",
+  message_id: "design-agent",
+  created_at: "2026-12-06T07:00:00Z",
+  updated_at: "2026-12-06T07:00:00Z",
+  ...patch,
+});
+
+const memoryTools = {
+  tools: ["remember", "calculate", "current_time"],
+  searches: 0,
+  reads: 0,
+  loop_ms: 700,
+};
+
+const states: {
+  name: string;
+  message: Message;
+  answer?: boolean;
+  memories?: MemoryItem[];
+}[] = [
+  {
+    name: "Done · suggested a memory, waiting for your Save",
+    message: message(
+      [remembered()],
+      { content: "Tap Save below and I'll use metric units from now on." },
+      memoryTools,
+    ),
+    memories: [metric()],
+  },
+  {
+    name: "Done · memory saved",
+    message: message(
+      [remembered()],
+      { content: "Tap Save below and I'll use metric units from now on." },
+      memoryTools,
+    ),
+    memories: [metric({ status: "saved" })],
+  },
+  {
+    name: "Done · memory not saved, and one already saved",
+    message: message(
+      [
+        remembered(),
+        remembered({
+          detail: "Writes dates as day month year",
+          result: "Already saved",
+        }),
+      ],
+      { content: "Dates were already in your memory." },
+      memoryTools,
+    ),
+    memories: [],
+  },
   {
     name: "Done · listed and read a recording, web refused after",
     message: message(
@@ -257,6 +326,7 @@ export function AgentPreview() {
             message={state.message}
             sources={[source]}
             onAnswerNow={state.answer ? () => {} : undefined}
+            memories={state.memories}
           />
         </div>
       ))}
@@ -359,6 +429,58 @@ export function AgentPreview() {
           enabled={false}
           onEnabledChange={() => {}}
           origin="http://127.0.0.1:8787"
+        />
+      </div>
+      <div className="mt-6 rounded-lg border border-line p-4">
+        <h3 className="mb-2 text-sm">
+          Settings › Memory · one suggestion waiting, two saved
+        </h3>
+        <MemoryPane
+          enabled
+          onEnabledChange={() => {}}
+          local
+          onLocalChange={() => {}}
+          preview={[
+            {
+              id: "tea",
+              text: "Drinks synthetic green tea",
+              source: "chat",
+              status: "pending",
+              chat_id: "design",
+              chat_title: "Synthetic morning brief",
+              message_id: "design-memory",
+              created_at: "2026-12-06T07:00:00Z",
+              updated_at: "2026-12-06T07:00:00Z",
+            },
+            {
+              id: "metric",
+              text: "Prefers metric units",
+              source: "chat",
+              status: "saved",
+              chat_id: "design",
+              chat_title: "Synthetic trip planning",
+              created_at: "2026-12-05T10:00:00Z",
+              updated_at: "2026-12-05T10:00:00Z",
+            },
+            {
+              id: "dates",
+              text: "Writes dates as day month year",
+              source: "you",
+              status: "saved",
+              created_at: "2026-12-04T10:00:00Z",
+              updated_at: "2026-12-04T10:00:00Z",
+            },
+          ]}
+        />
+      </div>
+      <div className="mt-6 rounded-lg border border-line p-4">
+        <h3 className="mb-2 text-sm">Settings › Memory · empty, turned off</h3>
+        <MemoryPane
+          enabled={false}
+          onEnabledChange={() => {}}
+          local
+          onLocalChange={() => {}}
+          preview={[]}
         />
       </div>
       <div className="mt-6 rounded-lg border border-line p-4">

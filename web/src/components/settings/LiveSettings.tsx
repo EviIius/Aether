@@ -1,6 +1,7 @@
 import { BackupPane } from "./BackupPane";
 import { ActivityPane } from "./ActivityPane";
 import { ConnectedAppsPane } from "./ConnectedAppsPane";
+import { MemoryPane } from "./MemoryPane";
 import { NotificationsPane } from "./NotificationsPane";
 import { ModelRename } from "./ModelRename";
 import { failureCopy, failureDetail } from "@/lib/errors";
@@ -871,6 +872,19 @@ export function LiveSettingsPane({
   if (pane === "Activity")
     return (
       <ActivityPane onOpen={() => useUI.getState().set({ settings: false })} />
+    );
+  if (pane === "Memory")
+    return (
+      <MemoryPane
+        enabled={bootstrap?.settings["memory.enabled"] !== false}
+        onEnabledChange={(value) =>
+          void update("/settings", { "memory.enabled": value }, "PATCH")
+        }
+        local={bootstrap?.settings["memory.requires_local"] !== false}
+        onLocalChange={(value) =>
+          void update("/settings", { "memory.requires_local": value }, "PATCH")
+        }
+      />
     );
   if (pane === "Notifications")
     return (

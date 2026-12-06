@@ -2,6 +2,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import {
   BookOpen,
+  Brain,
   Calculator,
   Clock,
   FileAudio,
@@ -25,6 +26,7 @@ const ICONS: Record<string, typeof Globe> = {
   list_recordings: ListMusic,
   search_transcripts: TextSearch,
   read_transcript: FileAudio,
+  remember: Brain,
 };
 
 const STATUS: Record<ActivityItem["status"], string> = {
@@ -56,6 +58,10 @@ export function activityLine(item: ActivityItem) {
       return item.summary
         ? `Read the transcript of “${item.summary}”`
         : "Tried to read a transcript";
+    case "remember":
+      return item.status === "done"
+        ? `Suggested remembering “${item.summary}”`
+        : `Couldn't suggest “${item.summary}”`;
     default:
       return `Invalid tool call: ${item.summary}`;
   }

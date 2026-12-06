@@ -8,6 +8,7 @@ from collections.abc import AsyncGenerator
 from time import monotonic
 from typing import TYPE_CHECKING, Any
 
+from .. import memory
 from ..agent.loop import Slot, Step
 from ..db import chats, messages, settings
 from ..errors import AppError
@@ -174,6 +175,12 @@ async def generate(
                     force_web,
                     await manager.agent.library_ready(model, values),
                     await manager.agent.transcripts_ready(model, values),
+                    memory.asks_to_remember(
+                        next(
+                            (m.content for m in reversed(context.messages) if m.role == "user"), ""
+                        )
+                    )
+                    and await memory.usable(manager.store, values, model.connection_id),
                 )
                 if manager.agent
                 else []

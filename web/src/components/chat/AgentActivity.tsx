@@ -6,6 +6,7 @@ import {
 } from "@/components/ui/collapsible";
 import {
   BookOpen,
+  Brain,
   Calculator,
   ChevronDown,
   Clock,
@@ -16,7 +17,8 @@ import {
   Wrench,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { AgentStep, Message, Source } from "@/lib/api";
+import type { AgentStep, MemoryItem, Message, Source } from "@/lib/api";
+import { MemoryApproval, suggestions } from "./MemoryApproval";
 import { Favicon } from "./CitationPill";
 
 export function host(value: string) {
@@ -69,6 +71,13 @@ export function stepCopy(step: AgentStep) {
       if (step.status === "failed")
         return `Couldn't search your Library for “${step.detail}”${result}`;
       return `Searched your Library for “${step.detail}”${result}`;
+    case "memory":
+      if (step.status === "running") return "Suggesting a memory…";
+      if (step.status !== "done")
+        return `Couldn't suggest “${step.detail}”${result}`;
+      if (step.result === "Already saved")
+        return `Already remembered “${step.detail}”`;
+      return `Suggested remembering “${step.detail}”`;
     case "invalid":
       return `Invalid tool call${step.result ? ` (${step.result})` : ""}`;
     default:
@@ -105,6 +114,7 @@ const ICONS = {
   read: FileText,
   library: BookOpen,
   transcript: FileAudio,
+  memory: Brain,
   calculate: Calculator,
   time: Clock,
   invalid: OctagonAlert,
@@ -131,6 +141,7 @@ export function agentSummary(message: Message) {
   const looked = done.filter(
     (s) => s.kind === "transcript" && s.tool !== "read_transcript",
   ).length;
+  const remembered = done.filter((s) => s.kind === "memory").length;
   const others = done.filter((s) =>
     ["calculate", "time"].includes(s.kind),
   ).length;
@@ -151,6 +162,10 @@ export function agentSummary(message: Message) {
   if (transcripts)
     parts.push(
       `${parts.length ? "read" : "Read"} ${transcripts} transcript${transcripts === 1 ? "" : "s"}`,
+    );
+  if (remembered)
+    parts.push(
+      `${parts.length ? "suggested" : "Suggested"} ${remembered === 1 ? "a memory" : `${remembered} memories`}`,
     );
   if (others && !parts.length)
     parts.push(
@@ -179,10 +194,13 @@ export function AgentActivity({
   message,
   sources,
   onAnswerNow,
+  memories,
 }: {
   message: Message;
   sources: Source[];
   onAnswerNow?: () => void;
+  /** Only for /design: the memory list instead of asking the server. */
+  memories?: MemoryItem[];
 }) {
   const agent = message.agent!;
   const steps = agent.steps ?? [];
@@ -223,6 +241,8 @@ export function AgentActivity({
               </span>
             ) : steps.some((s) => s.kind === "library") ? (
               <BookOpen className="size-4" />
+            ) : steps.length && steps.every((s) => s.kind === "memory") ? (
+              <Brain className="size-4" />
             ) : (
               <Wrench className="size-4" />
             )}
@@ -270,6 +290,9 @@ export function AgentActivity({
           </ol>
         </CollapsibleContent>
       </Collapsible>
+      {suggestions(steps).length > 0 && (
+        <MemoryApproval steps={suggestions(steps)} preview={memories} />
+      )}
     </div>
   );
 }

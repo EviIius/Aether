@@ -19,6 +19,7 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from .. import memory
 from ..errors import AppError
 from ..library.retrieve import retrieve
 from ..mcp import catalog
@@ -65,6 +66,14 @@ class CalculateArgs(Arguments):
         max_length=200,
         description="Arithmetic such as (12.5 * 4) / 3 or sqrt(2). Supports + - * / // % ** "
         "and abs, round, min, max, sqrt, log, exp, sin, cos, tan, floor, ceil, pi, e.",
+    )
+
+
+class RememberArgs(Arguments):
+    fact: str = Field(
+        min_length=2,
+        max_length=500,
+        description="The fact or preference to keep, in one short sentence in the user's words.",
     )
 
 
@@ -123,7 +132,7 @@ class Outcome:
 class Tool:
     name: str
     tier: Tier
-    kind: Literal["search", "read", "calculate", "time", "library", "transcript"]
+    kind: Literal["search", "read", "calculate", "time", "library", "transcript", "memory"]
     label: str
     description: str
     arguments: type[Arguments]
@@ -211,6 +220,12 @@ async def web_search(agent: AgentRun, args: WebSearchArgs) -> Outcome:
             "own short words instead.",
             "refused",
             "Repeated private text",
+        )
+    if shingles(args.query, 5) & agent.remembered:
+        return Outcome(
+            "Refused: the query repeats the user's memory. Search with general words instead.",
+            "refused",
+            "Repeated a memory",
         )
     agent.info.searches += 1
     agent.queries.append(args.query)
@@ -570,6 +585,23 @@ async def current_time(agent: AgentRun, args: NoArgs) -> Outcome:
     return Outcome(text, detail=text)
 
 
+async def remember(agent: AgentRun, args: RememberArgs) -> Outcome:
+    # A write tool: the host stores a suggestion, and only the user's Save in the app makes
+    # it part of their memory.
+    message = agent.run.message
+    item = await memory.suggest(agent.store, args.fact, message.chat_id, message.id)
+    if item.status == "saved":
+        return Outcome(
+            f"Already in the user's memory: {item.text}. Tell them it's already saved.",
+            detail="Already saved",
+        )
+    return Outcome(
+        f"Suggested for the user's memory: {item.text}. It's saved only when they tap Save "
+        "under this answer. Tell them that in a few words.",
+        detail="Waiting for you",
+    )
+
+
 TOOLS: dict[str, Tool] = {
     tool.name: tool
     for tool in (
@@ -637,6 +669,17 @@ TOOLS: dict[str, Tool] = {
             lambda args: args.recording_id,
         ),
         Tool(
+            "remember",
+            "write",
+            "memory",
+            "Suggested a memory",
+            "Suggest one fact or preference for the user's memory, which every chat can use. "
+            "The user approves it before it's saved.",
+            RememberArgs,
+            remember,
+            lambda args: args.fact,
+        ),
+        Tool(
             "calculate",
             "read",
             "calculate",
@@ -667,6 +710,7 @@ ORDER = [
     "read_page",
     "library_search",
     *TRANSCRIPT_TOOLS,
+    "remember",
     "calculate",
     "current_time",
 ]

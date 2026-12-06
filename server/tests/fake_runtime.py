@@ -67,6 +67,8 @@ def agent_script(
             "rec": call("list_recordings", {}),
             "recweb": call("search_transcripts", {"query": "storage"}),
             "recpart": call("read_transcript", {"recording_id": "long lecture"}),
+            "remember": call("remember", {"fact": "Prefers metric units"}),
+            "memleak": call("web_search", {"query": "zorbex quillon orchard ledger audit"}),
         }
         if mode in first:
             return first[mode], "Let me check." if mode == "preamble" else ""
@@ -107,6 +109,7 @@ def agent_script(
         "unknown": "Synthetic answer after an unknown tool.",
         "offlist": "Synthetic answer after a refused page.",
         "private": "Synthetic answer after a refused query.",
+        "remember": "Synthetic answer: tap Save below to keep metric units.",
     }
     return [], answers.get(mode, AGENT_ANSWER)
 

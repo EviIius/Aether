@@ -1,5 +1,5 @@
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from html import escape
 from ipaddress import ip_address
@@ -21,6 +21,7 @@ class Context:
     reserve: int
     ratio: float
     has_recording: bool = False
+    memory: list[str] = field(default_factory=list)  # Facts from memory in the system prompt.
 
 
 def path(messages: list[Message], leaf: str | None) -> list[Message]:
@@ -62,6 +63,11 @@ async def assemble(
         system += (
             "\n\nCurrent date: " + datetime.now().astimezone().strftime("%A, %B %-d, %Y") + "."
         )
+    from ..memory import block
+
+    remembered, facts = await block(store, settings, model.connection_id)
+    if remembered:
+        system += "\n\n" + remembered
     selected = text_path(messages, leaf)
     has_recording = any(a.kind == "audio" for m in selected for a in m.attachments)
     if has_recording:
@@ -134,4 +140,4 @@ async def assemble(
         )
     if any(m.images for m in output) and model.vision is not True:
         raise AppError("vision_required", "Images need a vision model.", 422)
-    return Context(output, size(), dropped, reserve, ratio, has_recording)
+    return Context(output, size(), dropped, reserve, ratio, has_recording, facts)

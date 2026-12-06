@@ -48,7 +48,15 @@ def test_phase3_prompt_hashes() -> None:
         "agent/prompt.py transcripts": json.dumps(
             [
                 agent_prompt(TRANSCRIPT_TOOLS + ["calculate", "current_time"]),
-                agent_prompt(ORDER),
+                agent_prompt([name for name in ORDER if name != "remember"]),
+            ]
+        ),
+        # Agent with remember (6 December 2026): one more tool line, only offered when the
+        # user's message asks to remember something. Other tool sets are unchanged.
+        "agent/prompt.py memory": json.dumps(
+            [
+                agent_prompt(["remember", "calculate", "current_time"]),
+                agent_prompt(["web_search", "read_page", "remember", "calculate", "current_time"]),
             ]
         ),
     }

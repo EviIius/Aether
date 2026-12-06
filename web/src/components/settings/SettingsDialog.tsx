@@ -37,6 +37,7 @@ const basePanes = [
   "Connections",
   "Models",
   "Presets",
+  "Memory",
   "Appearance",
   "Data",
   "Activity",
