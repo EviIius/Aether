@@ -89,6 +89,7 @@ export function Composer({
   attachmentExtensions,
   onCancelUpload,
   webBlocked = false,
+  webDefault = false,
   libraryControl,
   attachmentFixtures,
   attachmentLocal,
@@ -139,6 +140,8 @@ export function Composer({
   uploads?: AudioUpload[];
   onCancelUpload?: (id: string) => void;
   webBlocked?: boolean;
+  /** Whether new chats search by default; chips only show where a chat differs. */
+  webDefault?: boolean;
   starter?: string;
   suggestions?: boolean;
   running?: boolean;
@@ -771,6 +774,8 @@ export function Composer({
               />
               <ToolChips
                 web={web && !webBlocked}
+                webDefault={webDefault}
+                webBlocked={webBlocked}
                 library={libraryControl}
                 thinkValue={thinkValue}
                 levels={model?.reasoning?.options}

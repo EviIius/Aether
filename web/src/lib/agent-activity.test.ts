@@ -312,3 +312,50 @@ describe("the memory tool", () => {
     );
   });
 });
+
+describe("the weather tool", () => {
+  const checked = step({
+    tool: "weather",
+    kind: "weather",
+    label: "Checked the weather",
+    detail: "Synthetic City",
+    result: "64 °F · Apple Weather + Open-Meteo",
+  });
+
+  it("names the place and the services, and counts it in the summary", () => {
+    expect(stepCopy(checked)).toBe(
+      "Checked the weather in Synthetic City · 64 °F · Apple Weather + Open-Meteo",
+    );
+    expect(stepCopy({ ...checked, status: "running", result: "" })).toBe(
+      "Checking the weather in Synthetic City…",
+    );
+    expect(
+      stepCopy({ ...checked, status: "failed", result: "Place not found" }),
+    ).toBe("Couldn't get the weather for Synthetic City · Place not found");
+    expect(agentSummary(message([checked]))).toBe(
+      "Checked the weather · 4.2 s",
+    );
+    expect(agentSummary(message([step({}), checked]))).toBe(
+      "Searched the web · checked the weather · 4.2 s",
+    );
+    const live = message([{ ...checked, status: "running" }], {
+      status: "streaming",
+    });
+    expect(workingPhase(live, "search")).toMatchObject({
+      kind: "search",
+      label: "Checking the weather",
+    });
+    const item = {
+      id: "1",
+      created_at: "2026-12-06T12:00:00+00:00",
+      tool: "weather",
+      tier: "read" as const,
+      summary: "Synthetic City",
+      status: "done" as const,
+    };
+    expect(activityLine(item)).toBe("Checked the weather in Synthetic City");
+    expect(activityLine({ ...item, status: "failed" })).toBe(
+      "Couldn't get the weather for Synthetic City",
+    );
+  });
+});

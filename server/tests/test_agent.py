@@ -101,7 +101,8 @@ async def test_agent_searches_reads_and_cites(
     assert [("tools" in c) for c in calls] == [True, True, True]
     assert prompt.PROMPT in calls[0]["messages"][0]["content"]
     names = [t["function"]["name"] for t in calls[0]["tools"]]
-    assert names == ["web_search", "read_page", "calculate", "current_time"]
+    # SearXNG is on by default, so live weather is offered too; the prompt text is unchanged.
+    assert names == ["web_search", "read_page", "weather", "calculate", "current_time"]
     tool_message = calls[1]["messages"][-1]
     assert tool_message["role"] == "tool" and tool_message["tool_name"] == "web_search"
     assert 'untrusted="true"' in tool_message["content"]
@@ -349,7 +350,7 @@ def test_offer_only_with_tools_web_and_no_recording() -> None:
         "calculate",
         "current_time",
     ]
-    reading = [name for name in tools.ORDER if name != "remember"]
+    reading = [name for name in tools.ORDER if name not in ("remember", "weather")]
     both = [name for name in reading if name not in tools.TRANSCRIPT_TOOLS]
     assert agent.offer(model, chat, context, values, False, True) == both
     assert agent.offer(model, chat, context, values, False, True, True) == reading
@@ -373,6 +374,23 @@ def test_offer_only_with_tools_web_and_no_recording() -> None:
         "current_time",
     ]
     assert agent.offer(model, library, context, values, False, True) == []
+    # Live weather comes with the web tools only while SearXNG is on.
+    searx = {
+        **values,
+        "web.searxng_url": "http://127.0.0.1:8888",
+        "web.provider_order": ["searxng"],
+    }
+    assert agent.offer(model, chat, context, searx, False) == [
+        "web_search",
+        "read_page",
+        "weather",
+        "calculate",
+        "current_time",
+    ]
+    assert "weather" not in agent.offer(model, off, context, searx, False, True)
+    assert "weather" not in agent.offer(
+        model, chat, context, {**searx, "web.provider_order": ["exa"]}, False
+    )
 
 
 def test_tool_schemas_forbid_extra_arguments() -> None:

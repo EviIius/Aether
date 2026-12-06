@@ -429,18 +429,8 @@ test("feature starters invoke the existing picker and Library paths, reuse recen
   });
   await page.goto("/design?chat-state&state=starters");
   const composer = page.locator(".composer");
-  const photo = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Edit a photo", exact: true }).click();
-  await (
-    await photo
-  ).setFiles({
-    name: "Synthetic-photo.png",
-    mimeType: "image/png",
-    buffer: png,
-  });
-  await expect(
-    page.getByText("Photo chosen · preview only", { exact: true }),
-  ).toBeVisible();
+  // "Edit a photo" left the starters for "Today's news" (6 Dec), which needs a live
+  // web toggle; this preview has none, so it starts at the recording starter.
   const recording = page.waitForEvent("filechooser");
   await page
     .getByRole("button", { name: "Transcribe a recording", exact: true })

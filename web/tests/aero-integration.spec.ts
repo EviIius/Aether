@@ -97,9 +97,12 @@ for (const width of [390, 1440]) {
           .getByRole("button", { name: "Send message", exact: true })
           .click();
         await expect(page.getByRole("article")).toHaveCount(2);
+        // The finished answer's speed line: hidden on phones (it's in the ⓘ there).
         await expect(
-          page.getByText("tokens", { exact: false }).last(),
-        ).toBeVisible();
+          page
+            .locator('[data-slot="stats-line"]', { hasText: "tokens" })
+            .last(),
+        ).toBeAttached();
         chatId = new URL(page.url()).pathname.split("/").at(-1);
         await expect(page.locator(".aero-scene")).toHaveCount(0);
         await audit(page, `${browserName}-${theme}-${width}-thread-fake`);

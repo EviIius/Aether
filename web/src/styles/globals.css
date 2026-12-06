@@ -402,8 +402,12 @@ input::placeholder {
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  justify-content: safe center;
-  padding: 24px;
+  /* Anchored, not centred: the greeting and composer sit at a fixed height in the
+     window, so a greeting changing script, a font arriving, starters or the home
+     feed loading below never move the composer. */
+  justify-content: flex-start;
+  container-type: size;
+  padding: max(24px, calc(50cqh - 176px)) 24px 24px;
   position: relative;
   isolation: isolate;
 }
@@ -442,6 +446,10 @@ input::placeholder {
   font-family: var(--font-reading);
   font-size: 32px;
   line-height: 40px;
+  /* One fixed line: other scripts' fonts (おはよう, 좋은 아침) have taller line boxes. */
+  height: 40px;
+  flex: none;
+  white-space: nowrap;
   margin: 0 auto 28px;
   text-align: center;
   position: relative;
@@ -643,9 +651,10 @@ input::placeholder {
   .greeting {
     font-size: 26px;
     line-height: 34px;
+    height: 34px;
   }
   .empty-chat {
-    padding: 16px;
+    padding: max(16px, calc(50cqh - 188px)) 16px 16px;
   }
   .design-page {
     padding: 24px 16px 60px;
@@ -1252,21 +1261,16 @@ html[data-compact-viewport] .model-picker-close-footer {
   background: var(--brand-soft);
   color: var(--brand);
 }
-/* The model's own default level: a small dot under the label. */
+/* The model's own default level says so, in words, under its label. */
 .composer-thinking-levels [data-default] {
-  position: relative;
+  flex-direction: column;
+  gap: 0;
+  line-height: 1.15;
 }
-.composer-thinking-levels [data-default]::after {
-  content: "";
-  position: absolute;
-  bottom: 5px;
-  left: 50%;
-  width: 4px;
-  height: 4px;
-  margin-left: -2px;
-  border-radius: 50%;
-  background: currentColor;
-  opacity: 0.55;
+.composer-thinking-default {
+  font-size: 9px;
+  letter-spacing: 0.02em;
+  opacity: 0.7;
 }
 .composer-note {
   max-width: var(--thread-w);

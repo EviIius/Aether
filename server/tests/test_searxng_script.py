@@ -26,6 +26,9 @@ def test_settings_keep_searxng_local_with_json_and_more_engines(tmp_path: Path) 
     assert "    - json\n" in text  # Aether reads SearXNG's JSON API.
     for engine in ("google", "bing", "brave", "duckduckgo", "wikipedia", "mojeek"):
         assert f"  - name: {engine}\n    disabled: false\n" in text
+    # Live weather for the weather tool: Apple's data through DuckDuckGo, and Open-Meteo.
+    for engine in ("duckduckgo weather", "openmeteo"):
+        assert f"  - name: {engine}\n    disabled: false\n" in text
     assert "inactive: false" in text.split("name: mojeek")[1]
     # Re-running keeps the secret key; the placeholder never counts as one.
     path = tmp_path / "settings.yml"

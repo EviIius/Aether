@@ -47,6 +47,7 @@ def agent_script(
             "research": call("web_search", {"query": question.strip()[:120] or "synthetic"}),
             "preamble": call("web_search", {"query": "synthetic finals"}),
             "calc": call("calculate", {"expression": "6*7"}),
+            "weather": call("weather", {"place": "Synthetic City"}),
             "time": call("current_time", {}),
             "invalid": call("web_search", {"query": "", "extra": 1}),
             "unknown": call("delete_files", {"path": "/"}),
@@ -110,6 +111,7 @@ def agent_script(
         "offlist": "Synthetic answer after a refused page.",
         "private": "Synthetic answer after a refused query.",
         "remember": "Synthetic answer: tap Save below to keep metric units.",
+        "weather": "Synthetic answer: 64 °F in Synthetic City, per Apple Weather.",
     }
     return [], answers.get(mode, AGENT_ANSWER)
 

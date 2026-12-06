@@ -10,6 +10,7 @@ import {
   Calculator,
   ChevronDown,
   Clock,
+  CloudSun,
   FileAudio,
   FileText,
   Globe,
@@ -71,6 +72,12 @@ export function stepCopy(step: AgentStep) {
       if (step.status === "failed")
         return `Couldn't search your Library for “${step.detail}”${result}`;
       return `Searched your Library for “${step.detail}”${result}`;
+    case "weather":
+      if (step.status === "running")
+        return `Checking the weather in ${step.detail}…`;
+      if (step.status !== "done")
+        return `Couldn't get the weather for ${step.detail}${result}`;
+      return `Checked the weather in ${step.detail}${result}`;
     case "memory":
       if (step.status === "running") return "Suggesting a memory…";
       if (step.status !== "done")
@@ -115,6 +122,7 @@ const ICONS = {
   library: BookOpen,
   transcript: FileAudio,
   memory: Brain,
+  weather: CloudSun,
   calculate: Calculator,
   time: Clock,
   invalid: OctagonAlert,
@@ -142,6 +150,7 @@ export function agentSummary(message: Message) {
     (s) => s.kind === "transcript" && s.tool !== "read_transcript",
   ).length;
   const remembered = done.filter((s) => s.kind === "memory").length;
+  const weather = done.filter((s) => s.kind === "weather").length;
   const others = done.filter((s) =>
     ["calculate", "time"].includes(s.kind),
   ).length;
@@ -163,6 +172,8 @@ export function agentSummary(message: Message) {
     parts.push(
       `${parts.length ? "read" : "Read"} ${transcripts} transcript${transcripts === 1 ? "" : "s"}`,
     );
+  if (weather)
+    parts.push(`${parts.length ? "checked" : "Checked"} the weather`);
   if (remembered)
     parts.push(
       `${parts.length ? "suggested" : "Suggested"} ${remembered === 1 ? "a memory" : `${remembered} memories`}`,

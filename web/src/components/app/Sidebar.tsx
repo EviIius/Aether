@@ -37,7 +37,9 @@ export function Sidebar({
           {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
         </IconButton>
         {!collapsed && (
-          <span className="min-w-0 flex-1 font-medium">{config.APP_NAME}</span>
+          <span className="sidebar-brand min-w-0 flex-1">
+            {config.APP_NAME}
+          </span>
         )}
         {!collapsed && (
           <IconButton label="New chat" asChild>
@@ -149,7 +151,7 @@ export function Sidebar({
           </>
         )}
       </nav>
-      <footer className="shrink-0 border-t border-line pt-2">
+      <footer className="sidebar-foot shrink-0 border-t border-line pt-2">
         <Button
           variant="ghost"
           className={

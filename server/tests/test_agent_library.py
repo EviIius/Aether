@@ -80,6 +80,7 @@ async def test_web_and_library_share_one_numbering(
     assert tool_names(calls[0]) == [
         "web_search",
         "read_page",
+        "weather",
         "library_search",
         "calculate",
         "current_time",
@@ -170,7 +171,14 @@ async def test_when_the_library_tool_is_offered(
     # The Library switch turns the tool off; a Search chat keeps its web tools.
     await client.patch("/api/settings", json={"agent.library": False})
     searched = await finish(app, await ask(client, "#agent:direct Hello"))
-    assert searched.message.agent and searched.message.agent.tools == WEB_TOOLS
+    # SearXNG is on by default, so a Search chat also gets live weather.
+    assert searched.message.agent and searched.message.agent.tools == [
+        "web_search",
+        "read_page",
+        "weather",
+        "calculate",
+        "current_time",
+    ]
     await client.patch("/api/settings", json={"agent.library": True})
     # Library chats keep their own single-shot pipeline.
     conn = app.state.test_connection

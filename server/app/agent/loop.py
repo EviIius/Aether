@@ -175,6 +175,13 @@ class Agent:
         if not web and not library and not transcripts and not memory:
             return []
         names = set(WEB_TOOLS if web else ["calculate", "current_time"])
+        # Live weather goes through SearXNG's weather engines, so it needs SearXNG on.
+        if (
+            web
+            and values.get("web.searxng_url")
+            and "searxng" in values.get("web.provider_order", [])
+        ):
+            names.add("weather")
         if library:
             names.add("library_search")
         if transcripts:

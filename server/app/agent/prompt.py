@@ -53,7 +53,11 @@ PROMPT = _INTRO + _WEB + _BASICS + _TAIL
 
 
 def build(names: list[str]) -> str:
-    """The preamble for the tools offered; the web set alone gives `PROMPT`."""
+    """The preamble for the tools offered; the web set alone gives `PROMPT`.
+
+    `weather` has no line here on purpose: its description and its result say when to use it
+    and how to cite it, so offering it leaves every frozen prompt byte-identical.
+    """
     return (
         _INTRO
         + (_WEB if "web_search" in names else "")

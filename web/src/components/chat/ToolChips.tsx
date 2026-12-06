@@ -1,4 +1,4 @@
-import { Brain, Globe, X } from "lucide-react";
+import { Brain, Globe, GlobeX, X } from "lucide-react";
 import { LibraryControl } from "./LibraryControl";
 import type { LibraryTools } from "./ToolsMenu";
 import { thinkingLabel } from "@/lib/chat-presentation";
@@ -7,6 +7,8 @@ export function ToolChips({
   library,
   thinkValue,
   levels,
+  webDefault = false,
+  webBlocked = false,
   onWebChange,
   onThinkChange,
   openTools,
@@ -17,6 +19,10 @@ export function ToolChips({
   thinkValue?: string;
   /** The model's thinking levels, so a level reads the same as in the Tools menu. */
   levels?: readonly string[];
+  /** Settings › Web search › "Search on for new chats". Chips show where a chat
+   * differs from it: "Search" when on against the default, "Web off" when off. */
+  webDefault?: boolean;
+  webBlocked?: boolean;
   onWebChange?: (value: boolean) => void;
   onThinkChange?: (value: string | null) => void;
   openTools: () => void;
@@ -27,6 +33,7 @@ export function ToolChips({
     label: string,
     icon: React.ReactNode,
     remove: () => void,
+    removeLabel?: string,
   ) => (
     <span className="composer-tool-chip" key={kind} data-slot="tool-chip">
       <button type="button" onClick={openTools} aria-label={label}>
@@ -36,9 +43,10 @@ export function ToolChips({
       <button
         type="button"
         aria-label={
-          kind === "Thinking"
+          removeLabel ??
+          (kind === "Thinking"
             ? "Use model default thinking"
-            : `Turn ${kind} off`
+            : `Turn ${kind} off`)
         }
         onClick={() => {
           remove();
@@ -51,7 +59,20 @@ export function ToolChips({
   );
   return (
     <div className="composer-active-tools">
-      {web && chip("Search", "Search", <Globe />, () => onWebChange?.(false))}
+      {web &&
+        !webDefault &&
+        chip("Search", "Search", <Globe />, () => onWebChange?.(false))}
+      {!web &&
+        webDefault &&
+        !webBlocked &&
+        onWebChange &&
+        chip(
+          "Web",
+          "Web off",
+          <GlobeX />,
+          () => onWebChange(true),
+          "Turn web search back on",
+        )}
       {library?.enabled && (
         <LibraryControl {...library} compact onDisabled={focusTools} />
       )}

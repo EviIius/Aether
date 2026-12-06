@@ -683,14 +683,22 @@ export function LiveSettingsPane({
             </div>
           ),
         )}
-        <label className="flex min-h-11 items-center gap-3 text-sm">
+        <label className="flex min-h-11 items-start gap-3 text-sm">
           <Switch
+            className="mt-1"
             checked={Boolean(bootstrap?.settings["web.default_on"])}
             onCheckedChange={(value) =>
               void update("/settings", { "web.default_on": value }, "PATCH")
             }
           />
-          Search on for new chats
+          <span>
+            Search on for new chats
+            <small className="block text-xs text-fg-3">
+              Models with tools search only when a question needs it. Turn it
+              off in a chat from Tools; that chat shows “Web off”. Chats with a
+              recording don't search unless you allow it.
+            </small>
+          </span>
         </label>
         <label className="flex min-h-11 items-start gap-3 text-sm">
           <Switch

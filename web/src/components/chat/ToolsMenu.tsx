@@ -232,6 +232,9 @@ export function ToolsMenu({
                   }
                 >
                   {level === "auto" ? "Default" : thinkingLabel(level, levels)}
+                  {level === preset && (
+                    <small className="composer-thinking-default">default</small>
+                  )}
                 </DropdownMenuRadioItem>
               ))}
             </DropdownMenuRadioGroup>

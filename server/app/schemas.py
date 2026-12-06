@@ -629,6 +629,7 @@ class AgentStep(BaseModel):
         "library",
         "transcript",
         "memory",
+        "weather",
     ]
     label: str
     detail: str = ""

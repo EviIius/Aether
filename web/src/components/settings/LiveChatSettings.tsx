@@ -250,13 +250,27 @@ export function LiveChatSettings({
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
   }, []);
+  const modelLine = (
+    <p className="ctl-model" aria-label="Settings model">
+      <span
+        className="ctl-model-led"
+        data-loaded={model?.loaded || undefined}
+      />
+      <span className="truncate">
+        {model ? modelLabel(model) : "Choose a model"}
+      </span>
+    </p>
+  );
   return (
-    <section className="p-5" aria-label="Chat controls">
+    <section className="ctl p-5" aria-label="Chat controls">
       {!drawer && (
-        <header className="sticky top-0 z-10 -mx-5 -mt-5 mb-6 flex items-center justify-between bg-surface px-5 py-3">
-          <h2 className="font-medium">
-            {defaultsOnly ? "Model defaults" : "Chat controls"}
-          </h2>
+        <header className="ctl-head sticky top-0 z-10 -mx-5 -mt-5 mb-5 flex items-center justify-between gap-3 bg-surface px-5 py-3">
+          <div className="min-w-0">
+            <h2 className="ctl-title">
+              {defaultsOnly ? "Model defaults" : "Chat controls"}
+            </h2>
+            {modelLine}
+          </div>
           {!defaultsOnly && (
             <IconButton
               label="Close chat controls"
@@ -267,86 +281,102 @@ export function LiveChatSettings({
           )}
         </header>
       )}
-      <fieldset disabled={busy} className="min-w-0">
-        <p className="mb-3 text-xs text-fg-2" aria-label="Settings model">
-          {model ? modelLabel(model) : "Choose a model"}
-        </p>
+      <fieldset disabled={busy} className="ctl-body min-w-0">
+        {drawer && modelLine}
         {!defaultsOnly && !imageOnly && (
-          <>
-            <h3 className="mb-4 text-sm font-medium">This chat</h3>
-            <label className="mb-5 block text-sm">
-              Preset
-              <Select
-                open={presetOpen}
-                onOpenChange={setPresetOpen}
-                value={draft.preset}
-                onValueChange={(id) => {
-                  if (id === "save") {
-                    setEditor(true);
-                    return;
-                  }
-                  if (id === "manage") {
-                    useUI
-                      .getState()
-                      .set({ settings: true, settingsPane: "Presets" });
-                    return;
-                  }
-                  const p = presets.data?.find((p) => p.id === id);
-                  change({
-                    preset: id,
-                    reasoning:
-                      typeof p?.params?.reasoning === "string"
-                        ? p.params!.reasoning
-                        : "default",
-                    values: samplingDraft(p?.params ?? {}),
-                    prompt: p?.system_prompt ?? "",
-                    useDefault: p?.system_prompt == null,
-                  });
-                }}
-              >
-                <SelectTrigger aria-label="Preset">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">None</SelectItem>
-                  {presets.data?.map((p) => (
-                    <SelectItem key={p.id} value={p.id}>
-                      {p.name}
+          <div className="ctl-section">
+            <h3 className="micro-label">This chat</h3>
+            <div className="inset-group">
+              <label className="inset-row">
+                <span className="inset-row-title">Preset</span>
+                <Select
+                  open={presetOpen}
+                  onOpenChange={setPresetOpen}
+                  value={draft.preset}
+                  onValueChange={(id) => {
+                    if (id === "save") {
+                      setEditor(true);
+                      return;
+                    }
+                    if (id === "manage") {
+                      useUI
+                        .getState()
+                        .set({ settings: true, settingsPane: "Presets" });
+                      return;
+                    }
+                    const p = presets.data?.find((p) => p.id === id);
+                    change({
+                      preset: id,
+                      reasoning:
+                        typeof p?.params?.reasoning === "string"
+                          ? p.params!.reasoning
+                          : "default",
+                      values: samplingDraft(p?.params ?? {}),
+                      prompt: p?.system_prompt ?? "",
+                      useDefault: p?.system_prompt == null,
+                    });
+                  }}
+                >
+                  <SelectTrigger aria-label="Preset" className="ctl-select">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">None</SelectItem>
+                    {presets.data?.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.name}
+                      </SelectItem>
+                    ))}
+                    <SelectSeparator />
+                    <SelectItem value="save" disabled={!valid}>
+                      Save as preset…
                     </SelectItem>
-                  ))}
-                  <SelectSeparator />
-                  <SelectItem value="save" disabled={!valid}>
-                    Save as preset…
-                  </SelectItem>
-                  <SelectItem value="manage">Manage presets…</SelectItem>
-                </SelectContent>
-              </Select>
-            </label>
-            {presets.isError && (
-              <p role="alert" className="mb-3 text-sm text-danger">
-                Couldn't load presets.{" "}
-                <Button variant="ghost" onClick={() => void presets.refetch()}>
-                  Retry
-                </Button>
-              </p>
-            )}
-            <h3 className="mb-3 text-sm font-medium">System prompt</h3>
-            <label className="mb-3 flex min-h-11 items-center gap-2 text-sm">
-              <Switch
-                aria-label="Use default system prompt"
-                checked={draft.useDefault}
-                onCheckedChange={(useDefault) => change({ useDefault })}
-              />
-              Use default system prompt
-            </label>
-            <Textarea
-              aria-label="System prompt"
-              disabled={draft.useDefault}
-              value={draft.prompt}
-              onChange={(e) => change({ prompt: e.target.value })}
-              className="mb-6 min-h-28"
-            />
-          </>
+                    <SelectItem value="manage">Manage presets…</SelectItem>
+                  </SelectContent>
+                </Select>
+              </label>
+              {presets.isError && (
+                <p role="alert" className="mb-3 text-sm text-danger">
+                  Couldn't load presets.{" "}
+                  <Button
+                    variant="ghost"
+                    onClick={() => void presets.refetch()}
+                  >
+                    Retry
+                  </Button>
+                </p>
+              )}
+              <label className="inset-row">
+                <span className="inset-row-text">
+                  <span className="inset-row-title">System prompt</span>
+                  <span className="inset-row-hint">
+                    {draft.useDefault
+                      ? "Uses your default from Settings"
+                      : "Written for this chat"}
+                  </span>
+                </span>
+                <span className="ctl-default">
+                  Default
+                  <Switch
+                    aria-label="Use default system prompt"
+                    checked={draft.useDefault}
+                    onCheckedChange={(useDefault) => change({ useDefault })}
+                  />
+                </span>
+              </label>
+              {!draft.useDefault && (
+                <div className="ctl-prompt">
+                  <Textarea
+                    aria-label="System prompt"
+                    placeholder="How should the model behave in this chat?"
+                    value={draft.prompt}
+                    onChange={(e) => change({ prompt: e.target.value })}
+                    className="min-h-24"
+                  />
+                </div>
+              )}
+            </div>
+          </div>
         )}
         {imageOnly ? (
           <p className="mb-5 text-sm text-fg-2">
@@ -354,51 +384,79 @@ export function LiveChatSettings({
             settings are kept.
           </p>
         ) : (
-          <>
-            <h3 className="mb-4 text-sm font-medium">
+          <div className="ctl-section">
+            <h3 className="micro-label">
               {defaultsOnly ? "Every chat with this model" : "Sampling"}
             </h3>
-            <SamplingFields
-              values={draft.values}
-              onChange={(values) => change({ values })}
-            />
+            <div className="inset-group">
+              <SamplingFields
+                values={draft.values}
+                onChange={(values) => change({ values })}
+              />
+            </div>
             {!defaultsOnly && (
-              <details className="mb-5 border-t border-line pt-4">
-                <summary className="min-h-11 cursor-pointer text-sm font-medium">
-                  Every chat with this model
-                </summary>
-                <p className="mb-4 text-xs text-fg-2">
+              <details className="ctl-more">
+                <summary>Every chat with this model</summary>
+                <p className="ctl-note">
                   Saved model defaults. Explicit chat and preset values take
                   precedence.
                 </p>
-                <SamplingFields
-                  prefix="model-sampling"
-                  labelPrefix="Model "
-                  values={draft.defaultValues ?? {}}
-                  onChange={(defaultValues) => change({ defaultValues })}
-                />
+                <div className="inset-group">
+                  <SamplingFields
+                    prefix="model-sampling"
+                    labelPrefix="Model "
+                    values={draft.defaultValues ?? {}}
+                    onChange={(defaultValues) => change({ defaultValues })}
+                  />
+                </div>
               </details>
             )}
-          </>
+          </div>
         )}
-        <fieldset disabled={busy} className="mb-6 border-t border-line pt-5">
-          <legend className="text-sm font-medium">Context length</legend>
-          <p className="mb-3 text-xs text-fg-2">
-            Applies to {model ? modelLabel(model) : "this model"} in every chat.
-          </p>
-          <Input
-            aria-label="Context length"
-            type="number"
-            min={1024}
-            max={limit ?? undefined}
-            aria-invalid={!validContext}
-            aria-describedby={contextId}
-            value={draft.context}
-            onChange={(e) => change({ context: e.target.value })}
-          />
+        <fieldset disabled={busy} className="ctl-section">
+          <legend className="micro-label">Context length</legend>
+          <div className="inset-group">
+            <div className="inset-row">
+              <span className="inset-row-text">
+                <span className="inset-row-title">Tokens</span>
+                <span className="inset-row-hint">
+                  For {model ? modelLabel(model) : "this model"} in every chat
+                </span>
+              </span>
+              <Input
+                aria-label="Context length"
+                type="number"
+                min={1024}
+                max={limit ?? undefined}
+                aria-invalid={!validContext}
+                aria-describedby={contextId}
+                value={draft.context}
+                onChange={(e) => change({ context: e.target.value })}
+                className="ctl-number"
+              />
+            </div>
+            <div
+              className="ctl-segments"
+              role="group"
+              aria-label="Context sizes"
+            >
+              {[4096, 8192, 16384, 32768, 65536]
+                .filter((n) => !limit || n <= limit)
+                .map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    aria-pressed={context === n}
+                    onClick={() => change({ context: String(n) })}
+                  >
+                    {n / 1024}K
+                  </button>
+                ))}
+            </div>
+          </div>
           <p
             id={contextId}
-            className={`my-3 text-xs ${validContext ? "text-fg-3" : "text-danger"}`}
+            className={`ctl-note ${validContext ? "" : "text-danger"}`}
           >
             {limit
               ? `Configured limit: ${limit / 1024}K tokens.`
@@ -406,25 +464,10 @@ export function LiveChatSettings({
             {!validContext &&
               " Choose a whole-number context within this limit."}
           </p>
-          <div className="mb-4 flex flex-wrap gap-1">
-            {[4096, 8192, 16384, 32768, 65536]
-              .filter((n) => !limit || n <= limit)
-              .map((n) => (
-                <Button
-                  key={n}
-                  variant="outline"
-                  size="sm"
-                  aria-pressed={context === n}
-                  onClick={() => change({ context: String(n) })}
-                >
-                  {n / 1024}K
-                </Button>
-              ))}
-          </div>
         </fieldset>
-        <footer className="sticky bottom-0 -mx-5 -mb-5 flex flex-col gap-2 border-t border-line bg-surface p-5">
+        <footer className="ctl-foot sticky bottom-0 -mx-5 -mb-5 flex flex-col gap-2 border-t border-line bg-surface px-5 pt-4 pb-5">
           {(dirty || contextDirty) && (
-            <p className="text-xs text-fg-2" role="status">
+            <p className="ctl-unsaved" role="status">
               Unsaved changes
             </p>
           )}

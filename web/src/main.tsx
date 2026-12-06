@@ -6,6 +6,7 @@ import { registerPWA } from "./lib/pwa";
 import { watchPresence } from "./lib/push";
 import "./styles/fonts.css";
 import "./styles/globals.css";
+import "./styles/premium.css";
 import "./styles/palettes.css";
 import "./styles/aero.css";
 import "./styles/industrial.css";

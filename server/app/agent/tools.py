@@ -17,6 +17,7 @@ from time import monotonic
 from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import urlsplit
 
+import httpx
 from pydantic import BaseModel, ConfigDict, Field
 
 from .. import memory
@@ -25,6 +26,7 @@ from ..library.retrieve import retrieve
 from ..mcp import catalog
 from ..schemas import Passage, Source
 from ..search import cache
+from ..search import weather as live_weather
 from ..search.chunk import chunk
 from ..search.extract import Page
 from ..search.merge import canonical, merge
@@ -46,6 +48,14 @@ class WebSearchArgs(Arguments):
     query: str = Field(min_length=1, max_length=200, description="What to search for.")
     freshness: Literal["any", "day", "week", "month", "year"] = Field(
         default="any", description="Limit results to recent pages when the request is current."
+    )
+
+
+class WeatherArgs(Arguments):
+    place: str = Field(
+        min_length=2,
+        max_length=80,
+        description="A city or town, optionally with its country, e.g. Denver or Lyon, France.",
     )
 
 
@@ -132,7 +142,9 @@ class Outcome:
 class Tool:
     name: str
     tier: Tier
-    kind: Literal["search", "read", "calculate", "time", "library", "transcript", "memory"]
+    kind: Literal[
+        "search", "read", "calculate", "time", "library", "transcript", "memory", "weather"
+    ]
     label: str
     description: str
     arguments: type[Arguments]
@@ -209,6 +221,34 @@ TRANSCRIPT_READ = Outcome(
 def web_closed(agent: AgentRun) -> bool:
     """Like chats with a recording: once a transcript is in this answer, nothing goes out."""
     return agent.transcript_read and agent.values.get("transcription.block_web", True) is not False
+
+
+async def weather(agent: AgentRun, args: WeatherArgs) -> Outcome:
+    """Live conditions and a short forecast through SearXNG's weather engines."""
+    if web_closed(agent):
+        return TRANSCRIPT_READ
+    if shingles(args.place) & agent.private or shingles(args.place, 5) & agent.remembered:
+        return Outcome(
+            "Refused: name the place in your own words.", "refused", "Repeated private text"
+        )
+    base = str(agent.values.get("web.searxng_url") or "")
+    try:
+        answers = await live_weather.lookup(base, args.place)
+    except (httpx.HTTPError, ValueError) as exc:
+        return Outcome(
+            f"No weather service answered ({str(exc)[:120] or type(exc).__name__}). "
+            "Use web_search instead.",
+            "failed",
+            "No answer",
+        )
+    if not answers:
+        return Outcome(
+            f"No weather service knew '{args.place}'. Try the nearest city, or use web_search.",
+            "failed",
+            "Place not found",
+        )
+    text = live_weather.describe(answers, datetime.now().astimezone())
+    return Outcome(text, detail=live_weather.summary(answers))
 
 
 async def web_search(agent: AgentRun, args: WebSearchArgs) -> Outcome:
@@ -616,6 +656,17 @@ TOOLS: dict[str, Tool] = {
             lambda args: args.query,
         ),
         Tool(
+            "weather",
+            "read",
+            "weather",
+            "Checked the weather",
+            "Live current conditions and a 3-day forecast for a place, from weather services "
+            "through SearXNG on this Mac. Use it for any weather question instead of web_search.",
+            WeatherArgs,
+            weather,
+            lambda args: args.place,
+        ),
+        Tool(
             "read_page",
             "read",
             "read",
@@ -708,6 +759,7 @@ TRANSCRIPT_TOOLS = ["list_recordings", "search_transcripts", "read_transcript"]
 ORDER = [
     "web_search",
     "read_page",
+    "weather",
     "library_search",
     *TRANSCRIPT_TOOLS,
     "remember",

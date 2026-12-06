@@ -5,6 +5,7 @@ import {
   Brain,
   Calculator,
   Clock,
+  CloudSun,
   FileAudio,
   FileText,
   Globe,
@@ -27,6 +28,7 @@ const ICONS: Record<string, typeof Globe> = {
   search_transcripts: TextSearch,
   read_transcript: FileAudio,
   remember: Brain,
+  weather: CloudSun,
 };
 
 const STATUS: Record<ActivityItem["status"], string> = {
@@ -58,6 +60,10 @@ export function activityLine(item: ActivityItem) {
       return item.summary
         ? `Read the transcript of “${item.summary}”`
         : "Tried to read a transcript";
+    case "weather":
+      return item.status === "done"
+        ? `Checked the weather in ${item.summary}`
+        : `Couldn't get the weather for ${item.summary}`;
     case "remember":
       return item.status === "done"
         ? `Suggested remembering “${item.summary}”`

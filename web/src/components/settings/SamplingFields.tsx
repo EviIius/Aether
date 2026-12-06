@@ -39,6 +39,14 @@ export function samplingParams(values: SamplingDraft): Params {
     Object.entries(values).map(([key, value]) => [key, Number(value)]),
   );
 }
+/** One line each, in plain words, under the parameter's name. */
+const HINTS: Record<SamplingKey, string> = {
+  temperature: "Lower is steadier, higher is freer",
+  top_p: "Share of likely words kept",
+  top_k: "Number of likely words kept",
+  max_tokens: "Longest an answer can run",
+  seed: "Same seed, same answer",
+};
 export function SamplingFields({
   values,
   onChange,
@@ -62,28 +70,33 @@ export function SamplingFields({
       onChange(next);
     };
     return (
-      <fieldset key={key} className="mb-5">
-        <legend className="flex w-full justify-between gap-2 text-sm font-medium">
-          <span>{label}</span>
-          <span className="font-normal text-fg-2">
-            {value === undefined ? "Model default" : value}
+      <fieldset
+        key={key}
+        className="ctl-param"
+        data-custom={value !== undefined || undefined}
+      >
+        <legend className="sr-only">{label}</legend>
+        <label className="inset-row">
+          <span className="inset-row-text">
+            <span className="inset-row-title">{name}</span>
+            <span className="inset-row-hint">{HINTS[key]}</span>
           </span>
-        </legend>
-        <label className="my-2 flex min-h-11 items-center gap-2 text-xs text-fg-2">
-          <Switch
-            aria-label={`Use model default for ${label}`}
-            checked={value === undefined}
-            onCheckedChange={(checked) =>
-              change(checked ? undefined : String(key === "seed" ? 0 : min))
-            }
-          />
-          <span className="sr-only">Use model default</span>
+          <span className="ctl-default">
+            Default
+            <Switch
+              aria-label={`Use model default for ${label}`}
+              checked={value === undefined}
+              onCheckedChange={(checked) =>
+                change(checked ? undefined : String(key === "seed" ? 0 : min))
+              }
+            />
+          </span>
         </label>
         {value !== undefined && (
-          <>
+          <div className="ctl-param-edit">
             {key !== "seed" && (
               <Slider
-                className="my-4"
+                className="ctl-slider"
                 aria-label={`${label} slider`}
                 min={min}
                 max={max}
@@ -102,13 +115,15 @@ export function SamplingFields({
               aria-invalid={!!error}
               aria-describedby={error ? id : undefined}
               onChange={(e) => change(e.target.value)}
+              className="ctl-number"
+              data-wide={key === "seed" || undefined}
             />
             {error && (
-              <p id={id} className="mt-2 text-xs text-danger">
+              <p id={id} className="ctl-error">
                 {error}
               </p>
             )}
-          </>
+          </div>
         )}
       </fieldset>
     );

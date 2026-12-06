@@ -7,7 +7,25 @@ import {
   DialogDescription,
   DialogClose,
 } from "@/components/ui/dialog";
-import { X } from "lucide-react";
+import {
+  Activity,
+  AudioLines,
+  Bell,
+  BookOpen,
+  Brain,
+  Cable,
+  Cpu,
+  Database,
+  Globe,
+  Info,
+  Keyboard,
+  Palette,
+  Plug,
+  Repeat,
+  SlidersHorizontal,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -21,7 +39,7 @@ import { useUI } from "@/stores/ui";
 import type { ThemePreference } from "@/lib/theme";
 import { paletteById } from "@/lib/palettes";
 import { GreetingChoice, PalettePicker } from "./PalettePicker";
-import { useCallback, useEffect, useRef } from "react";
+import { Fragment, useCallback, useEffect, useRef } from "react";
 function centerActiveTab(nav: HTMLElement) {
   const selected = nav.querySelector<HTMLElement>('[aria-current="page"]');
   if (selected && nav.scrollWidth > nav.clientWidth)
@@ -40,13 +58,38 @@ const basePanes = [
   "Memory",
   "Routines",
   "Appearance",
+  "Notifications",
+  "Shortcuts",
   "Data",
   "Activity",
-  "Notifications",
   "Connected apps",
-  "Shortcuts",
   "About",
 ] as const;
+const ICONS: Record<string, LucideIcon> = {
+  Connections: Plug,
+  Models: Cpu,
+  Presets: SlidersHorizontal,
+  Search: Globe,
+  Library: BookOpen,
+  Transcription: AudioLines,
+  Memory: Brain,
+  Routines: Repeat,
+  Appearance: Palette,
+  Notifications: Bell,
+  Shortcuts: Keyboard,
+  Data: Database,
+  Activity: Activity,
+  "Connected apps": Cable,
+  About: Info,
+};
+/** Where each group starts in the sidebar of the wide layout. */
+const GROUPS: Record<string, string> = {
+  Connections: "Engine",
+  Search: "Assistant",
+  Library: "Assistant",
+  Appearance: "Interface",
+  Data: "System",
+};
 export function SettingsDialog({
   renderPane,
   searchEnabled = false,
@@ -91,32 +134,50 @@ export function SettingsDialog({
         showCloseButton={false}
         className="settings-dialog flex max-h-[min(760px,90dvh)] max-w-[920px] sm:max-w-[920px] flex-col overflow-hidden p-6 sm:w-[calc(100vw-48px)]"
       >
-        <header className="flex shrink-0 items-center justify-between gap-3">
-          <DialogTitle>Settings</DialogTitle>
+        <header className="settings-head shrink-0">
+          <div className="min-w-0">
+            <DialogTitle>Settings</DialogTitle>
+            <DialogDescription>
+              Local models · your preferences
+            </DialogDescription>
+          </div>
           <DialogClose asChild>
             <Button variant="ghost" size="icon" aria-label="Close settings">
               <X />
             </Button>
           </DialogClose>
         </header>
-        <DialogDescription>Local models · your preferences</DialogDescription>
-        <div className="mt-4 flex min-h-0 flex-1 flex-col gap-6 sm:flex-row">
+        <div className="settings-body mt-4 flex min-h-0 flex-1 flex-col gap-6 sm:flex-row">
           <nav
             ref={bindNavigation}
             aria-label="Settings sections"
             className="settings-nav flex shrink-0 gap-1 overflow-x-auto px-2 py-1 sm:w-40 sm:flex-col sm:overflow-x-visible sm:overflow-y-auto sm:px-0"
           >
-            {panes.map((name) => (
-              <Button
-                key={name === "Search" ? "Web search" : name}
-                variant="ghost"
-                onClick={() => setPane(name)}
-                className={`min-h-11 shrink-0 justify-start sm:min-h-9 pointer-coarse:min-h-11 ${pane === name ? "bg-brand-soft text-brand" : ""}`}
-                aria-current={pane === name ? "page" : undefined}
-              >
-                {name === "Search" ? "Web search" : name}
-              </Button>
-            ))}
+            {panes.map((name, index) => {
+              const Icon = ICONS[name];
+              const group = GROUPS[name];
+              // Library starts the Assistant group only when Web search isn't there.
+              const starts =
+                group && !(name === "Library" && panes[index - 1] === "Search");
+              return (
+                <Fragment key={name === "Search" ? "Web search" : name}>
+                  {starts && (
+                    <span className="settings-nav-label" aria-hidden="true">
+                      {group}
+                    </span>
+                  )}
+                  <Button
+                    variant="ghost"
+                    onClick={() => setPane(name)}
+                    className="min-h-11 shrink-0 justify-start sm:min-h-9 pointer-coarse:min-h-11"
+                    aria-current={pane === name ? "page" : undefined}
+                  >
+                    {Icon && <Icon />}
+                    {name === "Search" ? "Web search" : name}
+                  </Button>
+                </Fragment>
+              );
+            })}
           </nav>
           <section
             key={pane}

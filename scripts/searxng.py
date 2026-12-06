@@ -35,8 +35,19 @@ AETHER = "http://127.0.0.1:8787"
 PYTHON = "3.13"  # SearXNG supports 3.10 to 3.13.
 # Engines for general web search. SearXNG ships with only DuckDuckGo and Wikipedia
 # switched on, since the big engines block shared servers; from a home connection
-# they're fine at personal volumes.
-ENGINES = ["google", "bing", "brave", "duckduckgo", "wikipedia", "mojeek"]
+# they're fine at personal volumes. The two weather engines feed Aether's weather tool:
+# DuckDuckGo's is Apple WeatherKit data, Open-Meteo blends national weather models. They
+# answer only weather questions (their own category), never general web searches.
+ENGINES = [
+    "google",
+    "bing",
+    "brave",
+    "duckduckgo",
+    "wikipedia",
+    "mojeek",
+    "duckduckgo weather",
+    "openmeteo",
+]
 
 
 def paths(home: Path) -> dict[str, Path]:

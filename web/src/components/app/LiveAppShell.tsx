@@ -658,6 +658,7 @@ export function LiveAppShell() {
         uploads={uploads}
         transcriptionReady={Boolean(bootstrap.data?.features.transcription)}
         webBlocked={webBlocked}
+        webDefault={Boolean(bootstrap.data?.settings["web.default_on"])}
         libraryControl={
           bootstrap.data?.features.library
             ? {
