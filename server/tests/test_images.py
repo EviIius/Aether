@@ -126,7 +126,7 @@ async def test_enabled_capacity_preserves_default_chat_payload(
         response = await start_chat(client, "Synthetic default request", "fake-chat")
         async with asyncio.timeout(2):
             while not app.state.capacity.interactive:
-                await asyncio.sleep(0)
+                await asyncio.sleep(0.01)
         assert not [body for body in runtime.state.captures if body.get("messages")]
     await finish_chat(app, response)
     captured = [body for body in runtime.state.captures if body.get("messages")][-1]
