@@ -110,6 +110,7 @@ export function workingPhase(
       library: "Searching your Library",
       transcript: "Reading your recordings",
       weather: "Checking the weather",
+      form: "Reading the form",
     };
     const label = (running && labels[running.kind]) || "Working";
     return {

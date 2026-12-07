@@ -16,6 +16,8 @@ dependencies = [
     "ddgs>=9.16.0",
     "sqlite-vec==0.1.9",
     "pywebpush>=2.5.0",
+    "pyobjc-framework-vision>=13.1 ; sys_platform == 'darwin'",
+    "pyobjc-framework-quartz>=13.1 ; sys_platform == 'darwin'",
 ]
 
 [dependency-groups]
@@ -39,5 +41,5 @@ strict = true
 files = ["app", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["trafilatura", "trafilatura.*", "ddgs", "ddgs.*", "pywebpush", "py_vapid"]
+module = ["trafilatura", "trafilatura.*", "ddgs", "ddgs.*", "pywebpush", "py_vapid", "Vision", "Quartz"]
 ignore_missing_imports = true

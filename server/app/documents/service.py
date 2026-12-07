@@ -5,7 +5,8 @@ import json
 import sys
 from pathlib import Path
 
-from .extract import ERRORS, Extracted, error
+from . import ocr
+from .extract import ERRORS, OCR_SECONDS, PHOTOS, Extracted, error
 
 
 class Extractor:
@@ -44,8 +45,11 @@ class Extractor:
                     process = await spawning
                     raise
                 self.processes.add(process)
+                # Text recognition has its own time budget inside the worker, on top.
+                reads = suffix == ".pdf" or suffix in PHOTOS
+                limit = self.timeout + (OCR_SECONDS if reads and ocr.available() else 0)
                 try:
-                    await asyncio.wait_for(process.wait(), self.timeout)
+                    await asyncio.wait_for(process.wait(), limit)
                 except TimeoutError:
                     raise error("document_timeout") from None
                 if process.returncode or not output.is_file():

@@ -70,6 +70,8 @@ def agent_script(
             "recpart": call("read_transcript", {"recording_id": "long lecture"}),
             "remember": call("remember", {"fact": "Prefers metric units"}),
             "memleak": call("web_search", {"query": "zorbex quillon orchard ledger audit"}),
+            "form": call("form_fields", {}),
+            "formweb": call("form_fields", {}),
         }
         if mode in first:
             return first[mode], "Let me check." if mode == "preamble" else ""
@@ -81,6 +83,24 @@ def agent_script(
     )
     tool_text = "\n".join(str(m.get("content", "")) for m in after if m.get("role") == "tool")
     ready = re.findall(r"(?m)^\d+\. .*words.*\n\s+id: ([0-9a-f]{32})", tool_text)
+    if mode == "form" and done == 1:
+        # Fill the fields form_fields numbered: a name, a checkbox and a choice.
+        numbers = dict(re.findall(r"(?m)^(\d+)\. \[\w+\] (.+?) \(page", tool_text))
+        wanted = {
+            "Full name": "Avery Synthetic",
+            "Agree to terms": "yes",
+            "Filing status": "Single",
+        }
+        values = [
+            {"field": int(n), "value": wanted[label], "source": "the user's message"}
+            for n, label in numbers.items()
+            if label in wanted
+        ]
+        return call("fill_form", {"values": values or [{"field": 999, "value": "x"}]}), ""
+    if mode == "formweb" and done == 1:
+        return call("web_search", {"query": "synthetic filing rules"}), ""
+    if mode in ("form", "formweb"):
+        return [], "Synthetic answer: review the drafted values below, then save a filled copy."
     if mode == "rec" and done == 1:
         return call("read_transcript", {"recording_id": ready[0] if ready else "none"}), ""
     if mode == "recweb" and done == 1:

@@ -10,7 +10,7 @@ from app.agent.prompt import FINAL as AGENT_FINAL
 from app.agent.prompt import PROMPT as AGENT
 from app.agent.prompt import SEARCH_FIRST as AGENT_SEARCH_FIRST
 from app.agent.prompt import build as agent_prompt
-from app.agent.tools import ORDER, TRANSCRIPT_TOOLS
+from app.agent.tools import FORM_TOOLS, ORDER, TRANSCRIPT_TOOLS
 from app.db.settings import DEFAULTS
 from app.library.prompt import PROMPT as LIBRARY
 from app.search.planner import PROMPT as PLANNER
@@ -48,7 +48,7 @@ def test_phase3_prompt_hashes() -> None:
         "agent/prompt.py transcripts": json.dumps(
             [
                 agent_prompt(TRANSCRIPT_TOOLS + ["calculate", "current_time"]),
-                agent_prompt([name for name in ORDER if name != "remember"]),
+                agent_prompt([n for n in ORDER if n != "remember" and n not in FORM_TOOLS]),
             ]
         ),
         # Agent with remember (6 December 2026): one more tool line, only offered when the
@@ -57,6 +57,14 @@ def test_phase3_prompt_hashes() -> None:
             [
                 agent_prompt(["remember", "calculate", "current_time"]),
                 agent_prompt(["web_search", "read_page", "remember", "calculate", "current_time"]),
+            ]
+        ),
+        # Agent with the form tools (6 December 2026): one more tool line, only offered when
+        # a fillable PDF is attached to the chat. Other tool sets are unchanged.
+        "agent/prompt.py forms": json.dumps(
+            [
+                agent_prompt([*FORM_TOOLS, "calculate", "current_time"]),
+                agent_prompt(["web_search", "read_page", *FORM_TOOLS, "calculate", "current_time"]),
             ]
         ),
     }
@@ -85,6 +93,18 @@ def test_phase3_prompt_hashes() -> None:
         [
             n.value
             for n in ast.walk(function)
+            if isinstance(n, ast.Constant) and isinstance(n.value, str)
+        ],
+        ensure_ascii=False,
+    )
+    # A photo's recognized text (6 December 2026): new data in a new wrapper, frozen alone.
+    wrapper = next(
+        n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "image_text"
+    )
+    values["runs/context.py image text"] = json.dumps(
+        [
+            n.value
+            for n in ast.walk(wrapper)
             if isinstance(n, ast.Constant) and isinstance(n.value, str)
         ],
         ensure_ascii=False,

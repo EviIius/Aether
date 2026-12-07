@@ -172,7 +172,10 @@ test("5B scanned, encrypted and damaged errors retain usable composer", async ({
   page,
 }) => {
   for (const [file, text] of [
-    ["scanned.pdf", "This PDF has no selectable text."],
+    [
+      "scanned.pdf",
+      "This PDF has no selectable text, and no text could be recognized in it.",
+    ],
     ["encrypted.pdf", "This PDF is password-protected."],
     ["damaged.pdf", "Couldn't read this file."],
   ]) {

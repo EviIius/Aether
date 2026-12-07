@@ -23,8 +23,10 @@ function CopyLine({ label, value }: { label: string; value: string }) {
     <div className="space-y-1">
       <p className="text-xs text-fg-3">{label}</p>
       <div className="flex items-center gap-2">
+        {/* Long addresses scroll sideways on a phone, so keyboards can reach them too. */}
         <code
           data-slot="copy-value"
+          tabIndex={0}
           className="min-w-0 flex-1 overflow-x-auto rounded-md border border-line bg-surface-2 px-3 py-2 text-sm whitespace-nowrap"
         >
           {value}

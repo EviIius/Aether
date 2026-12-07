@@ -653,3 +653,87 @@ nav[aria-label="Workspace"] a[aria-current="page"] {
   font-family: var(--font-code);
   font-variant-numeric: tabular-nums;
 }
+
+/* ---------- Form drafts (review before filling) ---------- */
+
+.form-draft {
+  max-width: 640px;
+}
+.form-draft-fields {
+  max-height: min(440px, 60dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-top: 1px solid var(--line);
+}
+.form-draft-field {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 12px 8px 14px;
+}
+.form-draft-field + .form-draft-field {
+  border-top: 1px solid var(--line);
+}
+.form-draft-field:not([data-kept]) .form-draft-label {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
+.form-draft-keep {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--brand-fill);
+}
+.form-draft-label {
+  display: block;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.form-draft-meta {
+  display: block;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-3);
+  overflow-wrap: anywhere;
+}
+.form-draft-input {
+  flex: none;
+  width: min(46%, 260px);
+  height: 34px;
+  font-variant-numeric: tabular-nums;
+}
+.form-draft-select {
+  padding: 0 10px;
+  border: 1px solid var(--line-input);
+  border-radius: 10px;
+  background: var(--group-bg);
+  color: var(--text);
+  font-size: 14px;
+}
+.form-draft-actions {
+  display: flex;
+  gap: 8px;
+  padding: 12px 14px;
+  border-top: 1px solid var(--line);
+}
+.form-draft-note {
+  font-size: 13px;
+  color: var(--text-3);
+}
+@media (max-width: 639px) {
+  .form-draft-field {
+    flex-wrap: wrap;
+  }
+  .form-draft-field > .min-w-0 {
+    flex-basis: calc(100% - 30px);
+  }
+  .form-draft-input {
+    width: calc(100% - 30px);
+    margin-left: 30px;
+    height: 44px;
+    font-size: 16px;
+  }
+}

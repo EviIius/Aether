@@ -353,6 +353,10 @@ class DocumentInfo(BaseModel):
     pages: int | None
     chars: int
     token_estimate: int
+    # A fillable PDF keeps its original so the form filler can fill a copy.
+    form_fields: int = 0
+    # Scanned pages whose text came from text recognition rather than the PDF itself.
+    recognized_pages: int = 0
 
 
 class DocumentText(BaseModel):
@@ -630,6 +634,7 @@ class AgentStep(BaseModel):
         "transcript",
         "memory",
         "weather",
+        "form",
     ]
     label: str
     detail: str = ""
@@ -1059,6 +1064,45 @@ class Routine(BaseModel):
 class MemoryInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     text: str = Field(min_length=2, max_length=500)
+
+
+class FormDraftField(BaseModel):
+    """One field of a form draft: what the form calls it and what the model proposes."""
+
+    number: int
+    name: str
+    label: str
+    kind: Literal["text", "checkbox", "radio", "choice"]
+    page: int
+    value: str = ""
+    source: str = ""
+    options: list[str] = Field(default_factory=list)
+    max_length: int | None = None
+
+
+class FormDraft(BaseModel):
+    """Values the model drafted for a fillable PDF. Nothing is filled until the user saves."""
+
+    id: str
+    attachment_id: str
+    filename: str
+    message_id: str | None = None
+    status: Literal["pending", "saved", "dismissed"]
+    fields: list[FormDraftField]
+    filled: int = 0
+    created_at: str
+    updated_at: str
+
+
+class FormValue(Input):
+    name: str = Field(min_length=1, max_length=1000)
+    value: str = Field(max_length=2000)
+
+
+class FormSave(Input):
+    """The values the user kept, as they edited them on the review card."""
+
+    values: list[FormValue] = Field(max_length=2000)
 
 
 class Memory(BaseModel):

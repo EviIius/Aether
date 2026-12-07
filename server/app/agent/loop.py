@@ -24,6 +24,7 @@ from pydantic import ValidationError
 from ..db import activity, messages
 from ..db.connections import now
 from ..errors import AppError
+from ..forms.service import Forms
 from ..library.privacy import guard
 from ..providers.base import ChatRequest, ProviderMessage, ToolCall
 from ..schemas import (
@@ -41,6 +42,7 @@ from ..search.fixtures import Fixtures
 from ..search.merge import canonical
 from . import prompt
 from .tools import (
+    FORM_TOOLS,
     NUMBER,
     ORDER,
     TOOLS,
@@ -67,6 +69,7 @@ class Budgets:
     library: int = 3
     transcripts: int = 6
     memory: int = 3
+    forms: int = 3  # Drafts per answer; reading a form's fields doesn't count.
     seconds: float = 180
     context: float = 0.7
     calls_per_step: int = 6
@@ -102,7 +105,7 @@ class Slot:
 
 
 USER_LINKS = re.compile(r"https?://[^\s<>\"'`]+")
-FILE_BLOCKS = re.compile(r"<(file|transcript)\b[^>]*>.*?</\1>\n?", re.S | re.I)
+FILE_BLOCKS = re.compile(r"<(file|transcript|image_text)\b[^>]*>.*?</\1>\n?", re.S | re.I)
 
 
 class Agent:
@@ -113,6 +116,7 @@ class Agent:
         self.budgets = budgets or Budgets()
         self.library: Library | None = None  # Set once the Library service has started.
         self.transcription: TranscriptionManager | None = None  # Read-only: transcripts.
+        self.forms: Forms = Forms(manager.data_dir)  # main.py shares the app's own.
 
     async def transcripts_ready(self, model: ModelInfo, values: dict[str, Any]) -> bool:
         """Transcripts are private: only for a model on this Mac, and only when one is ready."""
@@ -172,7 +176,7 @@ class Agent:
         if context.has_recording or chat.library_enabled:
             return []
         web = chat.web_enabled or force_web
-        if not web and not library and not transcripts and not memory:
+        if not web and not library and not transcripts and not memory and not context.has_form:
             return []
         names = set(WEB_TOOLS if web else ["calculate", "current_time"])
         # Live weather goes through SearXNG's weather engines, so it needs SearXNG on.
@@ -188,6 +192,8 @@ class Agent:
             names.update(TRANSCRIPT_TOOLS)
         if memory:
             names.add("remember")
+        if context.has_form:
+            names.update(FORM_TOOLS)
         return [name for name in ORDER if name in names]
 
     async def __call__(
@@ -273,6 +279,9 @@ class AgentRun:
         self.providers: list[str] = []
         self.sources_changed = False
         self.transcript_read = False
+        # Once a form is read, this answer's web tools close: its contents stay on the Mac.
+        self.form_read = False
+        self.form_fields: dict[str, list[Any]] = {}
         self.private = private_text(self)
         latest = next((m for m in reversed(request.messages) if m.role == "user"), None)
         self.question = FILE_BLOCKS.sub("", latest.content).strip() if latest else ""
@@ -642,6 +651,11 @@ class AgentRun:
             "calculate": (None, self.info.calculations, self.budgets.calculations),
             "library": (None, self.info.library_searches, self.budgets.library),
             "transcript": (None, self.info.transcript_calls, self.budgets.transcripts),
+            "form": (
+                None,
+                sum(1 for s in self.info.steps if s.tool == "fill_form" and s.status == "done"),
+                self.budgets.forms,
+            ),
             "memory": (
                 None,
                 sum(1 for s in self.info.steps if s.kind == "memory" and s.status == "done"),

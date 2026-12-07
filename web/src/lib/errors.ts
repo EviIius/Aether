@@ -14,7 +14,7 @@ export function errorCopy(
     preset_name_taken:
       "A preset with this name already exists. Choose another name.",
     document_no_text:
-      "This PDF has no selectable text. Scanned documents aren't supported yet.",
+      "This PDF has no selectable text, and no text could be recognized in it.",
     document_encrypted:
       "This PDF is password-protected. Remove the password and try again.",
     document_unreadable: "Couldn't read this file. It may be damaged.",

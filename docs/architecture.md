@@ -23,6 +23,11 @@ process at a time; uploaded files stream to private disk and temporary engine re
 are stored in SQLite. Successful audio is released by default; opting in retains it for
 retranscription. Bulk clearing removes inactive audio without deleting outputs or chats.
 
+Attached PDFs and Word files are parsed in a time-limited worker subprocess; on macOS,
+scanned pages and photos are read there with Apple's Vision text recognition. A fillable
+PDF keeps its original so the agent's `fill_form` tool can draft values; only the user's
+Save fills a new copy, in another worker, and the original is never changed.
+
 Public engine source lives under `transcribe/`; ignored weights/config/glossary are
 installed inside the deployed app. No real recording, transcript or personal engine
 configuration is part of source control. Host/origin checks, CSP and optional Tailscale

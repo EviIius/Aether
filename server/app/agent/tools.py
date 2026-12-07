@@ -22,9 +22,11 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .. import memory
 from ..errors import AppError
+from ..forms import fields as form_fields_module
+from ..forms import service as forms_service
 from ..library.retrieve import retrieve
 from ..mcp import catalog
-from ..schemas import Passage, Source
+from ..schemas import FormDraftField, Passage, Source
 from ..search import cache
 from ..search import weather as live_weather
 from ..search.chunk import chunk
@@ -123,6 +125,40 @@ class ReadTranscriptArgs(Arguments):
     part: int = Field(default=1, ge=1, le=1000, description="Which part of a long transcript.")
 
 
+class FormFieldsArgs(Arguments):
+    file: str = Field(
+        default="",
+        max_length=200,
+        description="The attached form's file name. Leave empty for the most recent form.",
+    )
+    page: int | None = Field(
+        default=None, ge=1, le=1500, description="Only this page's fields. Leave empty for all."
+    )
+
+
+class FormValueArgs(Arguments):
+    field: int = Field(ge=1, le=2000, description="The field's number from form_fields.")
+    value: str = Field(
+        max_length=2000,
+        description="Text for a text field; yes or no for a checkbox; one of the options "
+        "for a radio group or list.",
+    )
+    source: str = Field(
+        default="",
+        max_length=200,
+        description="Where the value came from, e.g. W-2 box 1, or the user's message.",
+    )
+
+
+class FillFormArgs(Arguments):
+    file: str = Field(
+        default="",
+        max_length=200,
+        description="The attached form's file name. Leave empty for the most recent form.",
+    )
+    values: list[FormValueArgs] = Field(min_length=1, max_length=500)
+
+
 class NoArgs(Arguments):
     pass
 
@@ -143,7 +179,15 @@ class Tool:
     name: str
     tier: Tier
     kind: Literal[
-        "search", "read", "calculate", "time", "library", "transcript", "memory", "weather"
+        "search",
+        "read",
+        "calculate",
+        "time",
+        "library",
+        "transcript",
+        "memory",
+        "weather",
+        "form",
     ]
     label: str
     description: str
@@ -191,7 +235,7 @@ def source_block(source: Source, passages: list[Passage]) -> str:
     return f"<source {attrs}>\nCitation label: [{source.n}]\n\n{text}\n</source>"
 
 
-PRIVATE_BLOCKS = re.compile(r"<(file|transcript)\b[^>]*>(.*?)</\1>", re.S | re.I)
+PRIVATE_BLOCKS = re.compile(r"<(file|transcript|image_text)\b[^>]*>(.*?)</\1>", re.S | re.I)
 WORDS = re.compile(r"\w+", re.U)
 
 
@@ -223,10 +267,25 @@ def web_closed(agent: AgentRun) -> bool:
     return agent.transcript_read and agent.values.get("transcription.block_web", True) is not False
 
 
+FORM_READ = Outcome(
+    "Refused: this answer has read the user's private form, so it can't use the web. "
+    "Answer from what you have.",
+    "refused",
+    "A private form was read",
+)
+
+
+def closed(agent: AgentRun) -> Outcome | None:
+    """Why the web tools are shut for the rest of this answer, if they are."""
+    if agent.form_read:
+        return FORM_READ
+    return TRANSCRIPT_READ if web_closed(agent) else None
+
+
 async def weather(agent: AgentRun, args: WeatherArgs) -> Outcome:
     """Live conditions and a short forecast through SearXNG's weather engines."""
-    if web_closed(agent):
-        return TRANSCRIPT_READ
+    if refusal := closed(agent):
+        return refusal
     if shingles(args.place) & agent.private or shingles(args.place, 5) & agent.remembered:
         return Outcome(
             "Refused: name the place in your own words.", "refused", "Repeated private text"
@@ -252,8 +311,8 @@ async def weather(agent: AgentRun, args: WeatherArgs) -> Outcome:
 
 
 async def web_search(agent: AgentRun, args: WebSearchArgs) -> Outcome:
-    if web_closed(agent):
-        return TRANSCRIPT_READ
+    if refusal := closed(agent):
+        return refusal
     if shingles(args.query) & agent.private:
         return Outcome(
             "Refused: the query repeats text from the user's attached files. Search with your "
@@ -361,8 +420,8 @@ def page_budget(agent: AgentRun) -> int:
 
 
 async def read_page(agent: AgentRun, args: ReadPageArgs) -> Outcome:
-    if web_closed(agent):
-        return TRANSCRIPT_READ
+    if refusal := closed(agent):
+        return refusal
     number = NUMBER.match(args.url)
     if number:
         issued = agent.by_number.get(int(number[1]))
@@ -642,6 +701,132 @@ async def remember(agent: AgentRun, args: RememberArgs) -> Outcome:
     )
 
 
+async def pick_form(agent: AgentRun, name: str) -> dict[str, Any] | None:
+    """The chat's attached form with that name, or its most recent one when no name."""
+    attached = await forms_service.forms_in_chat(agent.store, agent.run.message.chat_id)
+    if not name.strip():
+        return attached[0] if attached else None
+    wanted = name.strip().lower()
+    return next((f for f in attached if f["filename"].lower() == wanted), None) or next(
+        (f for f in attached if wanted in f["filename"].lower()), None
+    )
+
+
+def not_attached(attached: list[dict[str, Any]]) -> Outcome:
+    names = ", ".join(f'"{f["filename"]}"' for f in attached) or "none"
+    return Outcome(
+        f"No fillable form by that name is attached to this chat. Attached forms: {names}.",
+        "failed",
+        "Not attached",
+    )
+
+
+async def form_fields(agent: AgentRun, args: FormFieldsArgs) -> Outcome:
+    """A form's fields, numbered in its own tab order, with labels, types and options."""
+    form = await pick_form(agent, args.file)
+    if form is None:
+        return not_attached(
+            await forms_service.forms_in_chat(agent.store, agent.run.message.chat_id)
+        )
+    agent.form_read = True
+    try:
+        items = await agent.agent.forms.fields(form["id"])
+    except AppError as exc:
+        return Outcome(f"Couldn't read the form: {exc.message}", "failed", "Couldn't read")
+    agent.form_fields[form["id"]] = items
+    shown = [i for i in items if args.page is None or i.page == args.page]
+    lines = [
+        f'"{form["filename"]}" has {len(items)} fillable fields'
+        + (f"; these are on page {args.page}." if args.page else ".")
+        + " Refer to them by number. Values are only drafted: the user reviews them before "
+        "anything is filled."
+    ]
+    for item in shown:
+        line = f"{item.number}. [{item.kind}] {item.label} (page {item.page})"
+        if item.options:
+            line += " · options: " + ", ".join(item.options[:30])
+        if item.max_length:
+            line += f" · at most {item.max_length} characters"
+        if item.value:
+            line += f" · already: {item.value[:200]}"
+        lines.append(line)
+    if not shown:
+        lines.append("No fields on that page.")
+    return Outcome("\n".join(lines), detail=f"{len(items)} fields", label=form["filename"])
+
+
+async def fill_form(agent: AgentRun, args: FillFormArgs) -> Outcome:
+    """A write tool: drafts values for the user to review; only their Save fills a copy."""
+    form = await pick_form(agent, args.file)
+    if form is None:
+        return not_attached(
+            await forms_service.forms_in_chat(agent.store, agent.run.message.chat_id)
+        )
+    agent.form_read = True
+    items = agent.form_fields.get(form["id"])
+    if items is None:
+        try:
+            items = await agent.agent.forms.fields(form["id"])
+        except AppError as exc:
+            return Outcome(f"Couldn't read the form: {exc.message}", "failed", "Couldn't read")
+        agent.form_fields[form["id"]] = items
+    by_number = {item.number: item for item in items}
+    proposed: dict[int, FormDraftField] = {}
+    problems: list[str] = []
+    for given in args.values:
+        item = by_number.get(given.field)
+        value = given.value.strip()
+        if item is None:
+            problems.append(f"{given.field}: no such field")
+            continue
+        if not value:
+            continue
+        stored = form_fields_module.wanted(item, value)
+        if stored is None:
+            problems.append(f"{given.field} ({item.label}): use one of {', '.join(item.options)}")
+            continue
+        shown = stored if item.kind in ("choice", "radio") else value
+        if item.kind == "checkbox":
+            shown = "No" if stored == "Off" else "Yes"
+        elif item.kind == "text":
+            shown = stored
+        proposed[item.number] = FormDraftField(
+            number=item.number,
+            name=item.name,
+            label=item.label,
+            kind=item.kind,  # type: ignore[arg-type]
+            page=item.page,
+            value=shown,
+            source=given.source.strip()[:200],
+            options=item.options,
+            max_length=item.max_length,
+        )
+    if not proposed:
+        return Outcome(
+            "Nothing drafted. " + ("; ".join(problems[:20]) or "Every value was empty."),
+            "failed",
+            "Nothing to draft",
+        )
+    message = agent.run.message
+    draft = await forms_service.create(
+        agent.store,
+        form["id"],
+        message.chat_id,
+        message.id,
+        [proposed[n] for n in sorted(proposed)],
+    )
+    left = len(items) - len(draft.fields)
+    text = (
+        f'Drafted {len(draft.fields)} values for "{form["filename"]}" ({left} fields left '
+        "empty). Nothing is filled yet: the user reviews the values under this answer, "
+        "changes any, and taps Save filled copy. Tell them that in a sentence, and name any "
+        "field you left empty because you weren't sure."
+    )
+    if problems:
+        text += " Not drafted: " + "; ".join(problems[:20]) + "."
+    return Outcome(text, detail="Waiting for you", label=form["filename"])
+
+
 TOOLS: dict[str, Tool] = {
     tool.name: tool
     for tool in (
@@ -720,6 +905,29 @@ TOOLS: dict[str, Tool] = {
             lambda args: args.recording_id,
         ),
         Tool(
+            "form_fields",
+            "read",
+            "form",
+            "Read a form's fields",
+            "List the fillable fields of a PDF form attached to this chat, numbered, with "
+            "each field's label, type and options. Use it before fill_form.",
+            FormFieldsArgs,
+            form_fields,
+            lambda args: args.file or "the form",
+        ),
+        Tool(
+            "fill_form",
+            "write",
+            "form",
+            "Drafted form values",
+            "Propose values for an attached PDF form's fields, by number, each with where it "
+            "came from. The user reviews and edits them before a filled copy is saved; nothing "
+            "is ever submitted.",
+            FillFormArgs,
+            fill_form,
+            lambda args: args.file or "the form",
+        ),
+        Tool(
             "remember",
             "write",
             "memory",
@@ -756,11 +964,13 @@ TOOLS: dict[str, Tool] = {
 WEB_TOOLS = ["web_search", "read_page", "calculate", "current_time"]
 # The order tools are offered in; a web-only set keeps P1's exact order and payload.
 TRANSCRIPT_TOOLS = ["list_recordings", "search_transcripts", "read_transcript"]
+FORM_TOOLS = ["form_fields", "fill_form"]
 ORDER = [
     "web_search",
     "read_page",
     "weather",
     "library_search",
+    *FORM_TOOLS,
     *TRANSCRIPT_TOOLS,
     "remember",
     "calculate",

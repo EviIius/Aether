@@ -4,6 +4,7 @@ import {
   BookOpen,
   Brain,
   Calculator,
+  ClipboardPen,
   Clock,
   CloudSun,
   FileAudio,
@@ -29,6 +30,8 @@ const ICONS: Record<string, typeof Globe> = {
   read_transcript: FileAudio,
   remember: Brain,
   weather: CloudSun,
+  form_fields: ClipboardPen,
+  fill_form: ClipboardPen,
 };
 
 const STATUS: Record<ActivityItem["status"], string> = {
@@ -60,6 +63,14 @@ export function activityLine(item: ActivityItem) {
       return item.summary
         ? `Read the transcript of “${item.summary}”`
         : "Tried to read a transcript";
+    case "form_fields":
+      return item.status === "done"
+        ? `Read the fields of ${item.summary}`
+        : `Couldn't read the fields of ${item.summary}`;
+    case "fill_form":
+      return item.status === "done"
+        ? `Drafted values for ${item.summary}`
+        : `Couldn't draft values for ${item.summary}`;
     case "weather":
       return item.status === "done"
         ? `Checked the weather in ${item.summary}`

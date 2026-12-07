@@ -13,8 +13,10 @@ from starlette.types import Message as ASGIMessage
 
 from ..db import attachments as records
 from ..db.connections import now, uid
+from ..documents import ocr
 from ..documents.extract import UPLOAD_LIMIT, error
 from ..errors import AppError, error_response
+from ..forms.service import companions
 from ..images.uploads import HEIF_EXTENSIONS, is_heif, unreadable
 from ..schemas import Attachment, DocumentText
 from ..transcribe.engine import AUDIO
@@ -219,7 +221,25 @@ async def upload(
         ") VALUES (?,?,?,?,?,?,?)",
         (identifier, attachment.kind, filename, mime, len(data), relative, now()),
     )
+    if image and ocr.available():
+        await recognize_photo(request, path)
     return attachment
+
+
+async def recognize_photo(request: Request, path: Path) -> None:
+    """Best effort: the text in a photo, kept beside it for the model to read exactly.
+
+    A receipt or a W-2 photographed with the phone: the model still sees the image, and the
+    recognized text gives it every digit as printed. Nothing is lost if this fails.
+    """
+    try:
+        result = await request.app.state.documents.extract(path, path.suffix.lower())
+    except AppError:
+        return
+    text = path.with_name(path.name.split(".", 1)[0] + ".ocr.txt")
+    with text.open("x", encoding="utf-8") as destination:
+        text.chmod(0o600)
+        destination.write(result.text)
 
 
 async def upload_document(
@@ -251,7 +271,17 @@ async def upload_document(
             if suffix == ".pdf"
             else ("application/vnd.openxmlformats-officedocument.wordprocessingml.document")
         )
-        meta = {"source": suffix[1:], "pages": result.pages, "chars": result.chars}
+        meta: dict[str, object] = {
+            "source": suffix[1:],
+            "pages": result.pages,
+            "chars": result.chars,
+        }
+        if result.recognized_pages:
+            meta["recognized_pages"] = result.recognized_pages
+        if suffix == ".pdf" and result.form_fields:
+            # Keep a fillable form's original so the form filler can fill a copy of it.
+            source.replace(folder / f"{identifier}.pdf")
+            meta["form_fields"] = result.form_fields
         await request.app.state.store.execute(
             "INSERT INTO attachments(id,kind,filename,mime_type,bytes,path,created_at,meta_json) "
             "VALUES (?,'text',?,?,?,?,?,?)",
@@ -268,6 +298,7 @@ async def upload_document(
         return await records.attachment(request.app.state.store, identifier)
     except BaseException:
         target.unlink(missing_ok=True)
+        (folder / f"{identifier}.pdf").unlink(missing_ok=True)
         await request.app.state.store.execute("DELETE FROM attachments WHERE id=?", (identifier,))
         raise
     finally:
@@ -307,6 +338,9 @@ async def pending(request: Request) -> list[Attachment]:
 @router.delete("/{identifier}", status_code=204)
 async def remove(identifier: str, request: Request) -> None:
     await request.app.state.transcription.remove(identifier)
+    # Only reached for a real, unsent attachment: its kept form and photo text go with it.
+    for path in companions(request.app.state.config.data_dir, identifier):
+        path.unlink(missing_ok=True)
 
 
 @router.get("/{identifier}/info")

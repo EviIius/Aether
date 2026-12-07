@@ -1219,6 +1219,77 @@ export interface paths {
         patch: operations["edit_api_memory__identifier__patch"];
         trace?: never;
     };
+    "/api/forms/drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Drafts */
+        get: operations["drafts_api_forms_drafts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/forms/drafts/{identifier}/save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save
+         * @description Fill a copy with the values the user kept. The original form is never changed.
+         */
+        post: operations["save_api_forms_drafts__identifier__save_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/forms/drafts/{identifier}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Dismiss */
+        post: operations["dismiss_api_forms_drafts__identifier__dismiss_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/forms/drafts/{identifier}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** File */
+        get: operations["file_api_forms_drafts__identifier__file_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/push": {
         parameters: {
             query?: never;
@@ -1671,7 +1742,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "search" | "read" | "calculate" | "time" | "invalid" | "limit" | "note" | "library" | "transcript" | "memory" | "weather";
+            kind: "search" | "read" | "calculate" | "time" | "invalid" | "limit" | "note" | "library" | "transcript" | "memory" | "weather" | "form";
             /** Label */
             label: string;
             /**
@@ -2168,6 +2239,16 @@ export interface components {
             chars: number;
             /** Token Estimate */
             token_estimate: number;
+            /**
+             * Form Fields
+             * @default 0
+             */
+            form_fields: number;
+            /**
+             * Recognized Pages
+             * @default 0
+             */
+            recognized_pages: number;
         };
         /** DocumentText */
         DocumentText: {
@@ -2247,6 +2328,84 @@ export interface components {
             name?: string | null;
             /** Position */
             position?: number | null;
+        };
+        /**
+         * FormDraft
+         * @description Values the model drafted for a fillable PDF. Nothing is filled until the user saves.
+         */
+        FormDraft: {
+            /** Id */
+            id: string;
+            /** Attachment Id */
+            attachment_id: string;
+            /** Filename */
+            filename: string;
+            /** Message Id */
+            message_id?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "saved" | "dismissed";
+            /** Fields */
+            fields: components["schemas"]["FormDraftField"][];
+            /**
+             * Filled
+             * @default 0
+             */
+            filled: number;
+            /** Created At */
+            created_at: string;
+            /** Updated At */
+            updated_at: string;
+        };
+        /**
+         * FormDraftField
+         * @description One field of a form draft: what the form calls it and what the model proposes.
+         */
+        FormDraftField: {
+            /** Number */
+            number: number;
+            /** Name */
+            name: string;
+            /** Label */
+            label: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "text" | "checkbox" | "radio" | "choice";
+            /** Page */
+            page: number;
+            /**
+             * Value
+             * @default
+             */
+            value: string;
+            /**
+             * Source
+             * @default
+             */
+            source: string;
+            /** Options */
+            options?: string[];
+            /** Max Length */
+            max_length?: number | null;
+        };
+        /**
+         * FormSave
+         * @description The values the user kept, as they edited them on the review card.
+         */
+        FormSave: {
+            /** Values */
+            values: components["schemas"]["FormValue"][];
+        };
+        /** FormValue */
+        FormValue: {
+            /** Name */
+            name: string;
+            /** Value */
+            value: string;
         };
         /** Glossary */
         Glossary: {
@@ -6202,6 +6361,134 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Memory"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    drafts_api_forms_drafts_get: {
+        parameters: {
+            query: {
+                message_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormDraft"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_api_forms_drafts__identifier__save_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FormSave"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormDraft"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    dismiss_api_forms_drafts__identifier__dismiss_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormDraft"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    file_api_forms_drafts__identifier__file_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

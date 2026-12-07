@@ -22,6 +22,7 @@ class Context:
     ratio: float
     has_recording: bool = False
     memory: list[str] = field(default_factory=list)  # Facts from memory in the system prompt.
+    has_form: bool = False  # A fillable PDF is attached in this branch: offer the form tools.
 
 
 def path(messages: list[Message], leaf: str | None) -> list[Message]:
@@ -39,6 +40,18 @@ def path(messages: list[Message], leaf: str | None) -> list[Message]:
 def text_path(messages: list[Message], leaf: str | None) -> list[Message]:
     """Keep image ancestry for navigation; exclude it from text context/budgeting."""
     return [message for message in path(messages, leaf) if message.kind != "image"]
+
+
+def image_text(file: Path, filename: str) -> str:
+    """A photo's recognized text, read on upload (macOS), so the model has exact digits.
+
+    Frozen separately in tests/test_prompt_hashes.py ("runs/context.py image text").
+    """
+    recognized = file.with_name(file.name.split(".", 1)[0] + ".ocr.txt")
+    if not recognized.is_file():
+        return ""
+    text = recognized.read_text(errors="replace").replace("</image_text>", "&lt;/image_text&gt;")
+    return f'<image_text name="{escape(filename, quote=True)}">\n{text}\n</image_text>\n'
 
 
 async def assemble(
@@ -119,9 +132,11 @@ async def assemble(
                     + content
                 )
             elif m.id in last_users:
+                content = image_text(file, attachment.filename) + content
                 images.append(file.read_bytes())
             else:
                 content = "[image omitted]\n" + content
+                content = image_text(file, attachment.filename) + content
         output.append(ProviderMessage(cast(Any, m.role), content, images))
     maximum = model.context_length or 8192
     reserve = int(params.get("max_tokens") or max(1024, min(8192, maximum * 0.25)))
@@ -140,4 +155,9 @@ async def assemble(
         )
     if any(m.images for m in output) and model.vision is not True:
         raise AppError("vision_required", "Images need a vision model.", 422)
-    return Context(output, size(), dropped, reserve, ratio, has_recording, facts)
+    has_form = any(
+        a.document is not None and a.document.form_fields > 0
+        for m in selected
+        for a in m.attachments
+    )
+    return Context(output, size(), dropped, reserve, ratio, has_recording, facts, has_form)

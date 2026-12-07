@@ -12,7 +12,7 @@ Aether is moving from a local chat app to a personal agent that runs on the Mac 
 
 ## Now: P1 · Qwen4 and the agent loop (in progress)
 
-- **Done:** Qwen4-35B-A3B runs on the Mac mini through Ollama 0.40.21 (`qwen4:35b-a3b-64k`, about 42 tokens/s), with Qwen 3.8 27B kept as a fallback.
+- **Done:** Qwen4-35B-A3B runs on the Mac mini through Ollama 0.40.21 (`qwen4:35b-a3b-64k` on Ollama's MLX runner, about 67 tokens/s), with Qwen 3.8 27B kept as the deeper option.
 - **Done:** one native agent loop on Ollama's `/api/chat` with host-owned read tools (web search, read page, calculator, time), budgets, **Answer now**, inline tool steps and an Activity log. See SPEC §F5.
 - **Done:** a one-tap **Unload chat model and retry** when an image job needs the memory.
 - **Done, pulled forward from P3:** Claude's desktop app, Claude Code, VS Code and Codex can list, search and read transcripts through Aether's MCP server (`make connect-claude`). See SPEC §F6.
@@ -29,36 +29,48 @@ Aether is moving from a local chat app to a personal agent that runs on the Mac 
 - **Done:** free search on the Mac (`make searxng`): SearXNG answers alone when it can, so services with quotas are only a backup. Blended providers and reader fallbacks for blocked pages.
 - **Done:** the Industrial palette (Settings › Appearance): an instrument-panel look with mono labels and one signal-orange key.
 - **Done:** read-only transcript tools for the agent, local models only; web search stays off in a chat once a transcript is read.
+- **Done:** live weather from Apple Weather and Open-Meteo through SearXNG (`weather`), and Search on by default for new chats.
+- **Done:** a choice of models for the 64 GB Mac: Qwen4 35B-A3B for everyday use (about 67 tokens/s here) and Qwen 3.8 27B as the deeper, slower option. Measured on this Mac, a dense 70B (Llama 3.3) writes about 6 tokens/s and takes ten times as long to answer, so it isn't offered.
 - **Next:** the Qwen4 bake-off on real prompts; a full Settings page and a top-level Library.
 
-## P3 · Aether works while you're away
+## P3 · Aether works while you're away, and does the paperwork
 
-The theme: automation and your own corpus. Everything here runs on the Mac, on a schedule, and asks before it changes anything outside Aether.
+The theme: your documents, automation and your own corpus. Everything here runs on the Mac, and asks before it changes anything outside Aether.
 
-1. **Watches.** "Tell me when this page changes" or "when there's news about X": a routine that fetches a page or runs a SearXNG query, keeps a snapshot, and notifies only when something new appears. Snapshots go to the Library, so a watch builds a history you can ask about.
-2. **Your own corpus.**
+1. **Documents: read anything, fill forms.** The aim is a small local model that fills out a tax form from your documents, accurately, with you checking every value.
+   - **Done (December 2026):** scanned pages and phone photos are read with Apple's text recognition on the Mac, so every digit of a W-2 or a receipt reaches the model as printed. See SPEC §F10.
+   - **Done (December 2026):** fillable PDF forms. The model reads a form's fields and drafts values from your messages and attached documents, each with its source; you review, change or drop any of them, and Save writes a filled copy. The original is never changed and nothing is submitted. Reading a form closes the web for that answer. See SPEC §F10.
+   - **Next:** a form eval set of invented W-2s, 1099s and a 1040 page, scoring how many fields Qwen4 fills right, run before any model or prompt change; then tuning from what it finds (field hints, a second check pass on amounts).
+   - **Next:** flat forms (a scan with no fields): answers listed beside each question, and, with an OK, written onto a copy at the right spots.
+2. **Watches.** "Tell me when this page changes" or "when there's news about X": a routine that fetches a page or runs a SearXNG query, keeps a snapshot, and notifies only when something new appears. Snapshots go to the Library, so a watch builds a history you can ask about.
+3. **Your own corpus.**
    - *Save to Library* on any source, answer or routine result; routine results can file themselves into a collection ("Daily briefs").
    - *Add a site:* crawl a site you choose into a collection: same host only, robots.txt respected, rate-limited and size-capped, refreshed on a schedule. Uses the existing fetch, extract and embedding pipeline.
    - *Feeds:* subscribe to RSS or Atom; new items land in a collection and a routine can summarise them.
    - Every collection is searchable by the agent (`library_search`) and, with an OK, over MCP.
-3. **The meeting pipeline.** Recorder → a watched folder on the Mac → transcript → a "detailed notes" routine → notes saved to the Library and a notes folder, with a push when they're ready. The transcription side stays frozen; the folder watch and notes routine are read-only consumers and need an explicit OK first (AGENTS.md rule 3).
-4. **An inbox for approvals.** The home feed becomes the one place for everything waiting on you: memory suggestions, notes to save, reminders to create, watch alerts. Phone notifications get Approve and Dismiss buttons.
-5. **Write tools, always with approval.** Create a note or a reminder (through macOS Shortcuts), save a file into `~/Aether/Outputs`, send something to your phone. A routine can be marked trusted for its own write tools.
-6. **An MCP client** with per-tool tiers, so connected servers (calendar, mail, files) become tools the agent can use under the same rules.
-7. **Search you can lean on.** SearXNG health in Settings with a one-tap restart, per-engine status, a daily result cache, and sites you trust ranked first and sites you don't hidden.
-8. **Proof it works.** The agent eval set grows to cover routines, watches and the corpus, and runs before any model or prompt change.
+4. **The meeting pipeline.** Recorder → a watched folder on the Mac → transcript → a "detailed notes" routine → notes saved to the Library and a notes folder, with a push when they're ready. The transcription side stays frozen; the folder watch and notes routine are read-only consumers. Jake approved this read-only version in December 2026 (AGENTS.md rule 3).
+5. **An inbox for approvals.** The home feed becomes the one place for everything waiting on you: memory suggestions, form drafts, notes to save, reminders to create, watch alerts. Phone notifications get Approve and Dismiss buttons.
+6. **Write tools, always with approval.** Create a note or a reminder (through macOS Shortcuts), save a file into `~/Aether/Outputs`, send something to your phone. A routine can be marked trusted for its own write tools.
+7. **An MCP client** with per-tool tiers, so connected servers (calendar, mail, files) become tools the agent can use under the same rules.
+8. **Search you can lean on.** SearXNG health in Settings with a one-tap restart, per-engine status, a daily result cache, and sites you trust ranked first and sites you don't hidden.
+9. **Proof it works.** The agent eval set grows to cover routines, watches and the corpus, and runs before any model or prompt change.
 
 ## P4 · One place for everything
 
 The theme: robustness and reach, so Aether can replace the other tabs.
 
-1. **Projects.** Chats, collections, routines, memory and instructions grouped per project, each with its own defaults.
-2. **Across your meetings.** People, decisions and action items pulled out of transcripts into a timeline you can ask ("what did we decide about the vendor last month?"), with links back to the moment in the recording.
-3. **Deep research.** A longer mode that plans, delegates to sub-agents with their own budgets, and writes a cited report into the Library.
-4. **Acting on your behalf (act tier).** Browser use in a separate profile for signed-in sites, drafts for Messages and Mail; every action asks first.
-5. **Everywhere on your devices.** A share-sheet "Send to Aether" on the iPhone, a quick-ask hotkey and menu-bar item on the Mac, and Home Screen widgets for routine results.
-6. **Never lose anything.** Scheduled encrypted backups to another disk, monthly restore rehearsals, and a health page (models, SearXNG, disk, queues) that notifies you when something needs attention.
-7. **Voice.** Push-to-talk on the phone and spoken answers, all local (needs an OK where it touches transcription).
+1. **Filling forms on websites (first in P4).** TurboTax-style sites, where the form is a web page, not a PDF.
+   - Aether drives its own browser profile on the Mac (Playwright with Chromium, never your everyday Chrome), which you sign in to yourself.
+   - One page at a time: Aether reads the page's fields and labels, drafts values from your documents with their sources, and shows the same review card as PDF forms. Only the values you approve are typed in.
+   - It never presses submit, pay, file or sign, never types passwords or one-time codes, and leaves full Social Security, bank and card numbers for you to type. You move to the next page yourself.
+   - Each page's fields and what was typed are kept in Activity. Needs your OK before it's built, as AGENTS.md asks for a new dependency (Playwright) and a new act tool.
+2. **Projects.** Chats, collections, routines, memory and instructions grouped per project, each with its own defaults.
+3. **Across your meetings.** People, decisions and action items pulled out of transcripts into a timeline you can ask ("what did we decide about the vendor last month?"), with links back to the moment in the recording.
+4. **Deep research.** A longer mode that plans, delegates to sub-agents with their own budgets, and writes a cited report into the Library.
+5. **Acting on your behalf (act tier).** Beyond forms: browser use in the same separate profile for other signed-in sites, drafts for Messages and Mail; every action asks first.
+6. **Everywhere on your devices.** A share-sheet "Send to Aether" on the iPhone, a quick-ask hotkey and menu-bar item on the Mac, and Home Screen widgets for routine results.
+7. **Never lose anything.** Scheduled encrypted backups to another disk, monthly restore rehearsals, and a health page (models, SearXNG, disk, queues) that notifies you when something needs attention.
+8. **Voice.** Push-to-talk on the phone and spoken answers, all local (needs an OK where it touches transcription).
 
 Not planned: more image generation. The image tools stay as they are.
 

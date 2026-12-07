@@ -18,6 +18,7 @@ from .api import (
     connected_apps,
     connections,
     folders,
+    forms,
     image_references,
     images,
     library,
@@ -39,6 +40,7 @@ from .config import APP_NAME, VERSION, Settings
 from .db.core import Store, connect
 from .documents.service import Extractor
 from .errors import AppError, register_handlers
+from .forms.service import Forms
 from .images.jobs import Images
 from .images.uploads import ImageUploads
 from .library.ingest import Library
@@ -65,6 +67,7 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
             app.state.store = Store(db)
             app.state.config = config
             app.state.documents = Extractor()
+            app.state.forms = Forms(config.data_dir)
             app.state.image_uploads = ImageUploads()
             app.state.image_uploads.recover(config.data_dir / "attachments")
             app.state.documents.recover(config.data_dir / "attachments")
@@ -97,12 +100,16 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
             app.state.library = Library(app.state.store, app.state.runs, config.data_dir)
             await app.state.library.start()
             app.state.runs.agent.library = app.state.library
+            app.state.runs.agent.forms = app.state.forms
             app.state.library_search = LibraryPipeline(app.state.runs, app.state.library)
             app.state.runs.library_hook = app.state.library_search
             app.state.runs.library_finalize = app.state.library_search.finalize
             await app.state.runs.recover()
             await app.state.transcription.recover()
             await app.state.images.recover()
+            # Forms whose attachment is gone (an unsent upload swept elsewhere, say) go too.
+            known = await app.state.store.rows("SELECT id FROM attachments")
+            app.state.forms.sweep({str(row["id"]) for row in known})
             app.state.backups = Backups(
                 app.state.store,
                 config.data_dir.expanduser().resolve(),
@@ -162,6 +169,7 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
         models.router,
         presets.router,
         memory.router,
+        forms.router,
         push.router,
         routines.router,
         runs.router,

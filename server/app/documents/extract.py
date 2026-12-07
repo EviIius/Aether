@@ -1,5 +1,6 @@
 """Text only: PDFs with page markers and Word paragraphs/tables in document order."""
 
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from xml.etree import ElementTree as ET
@@ -8,6 +9,8 @@ from zipfile import ZipFile
 from pypdf import PdfReader
 
 from ..errors import AppError
+from ..forms import fields as forms
+from . import ocr
 
 UPLOAD_LIMIT = 50 * 1024**2
 PAGE_LIMIT = 1500
@@ -16,7 +19,7 @@ XML_LIMIT = 16 * 1024**2
 EXPANDED_LIMIT = 64 * 1024**2
 ENTRY_LIMIT = 2048
 ERRORS = {
-    "document_no_text": "This PDF has no selectable text. Scanned documents aren't supported yet.",
+    "document_no_text": "This PDF has no selectable text, and no text could be recognized in it.",
     "document_encrypted": "This PDF is password-protected. Remove the password and try again.",
     "document_unreadable": "Couldn't read this file. It may be damaged.",
     "document_too_large": "Documents can be up to 50 MB and 1,500 pages.",
@@ -25,11 +28,18 @@ ERRORS = {
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 
 
+OCR_PAGES = 50  # Scanned pages read with text recognition, per document.
+OCR_SECONDS = 60  # Recognition stops after this long; later scanned pages keep no text.
+PHOTOS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".heic", ".heif"}
+
+
 @dataclass
 class Extracted:
     text: str
     pages: int | None
     chars: int
+    form_fields: int = 0  # Fillable fields; a PDF with any keeps its original for filling.
+    recognized_pages: int = 0  # Pages read with text recognition (scans, not text layers).
 
 
 def error(code: str) -> AppError:
@@ -120,19 +130,50 @@ def pdf(path: Path) -> Extracted:
     pages = len(reader.pages)
     if pages > PAGE_LIMIT:
         raise error("document_too_large")
-    parts: list[str] = []
-    count = selectable = 0
+    texts: dict[int, str] = {}
     for number, page in enumerate(reader.pages, 1):
         stream = page.get_contents()
         if stream is not None and len(stream.get_data()) > XML_LIMIT:
             raise error("document_too_large")
-        text = page.extract_text() or ""
-        selectable += sum(not c.isspace() for c in text)
-        count = bounded(parts, f"\n\n[Page {number}]\n" + text, count)
+        texts[number] = page.extract_text() or ""
+    # Pages with no text layer are scans: read them with text recognition where it exists.
+    thin = [n for n, t in texts.items() if sum(not c.isspace() for c in t) < 20]
+    found = (
+        ocr.pdf_text(path, thin[:OCR_PAGES], time.monotonic() + OCR_SECONDS)
+        if thin and ocr.available()
+        else {}
+    )
+    found = {n: t for n, t in found.items() if t.strip()}
+    texts.update(found)
+    parts: list[str] = []
+    count = 0
+    for number, text in texts.items():
+        marker = f"[Page {number} · recognized text]" if number in found else f"[Page {number}]"
+        count = bounded(parts, f"\n\n{marker}\n" + text, count)
+    try:
+        form_fields = len(forms.read(reader))
+    except Exception:
+        form_fields = 0  # A damaged form layer still leaves the text readable.
+    selectable = sum(sum(not c.isspace() for c in t) for t in texts.values())
     if not pages or selectable / pages < 20:
-        raise error("document_no_text")
+        if not form_fields:
+            raise error("document_no_text")
+        # A fillable form drawn as an image: its fields still carry the questions.
+        parts.append(
+            f"\n\n[A fillable form with {form_fields} fields; its printed text isn't selectable.]"
+        )
     text = "".join(parts)
-    return Extracted(text, pages, len(text))
+    return Extracted(text, pages, len(text), form_fields, len(found))
+
+
+def photo(path: Path) -> Extracted:
+    """The text in a photo or screenshot, for the model to read beside the image."""
+    if not ocr.available():
+        raise error("document_unreadable")
+    text = ocr.photo_text(path)[:TEXT_LIMIT]
+    if not text.strip():
+        raise error("document_no_text")
+    return Extracted(text, None, len(text))
 
 
 def extract(path: Path, suffix: str) -> Extracted:
@@ -143,6 +184,8 @@ def extract(path: Path, suffix: str) -> Extracted:
             return pdf(path)
         if suffix == ".docx":
             return word(path)
+        if suffix in PHOTOS:
+            return photo(path)
         raise error("document_unreadable")
     except AppError:
         raise

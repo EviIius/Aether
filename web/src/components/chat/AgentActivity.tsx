@@ -9,6 +9,7 @@ import {
   Brain,
   Calculator,
   ChevronDown,
+  ClipboardPen,
   Clock,
   CloudSun,
   FileAudio,
@@ -18,8 +19,15 @@ import {
   Wrench,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { AgentStep, MemoryItem, Message, Source } from "@/lib/api";
+import type {
+  AgentStep,
+  FormDraft,
+  MemoryItem,
+  Message,
+  Source,
+} from "@/lib/api";
 import { MemoryApproval, suggestions } from "./MemoryApproval";
+import { FormDrafts, drafted } from "./FormDrafts";
 import { Favicon } from "./CitationPill";
 
 export function host(value: string) {
@@ -72,6 +80,19 @@ export function stepCopy(step: AgentStep) {
       if (step.status === "failed")
         return `Couldn't search your Library for “${step.detail}”${result}`;
       return `Searched your Library for “${step.detail}”${result}`;
+    case "form":
+      if (step.tool === "fill_form") {
+        if (step.status === "running")
+          return `Drafting values for ${step.detail}…`;
+        if (step.status !== "done")
+          return `Couldn't draft values for ${step.detail}${result}`;
+        return `Drafted values for ${step.detail} for your review`;
+      }
+      if (step.status === "running")
+        return `Reading the fields of ${step.detail}…`;
+      if (step.status !== "done")
+        return `Couldn't read the fields of ${step.detail}${result}`;
+      return `Read the fields of ${step.detail}${result}`;
     case "weather":
       if (step.status === "running")
         return `Checking the weather in ${step.detail}…`;
@@ -122,6 +143,7 @@ const ICONS = {
   library: BookOpen,
   transcript: FileAudio,
   memory: Brain,
+  form: ClipboardPen,
   weather: CloudSun,
   calculate: Calculator,
   time: Clock,
@@ -151,6 +173,8 @@ export function agentSummary(message: Message) {
   ).length;
   const remembered = done.filter((s) => s.kind === "memory").length;
   const weather = done.filter((s) => s.kind === "weather").length;
+  const drafted = done.some((s) => s.tool === "fill_form");
+  const formRead = done.some((s) => s.tool === "form_fields");
   const others = done.filter((s) =>
     ["calculate", "time"].includes(s.kind),
   ).length;
@@ -174,6 +198,9 @@ export function agentSummary(message: Message) {
     );
   if (weather)
     parts.push(`${parts.length ? "checked" : "Checked"} the weather`);
+  if (drafted)
+    parts.push(`${parts.length ? "drafted" : "Drafted"} form values`);
+  else if (formRead) parts.push(`${parts.length ? "read" : "Read"} a form`);
   if (remembered)
     parts.push(
       `${parts.length ? "suggested" : "Suggested"} ${remembered === 1 ? "a memory" : `${remembered} memories`}`,
@@ -206,12 +233,15 @@ export function AgentActivity({
   sources,
   onAnswerNow,
   memories,
+  forms,
 }: {
   message: Message;
   sources: Source[];
   onAnswerNow?: () => void;
   /** Only for /design: the memory list instead of asking the server. */
   memories?: MemoryItem[];
+  /** Only for /design: form drafts instead of asking the server. */
+  forms?: FormDraft[];
 }) {
   const agent = message.agent!;
   const steps = agent.steps ?? [];
@@ -304,6 +334,7 @@ export function AgentActivity({
       {suggestions(steps).length > 0 && (
         <MemoryApproval steps={suggestions(steps)} preview={memories} />
       )}
+      {drafted(steps) && <FormDrafts messageId={message.id} preview={forms} />}
     </div>
   );
 }

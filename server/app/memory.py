@@ -30,7 +30,7 @@ INTENT = re.compile(
     r"going forward|note that|make a note|save (?:this|that) (?:to|in))\b",
     re.IGNORECASE,
 )
-BLOCKS = re.compile(r"<(file|transcript)\b[^>]*>[\s\S]*?</\1>")
+BLOCKS = re.compile(r"<(file|transcript|image_text)\b[^>]*>[\s\S]*?</\1>")
 
 
 def asks_to_remember(text: str) -> bool:

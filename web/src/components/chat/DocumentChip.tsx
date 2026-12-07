@@ -5,6 +5,21 @@ import type { Attachment, Model } from "@/lib/api";
 import { contextBudget } from "@/lib/context-budget";
 import { IconButton } from "@/components/app/IconButton";
 const DocumentSheet = lazy(() => import("./DocumentSheet"));
+
+/** "12 pages · 3 scanned · fillable form · ≈4,200 tokens" */
+function summary(meta: Attachment["document"]): string {
+  const parts = [
+    meta?.pages != null
+      ? `${meta.pages.toLocaleString()} ${meta.pages === 1 ? "page" : "pages"}`
+      : "Word document",
+  ];
+  if (meta?.recognized_pages)
+    parts.push(`${meta.recognized_pages.toLocaleString()} scanned`);
+  if (meta?.form_fields) parts.push("fillable form");
+  parts.push(`≈${meta?.token_estimate.toLocaleString()} tokens`);
+  return parts.join(" · ");
+}
+
 export function DocumentChip({
   attachment,
   model,
@@ -63,10 +78,7 @@ export function DocumentChip({
               compact ? "attachment-meta" : "block break-words text-fg-2"
             }
           >
-            {meta?.pages != null
-              ? `${meta.pages.toLocaleString()} ${meta.pages === 1 ? "page" : "pages"} · `
-              : "Word document · "}
-            ≈{meta?.token_estimate.toLocaleString()} tokens
+            {summary(meta)}
           </span>
           {!compact && tooLarge && (
             <span className="block break-words text-warning">

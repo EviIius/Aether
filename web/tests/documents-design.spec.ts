@@ -4,6 +4,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { settle } from "./helpers";
 const states = [
   "PDF",
+  "Scanned form",
   "Word",
   "Overflow",
   "Uploading",
@@ -36,6 +37,10 @@ for (const width of [390, 1440])
           await expect(
             page.getByRole("dialog", { name: "What the model received" }),
           ).toBeVisible();
+        if (state === "Scanned form")
+          await expect(
+            page.locator("[data-slot=document-chip]").first(),
+          ).toContainText("3 pages · 2 scanned · fillable form");
         if (state.startsWith("document_"))
           await expect(
             page

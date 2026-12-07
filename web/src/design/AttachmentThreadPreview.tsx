@@ -87,7 +87,14 @@ export default function AttachmentThreadPreview() {
     mime_type: "application/pdf",
     bytes: 18000,
     audio_available: true,
-    document: { source: "pdf", pages: 12, token_estimate: 8400, chars: 25000 },
+    document: {
+      source: "pdf",
+      pages: 12,
+      token_estimate: 8400,
+      form_fields: 0,
+      recognized_pages: 0,
+      chars: 25000,
+    },
   };
   const text: Attachment = {
     id: "fake-text",

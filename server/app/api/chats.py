@@ -13,6 +13,7 @@ from ..db import chats, messages, presets, settings
 from ..db.connections import now, uid
 from ..db.legacy import import_legacy
 from ..errors import AppError
+from ..forms.service import companions
 from ..runs.context import assemble, path
 from ..schemas import (
     Chat,
@@ -80,6 +81,9 @@ async def delete_all(body: DeleteChats, request: Request) -> None:
         attachment = (directory / str(row["path"])).resolve()
         if attachment.is_relative_to(directory / "attachments"):
             attachment.unlink(missing_ok=True)
+            # A fillable form's kept original and its filled copies go with it.
+            for extra in companions(directory, attachment.name.split(".", 1)[0]):
+                extra.unlink(missing_ok=True)
 
 
 @router.get("")
@@ -192,6 +196,9 @@ async def delete(identifier: str, request: Request) -> None:
         attachment = (directory / str(row["path"])).resolve()
         if attachment.is_relative_to(directory / "attachments"):
             attachment.unlink(missing_ok=True)
+            # A fillable form's kept original and its filled copies go with it.
+            for extra in companions(directory, attachment.name.split(".", 1)[0]):
+                extra.unlink(missing_ok=True)
 
 
 @router.get("/{identifier}/export")

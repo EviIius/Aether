@@ -97,6 +97,8 @@ export default function AttachmentsPreview() {
               source: "pdf",
               pages: 12,
               token_estimate: state === "over budget" ? 30000 : 8400,
+              form_fields: 0,
+              recognized_pages: 0,
               chars: 25000,
             },
           },
@@ -166,6 +168,8 @@ export default function AttachmentsPreview() {
         pages: null,
         chars: 6000,
         token_estimate: 2100,
+        form_fields: 0,
+        recognized_pages: 0,
       },
     });
   if (["JSON", "Markdown"].includes(state))

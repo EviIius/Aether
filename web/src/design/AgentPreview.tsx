@@ -8,7 +8,13 @@ import { HomeFeed } from "@/components/app/HomeFeed";
 import type { Routine } from "@/lib/routines";
 import { NotificationsPane } from "@/components/settings/NotificationsPane";
 import type { PushEnvironment } from "@/lib/push";
-import type { AgentStep, MemoryItem, Message, Source } from "@/lib/api";
+import type {
+  AgentStep,
+  FormDraft,
+  MemoryItem,
+  Message,
+  Source,
+} from "@/lib/api";
 
 /** Synthetic agent states for /design. No real queries, pages or chats. */
 const step = (patch: Partial<AgentStep>): AgentStep => ({
@@ -115,6 +121,89 @@ const metric = (patch: Partial<MemoryItem> = {}): MemoryItem => ({
   ...patch,
 });
 
+const formRead = (patch: Partial<AgentStep> = {}) =>
+  step({
+    tool: "form_fields",
+    kind: "form",
+    label: "Read a form's fields",
+    detail: "synthetic-form.pdf",
+    result: "5 fields",
+    ...patch,
+  });
+
+const formDrafted = (patch: Partial<AgentStep> = {}) =>
+  step({
+    tool: "fill_form",
+    kind: "form",
+    label: "Drafted form values",
+    detail: "synthetic-form.pdf",
+    result: "Waiting for you",
+    ...patch,
+  });
+
+/** An invented one-page form: a name, a checkbox, a list and an amount. */
+const draft = (patch: Partial<FormDraft> = {}): FormDraft => ({
+  id: "design-draft",
+  attachment_id: "design-form",
+  filename: "synthetic-form.pdf",
+  message_id: "design-agent",
+  status: "pending",
+  filled: 0,
+  created_at: "2026-12-06T19:00:00Z",
+  updated_at: "2026-12-06T19:00:00Z",
+  fields: [
+    {
+      number: 1,
+      name: "applicant.name",
+      label: "Full name",
+      kind: "text",
+      page: 1,
+      value: "Avery Synthetic",
+      source: "the user's message",
+      options: [],
+      max_length: 40,
+    },
+    {
+      number: 2,
+      name: "agree",
+      label: "Agree to terms",
+      kind: "checkbox",
+      page: 1,
+      value: "Yes",
+      source: "the user's message",
+      options: [],
+    },
+    {
+      number: 3,
+      name: "status",
+      label: "Filing status",
+      kind: "choice",
+      page: 1,
+      value: "Single",
+      source: "synthetic-w2.png",
+      options: ["Single", "Married filing jointly", "Head of household"],
+    },
+    {
+      number: 5,
+      name: "wages",
+      label: "Wages, tips, other compensation",
+      kind: "text",
+      page: 1,
+      value: "54,321.09",
+      source: "synthetic-w2.png, box 1",
+      options: [],
+    },
+  ],
+  ...patch,
+});
+
+const formTools = {
+  tools: ["form_fields", "fill_form", "calculate", "current_time"],
+  searches: 0,
+  reads: 0,
+  loop_ms: 2100,
+};
+
 const designRoutines: Routine[] = [
   {
     id: "brief",
@@ -158,7 +247,45 @@ const states: {
   message: Message;
   answer?: boolean;
   memories?: MemoryItem[];
+  forms?: FormDraft[];
 }[] = [
+  {
+    name: "Done · read a form and drafted values, waiting for your review",
+    message: message(
+      [formRead(), formDrafted()],
+      {
+        content:
+          "I drafted 4 values from your W-2 and your message. Check them below, then Save filled copy. I left the address empty: it isn't in your documents.",
+      },
+      formTools,
+    ),
+    forms: [draft()],
+  },
+  {
+    name: "Done · filled copy saved",
+    message: message(
+      [formRead(), formDrafted()],
+      { content: "Drafted." },
+      formTools,
+    ),
+    forms: [draft({ status: "saved", filled: 3 })],
+  },
+  {
+    name: "Done · draft discarded; a form that couldn't be read",
+    message: message(
+      [
+        formRead({
+          detail: "synthetic-locked.pdf",
+          status: "failed",
+          result: "Couldn't read",
+        }),
+        formDrafted(),
+      ],
+      { content: "That form is password-protected." },
+      formTools,
+    ),
+    forms: [draft({ status: "dismissed" })],
+  },
   {
     name: "Done · suggested a memory, waiting for your Save",
     message: message(
@@ -362,6 +489,7 @@ export function AgentPreview() {
             sources={[source]}
             onAnswerNow={state.answer ? () => {} : undefined}
             memories={state.memories}
+            forms={state.forms}
           />
         </div>
       ))}

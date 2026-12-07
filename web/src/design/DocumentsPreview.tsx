@@ -16,12 +16,20 @@ const document: Attachment = {
   mime_type: "application/pdf",
   bytes: 240,
   audio_available: true,
-  document: { source: "pdf", pages: 2, chars: 240, token_estimate: 72 },
+  document: {
+    source: "pdf",
+    pages: 2,
+    chars: 240,
+    token_estimate: 72,
+    form_fields: 0,
+    recognized_pages: 0,
+  },
 };
 const text =
   "[Page 1]\nInvented silver orchard report.\n\n[Page 2]\nInvented copper meadow report.";
 export const documentStates = [
   "PDF",
+  "Scanned form",
   "Word",
   "Overflow",
   "Uploading",
@@ -54,12 +62,28 @@ export function DocumentsPreview() {
             pages: null,
           },
         }
-      : state === "Overflow"
+      : state === "Scanned form"
         ? {
             ...document,
-            document: { ...document.document!, token_estimate: 20_000 },
+            filename: "Invented application.pdf",
+            document: {
+              ...document.document!,
+              pages: 3,
+              recognized_pages: 2,
+              form_fields: 24,
+            },
           }
-        : document;
+        : state === "Overflow"
+          ? {
+              ...document,
+              document: {
+                ...document.document!,
+                token_estimate: 20_000,
+                form_fields: 0,
+                recognized_pages: 0,
+              },
+            }
+          : document;
   return (
     <QueryClientProvider client={client}>
       <main className="p-4 sm:p-8">

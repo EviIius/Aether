@@ -313,8 +313,9 @@ These decide every ambiguous case.
 | `aiosqlite` | SQLite access | One DB file, WAL mode, raw SQL in repository modules |
 | `python-multipart` | Attachment upload | |
 | `trafilatura` (≥ 2.0) | Main-content extraction to Markdown | **Phase 2** |
-| `pypdf` | PDF text for web results | **Phase 2** |
+| `pypdf` | PDF text for web results; reading and filling PDF forms (§F10) | **Phase 2** |
 | `ddgs` | DuckDuckGo fallback search | **Phase 2**, optional extra |
+| `pyobjc-framework-vision`, `pyobjc-framework-quartz` | Text recognition with Apple Vision for scanned pages and photos (§F10) | macOS only (`sys_platform == 'darwin'`); approved by Jake, December 2026 |
 | Dev: `pytest`, `pytest-asyncio`, `respx`, `ruff`, `mypy` | Tests, lint, types | |
 
 **Web (Node ≥ 22 LTS, npm)**
@@ -818,7 +819,7 @@ Pings use the `sse-starlette` default comment every 15 s.
 | `search_no_results` | notice | "The web search found nothing for “{query}”. This answer uses the model's own knowledge." | Retry with search |
 | `pages_unreadable` | notice | "Couldn't read any of the search results ({reason}). This answer uses the model's own knowledge." | Retry with search |
 | `uncited` | note under the sources row | "This answer doesn't cite specific sources." | — |
-| `document_no_text` | upload | "This PDF has no selectable text. Scanned documents aren't supported yet." | Choose another file |
+| `document_no_text` | upload | "This PDF has no selectable text, and no text could be recognized in it." | Choose another file |
 | `document_encrypted` | upload | "This PDF is password-protected. Remove the password and try again." | Choose another file |
 | `document_unreadable` | upload | "Couldn't read this file. It may be damaged." | Choose another file |
 | `document_too_large` | upload | "Documents can be up to 50 MB and 1,500 pages." | Choose a smaller file |
@@ -941,7 +942,7 @@ The composer also shows a compact **Think** control when the model supports reas
   - **Accepted:** `.txt .md .csv .json .yaml .yml .py .js .ts .tsx .html .css .sql .sh .log`, ≤ 512 KB.
   - **How it's sent:** inlined into the request (§C8) and shown as a chip on the user message.
   - **Size check:** the context meter includes it, and files that don't fit are refused with "This file is larger than the context window allows."
-- PDFs and Office documents are **not** supported in Phase 1. Show "PDF support comes later" (the Phase 3 option).
+- PDFs and Office documents are **not** supported in Phase 1. Show "PDF support comes later" (the Phase 3 option). *(Superseded: PDFs and Word files attach as documents, scanned pages and photos get recognized text, and fillable PDFs can be filled. See §F10.)*
 
 ## D9. Stats and the context meter
 
@@ -1510,6 +1511,7 @@ The roadmap (`docs/ROADMAP.md`) replaced F2's Research toggle: the agent is chat
 - **Transcript tools** (December 2026, J33). `list_recordings`, `search_transcripts` and `read_transcript` reuse the connector's read-only catalog (§F6): dates from file names, the cleaned-up version when ready, the glossary's spellings, and parts of at most a third of the model's window (never above 60,000 characters). They're offered when a transcript is ready, the answer's model runs on this Mac (always required, whatever the Library setting) and Settings › Connected apps › *Let Aether's model read your transcripts* (`agent.transcripts`) is on; 6 look-ups per answer. Once a transcript has been read in a chat, `web_search` and `read_page` are refused there for the rest of the chat while `transcription.block_web` is on, the same rule as chats with a recording attached, and its 8-word runs join the private text. Transcripts aren't numbered sources; the step and the Activity log name the recording, not its id.
 - **Memory** (December 2026, §F9). `remember(fact)` (tier write) is offered only when the user's own words ask to remember something, at most 3 per answer, and only suggests: the fact is used after the user taps Save.
 - **Live weather** (6 December 2026). Web search snippets gave a temperature a few degrees off the phone's, from a page fetched hours earlier. `weather(place)` (tier read, `server/app/search/weather.py`) asks SearXNG on the Mac `GET /search?q=<place>&format=json&categories=weather&language=en` and reads its structured weather answers: DuckDuckGo's engine (Apple WeatherKit data, what Apple's Weather app shows), Open-Meteo (national weather models) and wttr.in. Only the place name leaves the Mac, through SearXNG, the same way a web query does. Apple's answer comes first, then Open-Meteo, then wttr.in; one answer per service; services that placed the name more than about 50 km from the first are dropped. The model reads up to two services' current readings (temperature, feels-like, condition, humidity, wind, °F first in the US), the first service's forecast for today and the next two days in the place's own time (DuckDuckGo's UTC hours are converted; a place without a time zone uses its longitude), the fetch time, and a line telling it to name the service and that sources a few degrees apart are normal. Quirks handled, as SearXNG 2026.12 returned them: DuckDuckGo's wind is labelled mi/h but is WeatherKit's km/h, and its country code follows the search language, so the units and time zone come from a service with an IANA zone; wttr.in sends numbers as text. The step reads "Checked the weather in <place> · 64 °F · Apple Weather + Open-Meteo". Nothing answering is a failed step that tells the model to use `web_search`. The weather tool has no preamble line, so every frozen prompt is unchanged; its description and its result carry the guidance. `make searxng` switches both weather engines on explicitly.
+- **Forms** (December 2026, §F10). `form_fields(file, page)` (tier read) and `fill_form(file, values)` (tier write) are offered when a fillable PDF is attached to the chat.
 - **Next.** The Qwen4 bake-off on real prompts.
 
 ## F6. Connected apps: transcripts over MCP (built December 2026)
@@ -1574,6 +1576,28 @@ Short facts the user wants every chat to know: preferences, names, standing cont
 - **Activity.** Each suggestion is a step under the answer (summary "Suggested a memory") and a write-tier line in Settings › Activity.
 - **API.** `GET /api/memory` (newest first, with `status`), `POST /api/memory` (`{text}`, 201, saved), `POST /api/memory/{id}/save`, `PATCH /api/memory/{id}` (`{text}`), `DELETE /api/memory/{id}` (204; also Don't save).
 - **Not yet.** "Forget that…" from a chat (remove it in Settings for now), a phone notification for a suggestion made by a routine, and memory for connected apps over MCP.
+
+## F10. Forms and scanned documents (built December 2026)
+
+The goal Jake set: Aether's model takes a document like a tax form and fills it out. F10 is the local half of that: read anything, scans and phone photos included, and fill a PDF form's own fields, with every value reviewed before anything is written. Filling a website's forms (TurboTax-style) is P4 in the roadmap. Jake approved the form filler, text recognition, and the two PyObjC packages it needs.
+
+- **Text recognition (macOS).** `documents/ocr.py` uses Apple's Vision framework (`VNRecognizeTextRequest`, accurate level, on the Neural Engine) through `pyobjc-framework-vision` and `pyobjc-framework-quartz`, installed only on macOS. Vision returns words as boxes; they're put back into lines in reading order, with a wide gap kept as a tab, so a form's label and its box stay apart ("1 Wages, tips, other compensation⇥54,321.09"). Elsewhere, or without the packages, recognition is unavailable and the old messages stand. Recognition runs inside the document worker process, like all parsing of untrusted files.
+- **Scanned PDF pages.** A page with fewer than 20 non-space characters of selectable text is drawn with Quartz at 2× (at most 4,096 px on a side, the page's rotation honoured) and recognized. At most 50 pages and 60 seconds per document (the worker's time limit grows by the same 60 s); pages past either limit keep no text. Recognized pages are marked `[Page N · recognized text]` so the model knows the text came from a picture, and the document chip says "3 scanned". A PDF with no text even after recognition is refused with `document_no_text`, unless it has fillable fields: then the fields carry the questions and a note says so.
+- **Photos.** On upload, an image attachment is also recognized (best effort: a failure changes nothing). The text is kept beside it as `attachments/<id>.ocr.txt` (0600) and goes to the model inside `<image_text name="…">` after the image, so a W-2 or receipt photographed with the phone gives the model every digit as printed while it still sees the picture. `image_text` blocks join the private text a web query may not repeat (8-word runs), like attached files.
+- **Keeping a fillable PDF.** An attached PDF with AcroForm fields keeps its original as `attachments/<id>.pdf` (its text is extracted as before). The chip says "fillable form". Deleting the chat, or removing the unsent attachment, deletes the original, its filled copies and any photo text; a startup sweep removes any whose attachment is gone.
+- **Tools.** Offered when a fillable PDF is attached in the chat's branch, with or without Search (then beside `calculate` and `current_time`):
+
+  | Tool | Tier | Host behaviour |
+  |---|---|---|
+  | `form_fields(file, page)` | read | The form's fields in its own order, numbered: `N. [kind] label (page P) · options: … · at most M characters · already: …`. Kinds are text, checkbox, radio, choice. Read-only fields and push buttons are left out. Labels are the field's tooltip (`/TU`), or the last part of its name. |
+  | `fill_form(file, values)` | write | 1 to 500 `{field, value, source}` by number. Text is cut to the field's limit; a checkbox takes yes or no; a radio group or list must match one of its options (any case), or that value is refused with the options listed. Nothing is written: the host stores a **draft** (migration 021, `form_drafts`: the values with their sources, status `pending`, `saved` or `dismissed`, and how many fields were filled). 3 drafts per answer. |
+
+  `file` is the attached form's file name, or empty for the newest. Parsing and filling run in a worker process (`python -m app.forms.worker`) with a 30-second limit and two at a time, because a PDF is untrusted input. An encrypted or unreadable form fails its step with a plain message.
+- **A form is private.** Once an answer has read a form, `web_search`, `read_page` and `weather` are refused for the rest of that answer ("A private form was read"), so nothing from it can reach a search engine. Search first, then read the form. The preamble's forms line says: values only from the user's messages and attached documents, each with its source; `calculate` for any amount worked out; leave a field empty when unsure. `fill_form`'s result asks the model to tell the user the values wait for their review and to name the fields it left empty.
+- **Review card.** Under the answer, *Review values for <file>* lists each drafted field (field number, page, where the value came from) with a keep checkbox, a text box, switch or list to change it, and **Save filled copy** or **Discard**. Save writes a new file, `attachments/<id>.filled-<draft>.pdf` (0600, exclusive create), with only the kept values; the original is never changed and nothing is submitted anywhere. Filling sets text and list values through pypdf, sets checkbox and radio states on each widget, removes any XFA layer (so viewers use the filled fields) and asks viewers to redraw (`NeedAppearances`). The saved card shows how many values went in and **Download** ("<name> (filled).pdf", `Cache-Control: no-store`).
+- **API.** `GET /api/forms/drafts?message_id=`, `POST /api/forms/drafts/{id}/save` (`{values: [{name, value}]}`, only the draft's own fields; 422 when none are kept), `POST /api/forms/drafts/{id}/dismiss`, `GET /api/forms/drafts/{id}/file` (404 until saved).
+- **Activity.** Steps read "Read the fields of <file> · 48 fields" and "Drafted values for <file> for your review"; Settings › Activity lists both, `fill_form` as a write.
+- **Not yet.** Forms drawn without fields (a flat scanned form): the model can read them and list values, but there's nothing to fill. XFA-only forms (some government PDFs): read, not filled. Signatures. Filling websites (P4).
 
 ---
 

@@ -31,6 +31,14 @@ _TRANSCRIPTS = (
     "recordings (meetings, calls, voice notes) by date, title or what was said. Transcripts "
     "are private: after reading one, don't use the web tools.\n"
 )
+_FORMS = (
+    "- form_fields lists the fillable fields of a PDF form the user attached, numbered; "
+    "fill_form proposes values for them by number. The user reviews every value before a "
+    "filled copy is saved, and nothing is ever submitted. Fill a field only with a value "
+    "from the user's messages or their attached documents, give its source, use calculate "
+    "for any amount you work out, and leave a field empty when you aren't sure. A form is "
+    "private: after reading one, don't use the web tools.\n"
+)
 _MEMORY = (
     "- remember suggests one fact about the user for their memory, which every chat can use; "
     "they approve it before it's saved. Use it only when the user asks you to remember "
@@ -62,6 +70,7 @@ def build(names: list[str]) -> str:
         _INTRO
         + (_WEB if "web_search" in names else "")
         + (_LIBRARY if "library_search" in names else "")
+        + (_FORMS if "fill_form" in names else "")
         + (_TRANSCRIPTS if "read_transcript" in names else "")
         + (_MEMORY if "remember" in names else "")
         + _BASICS
