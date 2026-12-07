@@ -16,21 +16,24 @@
               "label": "Intake",
               "color": "blue",
               "period": "",
-              "lane": ""
+              "lane": "",
+              "points": []
             },
             {
               "text": "two people check it",
               "label": "Review",
               "color": "green",
               "period": "",
-              "lane": ""
+              "lane": "",
+              "points": []
             },
             {
               "text": "stored and closed",
               "label": "Filed",
               "color": "grey",
               "period": "",
-              "lane": ""
+              "lane": "",
+              "points": []
             }
           ]
         }
@@ -59,14 +62,16 @@
               "label": "",
               "color": "",
               "period": "",
-              "lane": ""
+              "lane": "",
+              "points": []
             },
             {
               "text": "Typed into the sheet",
               "label": "",
               "color": "",
               "period": "",
-              "lane": ""
+              "lane": "",
+              "points": []
             }
           ]
         },
@@ -79,7 +84,8 @@
               "label": "",
               "color": "",
               "period": "",
-              "lane": ""
+              "lane": "",
+              "points": []
             }
           ]
         }
@@ -108,21 +114,24 @@
               "label": "",
               "color": "",
               "period": "Dec 2026",
-              "lane": "Money"
+              "lane": "Money",
+              "points": []
             },
             {
               "text": "Volunteer form live",
               "label": "",
               "color": "",
               "period": "Jan 2027",
-              "lane": "People"
+              "lane": "People",
+              "points": []
             },
             {
               "text": "Grant decision",
               "label": "",
               "color": "amber",
               "period": "Mar 2027",
-              "lane": "Planning"
+              "lane": "Planning",
+              "points": []
             }
           ]
         }
@@ -132,9 +141,21 @@
       "bottom": "",
       "center": "",
       "lanes": [
-        { "name": "Money", "color": "red", "items": [] },
-        { "name": "People", "color": "green", "items": [] },
-        { "name": "Planning", "color": "", "items": [] }
+        {
+          "name": "Money",
+          "color": "red",
+          "items": []
+        },
+        {
+          "name": "People",
+          "color": "green",
+          "items": []
+        },
+        {
+          "name": "Planning",
+          "color": "",
+          "items": []
+        }
       ]
     }
   },
@@ -155,14 +176,16 @@
               "label": "",
               "color": "",
               "period": "2025",
-              "lane": ""
+              "lane": "",
+              "points": []
             },
             {
               "text": "Cognos retired",
               "label": "",
               "color": "",
               "period": "2026",
-              "lane": ""
+              "lane": "",
+              "points": []
             }
           ]
         }
@@ -171,7 +194,13 @@
       "top": "",
       "bottom": "",
       "center": "",
-      "lanes": [{ "name": "", "color": "", "items": [] }]
+      "lanes": [
+        {
+          "name": "",
+          "color": "",
+          "items": []
+        }
+      ]
     }
   },
   {
@@ -191,7 +220,8 @@
               "label": "",
               "color": "",
               "period": "",
-              "lane": ""
+              "lane": "",
+              "points": []
             }
           ]
         },
@@ -204,14 +234,16 @@
               "label": "",
               "color": "",
               "period": "",
-              "lane": ""
+              "lane": "",
+              "points": []
             },
             {
               "text": "Sign-up form",
               "label": "",
               "color": "",
               "period": "",
-              "lane": ""
+              "lane": "",
+              "points": []
             }
           ]
         }
@@ -240,14 +272,16 @@
               "label": "Treasurer",
               "color": "",
               "period": "",
-              "lane": ""
+              "lane": "",
+              "points": []
             },
             {
               "text": "rota",
               "label": "Volunteers",
               "color": "",
               "period": "",
-              "lane": ""
+              "lane": "",
+              "points": []
             }
           ]
         }
@@ -276,14 +310,16 @@
               "label": "Plan",
               "color": "purple",
               "period": "",
-              "lane": ""
+              "lane": "",
+              "points": []
             },
             {
               "text": "Vote on fees",
               "label": "Do",
               "color": "",
               "period": "",
-              "lane": ""
+              "lane": "",
+              "points": []
             }
           ]
         }
@@ -312,14 +348,16 @@
               "label": "",
               "color": "",
               "period": "",
-              "lane": ""
+              "lane": "",
+              "points": []
             },
             {
               "text": "Then a check by someone who knows the whole process well: it takes a day",
               "label": "",
               "color": "",
               "period": "",
-              "lane": ""
+              "lane": "",
+              "points": []
             }
           ]
         }
@@ -335,5 +373,144 @@
     "name": "nothing to draw",
     "source": "type: steps\ntitle: Empty\n\n",
     "expect": null
+  },
+  {
+    "name": "points indented under an item (tabs too), and not after a note",
+    "source": "type: groups\ntitle: Who owns what\ntop: The team\nMoney (blue):\n- Budget (Blake)\n  - Fees\n  - Town grant\nPeople (green):\n- Rota (Casey)\n\t* Sign-up form\nnote: Reviewed monthly\n  - not a point: after a note",
+    "expect": {
+      "kind": "groups",
+      "title": "Who owns what",
+      "caption": "",
+      "sections": [
+        {
+          "name": "Money",
+          "color": "blue",
+          "items": [
+            {
+              "text": "Budget (Blake)",
+              "label": "",
+              "color": "",
+              "period": "",
+              "lane": "",
+              "points": ["Fees", "Town grant"]
+            }
+          ]
+        },
+        {
+          "name": "People",
+          "color": "green",
+          "items": [
+            {
+              "text": "Rota (Casey)",
+              "label": "",
+              "color": "",
+              "period": "",
+              "lane": "",
+              "points": ["Sign-up form"]
+            },
+            {
+              "text": "after a note",
+              "label": "not a point",
+              "color": "",
+              "period": "",
+              "lane": "",
+              "points": []
+            }
+          ]
+        }
+      ],
+      "notes": ["Reviewed monthly"],
+      "top": "The team",
+      "bottom": "",
+      "center": "",
+      "lanes": []
+    }
+  },
+  {
+    "name": "timeline items keep their points",
+    "source": "type: timeline\n- 2027 | Deliver | Launch\n   - Pilot first\n- 2028 | Grow | Scale out",
+    "expect": {
+      "kind": "timeline",
+      "title": "",
+      "caption": "",
+      "sections": [
+        {
+          "name": "",
+          "color": "",
+          "items": [
+            {
+              "text": "Launch",
+              "label": "",
+              "color": "",
+              "period": "2027",
+              "lane": "Deliver",
+              "points": ["Pilot first"]
+            },
+            {
+              "text": "Scale out",
+              "label": "",
+              "color": "",
+              "period": "2028",
+              "lane": "Grow",
+              "points": []
+            }
+          ]
+        }
+      ],
+      "notes": [],
+      "top": "",
+      "bottom": "",
+      "center": "",
+      "lanes": [
+        {
+          "name": "Deliver",
+          "color": "",
+          "items": []
+        },
+        {
+          "name": "Grow",
+          "color": "",
+          "items": []
+        }
+      ]
+    }
+  },
+  {
+    "name": "steps keep their points when sections merge",
+    "source": "type: steps\nPlan:\n- Draft it\n  - by Friday\nDo:\n- Send it",
+    "expect": {
+      "kind": "steps",
+      "title": "",
+      "caption": "",
+      "sections": [
+        {
+          "name": "",
+          "color": "",
+          "items": [
+            {
+              "text": "Draft it",
+              "label": "Plan",
+              "color": "",
+              "period": "",
+              "lane": "",
+              "points": ["by Friday"]
+            },
+            {
+              "text": "Send it",
+              "label": "Do",
+              "color": "",
+              "period": "",
+              "lane": "",
+              "points": []
+            }
+          ]
+        }
+      ],
+      "notes": [],
+      "top": "",
+      "bottom": "",
+      "center": "",
+      "lanes": []
+    }
   }
 ]

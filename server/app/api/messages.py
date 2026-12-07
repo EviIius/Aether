@@ -1,3 +1,4 @@
+import asyncio
 import json
 
 from fastapi import APIRouter, Request, Response
@@ -90,7 +91,8 @@ async def download(identifier: str, request: Request, format: str = "docx") -> R
         raise AppError("validation_error", "This answer has nothing to download yet.", 422)
     chat = await chats.chat(store, message.chat_id)
     sources = (await messages.sources(store, message.chat_id)).get(message.id, [])
-    body, name = export.answer(message, chat, sources, format)
+    # Figures are drawn with Matplotlib: off the event loop.
+    body, name = await asyncio.to_thread(export.answer, message, chat, sources, format)
     return Response(
         body,
         media_type=export.MIME[format],

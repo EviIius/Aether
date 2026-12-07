@@ -1261,6 +1261,22 @@ nav[aria-label="Workspace"] a[aria-current="page"] {
   text-align: center;
   overflow-wrap: anywhere;
 }
+.prose-answer .flow .flow-points {
+  display: block;
+  margin-top: 4px;
+  text-align: left;
+}
+.prose-answer .flow .flow-point {
+  display: block;
+  position: relative;
+  padding-left: 0.95em;
+  font-size: 0.94em;
+}
+.prose-answer .flow .flow-point::before {
+  content: "•";
+  position: absolute;
+  left: 0.15em;
+}
 .flow-label {
   color: var(--tone-ink);
   font-size: 11.5px;

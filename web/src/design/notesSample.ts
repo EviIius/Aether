@@ -115,12 +115,15 @@ title: Who looks after what
 top: Garden committee — Avery (chair)
 Money (blue):
 - Budget and fees (Blake)
+  - Draft budget to members by Dec 10
 - Town grant (Blake)
 People (green):
 - Volunteer rota (Casey)
+  - Hours logged for the grant
 - Sign-up form (Casey)
 Plots (purple):
 - Waiting list (Drew)
+  - In the spreadsheet by Dec 31
 - Transfers (Drew)
 bottom: Everyone: the shared spreadsheet is the record
 \`\`\`

@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from app.office import docx, flows
+from app.office import docx, figures, flows
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = json.loads((ROOT / "web/src/lib/flows.fixtures.json").read_text())
@@ -93,19 +93,81 @@ def word(markdown: str) -> str:
         return archive.read("word/document.xml").decode()
 
 
-def test_a_flow_in_word_is_a_group_of_shapes_with_a_numbered_caption() -> None:
-    xml = word(
-        "# Plan\n\n```flow\ntitle: How it runs\ncaption: Intake to filing\n- Intake: arrives\n"
-        "- Review (green): checked\n```\n\n```flow\n- Only one: step\n```\n"
-    )
-    assert xml.count("<wpg:wgp>") == 2
+TWO_FLOWS = (
+    "# Plan\n\n```flow\ntitle: How it runs\ncaption: Intake to filing\n- Intake: arrives\n"
+    "- Review (green): checked\n```\n\n```flow\n- Only one: step\n  - a point\n```\n"
+)
+
+
+def test_a_flow_in_word_is_a_picture_in_the_template_style_with_a_numbered_caption() -> None:
+    data = docx.build(TWO_FLOWS)
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        xml = archive.read("word/document.xml").decode()
+        rels = archive.read("word/_rels/document.xml.rels").decode()
+        types = archive.read("[Content_Types].xml").decode()
+        pictures = [archive.read(f"word/media/figure{n}.png") for n in (1, 2)]
+        stored = {info.filename: info.compress_type for info in archive.infolist()}
+    assert xml.count("<pic:pic") == 2 and "<wpg:wgp>" not in xml
+    assert 'r:embed="rIdFig1"' in xml and 'Target="media/figure2.png"' in rels
+    assert '<Default Extension="png" ContentType="image/png"/>' in types
+    assert all(p.startswith(b"\x89PNG") for p in pictures)
+    assert stored["word/media/figure1.png"] == zipfile.ZIP_STORED  # Already compressed.
     assert "Figure 1. Intake to filing" in xml
     assert "Figure 2. Only one" in xml  # No title or caption: named from its content.
+    # The title is drawn inside the picture, as in the template, not above it.
+    assert '<w:pStyle w:val="FigureTitle"/>' not in xml
+    assert 'descr="Figure 1. How it runs. arrives; checked"' in xml
+    assert 'cx="5943600"' in xml  # 6.5 inches across.
+    ids = re.findall(r'(?:pic:cNvPr|wp:docPr) id="(\d+)"', xml)
+    assert len(set(ids)) == 2  # One id per picture, shared by its frame and picture.
+
+
+def test_a_flow_falls_back_to_word_shapes_when_it_cant_be_drawn(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(figures, "png", lambda flow: None)
+    data = docx.build(TWO_FLOWS)
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        xml = archive.read("word/document.xml").decode()
+        names = archive.namelist()
+    assert xml.count("<wpg:wgp>") == 2 and "<pic:pic" not in xml
+    assert not any(name.startswith("word/media/") for name in names)
     assert '<w:pStyle w:val="FigureTitle"/>' in xml  # Title and caption differ.
     assert 'prst="roundRect"' in xml and "triangle" in xml
-    assert 'descr="Figure 1. Intake to filing. arrives; checked"' in xml
+    assert "• a point" in xml  # Points are listed in the box.
+    assert 'descr="Figure 1. How it runs. arrives; checked"' in xml
     ids = re.findall(r'(?:wps:cNvPr|wp:docPr) id="(\d+)"', xml)
     assert len(ids) == len(set(ids))  # Unique drawing ids.
+
+
+def test_figures_fit_their_words_and_never_stop_a_document(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for case in FIXTURES:
+        flow = flows.parse(case["source"])
+        if flow is None:
+            continue
+        pen = figures.Pen()
+        sheet = figures.layout(flow, pen)
+        assert 0.5 < sheet.height < 30
+        for thing in sheet.things:
+            if isinstance(thing, figures.Box):
+                assert 0 <= thing.x and thing.x + thing.w <= figures.WIDTH + 1e-6
+                assert 0 <= thing.y and thing.y + thing.h <= sheet.height + 1e-6
+            if isinstance(thing, figures.Words) and thing.align == "left":
+                widest = max(pen.width(line, thing.size, thing.bold) for line in thing.lines)
+                assert thing.x + widest <= figures.WIDTH - 0.1  # No words run off the page.
+    flow = flows.parse("- A: one\n- B: two")
+    assert flow is not None
+    data, height = figures.png(flow) or (b"", 0.0)
+    assert data.startswith(b"\x89PNG") and 0.5 < height < 3
+    assert b"Matplotlib" not in data  # No software stamp in the file.
+
+    def broken(*args: object) -> None:
+        raise RuntimeError("no fonts")
+
+    monkeypatch.setattr(figures, "layout", broken)
+    assert figures.png(flow) is None  # The document draws shapes instead.
 
 
 def test_an_unreadable_flow_stays_as_code() -> None:

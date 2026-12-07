@@ -1,4 +1,5 @@
 import logging
+import os
 import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -65,6 +66,8 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         logging.basicConfig(level=config.log_level, format="%(levelname)s %(name)s: %(message)s")
+        # Matplotlib (Word figures) keeps its font cache with Aether's data, not in ~/.matplotlib.
+        os.environ.setdefault("MPLCONFIGDIR", str(config.data_dir / "cache" / "matplotlib"))
         async with connect(config.data_dir) as db:
             app.state.db = db
             app.state.store = Store(db)

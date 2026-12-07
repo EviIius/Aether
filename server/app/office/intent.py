@@ -76,6 +76,8 @@ FLOW_GUIDE = (
     "caption: How a request is handled, from intake to filing\n"
     "- Intake (blue): the form arrives by email\n"
     "- Review (green): two people check it\n"
+    "  - one checks the numbers\n"
+    "  - one checks the signatures\n"
     "- Filed (grey): stored and closed\n"
     "note: Takes about a week\n"
     "```\n"
@@ -83,9 +85,10 @@ FLOW_GUIDE = (
     'line such as "Before (red):" or "After (green):"; timeline, "lanes: Plan (blue), '
     'Build (green)" then items "- Q1 2027 | Build | what happens"; groups, "top: …", '
     'columns opened by "Name (color):" with "- items", and "bottom: …"; hub, "center: '
-    '…" with "- spokes". Colors: blue, green, purple, amber, red, grey. "note:" lines add '
-    "boxes under the figure. Keep each item under 15 words and a row under 7 items. Draw only "
-    "what was actually described."
+    '…" with "- spokes". Colors: blue, green, purple, amber, red, grey. Indented "  - " '
+    "lines under an item are its points, listed in its box (up to 4, a few words each). "
+    '"note:" lines add boxes under the figure. Keep each item under 15 words and a row under '
+    "7 items. Draw only what was actually described."
 )
 NOTES_LINE = (
     "The user wants notes. Write them in Markdown, following this template:\n"

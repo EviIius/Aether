@@ -10,6 +10,8 @@ export type FlowItem = {
   color: Tone | "";
   period: string;
   lane: string;
+  /** Bullets indented under the item, listed inside its box. */
+  points: string[];
 };
 export type FlowSection = {
   name: string;
@@ -53,6 +55,8 @@ export const LIMITS = {
   total: 48,
   text: 240,
   label: 48,
+  points: 6,
+  point: 160,
 };
 const KEYS = [
   "type",
@@ -108,6 +112,7 @@ function itemOf(raw: string, kind: string): FlowItem {
       color: color || inner,
       period: clip(period, 32),
       lane: clip(lane, LIMITS.label),
+      points: [],
     };
   }
   const at = text.indexOf(":");
@@ -122,10 +127,18 @@ function itemOf(raw: string, kind: string): FlowItem {
         color: color || inner,
         period: "",
         lane: "",
+        points: [],
       };
     }
   }
-  return { text: clip(text), label: "", color, period: "", lane: "" };
+  return {
+    text: clip(text),
+    label: "",
+    color,
+    period: "",
+    lane: "",
+    points: [],
+  };
 }
 
 const blank = (name = "", color: Tone | "" = ""): FlowSection => ({
@@ -138,10 +151,8 @@ export function parseFlow(source: string): Flow | null {
   const settings: Record<string, string> = {};
   const notes: string[] = [];
   let sections: FlowSection[] = [];
-  const lines = source
-    .replaceAll("\r", "")
-    .split("\n")
-    .map((line) => line.trim());
+  const raw = source.replaceAll("\r", "").replaceAll("\t", "    ").split("\n");
+  const lines = raw.map((line) => line.trim());
   const declared =
     lines
       .find((line) => /^(type|kind):/i.test(line))
@@ -151,18 +162,30 @@ export function parseFlow(source: string): Flow | null {
       .trim()
       .toLowerCase() ?? "";
   let kind: string = (KINDS as string[]).includes(declared) ? declared : "";
-  const add = (item: FlowItem) => {
+  // The item an indented bullet belongs to.
+  let current: FlowItem | null = null;
+  const add = (item: FlowItem): FlowItem | null => {
     if (!sections.length) sections.push(blank());
     const last = sections[sections.length - 1]!;
-    if (last.items.length < LIMITS.items) last.items.push(item);
+    if (last.items.length >= LIMITS.items) return null;
+    last.items.push(item);
+    return item;
   };
-  for (const line of lines) {
-    if (!line) continue;
+  lines.forEach((line, index) => {
+    if (!line) return;
+    const original = raw[index]!;
     const bullet = BULLET.exec(line);
-    if (bullet) {
-      add(itemOf(line.slice(bullet[0].length), kind));
-      continue;
+    const indent = original.length - original.trimStart().length;
+    if (bullet && indent >= 2 && current) {
+      if (current.points.length < LIMITS.points)
+        current.points.push(clip(line.slice(bullet[0].length), LIMITS.point));
+      return;
     }
+    if (bullet) {
+      current = add(itemOf(line.slice(bullet[0].length), kind));
+      return;
+    }
+    current = null;
     const at = line.indexOf(":");
     if (at >= 0) {
       const key = line.slice(0, at).trim().toLowerCase();
@@ -170,7 +193,7 @@ export function parseFlow(source: string): Flow | null {
       if (KEYS.includes(key) && value) {
         if (key === "note") notes.push(clip(value));
         else if (!(key in settings)) settings[key] = value;
-        continue;
+        return;
       }
     }
     if (line.endsWith(":") && line.length <= LIMITS.label + 12) {
@@ -178,10 +201,10 @@ export function parseFlow(source: string): Flow | null {
         const [name, color] = colored(line.slice(0, -1));
         sections.push(blank(clip(name, LIMITS.label), color));
       }
-      continue;
+      return;
     }
-    add(itemOf(line, kind));
-  }
+    current = add(itemOf(line, kind));
+  });
   sections = sections.filter((section) => section.items.length);
   let total = 0;
   for (const section of sections) {
@@ -204,10 +227,13 @@ export function parseFlow(source: string): Flow | null {
       section.items = section.items.map((item) =>
         item.period
           ? item
-          : itemOf(
-              item.label ? `${item.label}: ${item.text}` : item.text,
-              "timeline",
-            ),
+          : {
+              ...itemOf(
+                item.label ? `${item.label}: ${item.text}` : item.text,
+                "timeline",
+              ),
+              points: item.points,
+            },
       );
   const flow: Flow = {
     kind: kind as FlowKind,

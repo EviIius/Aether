@@ -6,6 +6,7 @@ from __future__ import annotations
 import io
 import re
 import zipfile
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from xml.sax.saxutils import escape
 
@@ -25,15 +26,20 @@ def text(value: str) -> str:
     return escape(INVALID_XML.sub("", value), {'"': "&quot;"})
 
 
-def content_types(overrides: dict[str, str]) -> str:
-    """[Content_Types].xml for the given parts (part name -> content type)."""
+def content_types(overrides: dict[str, str], defaults: dict[str, str] | None = None) -> str:
+    """[Content_Types].xml for the given parts (part name -> content type), and for every
+    part with one of the given extensions (pictures: "png" -> "image/png")."""
     items = "".join(
         f'<Override PartName="/{part}" ContentType="{kind}"/>' for part, kind in overrides.items()
+    )
+    extensions = "".join(
+        f'<Default Extension="{extension}" ContentType="{kind}"/>'
+        for extension, kind in (defaults or {}).items()
     )
     return (
         f'{DECLARATION}<Types xmlns="{TYPES}">'
         f'<Default Extension="rels" ContentType="{RELS_TYPE}"/>'
-        '<Default Extension="xml" ContentType="application/xml"/>'
+        f'<Default Extension="xml" ContentType="application/xml"/>{extensions}'
         f'{items}<Override PartName="/docProps/core.xml" ContentType="{CORE_TYPE}"/>'
         f'<Override PartName="/docProps/app.xml" ContentType="{APP_TYPE}"/></Types>'
     )
@@ -80,14 +86,18 @@ APP = (
 )
 
 
-def package(parts: dict[str, str], moment: datetime) -> bytes:
-    """Zip the parts, [Content_Types].xml first, all stamped with the same time."""
+def package(parts: Mapping[str, str | bytes], moment: datetime) -> bytes:
+    """Zip the parts, [Content_Types].xml first, all stamped with the same time. Text parts
+    are UTF-8; pictures are kept as they are (already compressed)."""
     buffer = io.BytesIO()
     stamp = moment.timetuple()[:6]
     when = (max(stamp[0], 1980), *stamp[1:])
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         for name in sorted(parts, key=lambda n: n != "[Content_Types].xml"):
             info = zipfile.ZipInfo(name, date_time=when)
-            info.compress_type = zipfile.ZIP_DEFLATED
-            archive.writestr(info, parts[name].encode("utf-8"))
+            part = parts[name]
+            info.compress_type = (
+                zipfile.ZIP_STORED if isinstance(part, bytes) else zipfile.ZIP_DEFLATED
+            )
+            archive.writestr(info, part if isinstance(part, bytes) else part.encode("utf-8"))
     return buffer.getvalue()

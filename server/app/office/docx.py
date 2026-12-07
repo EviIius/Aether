@@ -53,6 +53,7 @@ WP = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
 A = "http://schemas.openxmlformats.org/drawingml/2006/main"
 WPS = "http://schemas.microsoft.com/office/word/2010/wordprocessingShape"
 WPG = "http://schemas.microsoft.com/office/word/2010/wordprocessingGroup"
+PIC = "http://schemas.openxmlformats.org/drawingml/2006/picture"
 WORD = f"{OPEN_XML}.wordprocessingml"
 MIME = f"{WORD}.document"
 
@@ -127,6 +128,7 @@ class Writer:
         # where Markdown's would: numId -> (level, first number). numId 1 is every bullet.
         self.starts: dict[int, tuple[int, int]] = {}
         self.figures = 0
+        self.media: list[tuple[str, str, bytes]] = []  # Figure pictures: (name, rId, PNG).
         self.ids = 0  # Drawing ids, unique in the document.
         self.shift = 0  # How far section headings move up: "##" sections become Heading 1.
 
@@ -305,20 +307,31 @@ class Writer:
         )
 
     def figure(self, flow: flows.Flow) -> str:
-        """A drafted flow as a group of Word shapes, with its title and caption."""
+        """A drafted flow as a picture in the template's style (its title drawn inside it),
+        with a caption; as native Word shapes when the picture can't be drawn."""
         self.figures += 1
-        parts, height = flows.layout(flow)
         caption = flows.default_caption(flow)
+        summary = "; ".join(
+            filter(None, [flow.center, flow.top, *(i.text for i in flow.items), flow.bottom])
+        )
+        alt = text(f"Figure {self.figures}. {flow.title or caption}. {summary}"[:600])
+        from . import figures  # Matplotlib loads only when a document has a figure.
+
+        drawn = figures.png(flow)
+        if drawn is not None:
+            data, height = drawn
+            name, rid = f"figure{self.figures}.png", f"rIdFig{self.figures}"
+            self.media.append((name, rid, data))
+            return self.picture(name, rid, height, alt) + self.paragraph(
+                [Run(f"Figure {self.figures}. {caption}")], "Caption"
+            )
+        parts, height = flows.layout(flow)
         out = ""
         if flow.title and flow.title.strip() != caption.strip():
             out += self.paragraph([Run(flow.title)], "FigureTitle")
         margin = 3.0  # Room for borders at the edges.
         total_w, total_h = emu(flows.WIDTH + 2 * margin), emu(height + 2 * margin)
         shapes = "".join(self.shape(part, margin) for part in parts)
-        summary = "; ".join(
-            filter(None, [flow.center, flow.top, *(i.text for i in flow.items), flow.bottom])
-        )
-        alt = text(f"Figure {self.figures}. {caption}. {summary}"[:600])
         number = self.next_id()
         out += (
             '<w:p><w:pPr><w:pStyle w:val="Figure"/></w:pPr><w:r><w:drawing>'
@@ -335,6 +348,26 @@ class Writer:
         )
         out += self.paragraph([Run(f"Figure {self.figures}. {caption}")], "Caption")
         return out
+
+    def picture(self, name: str, rid: str, height: float, alt: str) -> str:
+        """An inline picture 6.5 inches wide (a figure drawn by `figures.py`)."""
+        number = self.next_id()
+        cx, cy = 5943600, round(height * 914400)
+        return (
+            '<w:p><w:pPr><w:pStyle w:val="Figure"/></w:pPr><w:r><w:drawing>'
+            '<wp:inline distT="0" distB="0" distL="0" distR="0">'
+            f'<wp:extent cx="{cx}" cy="{cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/>'
+            f'<wp:docPr id="{number}" name="Figure {self.figures}" descr="{alt}"/>'
+            '<wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/>'
+            f'</wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="{PIC}">'
+            f'<pic:pic xmlns:pic="{PIC}"><pic:nvPicPr><pic:cNvPr id="{number}" name="{name}"/>'
+            "<pic:cNvPicPr/></pic:nvPicPr>"
+            f'<pic:blipFill><a:blip r:embed="{rid}"/><a:stretch><a:fillRect/></a:stretch>'
+            '</pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/>'
+            f'<a:ext cx="{cx}" cy="{cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/>'
+            "</a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic>"
+            "</wp:inline></w:drawing></w:r></w:p>"
+        )
 
     def shape(self, part: flows.Part, margin: float) -> str:
         fill, border, solid, dark = TONES.get(part.tone, TONES["grey"])
@@ -694,8 +727,9 @@ def build_blocks(blocks: list[Block], title: str = "", moment: datetime | None =
         relationship("rId3", f"{OFFICE}/settings", "settings.xml"),
         relationship("rIdF1", f"{OFFICE}/footer", "footer1.xml"),
         *(relationship(rid, f"{OFFICE}/hyperlink", url, True) for url, rid in writer.links.items()),
+        *(relationship(rid, f"{OFFICE}/image", f"media/{name}") for name, rid, _ in writer.media),
     )
-    parts = {
+    parts: dict[str, str | bytes] = {
         "[Content_Types].xml": content_types(
             {
                 "word/document.xml": f"{WORD}.document.main+xml",
@@ -703,7 +737,8 @@ def build_blocks(blocks: list[Block], title: str = "", moment: datetime | None =
                 "word/numbering.xml": f"{WORD}.numbering+xml",
                 "word/settings.xml": f"{WORD}.settings+xml",
                 "word/footer1.xml": f"{WORD}.footer+xml",
-            }
+            },
+            {"png": "image/png"} if writer.media else {},
         ),
         "_rels/.rels": root_relationships("word/document.xml"),
         "word/document.xml": document,
@@ -714,5 +749,6 @@ def build_blocks(blocks: list[Block], title: str = "", moment: datetime | None =
         "word/_rels/document.xml.rels": rels,
         "docProps/core.xml": core(title or first_heading(blocks) or "Aether", moment),
         "docProps/app.xml": APP,
+        **{f"word/media/{name}": data for name, _, data in writer.media},
     }
     return package(parts, moment)

@@ -1,3 +1,4 @@
+import asyncio
 import base64
 import json
 import re
@@ -223,8 +224,9 @@ async def export(identifier: str, request: Request, format: str = "md") -> Respo
 
         title = re.sub(r'[\x00-\x1f\x7f/\\:*?"<>|]', "-", data.chat.title).strip(" .")[:120]
         name = f"{title or 'Untitled chat'}.docx"
+        body = await asyncio.to_thread(office.chat_document, data.chat, branch, data.sources)
         return Response(
-            office.chat_document(data.chat, branch, data.sources),
+            body,
             media_type=office.MIME["docx"],
             headers={"Content-Disposition": office.disposition(name), "Cache-Control": "no-store"},
         )

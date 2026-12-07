@@ -25,6 +25,20 @@ export function flowSources(text: string): string[] {
   ].map((match) => match[1]!.trim());
 }
 
+/** Bullets indented under an item in the flow, listed inside its box. */
+function Points({ points }: { points: string[] }) {
+  if (!points.length) return null;
+  return (
+    <span className="flow-points">
+      {points.map((point, index) => (
+        <span key={index} className="flow-point">
+          {point}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 function Step({
   item,
   tone,
@@ -44,6 +58,7 @@ function Step({
           <strong className="flow-label">{item.label}</strong>
         )}
         <span>{item.text}</span>
+        <Points points={item.points} />
       </span>
       {!last && (
         <span className="flow-arrow" aria-hidden>
@@ -133,6 +148,7 @@ function Timeline({ flow }: { flow: Flow }) {
                               <span className="sr-only">{period}: </span>
                             )}
                             {item.text}
+                            <Points points={item.points} />
                           </span>
                         ))}
                       </span>
@@ -171,6 +187,7 @@ function Groups({ flow }: { flow: Flow }) {
                     <strong className="flow-label">{item.label}: </strong>
                   )}
                   {item.text}
+                  <Points points={item.points} />
                 </li>
               ))}
             </ul>
@@ -195,6 +212,7 @@ function Hub({ flow }: { flow: Flow }) {
       <span className="flow-box">
         {item.label && <strong className="flow-label">{item.label}</strong>}
         <span>{item.text}</span>
+        <Points points={item.points} />
       </span>
       <span className="flow-arrow" aria-hidden>
         <Arrow />

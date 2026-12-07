@@ -11,8 +11,9 @@ the figures in the notes template:
 - hub: a center box with spokes around it.
 
 Any kind can end with `note:` boxes. A line `Name (color):` starts a section; `(color)` after
-a label or an item picks its color: blue, green, purple, amber, red or grey. Anything that
-can't be read as a flow is shown as plain text instead.
+a label or an item picks its color: blue, green, purple, amber, red or grey. Bullets indented
+under an item (`  - point`) are its points, listed inside its box. Anything that can't be
+read as a flow is shown as plain text instead.
 """
 
 from __future__ import annotations
@@ -36,6 +37,7 @@ ALIASES = {
 }
 ROW_TONES = ("red", "green", "blue", "purple", "amber", "grey")  # Before is red, after green.
 SECTION_LIMIT, ITEM_LIMIT, TOTAL_LIMIT, TEXT_LIMIT, LABEL_LIMIT = 8, 12, 48, 240, 48
+POINT_LIMIT, POINT_TEXT_LIMIT = 6, 160  # Indented bullets under one item.
 KEYS = ("type", "kind", "title", "caption", "note", "top", "bottom", "center", "hub", "lanes")
 COLOR_TAG = re.compile(r"\s*\((" + "|".join([*COLORS, *ALIASES]) + r")\)\s*$", re.I)
 BULLET = re.compile(r"^(?:[-*•]|\d{1,2}[.)])\s+")
@@ -48,6 +50,7 @@ class Item:
     color: str = ""
     period: str = ""  # Timeline only.
     lane: str = ""  # Timeline only.
+    points: list[str] = field(default_factory=list)  # Indented bullets under the item.
 
 
 @dataclass
@@ -113,7 +116,8 @@ def parse(source: str) -> Flow | None:
     settings: dict[str, str] = {}
     notes: list[str] = []
     sections: list[Section] = []
-    lines = [line.strip() for line in source.replace("\r", "").split("\n")]
+    raw = source.replace("\r", "").replace("\t", "    ").split("\n")
+    lines = [line.strip() for line in raw]
     declared = next(
         (
             line.split(":", 1)[1].strip().lower()
@@ -123,16 +127,28 @@ def parse(source: str) -> Flow | None:
         "",
     )
     kind = declared if declared in KINDS else ""
-    for line in lines:
+    current: Item | None = None  # The item an indented bullet belongs to.
+
+    def add(item: Item) -> Item | None:
+        if not sections:
+            sections.append(Section())
+        if len(sections[-1].items) >= ITEM_LIMIT:
+            return None
+        sections[-1].items.append(item)
+        return item
+
+    for original, line in zip(raw, lines, strict=True):
         if not line:
             continue
         bullet = BULLET.match(line)
-        if bullet:
-            if not sections:
-                sections.append(Section())
-            if len(sections[-1].items) < ITEM_LIMIT:
-                sections[-1].items.append(item_of(line[bullet.end() :], kind))
+        if bullet and len(original) - len(original.lstrip()) >= 2 and current is not None:
+            if len(current.points) < POINT_LIMIT:
+                current.points.append(clip(line[bullet.end() :], POINT_TEXT_LIMIT))
             continue
+        if bullet:
+            current = add(item_of(line[bullet.end() :], kind))
+            continue
+        current = None
         key, sep, value = line.partition(":")
         key = key.strip().lower()
         if sep and key in KEYS and value.strip():
@@ -147,10 +163,7 @@ def parse(source: str) -> Flow | None:
                 sections.append(Section(clip(name, LABEL_LIMIT), color))
             continue
         # A loose line of text: an item of the current section, so nothing is lost.
-        if not sections:
-            sections.append(Section())
-        if len(sections[-1].items) < ITEM_LIMIT:
-            sections[-1].items.append(item_of(line, kind))
+        current = add(item_of(line, kind))
     sections = [s for s in sections if s.items]
     total = 0
     for section in sections:
@@ -174,12 +187,13 @@ def parse(source: str) -> Flow | None:
     if kind == "timeline":
         # Items read before the type line was seen still split into period and lane.
         for section in sections:
-            section.items = [
-                item
-                if item.period
-                else item_of(f"{item.label}: {item.text}" if item.label else item.text, "timeline")
-                for item in section.items
-            ]
+            for index, item in enumerate(section.items):
+                if not item.period:
+                    split = item_of(
+                        f"{item.label}: {item.text}" if item.label else item.text, "timeline"
+                    )
+                    split.points = item.points
+                    section.items[index] = split
     flow = Flow(
         kind=kind,
         title=clip(settings.get("title", ""), 160),
@@ -205,7 +219,12 @@ def parse(source: str) -> Flow | None:
         for section in sections:
             for item in section.items:
                 merged.items.append(
-                    Item(item.text, item.label or section.name, item.color or section.color)
+                    Item(
+                        item.text,
+                        item.label or section.name,
+                        item.color or section.color,
+                        points=item.points,
+                    )
                 )
         flow.sections = [merged]
     if not flow.items and not flow.center and not flow.top:
@@ -303,7 +322,17 @@ def item_paragraphs(item: Item, with_label: bool = True) -> list[tuple[str, bool
     if with_label and item.label:
         paragraphs.append((item.label.upper(), True))
     paragraphs.extend((line, False) for line in item.text.split("\n") if line.strip())
+    paragraphs.extend((f"• {point}", False) for point in item.points)
     return paragraphs or [("", False)]
+
+
+def listed(items: list[Item]) -> list[tuple[str, bool]]:
+    """A group's items as bullets, each item's points under it."""
+    lines: list[tuple[str, bool]] = []
+    for item in items:
+        lines.append(("• " + (f"{item.label}: {item.text}" if item.label else item.text), False))
+        lines.extend((f"   – {point}", False) for point in item.points)
+    return lines
 
 
 def chain(
@@ -533,10 +562,7 @@ def groups(flow: Flow, parts: list[Part]) -> float:
     width = (WIDTH - (count - 1) * gap) / count
     head = max(height_for([(s.name, True)], width) for s in flow.sections) if flow.sections else 0
     body = max(
-        (
-            max(48.0, height_for([("• " + i.text, False) for i in s.items], width))
-            for s in flow.sections
-        ),
+        (max(48.0, height_for(listed(s.items), width)) for s in flow.sections),
         default=0.0,
     )
     for index, section in enumerate(flow.sections):
@@ -553,7 +579,7 @@ def groups(flow: Flow, parts: list[Part]) -> float:
                 width,
                 body,
                 hue,
-                [("• " + i.text, False) for i in section.items],
+                listed(section.items),
                 align="l",
             )
         )
