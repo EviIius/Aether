@@ -90,6 +90,8 @@ export function NotificationsPane({
   onRoutinesChange = () => {},
   notes = true,
   onNotesChange = () => {},
+  badge = true,
+  onBadgeChange = () => {},
   env,
   preview,
 }: {
@@ -99,6 +101,8 @@ export function NotificationsPane({
   onRoutinesChange?: (value: boolean) => void;
   notes?: boolean;
   onNotesChange?: (value: boolean) => void;
+  badge?: boolean;
+  onBadgeChange?: (value: boolean) => void;
   env?: PushEnvironment;
   preview?: PushState;
 }) {
@@ -251,6 +255,25 @@ export function NotificationsPane({
             Meeting notes are ready
             <small className="block text-xs text-fg-3">
               When Aether has written notes from a new recording.
+            </small>
+          </span>
+        </label>
+      </section>
+      <section className="space-y-3" aria-labelledby="notify-icon">
+        <h3 id="notify-icon" className="font-medium">
+          On the app icon
+        </h3>
+        <label className="flex min-h-11 items-start gap-3 text-sm">
+          <Switch
+            className="mt-1"
+            checked={badge}
+            onCheckedChange={onBadgeChange}
+          />
+          <span>
+            Count what's waiting for you
+            <small className="block text-xs text-fg-3">
+              Memory suggestions, form values to review and new meeting notes,
+              on Aether's Home Screen icon.
             </small>
           </span>
         </label>

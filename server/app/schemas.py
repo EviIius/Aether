@@ -678,6 +678,27 @@ class MeetingNote(BaseModel):
     detail: str | None = None
     created_at: str
     updated_at: str
+    seen_at: str | None = None  # Opened or dismissed; until then the notes wait on Home.
+
+
+class InboxItem(BaseModel):
+    """Something waiting for the user: a memory to save, form values to review, or meeting
+    notes to read."""
+
+    kind: Literal["memory", "form", "notes"]
+    id: str  # The memory, the form draft, or the recording the notes are from.
+    text: str  # The fact, the form's file name, or the recording's name.
+    chat_id: str | None = None
+    chat_title: str | None = None
+    message_id: str | None = None
+    values: int = 0  # A form draft: how many values wait for review.
+    failed: str | None = None  # Meeting notes that couldn't be written: why.
+    created_at: str
+
+
+class Inbox(BaseModel):
+    items: list[InboxItem]
+    count: int  # Everything waiting, including any past the listed items.
 
 
 class Message(BaseModel):

@@ -17,6 +17,7 @@ TARGETS.append(ROOT / 'server/app/push.py')
 TARGETS.append(ROOT / 'server/app/routines.py')
 TARGETS.append(ROOT / 'server/app/memory.py')
 TARGETS.append(ROOT / 'server/app/notes.py')
+TARGETS.append(ROOT / 'server/app/inbox.py')
 hits: dict[str, set[int]] = {}
 
 def trace(frame, event, arg):

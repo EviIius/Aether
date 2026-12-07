@@ -141,13 +141,14 @@ test("Don't save drops a suggestion; Settings can save one that's waiting", asyn
   card = answer.locator('[data-slot="memory-suggestion"]');
   await expect(card).toHaveAttribute("data-state", "pending");
   const chat = page.url();
-  // The new chat says a suggestion is waiting, and opens Settings › Memory.
+  // Home lists the suggestion under Waiting for you; Settings › Memory has it too.
   await page.goto("/");
-  await page
-    .getByRole("region", { name: "Since you were last here" })
-    .getByRole("button", { name: /1 memory suggestion is waiting/ })
-    .click();
+  await expect(
+    page.getByRole("region", { name: "Waiting for you" }),
+  ).toContainText("“Prefers metric units”");
+  await page.keyboard.press("Control+,");
   const settings = page.getByRole("dialog", { name: "Settings" });
+  await settings.getByRole("button", { name: "Memory", exact: true }).click();
   const pane = settings.locator('section[aria-label="Memory"]');
   await expect(pane).toContainText("Waiting for you · 1");
   await expect(pane).toContainText("Suggested in");

@@ -58,6 +58,7 @@ import {
   type Bootstrap,
   type Chat,
   type Detail,
+  type Inbox,
   type Model,
   type Params,
   type Preset,
@@ -195,6 +196,38 @@ export function LiveAppShell() {
     queryFn: () => api<Detail>("/chats/" + chatId),
     enabled: !!chatId,
   });
+  // Waiting for you: listed on Home, counted in the sidebar and on the app icon.
+  const inbox = useQuery({
+    queryKey: ["inbox"],
+    queryFn: () => api<Inbox>("/inbox"),
+    enabled: !!bootstrap.data,
+    refetchInterval: () => (document.hidden ? false : 30000),
+  });
+  const waiting = inbox.data?.count ?? 0;
+  const badged = bootstrap.data?.settings["push.badge"] !== false;
+  useEffect(() => {
+    if (!inbox.data) return;
+    const icon = navigator as Navigator & {
+      setAppBadge?: (count: number) => Promise<void>;
+      clearAppBadge?: () => Promise<void>;
+    };
+    // Only installed apps with notifications allowed show it; elsewhere this does nothing.
+    const work =
+      badged && waiting > 0
+        ? icon.setAppBadge?.(waiting)
+        : icon.clearAppBadge?.();
+    void work?.catch(() => {});
+  }, [inbox.data, waiting, badged]);
+  // Opening a notes chat (from Home, the sidebar or a notification) counts as reading them.
+  const unreadNotes = inbox.data?.items.find(
+    (item) => item.kind === "notes" && !!chatId && item.chat_id === chatId,
+  )?.id;
+  useEffect(() => {
+    if (!unreadNotes) return;
+    void api(`/notes/${unreadNotes}/seen`, {})
+      .then(() => query.invalidateQueries({ queryKey: ["inbox"] }))
+      .catch(() => {});
+  }, [unreadNotes, query]);
   useEffect(() => {
     if (!routeHash.startsWith("#m-") || !detail.data) return;
     const frame = requestAnimationFrame(() =>
@@ -904,6 +937,7 @@ export function LiveAppShell() {
     <WorkspaceContext.Provider
       value={{
         chatPath: chatId ? `/c/${chatId}` : "/",
+        waiting,
         modelKey: current
           ? `${current.connection_id}/${current.model_id}`
           : undefined,
@@ -1069,16 +1103,7 @@ export function LiveAppShell() {
               }
             />
           ) : !chatId ? (
-            <EmptyState
-              composer={composer}
-              feed={
-                <HomeFeed
-                  onSettings={(pane) =>
-                    ui.set({ settings: true, settingsPane: pane })
-                  }
-                />
-              }
-            />
+            <EmptyState composer={composer} feed={<HomeFeed />} />
           ) : (
             <RoutineRuns.Provider value={routineUI.runIds}>
               <LiveThread

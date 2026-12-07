@@ -1310,6 +1310,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Waiting
+         * @description Everything waiting for the user, newest first: memory suggestions, form values to
+         *     review, and meeting notes not yet opened.
+         */
+        get: operations["waiting_api_inbox_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/notes": {
         parameters: {
             query?: never;
@@ -1325,6 +1346,26 @@ export interface paths {
         get: operations["listing_api_notes_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notes/{attachment_id}/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Seen
+         * @description The notes were opened or dismissed, so they stop waiting on Home.
+         */
+        post: operations["seen_api_notes__attachment_id__seen_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2692,6 +2733,44 @@ export interface components {
              */
             measurement_bytes: number;
         };
+        /** Inbox */
+        Inbox: {
+            /** Items */
+            items: components["schemas"]["InboxItem"][];
+            /** Count */
+            count: number;
+        };
+        /**
+         * InboxItem
+         * @description Something waiting for the user: a memory to save, form values to review, or meeting
+         *     notes to read.
+         */
+        InboxItem: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "memory" | "form" | "notes";
+            /** Id */
+            id: string;
+            /** Text */
+            text: string;
+            /** Chat Id */
+            chat_id?: string | null;
+            /** Chat Title */
+            chat_title?: string | null;
+            /** Message Id */
+            message_id?: string | null;
+            /**
+             * Values
+             * @default 0
+             */
+            values: number;
+            /** Failed */
+            failed?: string | null;
+            /** Created At */
+            created_at: string;
+        };
         /** LegacyImport */
         LegacyImport: {
             /** Imported */
@@ -2879,6 +2958,8 @@ export interface components {
             created_at: string;
             /** Updated At */
             updated_at: string;
+            /** Seen At */
+            seen_at?: string | null;
         };
         /** Memory */
         Memory: {
@@ -6622,6 +6703,26 @@ export interface operations {
             };
         };
     };
+    waiting_api_inbox_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Inbox"];
+                };
+            };
+        };
+    };
     listing_api_notes_get: {
         parameters: {
             query?: never;
@@ -6638,6 +6739,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MeetingNote"][];
+                };
+            };
+        };
+    };
+    seen_api_notes__attachment_id__seen_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attachment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

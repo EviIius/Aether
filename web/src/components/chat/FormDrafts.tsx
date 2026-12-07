@@ -71,6 +71,7 @@ function Draft({ draft, messageId }: { draft: FormDraft; messageId: string }) {
     } finally {
       setBusy(false);
       void query.invalidateQueries({ queryKey: ["form-drafts", messageId] });
+      void query.invalidateQueries({ queryKey: ["inbox"] });
     }
   };
   const set = (name: string, change: Partial<Row>) =>

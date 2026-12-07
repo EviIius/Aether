@@ -72,4 +72,6 @@ export type MemoryItem = components["schemas"]["Memory"];
 export type FormDraft = components["schemas"]["FormDraft"];
 export type FormDraftField = components["schemas"]["FormDraftField"];
 export type MeetingNote = components["schemas"]["MeetingNote"];
+export type Inbox = components["schemas"]["Inbox"];
+export type InboxItem = components["schemas"]["InboxItem"];
 export type RecordingRef = components["schemas"]["RecordingRef"];

@@ -154,6 +154,7 @@ async def test_a_test_notification_reaches_each_device_and_failures_say_why(
         "body": "Notifications work on this device.",
         "url": "/",
         "tag": "test",
+        "badge": 0,  # Nothing waiting: the count on the app icon clears.
     }
     devices = (await client.get("/api/push")).json()["devices"]
     assert devices[0]["last_sent_at"] and devices[0]["last_error"] is None

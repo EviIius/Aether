@@ -46,7 +46,9 @@ The theme: your documents, automation and your own corpus. Everything here runs 
 2. **The meeting pipeline.** The transcription side stays frozen; the notes are a read-only consumer. Jake approved this read-only version in December 2026 (AGENTS.md rule 3).
    - **Done (December 2026):** when a recording's transcript is ready, Aether writes detailed notes in a chat of their own, filed under Meeting notes, and notifies your phone; the notes download as Word. Turn it on in Settings › Routines. See SPEC §F12.
    - **Next:** a watched folder on the Mac feeding recordings in, and notes filed into the Library.
-3. **An inbox for approvals.** The home feed becomes the one place for everything waiting on you: memory suggestions, form drafts, notes to save, reminders to create, watch alerts. Phone notifications get Approve and Dismiss buttons.
+3. **An inbox for approvals.** The home feed becomes the one place for everything waiting on you.
+   - **Done (December 2026):** *Waiting for you* on Home: memory suggestions (Save, Don't save), form values to review (Review opens the card, Discard), and meeting notes that are ready or failed (Open, Dismiss), counted in the sidebar and on the app icon. A routine's memory suggestion asks on the phone, with Save and Don't save buttons where the device shows them (not on iPhone, where a tap opens the item); a long answer that drafted form values says it's ready for review. See SPEC §F13.
+   - **Next:** reminders and watch alerts as they arrive (items 5 and 6), and saving notes to the Library from here (item 4).
 4. **Your own corpus.**
    - *Save to Library* on any source, answer or routine result; routine results can file themselves into a collection ("Daily briefs").
    - *Add a site:* crawl a site you choose into a collection: same host only, robots.txt respected, rate-limited and size-capped, refreshed on a schedule. Uses the existing fetch, extract and embedding pipeline.

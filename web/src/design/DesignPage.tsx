@@ -4,7 +4,9 @@ import {
   answerFileStates,
   notesPreview,
   notesRequests,
+  waitingStates,
 } from "./AgentPreview";
+import { HomeFeed } from "@/components/app/HomeFeed";
 import { AnswerFiles } from "@/components/chat/AnswerFiles";
 import { RecordingReference } from "@/components/chat/RecordingReference";
 import { MeetingNotesGroup } from "@/components/settings/RoutinesPane";
@@ -327,6 +329,20 @@ export function DesignPage() {
         <div className="max-w-xl">
           <MeetingNotesGroup on onChange={() => {}} preview={notesPreview} />
         </div>
+      </section>
+      <section className="design-card mb-8" aria-label="Waiting for you states">
+        <h2 className="mb-2 text-lg font-medium">Waiting for you · Home</h2>
+        <p className="mb-4 text-sm text-fg-3">
+          Everything that needs you, handled in place or opened in its chat.
+        </p>
+        {waitingStates.map(([name, items, done]) => (
+          <div key={name} className="mb-6">
+            <p className="meta mb-1">{name}</p>
+            <HomeFeed
+              preview={{ routines: [], inbox: items, done, label: name }}
+            />
+          </div>
+        ))}
       </section>
       <section className="design-card mb-8" aria-label="Runtime error copy">
         <h2 className="mb-5 text-lg font-medium">

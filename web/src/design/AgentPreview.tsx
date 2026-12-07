@@ -11,6 +11,7 @@ import type { PushEnvironment } from "@/lib/push";
 import type {
   AgentStep,
   FormDraft,
+  InboxItem,
   MeetingNote,
   MemoryItem,
   Message,
@@ -290,6 +291,88 @@ export const notesPreview: MeetingNote[] = [
     created_at: "2026-12-05T09:20:00Z",
     updated_at: "2026-12-05T09:20:00Z",
   },
+];
+
+/** Waiting for you: one of each kind, newest first, as Home lists them. */
+const waiting = (
+  patch: Partial<InboxItem> & Pick<InboxItem, "kind" | "id" | "text">,
+): InboxItem => ({
+  chat_id: "design",
+  chat_title: "Synthetic taxes",
+  message_id: "design-answer",
+  values: 0,
+  failed: null,
+  created_at: "2026-12-06T16:00:00Z",
+  ...patch,
+});
+export const waitingStates: [string, InboxItem[], Record<string, string>?][] = [
+  [
+    "One of each: notes ready, form values, a memory",
+    [
+      waiting({
+        kind: "notes",
+        id: "design-notes",
+        text: "2026-12-06 15.04 Weekly sync",
+        chat_title: "Notes · Weekly sync",
+        message_id: null,
+      }),
+      waiting({
+        kind: "form",
+        id: "design-form",
+        text: "Invented 1040 (2026).pdf",
+        values: 23,
+      }),
+      waiting({
+        kind: "memory",
+        id: "design-memory",
+        text: "Files taxes jointly with a synthetic partner",
+      }),
+    ],
+  ],
+  [
+    "Notes that couldn't be written, with no chat to open",
+    [
+      waiting({
+        kind: "notes",
+        id: "design-failed",
+        text: "2026-12-05 09.00 Standup",
+        chat_id: null,
+        chat_title: null,
+        message_id: null,
+        failed: "Notes need a model that runs on this Mac.",
+      }),
+    ],
+  ],
+  [
+    "Just handled: what happened stays a moment",
+    [
+      waiting({
+        kind: "memory",
+        id: "design-saved",
+        text: "Prefers metric units",
+      }),
+      waiting({
+        kind: "form",
+        id: "design-discarded",
+        text: "Invented W-4.pdf",
+        values: 4,
+      }),
+    ],
+    {
+      "memory:design-saved": "Saved to your memory",
+      "form:design-discarded": "Values discarded",
+    },
+  ],
+  [
+    "Seven waiting: five shown, then Show all",
+    Array.from({ length: 7 }, (_, n) =>
+      waiting({
+        kind: "memory",
+        id: `design-many-${n}`,
+        text: `Synthetic preference number ${n + 1}`,
+      }),
+    ),
+  ],
 ];
 
 const designRoutines: Routine[] = [
@@ -692,11 +775,16 @@ export function AgentPreview() {
         />
       </div>
       <div className="mt-6 rounded-lg border border-line p-4">
-        <h3 className="mb-2 text-sm">New chat · since you were last here</h3>
+        <h3 className="mb-2 text-sm">
+          New chat · waiting for you, then since you were last here
+        </h3>
         <HomeFeed
-          onSettings={() => {}}
           now={Date.parse("2026-12-06T12:00:00Z")}
-          preview={{ routines: designRoutines, memory: [metric()] }}
+          preview={{
+            routines: designRoutines,
+            inbox: waitingStates[0]![1],
+            label: "New chat",
+          }}
         />
       </div>
       <div className="mt-6 rounded-lg border border-line p-4">

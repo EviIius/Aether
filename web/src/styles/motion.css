@@ -1101,6 +1101,24 @@ html[data-theme-reveal="circle"]::view-transition-new(root) {
     both;
 }
 
+/* Home · Waiting for you: rows settle in; a handled row's check pops before it goes. */
+@keyframes waiting-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--shift-sm));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.waiting-item {
+  animation: waiting-in var(--dur-med) var(--ease-out) both;
+}
+.waiting-item[data-state="done"] .waiting-icon svg {
+  animation: small-pop var(--dur-fast) var(--ease-pop);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

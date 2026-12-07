@@ -261,6 +261,8 @@ export function attachRun(
         void query.invalidateQueries({ queryKey: ["chat", chatId] });
         void query.invalidateQueries({ queryKey: ["chats"] });
         void query.invalidateQueries({ queryKey: ["models"] });
+        // An answer may have left something waiting for you (a memory, form values).
+        void query.invalidateQueries({ queryKey: ["inbox"] });
       }
       if (type === "chat.title")
         void query.invalidateQueries({ queryKey: ["chats"] });

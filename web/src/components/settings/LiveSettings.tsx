@@ -924,6 +924,10 @@ export function LiveSettingsPane({
         onNotesChange={(value) =>
           void update("/settings", { "push.notes": value }, "PATCH")
         }
+        badge={bootstrap?.settings["push.badge"] !== false}
+        onBadgeChange={(value) =>
+          void update("/settings", { "push.badge": value }, "PATCH")
+        }
       />
     );
   if (pane === "Connected apps")

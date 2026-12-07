@@ -50,6 +50,7 @@ export function MemoryApproval({
     } finally {
       setBusy(false);
       void query.invalidateQueries({ queryKey: ["memory"] });
+      void query.invalidateQueries({ queryKey: ["inbox"] });
     }
   };
   return (

@@ -10,14 +10,16 @@ import base64
 import json
 import logging
 import re
+from dataclasses import dataclass
 from time import monotonic
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlsplit
 
 from cryptography.hazmat.primitives import serialization
 from py_vapid import Vapid
 from pywebpush import WebPushException, webpush
 
+from . import inbox
 from .db import settings
 from .db.connections import now, uid
 from .db.core import Store
@@ -37,6 +39,17 @@ CONTACT = "mailto:aether@example.com"  # VAPID needs a contact; Apple refuses .l
 LONG_ANSWER = 20.0  # Seconds an answer must take before it's worth a notification.
 VISIBLE_FOR = 15 * 60  # A "showing Aether" report counts this long without a refresh.
 TTL = 6 * 3600  # A notification older than this isn't worth delivering.
+
+
+@dataclass(frozen=True)
+class Action:
+    """A notification button: its label, and the API call the service worker makes when it's
+    tapped (a same-site path under /api/)."""
+
+    name: str
+    title: str
+    method: Literal["POST", "DELETE"]
+    path: str
 
 
 def service(endpoint: str) -> str | None:
@@ -163,6 +176,7 @@ class Push:
         tag: str = "aether",
         only: str | None = None,
         quiet_if_watching: bool = True,
+        actions: list[Action] | None = None,
     ) -> tuple[int, list[str]]:
         vapid, _ = await self.key()
         rows = await self.store.rows(
@@ -171,7 +185,16 @@ class Push:
         )
         if only and not rows:
             raise AppError("not_found", "That device isn't set up for notifications.", 404)
-        payload = json.dumps({"title": title[:120], "body": body[:240], "url": url, "tag": tag})
+        content: dict[str, Any] = {"title": title[:120], "body": body[:240], "url": url, "tag": tag}
+        if actions:
+            # Buttons where the device shows them (Chrome); iPhone and Safari show none, so
+            # the notification's tap always opens the same item in Aether.
+            content["actions"] = [{"action": a.name, "title": a.title} for a in actions]
+            content["calls"] = {a.name: {"method": a.method, "path": a.path} for a in actions}
+        if (await settings.get(self.store)).get("push.badge", True) is not False:
+            # How many things wait for you, for the count on the app icon.
+            content["badge"] = await inbox.count(self.store)
+        payload = json.dumps(content)
         sent, failed = 0, []
         for row in rows:
             identifier, label = str(row["id"]), str(row["label"]) or "This device"
@@ -247,6 +270,17 @@ class Push:
                 "/c/" + message.chat_id,
                 f"notes-{notes}" if notes else f"routine-{routine}",
             )
+            if routine:
+                await self.suggested(message)
+            return
+        review = await self.review(message)
+        if review:
+            await self.send(
+                "Ready for your review",
+                review,
+                f"/c/{message.chat_id}#m-{message.id}",
+                "answer-" + message.chat_id,
+            )
             return
         await self.send(
             "Answer ready" if message.status == "complete" else "Answer failed",
@@ -254,6 +288,42 @@ class Push:
             "/c/" + message.chat_id,
             "answer-" + message.chat_id,
         )
+
+    async def review(self, message: Message) -> str:
+        """What an answer left for review on its form cards ("W-2.pdf · 12 values"), or ""."""
+        rows = await self.store.rows(
+            "SELECT a.filename,d.values_json FROM form_drafts d JOIN attachments a "
+            "ON a.id=d.attachment_id WHERE d.message_id=? AND d.status='pending' "
+            "ORDER BY d.created_at",
+            (message.id,),
+        )
+        if not rows:
+            return ""
+        values = sum(len(json.loads(str(r["values_json"]))) for r in rows)
+        first = str(rows[0]["filename"])
+        name = first if len(rows) == 1 else f"{first} and {len(rows) - 1} more"
+        return f"{name} · {values} {'value' if values == 1 else 'values'}"
+
+    async def suggested(self, message: Message) -> None:
+        """A routine runs while you're away, so each fact it suggests remembering asks on the
+        phone, with Save and Don't save where the device shows buttons."""
+        rows = await self.store.rows(
+            "SELECT id,text FROM memories WHERE message_id=? AND status='pending' "
+            "ORDER BY created_at",
+            (message.id,),
+        )
+        for row in rows:
+            identifier = str(row["id"])
+            await self.send(
+                "Save to your memory?",
+                str(row["text"]),
+                "/",
+                "memory-" + identifier,
+                actions=[
+                    Action("save", "Save", "POST", f"/api/memory/{identifier}/save"),
+                    Action("dismiss", "Don't save", "DELETE", f"/api/memory/{identifier}"),
+                ],
+            )
 
     def later(
         self,

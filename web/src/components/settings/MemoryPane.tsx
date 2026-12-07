@@ -169,6 +169,7 @@ export function MemoryPane({
     } finally {
       setBusy(false);
       void query.invalidateQueries({ queryKey: ["memory"] });
+      void query.invalidateQueries({ queryKey: ["inbox"] });
     }
   };
   const add = async (event: FormEvent) => {

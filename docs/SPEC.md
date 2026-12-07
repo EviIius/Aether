@@ -1544,7 +1544,7 @@ A long answer on a local model can take a minute or more. F7 lets Jake send a qu
 - **Not while you're looking.** The app reports whether it's on screen (`visibilitychange`, and a beacon on `pagehide`). A device that said it's showing Aether in the last 15 minutes isn't notified; the others are.
 - **Failures.** A 404 or 410 from the push service means the device dropped the subscription: it's removed. Anything else is kept on the device as "push service refused it (HTTP n)" or "couldn't reach the push service" and shown in Settings.
 - **Settings › Notifications.** *Turn on for this device* (asks for permission, subscribes, registers), *Turn off on this device*, the device list with Test and Remove, and the switch. On iPhone and iPad, web notifications only reach Home Screen apps, so Safari in a tab shows how to add Aether to the Home Screen instead. On a page that isn't HTTPS, it says to open the Tailscale address.
-- **Service worker.** `push` shows the notification (title, body, tag, the app icon); only a same-site path is ever opened. `notificationclick` focuses an open Aether window and asks it to open the chat, or opens a new one.
+- **Service worker.** `push` shows the notification (title, body, tag, the app icon) and sets the count on the app icon (`badge`, §F13); only a same-site path is ever opened. `notificationclick` focuses an open Aether window and asks it to open the chat, or opens a new one. A notification may carry up to two buttons (`actions`, with `calls`: POST or DELETE to a path under `/api/`, nothing else is accepted); pressing one makes that call, and opens the item if the call fails.
 - **Next.** Approvals (P2) use the same `send()`. "A transcript is ready" needs Jake's approval first: it would read transcription state (AGENTS.md rule 3).
 
 ## F8. Routines, built into chat (built December 2026)
@@ -1560,7 +1560,7 @@ There is no Routines page. A routine is a chat thread with a schedule (overhaul 
 - **API.** `GET /api/routines`, `PUT /api/chats/{id}/routine` (`{prompt, schedule, enabled}`; replaces an existing one), `PATCH /api/routines/{id}`, `DELETE /api/routines/{id}`, `POST /api/routines/{id}/run` (202, a `RunResponse`).
 - **Made by typing** (December 2026). When the chat's last message asks for a repeat ("every weekday at 7, brief me on…", "daily at 6pm: …", "on Mondays and Thursdays at 6:30pm …", "every morning …"), a bar above the composer offers *Repeat this? Weekdays · 7:00 AM · "Brief me on…"* with **Set up routine**, which opens the usual dialog with the days, time and prompt filled in. The parser (`parseSchedule` in `lib/routines.ts`) is deterministic, no model: a repeat word is required, a missing time means 7:00, "morning/afternoon/evening/night" mean 7:00/14:00/18:00/21:00, and what's left of the message is the prompt. An offer that was used or dismissed doesn't come back (per message, kept on the device); a chat that's already a routine gets none.
 - **Settings › Routines** lists every routine: its chat (a link), schedule, next run or Paused, whether it searches, and the prompt, with Run now, Pause/Resume and Remove (the chat stays).
-- **Home feed.** Under the new chat, *Since you were last here* lists routines that ran in the last 24 hours (Ran, Skipped, Didn't finish, Stopped, with the time; tap to open the chat) and how many memory suggestions are waiting (tap for Settings › Memory). Nothing to show, nothing drawn.
+- **Home feed.** Under the new chat, *Since you were last here* lists routines that ran in the last 24 hours (Ran, Skipped, Didn't finish, Stopped, with the time; tap to open the chat), below *Waiting for you* (§F13). Nothing to show, nothing drawn.
 - **Not yet.** The "file appeared in `~/Aether/Inbox`" trigger; trusted write tools; watches (P3).
 
 ## F9. Memory (built December 2026)
@@ -1575,7 +1575,8 @@ Short facts the user wants every chat to know: preferences, names, standing cont
 - **Settings › Memory.** *Waiting for you* (suggestions, with Save and Don't save) above *Remembered* (newest first, each with where it came from, inline *Edit* and *Remove*), then the two switches.
 - **Activity.** Each suggestion is a step under the answer (summary "Suggested a memory") and a write-tier line in Settings › Activity.
 - **API.** `GET /api/memory` (newest first, with `status`), `POST /api/memory` (`{text}`, 201, saved), `POST /api/memory/{id}/save`, `PATCH /api/memory/{id}` (`{text}`), `DELETE /api/memory/{id}` (204; also Don't save).
-- **Not yet.** "Forget that…" from a chat (remove it in Settings for now), a phone notification for a suggestion made by a routine, and memory for connected apps over MCP.
+- **Waiting for you.** Every waiting suggestion is also listed on Home with Save and Don't save, and a routine's suggestion asks on the phone (§F13).
+- **Not yet.** "Forget that…" from a chat (remove it in Settings for now), and memory for connected apps over MCP.
 
 ## F10. Forms and scanned documents (built December 2026)
 
@@ -1621,8 +1622,22 @@ When a recording's transcript is ready, Aether writes detailed notes in a chat o
 - **On screen.** The request shows a *Meeting notes from <recording>* chip with the recording's length, linking to the chat the recording was sent in. The notes download as Word from the answer's actions (§F11). Settings › Routines lists recent notes: Ready (opens the chat), Writing now…, or Couldn't write with the reason.
 - **Phone.** When the notes are done, a notification with the chat's title and the start of the notes (or that they couldn't be written).
 - **Restarts.** Notes that were being written when Aether stopped are recorded as failed ("Interrupted because Aether restarted.").
-- **API.** `GET /api/notes`: the last 20 notes that weren't skipped, newest first.
+- **API.** `GET /api/notes`: the last 20 notes that weren't skipped, newest first, with `seen_at`. `POST /api/notes/{recording}/seen` (204): opened or dismissed, so they stop waiting on Home (§F13).
 - **Not yet.** A watched folder that brings recordings in by itself; filing notes into the Library; notes for a recording you pick by hand (ask in its chat for now); very long recordings that don't fit the model's context window fail with the usual message.
+
+
+## F13. Waiting for you (built December 2026)
+
+One place for everything that needs Jake (roadmap P3.3). Each item is the live state of something that already exists, not a copy, so handling it anywhere (its chat, Settings or Home) takes it off the list.
+
+- **What waits.** A fact the model suggested remembering (§F9: *Save* or *Don't save*); values drafted for a form (§F10: *Review* opens the chat at that answer, `#m-<message>`, where the review card is; *Discard*); meeting notes that are ready (*Open*, *Dismiss*) or couldn't be written (the reason, *Open* if the chat exists, *Dismiss*) (§F12). Reminders and watch alerts join when those exist.
+- **Home.** Under the new chat, *Waiting for you* with a count, newest first, above *Since you were last here* (routines in the last day, §F8). Five rows, then *Show all N*. A handled row says what happened ("Saved to your memory", "Not saved", "Values discarded", "Dismissed") for a moment, then goes. On a phone the buttons sit under the words at full touch size. Nothing waiting, nothing drawn.
+- **Sidebar.** *Waiting for you* with the count, above Images, only while something waits; on the collapsed rail, the inbox icon with a small count. It opens Home.
+- **Notes are read by opening them.** Opening a notes chat from anywhere (Home, the sidebar, a notification) marks the notes seen. Migration 024 adds `meeting_notes.seen_at` and marks notes written before it as seen.
+- **The app icon.** The count shows on Aether's icon where the browser supports app badges (a Home Screen app on iPhone, an installed app on the Mac), set when the app opens and by every notification (`badge` in the payload). Settings › Notifications › *Count what's waiting for you* (`push.badge`, on by default) turns it off.
+- **Phone.** An answer that took long and left form values pending notifies *Ready for your review* ("W-2.pdf · 12 values"), opening the chat at that answer. A routine run that suggested remembering something also asks *Save to your memory?* with the fact, under *A routine runs* (`push.routines`). Where the device shows notification buttons (Chrome on the Mac, Android, Windows), that one has **Save** and **Don't save**: the service worker makes the same API call the app would, then updates the count; if the call fails, the item opens instead. iPhone and Safari show no buttons (WebKit doesn't support them), so a tap opens Home with the item. Form values are never approved from a notification. The service worker only calls this app's own `/api/` with POST or DELETE and only opens same-site paths (`service-worker.test.ts`).
+- **API.** `GET /api/inbox`: `{items, count}`, items newest first (at most 50; `count` includes any past that), each `{kind: memory|form|notes, id, text, chat_id, chat_title, message_id, values, failed, created_at}`. Acting uses the existing calls: `POST /api/memory/{id}/save`, `DELETE /api/memory/{id}`, `POST /api/forms/drafts/{id}/dismiss`, `POST /api/notes/{id}/seen`.
+- **Not yet.** Notes saved into the Library from here (with the corpus, P3.4); reminders and watch alerts; snoozing an item.
 
 ---
 

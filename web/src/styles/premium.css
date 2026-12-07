@@ -909,3 +909,153 @@ nav[aria-label="Workspace"] a[aria-current="page"] {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
+
+/* ---------- Home · Waiting for you ---------- */
+
+.waiting-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 0 4px;
+  text-transform: uppercase;
+}
+.waiting-count {
+  display: inline-grid;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 6px;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  text-transform: none;
+}
+.waiting-list {
+  overflow: clip;
+  border-radius: 14px;
+  background: var(--group-bg);
+  box-shadow:
+    0 0 0 1px var(--line),
+    var(--edge);
+}
+.waiting-list > li + li {
+  border-top: 1px solid var(--line);
+}
+.waiting-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-height: 68px;
+  padding: 12px 12px 12px 14px;
+}
+.waiting-icon {
+  display: grid;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--surface-2);
+  box-shadow: 0 0 0 1px var(--line);
+  color: var(--text-2);
+}
+.waiting-icon svg {
+  width: 17px;
+  height: 17px;
+}
+.waiting-item[data-state="failed"] .waiting-icon {
+  color: var(--danger);
+}
+.waiting-item[data-state="done"] .waiting-icon {
+  color: var(--brand);
+}
+.waiting-text {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 12rem;
+  flex-direction: column;
+  gap: 1px;
+}
+.waiting-kind {
+  color: var(--text-3);
+  font-size: 11.5px;
+  line-height: 16px;
+}
+.waiting-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  letter-spacing: -0.005em;
+  overflow-wrap: anywhere;
+}
+.waiting-detail {
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 17px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.waiting-item[data-state="done"] .waiting-title {
+  color: var(--text-2);
+}
+.waiting-actions {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  margin-left: auto;
+}
+.waiting-actions [data-slot="button"] {
+  min-height: 36px;
+}
+.waiting-more {
+  display: flex;
+  justify-content: center;
+  padding: 4px;
+}
+.waiting-more [data-slot="button"] {
+  min-height: 40px;
+  color: var(--text-2);
+}
+/* The sidebar's count on the collapsed rail. */
+.waiting-nav {
+  position: relative;
+}
+.waiting-dot {
+  position: absolute;
+  top: 4px;
+  right: 3px;
+  display: grid;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--brand-fill);
+  color: var(--on-brand-fill);
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+@media (max-width: 639px) {
+  /* On a phone the buttons sit under the words, at full touch size. */
+  .waiting-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+  .waiting-actions [data-slot="button"] {
+    min-height: 44px;
+  }
+}
