@@ -261,6 +261,26 @@ export function useSend({
         },
       );
       useFreshRows.getState().add(response.assistant_message.id);
+      // Switch to the new branch at once, as a send does: until the chat refetch lands
+      // (slow when the browser's connections are busy), the old answer would otherwise
+      // stay on screen next to the new one.
+      query.setQueryData<Detail>(["chat", message.chat_id], (previous) =>
+        previous
+          ? {
+              ...previous,
+              chat: {
+                ...previous.chat,
+                current_leaf_id: response.assistant_message.id,
+              },
+              messages: [
+                ...previous.messages.filter(
+                  (row) => row.id !== response.assistant_message.id,
+                ),
+                response.assistant_message,
+              ],
+            }
+          : previous,
+      );
       attachRun(
         response.run_id,
         message.chat_id,
