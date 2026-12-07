@@ -164,6 +164,7 @@ const draft = (patch: Partial<FormDraft> = {}): FormDraft => ({
       source: "the user's message",
       options: [],
       max_length: 40,
+      check: "",
     },
     {
       number: 2,
@@ -174,6 +175,7 @@ const draft = (patch: Partial<FormDraft> = {}): FormDraft => ({
       value: "Yes",
       source: "the user's message",
       options: [],
+      check: "",
     },
     {
       number: 3,
@@ -184,6 +186,7 @@ const draft = (patch: Partial<FormDraft> = {}): FormDraft => ({
       value: "Single",
       source: "synthetic-w2.png",
       options: ["Single", "Married filing jointly", "Head of household"],
+      check: "",
     },
     {
       number: 4,
@@ -195,6 +198,7 @@ const draft = (patch: Partial<FormDraft> = {}): FormDraft => ({
       source: "the user's message",
       options: ["1", "2"],
       option_labels: ["Yes", "No"],
+      check: "",
     },
     {
       number: 5,
@@ -205,6 +209,8 @@ const draft = (patch: Partial<FormDraft> = {}): FormDraft => ({
       value: "54,321.09",
       source: "synthetic-w2.png, box 1",
       options: [],
+      // The checks that don't trust the model: the photo's text says 54,312.09.
+      check: "not found in synthetic-w2.png",
     },
   ],
   ...patch,

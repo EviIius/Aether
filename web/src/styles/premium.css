@@ -699,6 +699,24 @@ nav[aria-label="Workspace"] a[aria-current="page"] {
   color: var(--text-3);
   overflow-wrap: anywhere;
 }
+.form-draft-check {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--warning);
+  overflow-wrap: anywhere;
+}
+.form-draft-check svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+}
+.form-draft-field[data-check] .form-draft-input {
+  border-color: color-mix(in srgb, var(--warning) 55%, var(--line-input));
+}
 .form-draft-input {
   flex: none;
   width: min(46%, 260px);

@@ -86,17 +86,22 @@ def agent_script(
     if mode == "form" and done == 1:
         # Fill the fields form_fields numbered: a name, a checkbox and a choice.
         numbers = dict(re.findall(r"(?m)^(\d+)\. \[\w+\] (.+?) \(page", tool_text))
-        wanted = {
+        wanted: dict[str, str | tuple[str, str]] = {
             "Full name": "Avery Synthetic",
             "Agree to terms": "yes",
             "Filing status": "Single",
             "Did you have a foreign account?": "No",  # The words beside option 2.
+            # Two values the host's checks should mark: digits swapped, and one short.
+            "Wages, tips, other compensation": ("54,321.09", "synthetic-w2.txt, box 1"),
+            "Employer identification number (EIN)": ("12-345678", "synthetic-w2.txt, box b"),
         }
-        values = [
-            {"field": int(n), "value": wanted[label], "source": "the user's message"}
-            for n, label in numbers.items()
-            if label in wanted
-        ]
+        values = []
+        for n, label in numbers.items():
+            entry = wanted.get(label)
+            if entry is None:
+                continue
+            value, source = entry if isinstance(entry, tuple) else (entry, "the user's message")
+            values.append({"field": int(n), "value": value, "source": source})
         return call("fill_form", {"values": values or [{"field": 999, "value": "x"}]}), ""
     if mode == "formweb" and done == 1:
         return call("web_search", {"query": "synthetic filing rules"}), ""

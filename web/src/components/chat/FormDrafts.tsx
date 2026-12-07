@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ClipboardPen, Download } from "lucide-react";
+import { Check, ClipboardPen, Download, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -58,6 +58,10 @@ function Draft({ draft, messageId }: { draft: FormDraft; messageId: string }) {
   );
   const [busy, setBusy] = useState(false);
   const kept = draft.fields.filter((f) => rows[f.name]?.keep);
+  // A mark is about the drafted value: once it's edited, the value is the user's own.
+  const marked = draft.fields.filter(
+    (f) => f.check && rows[f.name]?.value === f.value,
+  ).length;
   const act = async (work: () => Promise<unknown>) => {
     setBusy(true);
     try {
@@ -127,6 +131,8 @@ function Draft({ draft, messageId }: { draft: FormDraft; messageId: string }) {
             Review before filling {draft.filename}
           </span>
           <span className="inset-row-hint">
+            {marked > 0 &&
+              `${marked} ${marked === 1 ? "value is" : "values are"} marked to check. `}
             Untick or edit anything. Saving fills a copy; the original stays as
             it is and nothing is submitted.
           </span>
@@ -183,8 +189,15 @@ function FieldRow({
 }) {
   const id = `form-field-${field.number}-${field.name.replace(/\W+/g, "-")}`;
   const options = field.options ?? [];
+  // Shown until the value is edited: the checks were about what the model drafted.
+  const check = field.check && row.value === field.value ? field.check : "";
+  const described = check ? `${id}-check` : undefined;
   return (
-    <li className="form-draft-field" data-kept={row.keep || undefined}>
+    <li
+      className="form-draft-field"
+      data-kept={row.keep || undefined}
+      data-check={check ? "" : undefined}
+    >
       <input
         type="checkbox"
         className="form-draft-keep"
@@ -200,10 +213,17 @@ function FieldRow({
           Field {field.number} · page {field.page}
           {field.source ? ` · from ${field.source}` : ""}
         </span>
+        {check && (
+          <span id={described} className="form-draft-check">
+            <TriangleAlert aria-hidden />
+            Check: {check}
+          </span>
+        )}
       </span>
       {field.kind === "checkbox" ? (
         <Switch
           id={id}
+          aria-describedby={described}
           checked={row.value === "Yes"}
           disabled={!row.keep}
           onCheckedChange={(checked) =>
@@ -213,6 +233,7 @@ function FieldRow({
       ) : field.kind === "text" ? (
         <Input
           id={id}
+          aria-describedby={described}
           value={row.value}
           maxLength={field.max_length ?? 2000}
           disabled={!row.keep}
@@ -222,6 +243,7 @@ function FieldRow({
       ) : (
         <select
           id={id}
+          aria-describedby={described}
           value={row.value}
           disabled={!row.keep}
           onChange={(e) => onChange({ value: e.target.value })}

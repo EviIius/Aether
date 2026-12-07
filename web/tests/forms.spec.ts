@@ -92,6 +92,14 @@ for (const width of [390, 1280])
         "Discarded the drafted values for synthetic-form.pdf.",
       );
       await expect(agent).toContainText("Drafted form values · 2.1 s");
+      // A value the host's checks marked: said on the card and on its field.
+      const wages = pending.getByLabel("Wages, tips, other compensation", {
+        exact: true,
+      });
+      await expect(wages).toHaveAccessibleDescription(
+        "Check: not found in synthetic-w2.png",
+      );
+      await expect(pending).toContainText("1 value is marked to check.");
       await pending.scrollIntoViewIfNeeded();
       await pending.screenshot({
         animations: "disabled",
@@ -105,4 +113,8 @@ for (const width of [390, 1280])
         ["serious", "critical"].includes(v.impact ?? ""),
       );
       expect(violations).toEqual([]);
+      // Once edited, the value is the user's own and the mark goes.
+      await wages.fill("54,312.09");
+      await expect(wages).not.toHaveAttribute("aria-describedby");
+      await expect(pending).not.toContainText("marked to check");
     });

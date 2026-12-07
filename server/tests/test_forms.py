@@ -22,8 +22,9 @@ from pypdf.generic import (
 )
 
 from app.errors import AppError
-from app.forms import fields
+from app.forms import checks, fields
 from app.forms.service import Forms
+from app.providers.base import ProviderMessage
 from tests.test_agent import model_calls
 from tests.test_chat import chat_app, finish  # noqa: F401
 
@@ -289,6 +290,87 @@ def test_an_option_can_be_named_by_its_printed_words(tmp_path: Path) -> None:
     assert (found["c1_3"]["/V"], found["c1_4"]["/V"], found["c1_6"]["/V"]) == ("/2", "/Yes", "CO")
 
 
+def text_form(path: Path, labels: list[str]) -> Path:
+    """An invented form of text fields named f1_01, f1_02, … with these tooltips."""
+    writer = PdfWriter()
+    page = writer.add_blank_page(612, 792)
+    widgets = [
+        writer._add_object(
+            DictionaryObject(
+                {
+                    NameObject("/Type"): NameObject("/Annot"),
+                    NameObject("/Subtype"): NameObject("/Widget"),
+                    NameObject("/FT"): NameObject("/Tx"),
+                    NameObject("/T"): TextStringObject(f"f1_{n:02}"),
+                    NameObject("/TU"): TextStringObject(label),
+                    NameObject("/Rect"): ArrayObject(
+                        [FloatObject(v) for v in (72, 700 - 30 * n, 400, 718 - 30 * n)]
+                    ),
+                }
+            )
+        )
+        for n, label in enumerate(labels, 1)
+    ]
+    page[NameObject("/Annots")] = ArrayObject(widgets)
+    writer.root_object[NameObject("/AcroForm")] = writer._add_object(
+        DictionaryObject({NameObject("/Fields"): ArrayObject(widgets)})
+    )
+    with path.open("wb") as output:
+        writer.write(output)
+    return path
+
+
+def test_checks_mark_values_worth_a_second_look() -> None:
+    known = checks.given(
+        [
+            ProviderMessage(
+                "user",
+                '<file name="w2.pdf">Box 1 Wages 54,321.09\nBox b EIN 12-3456789\n'
+                'SSN XXX-XX-4321</file>\n<file name="1099.pdf">Interest 312.45</file>\n'
+                "My ZIP is 80202, email avery@example.org",
+            ),
+            ProviderMessage("assistant", "Box 1 might be 99,999.99"),  # Not a source.
+        ],
+        ["Lives at 1234 Synthetic Lane"],
+    )
+
+    def field(label: str, kind: str = "text") -> fields.FormField:
+        return fields.FormField(1, "f1_01", label, kind, 1)
+
+    wages = "Wages, tips, other compensation"
+    for item, value, source, reason in [
+        (field(wages), "54321.09", "w2.pdf, box 1", ""),  # The same amount, written plainly.
+        (field(wages), "$54,312.09", "w2.pdf, box 1", "not found in w2.pdf"),
+        (field(wages), "99,999.99", "w2.pdf", "not found in w2.pdf"),
+        (field(wages), "about 54k", "w2.pdf", "not a plain amount"),
+        (field(wages), "54,321.09", "", "no source given"),
+        (field("Social security wages"), "54,321.09", "w2", ""),  # An amount, not an SSN.
+        (field("Employer identification number (EIN)"), "12-345678", "w2", "an EIN has 9 digits"),
+        (field("Your social security number"), "987-65-4321", "w2.pdf", "not found in w2.pdf"),
+        (field("Interest income"), "312.45", "w2.pdf", "found in 1099.pdf, not in w2.pdf"),
+        (field("ZIP code"), "8020", "the user's message", "a ZIP code has 5 digits, or 5 and 4"),
+        (field("City, state, and ZIP code"), "Denver, CO 80202", "the user's message", ""),
+        (field("Email"), "avery@example", "the user's message", "not an email address"),
+        (field("Street address"), "1234 Synthetic Lane", "memory", ""),
+        (
+            field("Total income"),
+            "54,633.54",
+            "calculated: wages plus interest",
+            "worked out, not copied: check the arithmetic",
+        ),
+        (
+            field("Payer's phone"),
+            "555-0100-77",
+            "the user's message",
+            "not found in the files or messages it was drafted from",
+        ),
+        (field("Number of dependents"), "2", "the user's message", ""),  # Too short to look for.
+        (field("Date of birth"), "04/05/1990", "the user's message", ""),  # Dates aren't.
+        (field("Agree to terms", "checkbox"), "Yes", "", "no source given"),
+    ]:
+        assert checks.check(item, value, source, known) == reason, (item.label, value)
+
+
 def test_fill_writes_a_new_copy_and_leaves_the_original(tmp_path: Path) -> None:
     source = synthetic_form(tmp_path / "form.pdf")
     before = source.read_bytes()
@@ -472,6 +554,43 @@ async def test_the_model_sees_printed_words_and_drafts_an_option_by_them(
         json={"values": [{"name": "c1_3", "value": "2"}]},
     )
     assert (saved.json()["status"], saved.json()["filled"]) == ("saved", 1)
+
+
+async def test_the_card_marks_values_to_check(
+    chat_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    app, client, runtime = chat_app
+    labels = ["Wages, tips, other compensation", "Employer identification number (EIN)"]
+    form = await upload(client, text_form(tmp_path / "form.pdf", labels), "Invented wages.pdf")
+    w2 = tmp_path / "synthetic-w2.txt"
+    w2.write_text("Invented W-2\nBox 1 wages: 54,312.09\nBox b EIN: 12-3456789\n")
+    document = await upload(client, w2, "synthetic-w2.txt")
+    conn = (await client.get("/api/connections")).json()[0]["id"]
+    chat = (
+        await client.post(
+            "/api/chats",
+            json={"connection_id": conn, "model_id": "fake-tools", "web_enabled": False},
+        )
+    ).json()
+    response = await client.post(
+        f"/api/chats/{chat['id']}/messages",
+        json={
+            "content": "#agent:form Fill it from my W-2.",
+            "attachment_ids": [form["id"], document["id"]],
+        },
+    )
+    run = await finish(app, response.json())
+    drafts = (await client.get(f"/api/forms/drafts?message_id={run.message.id}")).json()
+    assert [(f["label"], f["value"], f["check"]) for f in drafts[0]["fields"]] == [
+        (labels[0], "54,321.09", "not found in synthetic-w2.txt"),  # The W-2 says 54,312.09.
+        (labels[1], "12-345678", "an EIN has 9 digits"),
+    ]
+    tool_text = [m for m in model_calls(runtime)[-1]["messages"] if m["role"] == "tool"]
+    assert (
+        "Marked for a second look on the card: 1 (Wages, tips, other compensation): not found "
+        "in synthetic-w2.txt; 2 (Employer identification number (EIN)): an EIN has 9 digits."
+    ) in tool_text[1]["content"]
 
 
 async def test_reading_a_form_closes_the_web_for_the_answer(

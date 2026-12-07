@@ -22,6 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .. import memory
 from ..errors import AppError
+from ..forms import checks as form_checks
 from ..forms import fields as form_fields_module
 from ..forms import service as forms_service
 from ..library.retrieve import retrieve
@@ -781,6 +782,7 @@ async def fill_form(agent: AgentRun, args: FillFormArgs) -> Outcome:
     by_number = {item.number: item for item in items}
     proposed: dict[int, FormDraftField] = {}
     problems: list[str] = []
+    known = form_checks.given(agent.context.messages, agent.context.memory)
     for given in args.values:
         item = by_number.get(given.field)
         value = given.value.strip()
@@ -810,6 +812,7 @@ async def fill_form(agent: AgentRun, args: FillFormArgs) -> Outcome:
             options=item.options,
             option_labels=item.option_labels[: len(item.options)],
             max_length=item.max_length,
+            check=form_checks.check(item, shown, given.source, known),
         )
     if not proposed:
         return Outcome(
@@ -832,6 +835,13 @@ async def fill_form(agent: AgentRun, args: FillFormArgs) -> Outcome:
         "changes any, and taps Save filled copy. Tell them that in a sentence, and name any "
         "field you left empty because you weren't sure."
     )
+    flagged = [f for f in draft.fields if f.check]
+    if flagged:
+        text += (
+            " Marked for a second look on the card: "
+            + "; ".join(f"{f.number} ({f.label}): {f.check}" for f in flagged[:20])
+            + ". Say which, and why, in a sentence."
+        )
     if problems:
         text += " Not drafted: " + "; ".join(problems[:20]) + "."
     return Outcome(text, detail="Waiting for you", label=form["filename"])

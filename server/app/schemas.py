@@ -1128,6 +1128,9 @@ class FormDraftField(BaseModel):
     # The words printed beside each option on the form ("Yes" for option "1"); "" if none.
     option_labels: list[str] = Field(default_factory=list)
     max_length: int | None = None
+    # A reason to look at the value again, from checks that don't trust the model
+    # (forms/checks.py): "not found in w2.pdf", "an SSN has 9 digits"; "" when none.
+    check: str = ""
 
 
 class FormDraft(BaseModel):

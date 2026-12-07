@@ -2475,6 +2475,11 @@ export interface components {
             option_labels?: string[];
             /** Max Length */
             max_length?: number | null;
+            /**
+             * Check
+             * @default
+             */
+            check: string;
         };
         /**
          * FormSave
