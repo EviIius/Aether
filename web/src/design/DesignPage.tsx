@@ -7,6 +7,7 @@ import {
   waitingStates,
 } from "./AgentPreview";
 import { HomeFeed } from "@/components/app/HomeFeed";
+import { notesSample } from "./notesSample";
 import { AnswerFiles } from "@/components/chat/AnswerFiles";
 import { RecordingReference } from "@/components/chat/RecordingReference";
 import { MeetingNotesGroup } from "@/components/settings/RoutinesPane";
@@ -544,6 +545,16 @@ export function DesignPage() {
           <FixtureChatSettings />
         </div>
       </section>
+      <section aria-labelledby="notes-template" className="design-card mb-8">
+        <h2 id="notes-template" className="mb-1 text-lg font-medium">
+          Notes template · callouts and drafted flows
+        </h2>
+        <p className="mb-4 text-sm text-fg-3">
+          How notes read in the chat; the Word download draws the same flows as
+          shapes. Drawn on request, so the rest of this page stays light.
+        </p>
+        <NotesSample />
+      </section>
       <section aria-labelledby="markdown-safety" className="design-card mb-8">
         <h2 id="markdown-safety" className="mb-4 text-lg font-medium">
           Markdown safety
@@ -719,5 +730,28 @@ function ReviewStates() {
         />
       </div>
     </section>
+  );
+}
+
+/** The invented notes, drawn only when asked for: five figures and three tables. */
+function NotesSample() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button
+        variant="outline"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        {open ? "Hide the sample notes" : "Show the sample notes"}
+      </Button>
+      {open && (
+        <div className="mt-4">
+          <Suspense fallback={<p>Loading example…</p>}>
+            <Markdown text={notesSample} />
+          </Suspense>
+        </div>
+      )}
+    </>
   );
 }

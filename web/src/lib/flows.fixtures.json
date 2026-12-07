@@ -1,0 +1,339 @@
+[
+  {
+    "name": "steps with labels, colors and a note",
+    "source": "type: steps\ntitle: How a request is handled\ncaption: From intake to filing\n- Intake (blue): the form arrives by email\n- Review (green): two people check it\n- Filed: stored and closed (grey)\nnote: Takes about a week",
+    "expect": {
+      "kind": "steps",
+      "title": "How a request is handled",
+      "caption": "From intake to filing",
+      "sections": [
+        {
+          "name": "",
+          "color": "",
+          "items": [
+            {
+              "text": "the form arrives by email",
+              "label": "Intake",
+              "color": "blue",
+              "period": "",
+              "lane": ""
+            },
+            {
+              "text": "two people check it",
+              "label": "Review",
+              "color": "green",
+              "period": "",
+              "lane": ""
+            },
+            {
+              "text": "stored and closed",
+              "label": "Filed",
+              "color": "grey",
+              "period": "",
+              "lane": ""
+            }
+          ]
+        }
+      ],
+      "notes": ["Takes about a week"],
+      "top": "",
+      "bottom": "",
+      "center": "",
+      "lanes": []
+    }
+  },
+  {
+    "name": "compare rows open with a named line",
+    "source": "type: compare\ntitle: Sign-ups, now and planned\nToday (red):\n- Paper form at the shed\n- Typed into the sheet\nPlanned (green):\n- Online form\nnote: Result: fewer errors\nnote: Casey owns the form",
+    "expect": {
+      "kind": "compare",
+      "title": "Sign-ups, now and planned",
+      "caption": "",
+      "sections": [
+        {
+          "name": "Today",
+          "color": "red",
+          "items": [
+            {
+              "text": "Paper form at the shed",
+              "label": "",
+              "color": "",
+              "period": "",
+              "lane": ""
+            },
+            {
+              "text": "Typed into the sheet",
+              "label": "",
+              "color": "",
+              "period": "",
+              "lane": ""
+            }
+          ]
+        },
+        {
+          "name": "Planned",
+          "color": "green",
+          "items": [
+            {
+              "text": "Online form",
+              "label": "",
+              "color": "",
+              "period": "",
+              "lane": ""
+            }
+          ]
+        }
+      ],
+      "notes": ["Result: fewer errors", "Casey owns the form"],
+      "top": "",
+      "bottom": "",
+      "center": "",
+      "lanes": []
+    }
+  },
+  {
+    "name": "timeline with declared lanes and one new lane",
+    "source": "type: timeline\ntitle: What happens when\nlanes: Money (red), People (green)\n- Dec 2026 | Money | Draft budget: shared\n- Jan 2027 | People | Volunteer form live\n- Mar 2027 | Planning | Grant decision (amber)",
+    "expect": {
+      "kind": "timeline",
+      "title": "What happens when",
+      "caption": "",
+      "sections": [
+        {
+          "name": "",
+          "color": "",
+          "items": [
+            {
+              "text": "Draft budget: shared",
+              "label": "",
+              "color": "",
+              "period": "Dec 2026",
+              "lane": "Money"
+            },
+            {
+              "text": "Volunteer form live",
+              "label": "",
+              "color": "",
+              "period": "Jan 2027",
+              "lane": "People"
+            },
+            {
+              "text": "Grant decision",
+              "label": "",
+              "color": "amber",
+              "period": "Mar 2027",
+              "lane": "Planning"
+            }
+          ]
+        }
+      ],
+      "notes": [],
+      "top": "",
+      "bottom": "",
+      "center": "",
+      "lanes": [
+        { "name": "Money", "color": "red", "items": [] },
+        { "name": "People", "color": "green", "items": [] },
+        { "name": "Planning", "color": "", "items": [] }
+      ]
+    }
+  },
+  {
+    "name": "a timeline is recognised by its bars without a type line",
+    "source": "- 2025 | Qlik retired\n- 2026 | Cognos retired",
+    "expect": {
+      "kind": "timeline",
+      "title": "",
+      "caption": "",
+      "sections": [
+        {
+          "name": "",
+          "color": "",
+          "items": [
+            {
+              "text": "Qlik retired",
+              "label": "",
+              "color": "",
+              "period": "2025",
+              "lane": ""
+            },
+            {
+              "text": "Cognos retired",
+              "label": "",
+              "color": "",
+              "period": "2026",
+              "lane": ""
+            }
+          ]
+        }
+      ],
+      "notes": [],
+      "top": "",
+      "bottom": "",
+      "center": "",
+      "lanes": [{ "name": "", "color": "", "items": [] }]
+    }
+  },
+  {
+    "name": "groups with a top and bottom box",
+    "source": "type: groups\ntop: Garden committee\nMoney (blue):\n- Budget and fees\nPeople (green):\n- Volunteer rota\n- Sign-up form\nbottom: The sheet is the record",
+    "expect": {
+      "kind": "groups",
+      "title": "",
+      "caption": "",
+      "sections": [
+        {
+          "name": "Money",
+          "color": "blue",
+          "items": [
+            {
+              "text": "Budget and fees",
+              "label": "",
+              "color": "",
+              "period": "",
+              "lane": ""
+            }
+          ]
+        },
+        {
+          "name": "People",
+          "color": "green",
+          "items": [
+            {
+              "text": "Volunteer rota",
+              "label": "",
+              "color": "",
+              "period": "",
+              "lane": ""
+            },
+            {
+              "text": "Sign-up form",
+              "label": "",
+              "color": "",
+              "period": "",
+              "lane": ""
+            }
+          ]
+        }
+      ],
+      "notes": [],
+      "top": "Garden committee",
+      "bottom": "The sheet is the record",
+      "center": "",
+      "lanes": []
+    }
+  },
+  {
+    "name": "a hub is recognised by its center",
+    "source": "center: Shared spreadsheet\n- Treasurer: fees\n* Volunteers: rota",
+    "expect": {
+      "kind": "hub",
+      "title": "",
+      "caption": "",
+      "sections": [
+        {
+          "name": "",
+          "color": "",
+          "items": [
+            {
+              "text": "fees",
+              "label": "Treasurer",
+              "color": "",
+              "period": "",
+              "lane": ""
+            },
+            {
+              "text": "rota",
+              "label": "Volunteers",
+              "color": "",
+              "period": "",
+              "lane": ""
+            }
+          ]
+        }
+      ],
+      "notes": [],
+      "top": "",
+      "bottom": "",
+      "center": "Shared spreadsheet",
+      "lanes": []
+    }
+  },
+  {
+    "name": "steps split into sections become one row labelled by section",
+    "source": "type: steps\nPlan (purple):\n- Draft the budget\nDo:\n- Vote on fees",
+    "expect": {
+      "kind": "steps",
+      "title": "",
+      "caption": "",
+      "sections": [
+        {
+          "name": "",
+          "color": "",
+          "items": [
+            {
+              "text": "Draft the budget",
+              "label": "Plan",
+              "color": "purple",
+              "period": "",
+              "lane": ""
+            },
+            {
+              "text": "Vote on fees",
+              "label": "Do",
+              "color": "",
+              "period": "",
+              "lane": ""
+            }
+          ]
+        }
+      ],
+      "notes": [],
+      "top": "",
+      "bottom": "",
+      "center": "",
+      "lanes": []
+    }
+  },
+  {
+    "name": "loose lines are kept as items, long labels stay text",
+    "source": "1. First, the form arrives\nThen a check by someone who knows the whole process well: it takes a day",
+    "expect": {
+      "kind": "steps",
+      "title": "",
+      "caption": "",
+      "sections": [
+        {
+          "name": "",
+          "color": "",
+          "items": [
+            {
+              "text": "First, the form arrives",
+              "label": "",
+              "color": "",
+              "period": "",
+              "lane": ""
+            },
+            {
+              "text": "Then a check by someone who knows the whole process well: it takes a day",
+              "label": "",
+              "color": "",
+              "period": "",
+              "lane": ""
+            }
+          ]
+        }
+      ],
+      "notes": [],
+      "top": "",
+      "bottom": "",
+      "center": "",
+      "lanes": []
+    }
+  },
+  {
+    "name": "nothing to draw",
+    "source": "type: steps\ntitle: Empty\n\n",
+    "expect": null
+  }
+]

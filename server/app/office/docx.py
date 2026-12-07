@@ -1,17 +1,27 @@
 """Write a Word document (.docx) from Markdown, with no dependencies.
 
 The package is what Word, Pages, LibreOffice and Google Docs all open: the document, its
-styles, list numbering, settings, link relationships and document properties. Styles are
-real Word styles, so headings show in Word's navigation pane and the document keeps one calm
-look: Aptos 11 pt, generous spacing, near-black headings, light rules and table lines.
+styles, list numbering, settings, footer, link relationships and document properties.
+
+The look is Jake's notes template (December 2026), for every Word file Aether makes: Calibri
+11 pt; a navy title over a blue subtitle with a blue rule; navy and blue headings; tables with
+a navy header row; boxed callouts (`> [!NOTE] Title`) in amber, red, blue or green; drafted
+flows (```flow blocks) drawn as native Word shapes with "Figure N." captions; and a footer
+with the page number. Notes ("# Detailed notes: <meeting>") get the template's title
+("Detailed Notes"), a contents line and "— detailed notes —" in the footer.
+
+Styles are real Word styles, so headings show in Word's navigation pane.
 """
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
 
+from . import flows
 from .markdown import (
     Block,
+    Callout,
     Code,
     Heading,
     ListBlock,
@@ -21,6 +31,7 @@ from .markdown import (
     Table,
     first_heading,
     parse,
+    plain,
 )
 from .package import (
     APP,
@@ -38,16 +49,42 @@ from .package import (
 
 W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+WP = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
+A = "http://schemas.openxmlformats.org/drawingml/2006/main"
+WPS = "http://schemas.microsoft.com/office/word/2010/wordprocessingShape"
+WPG = "http://schemas.microsoft.com/office/word/2010/wordprocessingGroup"
 WORD = f"{OPEN_XML}.wordprocessingml"
 MIME = f"{WORD}.document"
 
-FONT = "Aptos"
+FONT = "Calibri"
 MONO = "Consolas"
 TEXT_WIDTH = 9360  # Twips: 6.5 inches between 1-inch margins on US Letter.
 BULLETS = ["•", "◦", "▪"]
 ORDERED = ["decimal", "lowerLetter", "lowerRoman"]
-LINE = "D5DAE1"  # Table lines and rules.
+NAVY, BLUE, GREY_TEXT = "1F3864", "2E75B6", "595959"
+LINE = "BFBFBF"  # Table lines.
 TEXT_STYLE = chr(0xFE0E)
+EMU = 12700  # Per point.
+NOTES = re.compile(r"^\s*detailed\s+notes\s*(?:[:—–-]\s*(.*))?$", re.I)
+
+# Fill, border, solid (headers), dark words: the template's figure palette.
+TONES = {
+    "blue": ("DEEAF6", "2E75B6", "2E75B6", NAVY),
+    "green": ("E2EFDA", "548235", "548235", "375623"),
+    "purple": ("E4DFEC", "7030A0", "7030A0", "4B1F6F"),
+    "amber": ("FFF2CC", "BF9000", "7F6000", "7F6000"),
+    "red": ("FBE4E4", "C00000", "C00000", "C00000"),
+    "grey": ("F2F2F2", "7F7F7F", "595959", "404040"),
+    "navy": ("DEEAF6", NAVY, NAVY, NAVY),
+}
+# Callouts: fill, border, title.
+CALLOUTS = {
+    "note": ("FFF2CC", "BF8F00", "7F6000"),
+    "warning": ("FBE4E4", "C00000", "C00000"),
+    "caution": ("FBE4E4", "C00000", "C00000"),
+    "important": ("DEEAF6", BLUE, NAVY),
+    "tip": ("E2EFDA", "548235", "375623"),
+}
 
 
 class Writer:
@@ -56,13 +93,20 @@ class Writer:
         # Each run of numbered items gets its own list (numId 2, 3, …) so numbering restarts
         # where Markdown's would: numId -> (level, first number). numId 1 is every bullet.
         self.starts: dict[int, tuple[int, int]] = {}
+        self.figures = 0
+        self.ids = 0  # Drawing ids, unique in the document.
+        self.shift = 0  # How far section headings move up: "##" sections become Heading 1.
+
+    def next_id(self) -> int:
+        self.ids += 1
+        return self.ids
 
     def link_id(self, url: str) -> str:
         if url not in self.links:
             self.links[url] = f"rIdL{len(self.links) + 1}"
         return self.links[url]
 
-    def runs(self, runs: list[Run]) -> str:
+    def runs(self, runs: list[Run], extra: str = "") -> str:
         out = []
         for run in runs:
             props = ""
@@ -76,6 +120,7 @@ class Writer:
                 props += "<w:i/><w:iCs/>"
             if run.strike:
                 props += "<w:strike/>"
+            props += extra
             pieces = []
             for i, line in enumerate(run.text.split("\n")):
                 if i:
@@ -92,23 +137,32 @@ class Writer:
             out.append(body)
         return "".join(out)
 
-    def paragraph(self, runs: list[Run], style: str = "", props: str = "") -> str:
+    def paragraph(self, runs: list[Run], style: str = "", props: str = "", extra: str = "") -> str:
         named = f'<w:pStyle w:val="{style}"/>' if style else ""
         settings = f"<w:pPr>{named}{props}</w:pPr>" if named or props else ""
-        return f"<w:p>{settings}{self.runs(runs)}</w:p>"
+        return f"<w:p>{settings}{self.runs(runs, extra)}</w:p>"
 
-    def block(self, block: Block, title: bool = False) -> str:
+    def heading_style(self, level: int) -> str:
+        return f"Heading{max(1, min(level - self.shift, 4))}"
+
+    def block(self, block: Block, small: bool = False) -> str:
         if isinstance(block, Heading):
-            if title:
-                return self.paragraph(block.runs, "Title")
-            return self.paragraph(block.runs, f"Heading{min(block.level, 4)}")
+            return self.paragraph(block.runs, self.heading_style(block.level))
         if isinstance(block, Paragraph):
-            return self.paragraph(block.runs, "Quote" if block.quote else "")
+            if block.quote:
+                return self.paragraph(block.runs, "Quote")
+            return self.paragraph(block.runs, "CalloutText" if small else "")
         if isinstance(block, ListBlock):
             return self.bullets(block)
         if isinstance(block, Table):
             return self.table(block)
+        if isinstance(block, Callout):
+            return self.callout(block)
         if isinstance(block, Code):
+            if block.language.lower() == "flow":
+                flow = flows.parse(block.text)
+                if flow is not None:
+                    return self.figure(flow)
             lines = "".join(
                 self.paragraph([Run(line)] if line else [], "Code")
                 for line in block.text.split("\n")
@@ -142,53 +196,224 @@ class Writer:
 
     def table(self, block: Table) -> str:
         count = max(1, len(block.header))
-        width = TEXT_WIDTH // count
-        sides = ("top", "left", "bottom", "right", "insideH", "insideV")
-        border = "".join(
-            f'<w:{side} w:val="single" w:sz="4" w:space="0" w:color="{LINE}"/>' for side in sides
+        rows = [block.header, *block.rows]
+        # Columns as wide as their words need, none narrower than 12% of the page.
+        need = [
+            max([len(plain(row[c])) for row in rows if c < len(row)] + [3]) for c in range(count)
+        ]
+        floor = TEXT_WIDTH * 0.12
+        share = [max(floor, TEXT_WIDTH * n / sum(need)) for n in need]
+        widths = [int(TEXT_WIDTH * s / sum(share)) for s in share]
+        widths[-1] += TEXT_WIDTH - sum(widths)
+        key_column = count == 2 and plain(block.header[0]).strip().lower() == "item"
+        edge = "".join(
+            f'<w:{side} w:val="single" w:sz="4" w:space="0" w:color="{LINE}"/>'
+            for side in ("top", "left", "bottom", "right")
         )
-        rows = []
-        for index, row in enumerate([block.header, *block.rows]):
+        out = []
+        for index, row in enumerate(rows):
             header = index == 0
             cells = []
             for column, value in enumerate(row):
                 align = block.align[column] if column < len(block.align) else None
                 justify = f'<w:jc w:val="{align}"/>' if align else ""
-                shade = '<w:shd w:val="clear" w:color="auto" w:fill="F1F4F8"/>' if header else ""
+                shade = f'<w:shd w:val="clear" w:color="auto" w:fill="{NAVY}"/>' if header else ""
+                bold = header or (key_column and column == 0)
                 runs = [
-                    Run(r.text, True, r.italic, r.strike, r.code, r.link) if header else r
-                    for r in value
+                    Run(r.text, bold or r.bold, r.italic, r.strike, r.code, r.link) for r in value
                 ]
+                color = '<w:color w:val="FFFFFF"/>' if header else ""
                 cells.append(
-                    f'<w:tc><w:tcPr><w:tcW w:w="{width}" w:type="dxa"/>{shade}</w:tcPr>'
-                    f"{self.paragraph(runs, 'TableText', justify)}</w:tc>"
+                    f'<w:tc><w:tcPr><w:tcW w:w="{widths[column]}" w:type="dxa"/>'
+                    f"<w:tcBorders>{edge}</w:tcBorders>{shade}</w:tcPr>"
+                    f"{self.paragraph(runs, 'TableText', justify, color)}</w:tc>"
                 )
-            head = "<w:tblHeader/>" if header else "<w:cantSplit/>"
-            rows.append(f"<w:tr><w:trPr>{head}</w:trPr>{''.join(cells)}</w:tr>")
-        grid = "".join(f'<w:gridCol w:w="{width}"/>' for _ in range(count))
+            head = "<w:cantSplit/><w:tblHeader/>" if header else "<w:cantSplit/>"
+            out.append(f"<w:tr><w:trPr>{head}</w:trPr>{''.join(cells)}</w:tr>")
+        grid = "".join(f'<w:gridCol w:w="{w}"/>' for w in widths)
         margins = "".join(
             f'<w:{side} w:w="{size}" w:type="dxa"/>'
-            for side, size in (("top", 72), ("left", 115), ("bottom", 72), ("right", 115))
+            for side, size in (("top", 80), ("left", 110), ("bottom", 80), ("right", 110))
         )
         return (
-            '<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/>'
-            f'<w:tblBorders>{border}</w:tblBorders><w:tblLayout w:type="autofit"/>'
+            f'<w:tbl><w:tblPr><w:tblW w:w="{TEXT_WIDTH}" w:type="dxa"/>'
+            '<w:tblLayout w:type="fixed"/>'
             f"<w:tblCellMar>{margins}</w:tblCellMar>"
             '<w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="0" '
             'w:lastColumn="0" w:noHBand="1" w:noVBand="1"/></w:tblPr>'
-            f"<w:tblGrid>{grid}</w:tblGrid>{''.join(rows)}</w:tbl>"
+            f"<w:tblGrid>{grid}</w:tblGrid>{''.join(out)}</w:tbl>"
             + self.paragraph([], "AfterTable")
         )
 
-    def document(self, blocks: list[Block]) -> str:
-        titled = bool(blocks) and isinstance(blocks[0], Heading) and blocks[0].level == 1
-        body = "".join(self.block(b, title=titled and i == 0) for i, b in enumerate(blocks))
-        return (
-            f'{DECLARATION}<w:document xmlns:w="{W}" xmlns:r="{R}"><w:body>{body or "<w:p/>"}'
-            '<w:sectPr><w:pgSz w:w="12240" w:h="15840"/>'
-            '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" '
-            'w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>'
+    def callout(self, block: Callout) -> str:
+        fill, border, title = CALLOUTS.get(block.kind, CALLOUTS["note"])
+        edge = "".join(
+            f'<w:{side} w:val="single" w:sz="12" w:space="0" w:color="{border}"/>'
+            for side in ("top", "left", "bottom", "right")
         )
+        margins = "".join(
+            f'<w:{side} w:w="{size}" w:type="dxa"/>'
+            for side, size in (("top", 140), ("left", 180), ("bottom", 140), ("right", 180))
+        )
+        heading = self.paragraph(
+            [Run(block.title, bold=True)],
+            "CalloutTitle",
+            extra=f'<w:color w:val="{title}"/>',
+        )
+        inside = "".join(self.block(b, small=True) for b in block.blocks) or self.paragraph([])
+        return (
+            f'<w:tbl><w:tblPr><w:tblW w:w="{TEXT_WIDTH}" w:type="dxa"/>'
+            '<w:tblLayout w:type="fixed"/></w:tblPr>'
+            f'<w:tblGrid><w:gridCol w:w="{TEXT_WIDTH}"/></w:tblGrid>'
+            f'<w:tr><w:trPr><w:cantSplit/></w:trPr><w:tc><w:tcPr><w:tcW w:w="{TEXT_WIDTH}" '
+            f'w:type="dxa"/><w:tcBorders>{edge}</w:tcBorders>'
+            f'<w:shd w:val="clear" w:color="auto" w:fill="{fill}"/><w:tcMar>{margins}</w:tcMar>'
+            f"</w:tcPr>{heading}{inside}</w:tc></w:tr></w:tbl>" + self.paragraph([], "AfterTable")
+        )
+
+    def figure(self, flow: flows.Flow) -> str:
+        """A drafted flow as a group of Word shapes, with its title and caption."""
+        self.figures += 1
+        parts, height = flows.layout(flow)
+        caption = flows.default_caption(flow)
+        out = ""
+        if flow.title and flow.title.strip() != caption.strip():
+            out += self.paragraph([Run(flow.title)], "FigureTitle")
+        margin = 3.0  # Room for borders at the edges.
+        total_w, total_h = emu(flows.WIDTH + 2 * margin), emu(height + 2 * margin)
+        shapes = "".join(self.shape(part, margin) for part in parts)
+        summary = "; ".join(
+            filter(None, [flow.center, flow.top, *(i.text for i in flow.items), flow.bottom])
+        )
+        alt = text(f"Figure {self.figures}. {caption}. {summary}"[:600])
+        number = self.next_id()
+        out += (
+            '<w:p><w:pPr><w:pStyle w:val="Figure"/></w:pPr><w:r><w:drawing>'
+            '<wp:inline distT="0" distB="0" distL="0" distR="0">'
+            f'<wp:extent cx="{total_w}" cy="{total_h}"/>'
+            '<wp:effectExtent l="0" t="0" r="0" b="0"/>'
+            f'<wp:docPr id="{number}" name="Figure {self.figures}" descr="{alt}"/>'
+            "<wp:cNvGraphicFramePr/>"
+            f'<a:graphic><a:graphicData uri="{WPG}"><wpg:wgp><wpg:cNvGrpSpPr/>'
+            f'<wpg:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{total_w}" cy="{total_h}"/>'
+            f'<a:chOff x="0" y="0"/><a:chExt cx="{total_w}" cy="{total_h}"/></a:xfrm>'
+            f"</wpg:grpSpPr>{shapes}</wpg:wgp></a:graphicData></a:graphic>"
+            "</wp:inline></w:drawing></w:r></w:p>"
+        )
+        out += self.paragraph([Run(f"Figure {self.figures}. {caption}")], "Caption")
+        return out
+
+    def shape(self, part: flows.Part, margin: float) -> str:
+        fill, border, solid, dark = TONES.get(part.tone, TONES["grey"])
+        identifier = self.next_id()
+        x, y = part.x + margin, part.y + margin
+        if part.shape in ("arrow", "line"):
+            flips = (' flipH="1"' if part.w < 0 else "") + (' flipV="1"' if part.h < 0 else "")
+            left, top = min(x, x + part.w), min(y, y + part.h)
+            head = '<a:tailEnd type="triangle" w="med" len="med"/>' if part.shape == "arrow" else ""
+            return (
+                f'<wps:wsp><wps:cNvPr id="{identifier}" name="Line {identifier}"/>'
+                "<wps:cNvCnPr/><wps:spPr>"
+                f'<a:xfrm{flips}><a:off x="{emu(left)}" y="{emu(top)}"/>'
+                f'<a:ext cx="{emu(abs(part.w))}" cy="{emu(abs(part.h))}"/></a:xfrm>'
+                '<a:prstGeom prst="straightConnector1"><a:avLst/></a:prstGeom>'
+                f'<a:ln w="{28575 if part.shape == "arrow" else 38100}">'
+                f'<a:solidFill><a:srgbClr val="{border}"/></a:solidFill>{head}</a:ln>'
+                "</wps:spPr><wps:bodyPr/></wps:wsp>"
+            )
+        geometry = {"dot": "ellipse", "label": "rect"}.get(part.shape, "roundRect")
+        adjust = (
+            '<a:avLst><a:gd name="adj" fmla="val 7000"/></a:avLst>'
+            if geometry == "roundRect"
+            else "<a:avLst/>"
+        )
+        if part.shape == "label":
+            paint = "<a:noFill/><a:ln><a:noFill/></a:ln>"
+        elif part.solid:
+            paint = (
+                f'<a:solidFill><a:srgbClr val="{solid}"/></a:solidFill>'
+                f'<a:ln w="12700"><a:solidFill><a:srgbClr val="{solid}"/></a:solidFill></a:ln>'
+            )
+        else:
+            weight = 38100 if part.strong else 22225
+            paint = (
+                f'<a:solidFill><a:srgbClr val="{fill}"/></a:solidFill>'
+                f'<a:ln w="{weight}"><a:solidFill><a:srgbClr val="{border}"/></a:solidFill></a:ln>'
+            )
+        words = ""
+        if part.paragraphs and part.shape != "dot":
+            color = "FFFFFF" if part.solid else (dark if part.color else "1A1A1A")
+            align = "center" if part.align == "ctr" else "left"
+            size = round(part.size * 2)
+            paragraphs = "".join(
+                f'<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" '
+                f'w:lineRule="auto"/><w:jc w:val="{align}"/></w:pPr>'
+                + self.runs(
+                    [Run(line, bold=bold)],
+                    f'<w:color w:val="{color}"/><w:sz w:val="{size}"/><w:szCs w:val="{size}"/>',
+                )
+                + "</w:p>"
+                for line, bold in part.paragraphs
+            )
+            words = f"<wps:txbx><w:txbxContent>{paragraphs}</w:txbxContent></wps:txbx>"
+        inset = 19050 if part.shape == "label" else 50800
+        return (
+            f'<wps:wsp><wps:cNvPr id="{identifier}" name="Shape {identifier}"/><wps:cNvSpPr/>'
+            f'<wps:spPr><a:xfrm><a:off x="{emu(x)}" y="{emu(y)}"/>'
+            f'<a:ext cx="{emu(part.w)}" cy="{emu(part.h)}"/></a:xfrm>'
+            f'<a:prstGeom prst="{geometry}">{adjust}</a:prstGeom>{paint}</wps:spPr>{words}'
+            f'<wps:bodyPr rot="0" vert="horz" wrap="square" lIns="{inset}" tIns="38100" '
+            f'rIns="{inset}" bIns="38100" anchor="ctr" anchorCtr="0" upright="1">'
+            "<a:noAutofit/></wps:bodyPr></wps:wsp>"
+        )
+
+    def document(self, blocks: list[Block], footer: bool = True) -> tuple[str, str]:
+        """The document's XML and the words for its footer."""
+        body: list[str] = []
+        rest = blocks
+        footing = ""
+        notes = False
+        if blocks and isinstance(blocks[0], Heading) and blocks[0].level == 1:
+            title = " ".join(plain(blocks[0].runs).split())
+            rest = blocks[1:]
+            matched = NOTES.match(title)
+            if matched:
+                notes = True
+                subtitle = (matched.group(1) or "").strip()
+                body.append(self.paragraph([Run("Detailed Notes")], "Title"))
+                if subtitle:
+                    body.append(self.paragraph([Run(subtitle)], "Subtitle"))
+                footing = (subtitle or "Notes") + " — detailed notes"
+            else:
+                body.append(self.paragraph(blocks[0].runs, "Title"))
+                footing = title
+        levels = [b.level for b in rest if isinstance(b, Heading)]
+        self.shift = min(levels) - 1 if levels else 0
+        sections = [b for b in rest if isinstance(b, Heading) and b.level - self.shift == 1]
+        contents_at = rest.index(sections[0]) if notes and len(sections) >= 3 else -1
+        for index, block in enumerate(rest):
+            if index == contents_at:
+                listed = " • ".join(" ".join(plain(s.runs).split()) for s in sections)
+                body.append(self.paragraph([Run("Contents")], "Heading2"))
+                body.append(self.paragraph([Run(listed)], "Contents"))
+            body.append(self.block(block))
+        content = "".join(body) or "<w:p/>"
+        reference = '<w:footerReference w:type="default" r:id="rIdF1"/>' if footer else ""
+        namespaces = (
+            f'xmlns:w="{W}" xmlns:r="{R}" xmlns:wp="{WP}" xmlns:a="{A}" '
+            f'xmlns:wps="{WPS}" xmlns:wpg="{WPG}"'
+        )
+        return (
+            f"{DECLARATION}<w:document {namespaces}><w:body>{content}"
+            f'<w:sectPr>{reference}<w:pgSz w:w="12240" w:h="15840"/>'
+            '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" '
+            'w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>',
+            footing,
+        )
+
+
+def emu(points: float) -> int:
+    return max(0, round(points * EMU))
 
 
 def run_props(
@@ -236,7 +461,7 @@ def heading(level: int, size: int, color: str, before: int, after: int) -> str:
         f"Heading{level}",
         f"heading {level}",
         f'<w:keepNext/><w:keepLines/>{spacing(before, after)}<w:outlineLvl w:val="{level - 1}"/>',
-        run_props(size=size, color=color, bold=True, italic=level == 4),
+        run_props(size=size, color=color, bold=level < 4, italic=level == 4),
         following="Normal",
     )
 
@@ -244,10 +469,10 @@ def heading(level: int, size: int, color: str, before: int, after: int) -> str:
 DEFAULTS = (
     "<w:docDefaults><w:rPrDefault><w:rPr>"
     f'<w:rFonts w:ascii="{FONT}" w:hAnsi="{FONT}" w:eastAsia="{FONT}" w:cs="{FONT}"/>'
-    '<w:color w:val="1F2328"/><w:sz w:val="22"/><w:szCs w:val="22"/>'
+    '<w:sz w:val="22"/><w:szCs w:val="22"/>'
     '<w:lang w:val="en-US" w:eastAsia="en-US" w:bidi="ar-SA"/>'
     "</w:rPr></w:rPrDefault><w:pPrDefault><w:pPr>"
-    '<w:spacing w:after="160" w:line="276" w:lineRule="auto"/>'
+    '<w:spacing w:after="120" w:line="264" w:lineRule="auto"/>'
     "</w:pPr></w:pPrDefault></w:docDefaults>"
 )
 BUILT_IN = (
@@ -273,28 +498,36 @@ STYLES = (
         "paragraph",
         "Title",
         "Title",
-        '<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="8" w:color="C9D1DC"/></w:pBdr>'
-        f'{spacing(0, 320, 240)}<w:contextualSpacing/><w:outlineLvl w:val="0"/>',
-        run_props(size=52, color="0F172A", bold=True),
+        f'{spacing(0, 60, 240)}<w:outlineLvl w:val="0"/>',
+        run_props(size=44, color=NAVY, bold=True),
         following="Normal",
     )
-    + heading(1, 32, "0F172A", 400, 120)
-    + heading(2, 26, "1E293B", 320, 100)
-    + heading(3, 23, "334155", 260, 80)
-    + heading(4, 22, "475569", 220, 60)
+    + style(
+        "paragraph",
+        "Subtitle",
+        "Subtitle",
+        f'<w:pBdr><w:bottom w:val="single" w:sz="12" w:space="4" w:color="{BLUE}"/></w:pBdr>'
+        + spacing(0, 200, 240),
+        run_props(size=28, color=BLUE),
+        following="Normal",
+    )
+    + heading(1, 30, NAVY, 320, 140)
+    + heading(2, 25, BLUE, 220, 100)
+    + heading(3, 21, "404040", 140, 60)
+    + heading(4, 21, "2E74B5", 120, 40)
     + style(
         "paragraph",
         "ListParagraph",
         "List Paragraph",
-        '<w:spacing w:after="80"/><w:ind w:left="720"/><w:contextualSpacing/>',
+        '<w:spacing w:after="60"/><w:ind w:left="720"/>',
     )
     + style(
         "paragraph",
         "Quote",
         "Quote",
-        '<w:pBdr><w:left w:val="single" w:sz="18" w:space="10" w:color="C9D1DC"/></w:pBdr>'
+        f'<w:pBdr><w:left w:val="single" w:sz="18" w:space="10" w:color="{LINE}"/></w:pBdr>'
         '<w:spacing w:before="120" w:after="120"/><w:ind w:left="360" w:right="360"/>',
-        run_props(color="475569", italic=True),
+        run_props(color="404040", italic=True),
     )
     + style(
         "paragraph",
@@ -314,12 +547,48 @@ STYLES = (
     )
     + style("paragraph", "TableText", "Table Text", spacing(0, 0, 252), run_props(size=20))
     + style("paragraph", "AfterTable", "After Table", spacing(0, 160, 120, "exact"))
+    + style(
+        "paragraph",
+        "CalloutTitle",
+        "Callout Title",
+        "<w:keepNext/>" + spacing(0, 80, 252),
+        run_props(bold=True),
+    )
+    + style("paragraph", "CalloutText", "Callout Text", spacing(0, 70, 252), run_props(size=20))
+    + style("paragraph", "Contents", "Contents", spacing(0, 120, 264))
+    + style(
+        "paragraph",
+        "FigureTitle",
+        "Figure Title",
+        f'<w:keepNext/>{spacing(200, 60, 252)}<w:jc w:val="center"/>',
+        run_props(size=21, color=NAVY, bold=True),
+    )
+    + style(
+        "paragraph",
+        "Figure",
+        "Figure",
+        f'<w:keepNext/>{spacing(120, 60, 240)}<w:jc w:val="center"/>',
+    )
+    + style(
+        "paragraph",
+        "Caption",
+        "caption",
+        f'{spacing(0, 200, 252)}<w:jc w:val="center"/>',
+        run_props(size=18, color=GREY_TEXT, italic=True),
+    )
+    + style(
+        "paragraph",
+        "Footer",
+        "footer",
+        f'{spacing(0, 0, 240)}<w:jc w:val="right"/>',
+        run_props(size=16, color="7F7F7F"),
+    )
     + style("character", "CodeChar", "Code Char", run=CODE_CHAR, based="DefaultParagraphFont")
     + style(
         "character",
         "Hyperlink",
         "Hyperlink",
-        run='<w:rPr><w:color w:val="1D4ED8"/><w:u w:val="single"/></w:rPr>',
+        run='<w:rPr><w:color w:val="0563C1"/><w:u w:val="single"/></w:rPr>',
         based="DefaultParagraphFont",
     )
     + "</w:styles>"
@@ -352,6 +621,22 @@ def numbering(starts: dict[int, tuple[int, int]]) -> str:
     )
 
 
+def footer(words: str) -> str:
+    """Right-aligned, small and grey: "<title> — page N"."""
+    prefix = f"{words[:90]} — page " if words else "Page "
+    run = '<w:r><w:rPr><w:color w:val="7F7F7F"/><w:sz w:val="16"/><w:szCs w:val="16"/></w:rPr>'
+    return (
+        f'{DECLARATION}<w:ftr xmlns:w="{W}" xmlns:r="{R}"><w:p><w:pPr>'
+        '<w:pStyle w:val="Footer"/></w:pPr>'
+        f'{run}<w:t xml:space="preserve">{text(prefix)}</w:t></w:r>'
+        f'{run}<w:fldChar w:fldCharType="begin"/></w:r>'
+        f'{run}<w:instrText xml:space="preserve"> PAGE </w:instrText></w:r>'
+        f'{run}<w:fldChar w:fldCharType="separate"/></w:r>'
+        f"{run}<w:t>1</w:t></w:r>"
+        f'{run}<w:fldChar w:fldCharType="end"/></w:r></w:p></w:ftr>'
+    )
+
+
 SETTINGS = (
     f'{DECLARATION}<w:settings xmlns:w="{W}"><w:zoom w:percent="100"/>'
     '<w:defaultTabStop w:val="720"/><w:characterSpacingControl w:val="doNotCompress"/>'
@@ -368,11 +653,13 @@ def build(markdown: str, title: str = "", moment: datetime | None = None) -> byt
 def build_blocks(blocks: list[Block], title: str = "", moment: datetime | None = None) -> bytes:
     moment = moment or datetime.now(UTC)
     writer = Writer()
-    document = writer.document(blocks)
+    document, footing = writer.document(blocks)
+    footing = footing or title
     rels = relationships(
         relationship("rId1", f"{OFFICE}/styles", "styles.xml"),
         relationship("rId2", f"{OFFICE}/numbering", "numbering.xml"),
         relationship("rId3", f"{OFFICE}/settings", "settings.xml"),
+        relationship("rIdF1", f"{OFFICE}/footer", "footer1.xml"),
         *(relationship(rid, f"{OFFICE}/hyperlink", url, True) for url, rid in writer.links.items()),
     )
     parts = {
@@ -382,6 +669,7 @@ def build_blocks(blocks: list[Block], title: str = "", moment: datetime | None =
                 "word/styles.xml": f"{WORD}.styles+xml",
                 "word/numbering.xml": f"{WORD}.numbering+xml",
                 "word/settings.xml": f"{WORD}.settings+xml",
+                "word/footer1.xml": f"{WORD}.footer+xml",
             }
         ),
         "_rels/.rels": root_relationships("word/document.xml"),
@@ -389,6 +677,7 @@ def build_blocks(blocks: list[Block], title: str = "", moment: datetime | None =
         "word/styles.xml": STYLES,
         "word/numbering.xml": numbering(writer.starts),
         "word/settings.xml": SETTINGS,
+        "word/footer1.xml": footer(footing),
         "word/_rels/document.xml.rels": rels,
         "docProps/core.xml": core(title or first_heading(blocks) or "Aether", moment),
         "docProps/app.xml": APP,

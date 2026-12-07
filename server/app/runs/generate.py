@@ -165,6 +165,10 @@ async def generate(
             if files and run.message.kind == "text" and context.messages[0].role == "system":
                 run.message.files = files
                 context.messages[0].content += intent.prompt(files)
+            # Notes follow the template; a request for a flow gets the flow syntax.
+            found = intent.guides(str(asked["content"])) if asked else []
+            if found and run.message.kind == "text" and context.messages[0].role == "system":
+                context.messages[0].content += intent.guide_prompt(found)
             request = ChatRequest(
                 model.model_id,
                 context.messages,

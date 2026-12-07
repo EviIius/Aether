@@ -80,6 +80,8 @@
   padding: 10px 14px;
   border-bottom: 1px solid var(--line);
   text-align: left;
+  /* Columns are at least as wide as their longest word: "Meeting", never "Meeti ng". */
+  overflow-wrap: break-word;
 }
 .prose-answer blockquote {
   border-left: 2px solid var(--line-strong);

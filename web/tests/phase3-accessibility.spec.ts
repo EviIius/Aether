@@ -8,6 +8,8 @@ for (const width of [390, 1440])
     test(`Phase 3 design states accessible ${width} ${theme}`, async ({
       page,
     }) => {
+      // Several whole-page axe runs over /design, which grows with every feature's states.
+      test.setTimeout(120_000);
       await page.setViewportSize({ width, height: 900 });
       await page.addInitScript(
         (value) => localStorage.setItem("workbench-theme", value),

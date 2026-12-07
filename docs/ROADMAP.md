@@ -41,7 +41,9 @@ The theme: your documents, automation and your own corpus. Everything here runs 
    - **Done (December 2026):** scanned pages and phone photos are read with Apple's text recognition on the Mac, so every digit of a W-2 or a receipt reaches the model as printed. See SPEC §F10.
    - **Done (December 2026):** fillable PDF forms. The model reads a form's fields and drafts values from your messages and attached documents, each with its source; you review, change or drop any of them, and Save writes a filled copy. The original is never changed and nothing is submitted. Reading a form closes the web for that answer. See SPEC §F10.
    - **Done (December 2026):** Word and Excel files. Ask for "notes in a Word doc" or "put this in a spreadsheet" and the answer comes with a .docx or .xlsx; any answer downloads as Word (or Excel when it has a table), and a chat exports to Word. No new packages. See SPEC §F11.
-   - **Next:** a form eval set of invented W-2s, 1099s and a 1040 page, scoring how many fields Qwen4 fills right, run before any model or prompt change; then tuning from what it finds (field hints, a second check pass on amounts).
+   - **Done (December 2026):** notes follow the template Jake chose (a details table, a note on the source, the key points, sections in order, registers), with drafted flows (processes, before and after, timelines, groups, hubs) drawn in the chat and as editable shapes in Word; every Word file takes the template's look. See SPEC §F14.
+   - **Next, for any form (Jake, 7 December 2026: "fill out anything"; taxes last):** the words printed beside each field read as its label, so a field named `f1_01` reads "Wages, tips, other compensation" and a checkbox reads as its option; then deterministic checks on the review card (amounts that parse, SSN, EIN and ZIP shapes, values whose digits aren't in the cited document).
+   - **Last:** a tax eval set of invented W-2s, 1099s and a 1040 page, scoring how many fields Qwen4 fills right, run before any model or prompt change; then tuning from what it finds.
    - **Next:** flat forms (a scan with no fields): answers listed beside each question, and, with an OK, written onto a copy at the right spots.
 2. **The meeting pipeline.** The transcription side stays frozen; the notes are a read-only consumer. Jake approved this read-only version in December 2026 (AGENTS.md rule 3).
    - **Done (December 2026):** when a recording's transcript is ready, Aether writes detailed notes in a chat of their own, filed under Meeting notes, and notifies your phone; the notes download as Word. Turn it on in Settings › Routines. See SPEC §F12.
@@ -57,7 +59,7 @@ The theme: your documents, automation and your own corpus. Everything here runs 
 
 **Checkpoint D1 · the premium design pass.** Jake asked for a set point where the whole app is made to feel premium (6 December 2026). It comes here, once items 1–4 have added their screens and before more features land, so every surface gets the same pass:
 
-- **Scope:** Home, the chat (answers, steps and every card: forms, files, notes, memory), the composer and its menus, the sidebar, every Settings pane in the grouped-row design, Library, Activity, the approvals inbox, and `/design`. Phone and desktop, Midnight first, then light and dark and the other palettes.
+- **Scope:** Home, the chat (answers, steps, figures and every card: forms, files, notes, memory), the composer and its menus, the sidebar, every Settings pane in the grouped-row design, Library, Activity, the approvals inbox, and `/design`. Phone and desktop, Midnight first, then light and dark and the other palettes.
 - **What it fixes:** one type scale and spacing rhythm; one card material; consistent icons, empty states and loading skeletons (no jumps or layout shift); motion for arrival, progress and completion, with reduced motion respected; 44 px touch targets; copy read aloud for tone.
 - **Done when:** screenshots of every screen at 390 and 1280 px, Midnight light and dark, are reviewed side by side against the previous build; axe, contrast and motion audits pass; and Jake signs off on his phone.
 
@@ -71,7 +73,7 @@ The theme: your documents, automation and your own corpus. Everything here runs 
 
 The theme: robustness and reach, so Aether can replace the other tabs.
 
-1. **Filling forms on websites (first in P4).** TurboTax-style sites, where the form is a web page, not a PDF. Jake asked for this on 6 December 2026: Aether looks at a site's sections and fills in the fields when he does his taxes.
+1. **Filling forms on websites (first in P4).** Any site whose form is a web page, not a PDF: applications, accounts, registrations, and tax sites like TurboTax last. Jake asked for this on 6 December 2026 (Aether looks at a site's sections and fills in the fields) and on 7 December put taxes last, so it's built for anything first.
    - Aether drives its own browser profile on the Mac (Playwright with Chromium, never your everyday Chrome), which you sign in to yourself.
    - One page at a time: Aether reads the page's fields and labels, drafts values from your documents with their sources, and shows the same review card as PDF forms. Only the values you approve are typed in.
    - It never presses submit, pay, file or sign, never types passwords or one-time codes, and leaves full Social Security, bank and card numbers for you to type. You move to the next page yourself.
@@ -84,7 +86,6 @@ The theme: robustness and reach, so Aether can replace the other tabs.
 7. **Never lose anything.** Scheduled encrypted backups to another disk, monthly restore rehearsals, and a health page (models, SearXNG, disk, queues) that notifies you when something needs attention.
 8. **Voice.** Push-to-talk on the phone and spoken answers, all local (needs an OK where it touches transcription).
 
-Later, to scope with Jake: **draft flows**, like the ones in his other repos (he'll point at the one he means).
 
 Not planned: more image generation. The image tools stay as they are.
 

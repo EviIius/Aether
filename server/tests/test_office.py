@@ -146,6 +146,7 @@ def test_word_document_parts_styles_lists_and_links() -> None:
         "word/styles.xml",
         "word/numbering.xml",
         "word/settings.xml",
+        "word/footer1.xml",
         "word/_rels/document.xml.rels",
         "docProps/core.xml",
         "docProps/app.xml",
@@ -154,7 +155,8 @@ def test_word_document_parts_styles_lists_and_links() -> None:
         ET.fromstring(data)  # Every part is well-formed XML.
     document = ET.fromstring(body["word/document.xml"])
     styles = [p.get(f"{W}val") for p in document.iter(f"{W}pStyle")]
-    assert styles[0] == "Title" and "Heading2" in styles and "Quote" in styles
+    # The template's levels: "##" sections are Heading 1 under the title.
+    assert styles[0] == "Title" and "Heading1" in styles and "Quote" in styles
     assert styles.count("Code") == 1 and "Rule" in styles and "TableText" in styles
     numbers = [str(n.get(f"{W}val")) for n in document.iter(f"{W}numId")]
     assert numbers.count("1") == 5  # Bullets share list 1.
@@ -243,6 +245,25 @@ def test_intent_reads_only_requests_for_files() -> None:
     assert intent.prompt(["docx"]) == "\n\n" + intent.WORD_LINE
 
 
+def test_intent_guides_notes_and_flows() -> None:
+    assert intent.guides("Take notes on this transcript") == ["notes"]
+    assert intent.guides("Make notes from this meeting in a Word doc") == ["notes"]
+    assert intent.guides("Write detailed notes from the recording “Sync”") == ["notes"]
+    assert intent.guides("draw a flowchart of the onboarding process") == ["flow"]
+    assert intent.guides("show it as a timeline") == ["flow"]
+    for text in [
+        "What are the release notes for iOS?",
+        "How do I take notes in class?",
+        "what's the timeline for the launch?",
+        "How do I make a flowchart in Word?",
+        "Hello",
+    ]:
+        assert intent.guides(text) == [], text
+    assert intent.guide_prompt([]) == ""
+    assert intent.guide_prompt(["notes"]) == "\n\n" + intent.NOTES_LINE
+    assert intent.FLOW_GUIDE in intent.NOTES_LINE  # Notes can draw flows too.
+
+
 async def ask(client: httpx.AsyncClient, content: str) -> dict[str, Any]:
     conn = (await client.get("/api/connections")).json()[0]["id"]
     chat = (
@@ -292,6 +313,16 @@ async def test_asking_for_word_adds_the_line_and_a_file(
     assert "You" in texts and "Aether" in texts
 
 
+async def test_asking_for_notes_or_a_flow_adds_its_guide(
+    chat_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],  # noqa: F811
+) -> None:
+    app, client, runtime = chat_app
+    await finish(app, await ask(client, "Take notes on this: we agreed to meet Friday."))
+    assert runtime.state.captures[-1]["messages"][0]["content"].endswith(intent.NOTES_LINE)
+    await finish(app, await ask(client, "Draw a flow of how an invented refund works"))
+    assert runtime.state.captures[-1]["messages"][0]["content"].endswith(intent.FLOW_LINE)
+
+
 async def test_other_messages_keep_their_prompt(
     chat_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],  # noqa: F811
 ) -> None:
@@ -300,6 +331,7 @@ async def test_other_messages_keep_their_prompt(
     assert run.message.files == []
     system = runtime.state.captures[-1]["messages"][0]["content"]
     assert intent.WORD_LINE not in system and intent.EXCEL_LINE not in system
+    assert intent.NOTES_LINE not in system and intent.FLOW_GUIDE not in system
 
 
 def test_sources_follow_the_answer() -> None:

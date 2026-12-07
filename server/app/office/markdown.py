@@ -23,6 +23,15 @@ SETEXT = re.compile(r"^ {0,3}(=+|-+)\s*$")
 ITEM = re.compile(r"^( *)([-*+]|(\d{1,9})[.)])(?:[ \t]+(.*))?$")
 TASK = re.compile(r"^\[([ xX])\]\s+(.*)$")
 QUOTE = re.compile(r"^ {0,3}>\s?(.*)$")
+ALERT = re.compile(r"^\s*\[!(note|tip|important|warning|caution|info|danger)\]\s*(.*)$", re.I)
+ALERT_KINDS = {"info": "note", "danger": "caution"}
+ALERT_TITLES = {
+    "note": "Note",
+    "tip": "Tip",
+    "important": "Important",
+    "warning": "Warning",
+    "caution": "Caution",
+}
 DIVIDER = re.compile(r"^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$")
 BREAK_TAG = re.compile(r"<br\s*/?>", re.I)
 SAFE_LINK = re.compile(r"^(?:https?://|mailto:)[^\s<>\"]+$", re.I)
@@ -82,7 +91,16 @@ class Rule:
     pass
 
 
-Block = Heading | Paragraph | ListBlock | Table | Code | Rule
+@dataclass
+class Callout:
+    """A boxed aside: `> [!NOTE] Title` and the quote under it (GitHub's alert syntax)."""
+
+    kind: str  # note, tip, important, warning or caution
+    title: str
+    blocks: list[Block]
+
+
+Block = Heading | Paragraph | ListBlock | Table | Code | Rule | Callout
 
 
 def plain(runs: list[Run]) -> str:
@@ -288,6 +306,15 @@ def parse(text: str) -> list[Block]:
                     break
                 quoted.append(inner.group(1))
                 i += 1
+            alert = ALERT.match(quoted[0]) if quoted else None
+            if alert:
+                kind = alert.group(1).lower()
+                kind = ALERT_KINDS.get(kind, kind)
+                title = alert.group(2).strip().strip("*_ ") or ALERT_TITLES[kind]
+                blocks.append(
+                    Callout(kind, " ".join(title.split())[:120], parse("\n".join(quoted[1:])))
+                )
+                continue
             for block in parse("\n".join(quoted)):
                 if isinstance(block, Paragraph):
                     block.quote = True

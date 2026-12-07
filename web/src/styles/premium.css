@@ -1059,3 +1059,468 @@ nav[aria-label="Workspace"] a[aria-current="page"] {
     min-height: 44px;
   }
 }
+
+/* ---------- Answers · callouts (`> [!NOTE] Title`), as in the notes template ---------- */
+
+.prose-answer blockquote.callout {
+  margin: 1.1em 0;
+  padding: 12px 16px 13px;
+  border: 1.5px solid var(--tone-line);
+  border-radius: 12px;
+  background: var(--tone-fill);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 15px;
+  line-height: 22px;
+}
+.prose-answer blockquote.callout > :not(.callout-title) {
+  margin: 6px 0 0;
+}
+.prose-answer .callout-title {
+  margin: 0;
+  color: var(--tone-ink);
+  font-weight: 650;
+}
+.callout[data-callout="note"] {
+  --tone-fill: #fff2cc;
+  --tone-line: #bf8f00;
+  --tone-ink: #5f4700;
+}
+.callout[data-callout="warning"],
+.callout[data-callout="caution"] {
+  --tone-fill: #fbe4e4;
+  --tone-line: #c00000;
+  --tone-ink: #8b0000;
+}
+.callout[data-callout="important"] {
+  --tone-fill: #deeaf6;
+  --tone-line: #2e75b6;
+  --tone-ink: #1f3864;
+}
+.callout[data-callout="tip"] {
+  --tone-fill: #e2efda;
+  --tone-line: #548235;
+  --tone-ink: #375623;
+}
+[data-theme="dark"] .callout[data-callout] {
+  --tone-fill: color-mix(in oklab, var(--tone-dark-line) 16%, var(--surface));
+  --tone-line: var(--tone-dark-line);
+  --tone-ink: var(--tone-dark-ink);
+}
+.callout[data-callout="note"] {
+  --tone-dark-line: #c99a20;
+  --tone-dark-ink: #f2ce6b;
+}
+.callout[data-callout="warning"],
+.callout[data-callout="caution"] {
+  --tone-dark-line: #d45a5a;
+  --tone-dark-ink: #f4a3a3;
+}
+.callout[data-callout="important"] {
+  --tone-dark-line: #4f8fd0;
+  --tone-dark-ink: #9cc3ea;
+}
+.callout[data-callout="tip"] {
+  --tone-dark-line: #6fa04a;
+  --tone-dark-ink: #a9d18e;
+}
+
+/* ---------- Answers · drafted flows (```flow), after the notes template's figures ---------- */
+
+.flow {
+  --flow-navy: #1f3864;
+  --flow-title: #1f3864;
+  --flow-arrow: #1f3864;
+  container-type: inline-size;
+  margin: 1.5em 0;
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 18px;
+}
+[data-theme="dark"] .flow {
+  --flow-navy: #284a85;
+  --flow-title: var(--text);
+  --flow-arrow: var(--text-2);
+}
+.flow [data-tone="blue"] {
+  --tone-fill: #deeaf6;
+  --tone-line: #2e75b6;
+  --tone-solid: #2e75b6;
+  --tone-ink: #1f3864;
+  --tone-dark-line: #4f8fd0;
+  --tone-dark-ink: #9cc3ea;
+}
+.flow [data-tone="green"] {
+  --tone-fill: #e2efda;
+  --tone-line: #548235;
+  --tone-solid: #548235;
+  --tone-ink: #375623;
+  --tone-dark-line: #6fa04a;
+  --tone-dark-ink: #a9d18e;
+}
+.flow [data-tone="purple"] {
+  --tone-fill: #e4dfec;
+  --tone-line: #7030a0;
+  --tone-solid: #7030a0;
+  --tone-ink: #4b1f6f;
+  --tone-dark-line: #9a63c9;
+  --tone-dark-ink: #c9a8e8;
+}
+.flow [data-tone="amber"] {
+  --tone-fill: #fff2cc;
+  --tone-line: #bf9000;
+  --tone-solid: #7f6000;
+  --tone-ink: #5f4700;
+  --tone-dark-line: #c99a20;
+  --tone-dark-ink: #f2ce6b;
+}
+.flow [data-tone="red"] {
+  --tone-fill: #fbe4e4;
+  --tone-line: #c00000;
+  --tone-solid: #c00000;
+  --tone-ink: #8b0000;
+  --tone-dark-line: #d45a5a;
+  --tone-dark-ink: #f4a3a3;
+}
+.flow [data-tone="grey"] {
+  --tone-fill: #f2f2f2;
+  --tone-line: #7f7f7f;
+  --tone-solid: #595959;
+  --tone-ink: #404040;
+  --tone-dark-line: #8c8c8c;
+  --tone-dark-ink: #d0d0d0;
+}
+[data-theme="dark"] .flow [data-tone] {
+  --tone-fill: color-mix(in oklab, var(--tone-dark-line) 15%, var(--surface));
+  --tone-line: var(--tone-dark-line);
+  --tone-ink: var(--tone-dark-ink);
+}
+/* Inside an answer, prose spacing stops at the figure; its own boxes keep their padding. */
+.prose-answer .flow :is(p, h4, ol, ul, li) {
+  margin: 0;
+  padding: 0;
+}
+.prose-answer .flow .flow-box {
+  padding: 10px 12px;
+}
+.prose-answer .flow .flow-chip {
+  padding: 6px 10px;
+}
+.prose-answer .flow .flow-top {
+  padding: 10px 14px;
+}
+.prose-answer .flow .flow-center {
+  margin: 0 auto;
+}
+.flow-title {
+  margin: 0 0 12px;
+  color: var(--flow-title);
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+  text-wrap: balance;
+}
+.flow-caption {
+  margin-top: 10px;
+  color: var(--text-3);
+  font-size: 12.5px;
+  font-style: italic;
+  line-height: 17px;
+  text-align: center;
+}
+.flow-box {
+  display: flex;
+  min-height: 64px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  padding: 10px 12px;
+  border: 2px solid var(--tone-line);
+  border-radius: 11px;
+  background: var(--tone-fill);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.flow-label {
+  color: var(--tone-ink);
+  font-size: 11.5px;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.flow-chip {
+  display: grid;
+  min-height: 34px;
+  place-items: center;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: var(--tone-solid);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 750;
+  letter-spacing: 0.05em;
+  line-height: 15px;
+  text-align: center;
+  text-transform: uppercase;
+}
+.flow-arrow {
+  display: grid;
+  width: 18px;
+  height: 18px;
+  place-items: center;
+  color: var(--flow-arrow);
+}
+.flow-arrow svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 2.6;
+}
+
+/* Steps: across, arrows between; down the page in a narrow column. */
+.flow-steps {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 26px;
+  list-style: none;
+}
+.flow-step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.flow-step > .flow-box {
+  flex: 1;
+}
+.flow-step > .flow-arrow {
+  position: absolute;
+  top: 50%;
+  right: -22px;
+  translate: 0 -50%;
+}
+/* Across, an arrow points at the middle of the box under a chip. */
+@container (min-width: 561px) {
+  .flow-steps[data-chips]:not([data-many]) .flow-step > .flow-arrow {
+    top: calc(50% + 19px);
+  }
+}
+@container (min-width: 761px) {
+  .flow-steps[data-chips][data-many] .flow-step > .flow-arrow {
+    top: calc(50% + 19px);
+  }
+}
+@container (max-width: 560px) {
+  .flow-steps {
+    grid-auto-flow: row;
+    gap: 24px;
+  }
+  .flow-step > .flow-arrow {
+    top: auto;
+    right: auto;
+    bottom: -21px;
+    left: 50%;
+    translate: -50% 0;
+    rotate: 90deg;
+  }
+}
+@container (max-width: 760px) {
+  .flow-steps[data-many] {
+    grid-auto-flow: row;
+    gap: 24px;
+  }
+  .flow-steps[data-many] .flow-step > .flow-arrow {
+    top: auto;
+    right: auto;
+    bottom: -21px;
+    left: 50%;
+    translate: -50% 0;
+    rotate: 90deg;
+  }
+}
+
+/* Compare: a named row of steps each. */
+.flow-compare {
+  display: grid;
+  gap: 18px;
+}
+.flow-row {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+}
+.flow-row-name {
+  color: var(--tone-ink);
+  font-size: 12.5px;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+@container (max-width: 560px) {
+  .flow-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+}
+
+/* Timeline: periods across, lanes down; scrolls sideways when it can't fit. */
+.flow-scroll {
+  overflow-x: auto;
+  padding: 2px 2px 6px;
+  border-radius: 10px;
+}
+.flow-timeline {
+  display: grid;
+  min-width: min-content;
+  grid-template-columns: repeat(var(--periods), minmax(7.5rem, 1fr));
+  row-gap: 10px;
+}
+.flow-timeline[data-named] {
+  grid-template-columns: 6.5rem repeat(var(--periods), minmax(7.5rem, 1fr));
+}
+.flow-lane {
+  display: contents;
+}
+.flow-period {
+  position: relative;
+  padding: 0 4px 16px;
+  border-bottom: 3px solid var(--flow-arrow);
+  margin-bottom: 8px;
+  color: var(--flow-title);
+  font-size: 12.5px;
+  font-weight: 750;
+  text-align: center;
+}
+.flow-period::after {
+  position: absolute;
+  bottom: -6.5px;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--flow-arrow);
+  content: "";
+  translate: -50% 0;
+}
+.flow-corner {
+  margin-bottom: 8px;
+}
+.flow-lane-name {
+  display: flex;
+  align-items: center;
+  padding-right: 10px;
+  color: var(--tone-ink);
+  font-size: 11.5px;
+  font-weight: 750;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.flow-cell {
+  display: flex;
+  padding: 0 4px;
+}
+.flow-cell > .flow-box {
+  flex: 1;
+}
+
+/* Groups: a top box, columns of items, a bottom box. */
+.flow-groups {
+  display: grid;
+  gap: 12px;
+}
+.flow-top {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--flow-navy);
+  color: #fff;
+  font-weight: 700;
+  text-align: center;
+}
+.flow-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  gap: 10px;
+}
+.flow-column {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.flow-column > .flow-box {
+  flex: 1;
+  justify-content: flex-start;
+  list-style: none;
+  text-align: left;
+}
+.prose-answer .flow .flow-column > .flow-box li {
+  position: relative;
+  margin-bottom: 4px;
+  padding-left: 13px;
+}
+.flow-column > .flow-box li::before {
+  position: absolute;
+  left: 0;
+  color: var(--tone-line);
+  content: "•";
+}
+
+/* Hub: spokes pointing at a center. */
+.flow-hub {
+  display: grid;
+  gap: 8px;
+}
+.flow-spokes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 10px;
+  list-style: none;
+}
+.flow-spoke {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+.flow-spokes[data-side="bottom"] .flow-spoke {
+  flex-direction: column-reverse;
+}
+.flow-spoke > .flow-box {
+  flex: 1;
+}
+.flow-spoke > .flow-arrow {
+  align-self: center;
+}
+.flow-center {
+  width: min(100%, 34rem);
+  min-height: 76px;
+  margin: 0 auto;
+  border-width: 3px;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.flow-notes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+.flow-notes > .flow-box {
+  min-height: 0;
+}
+.flow-source {
+  overflow-x: auto;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--code-bg);
+  font-family: var(--font-code);
+  font-size: 13px;
+}
+.flow-drawing {
+  color: var(--text-3);
+  font-family: var(--font-ui);
+  font-size: 13px;
+}

@@ -251,6 +251,8 @@ test("7B disabled Library can be turned off; missing files and failure notices",
 test("7B all synthetic answer states axe and keyboard", async ({
   page,
 }, testInfo) => {
+  // Whole-page axe runs over every answer state on /design.
+  test.setTimeout(120_000);
   for (const width of [390, 1440])
     for (const theme of ["light", "dark"] as const) {
       await page.setViewportSize({ width, height: 900 });

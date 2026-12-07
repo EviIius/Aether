@@ -35,17 +35,9 @@ EVERY = 15.0  # Seconds between looks for new transcripts.
 BEFORE = "Transcribed before meeting notes were turned on."
 
 REQUEST = (
-    "Write detailed notes from the recording “{title}” ({when}). Work only from its transcript.\n\n"
-    "Start with a # heading: the recording's title and date. Then:\n"
-    "- Summary: three to five sentences on what this was and what came out of it.\n"
-    "- Notes by topic, in the order they came up. Keep the specifics: names, numbers, dates, "
-    "systems and examples.\n"
-    "- Decisions.\n"
-    "- Action items: who, what, and by when if a date was said.\n"
-    "- Open questions and anything left unresolved.\n\n"
-    "If part of the transcript is garbled or unclear, say so instead of guessing. Don't add "
-    "anything that wasn't said."
-)
+    "Write detailed notes from the recording “{title}” ({when}), working only from its "
+    "transcript."
+)  # The template itself comes with the request: office/intent.py NOTES_LINE.
 
 WAITING = """
 SELECT t.attachment_id FROM transcripts t
