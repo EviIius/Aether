@@ -227,9 +227,10 @@ function FieldRow({
           onChange={(e) => onChange({ value: e.target.value })}
           className="form-draft-input form-draft-select"
         >
-          {options.map((option) => (
+          {options.map((option, index) => (
             <option key={option} value={option}>
-              {option}
+              {/* The words printed beside it on the form, e.g. "Yes" for "1". */}
+              {field.option_labels?.[index] || option}
             </option>
           ))}
         </select>

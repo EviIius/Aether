@@ -721,6 +721,12 @@ def not_attached(attached: list[dict[str, Any]]) -> Outcome:
     )
 
 
+def option_names(item: Any) -> list[str]:
+    """Each option with the words printed beside it, when they differ: "1 (Yes)"."""
+    words = [*item.option_labels, *[""] * len(item.options)]
+    return [f"{o} ({w})" if w else o for o, w in zip(item.options, words, strict=False)]
+
+
 async def form_fields(agent: AgentRun, args: FormFieldsArgs) -> Outcome:
     """A form's fields, numbered in its own tab order, with labels, types and options."""
     form = await pick_form(agent, args.file)
@@ -743,8 +749,10 @@ async def form_fields(agent: AgentRun, args: FormFieldsArgs) -> Outcome:
     ]
     for item in shown:
         line = f"{item.number}. [{item.kind}] {item.label} (page {item.page})"
+        if item.caption and form_fields_module.adds(item.caption, item.label):
+            line += f' · printed: "{item.caption}"'
         if item.options:
-            line += " · options: " + ", ".join(item.options[:30])
+            line += " · options: " + ", ".join(option_names(item)[:30])
         if item.max_length:
             line += f" · at most {item.max_length} characters"
         if item.value:
@@ -783,7 +791,8 @@ async def fill_form(agent: AgentRun, args: FillFormArgs) -> Outcome:
             continue
         stored = form_fields_module.wanted(item, value)
         if stored is None:
-            problems.append(f"{given.field} ({item.label}): use one of {', '.join(item.options)}")
+            choices = ", ".join(option_names(item))
+            problems.append(f"{given.field} ({item.label}): use one of {choices}")
             continue
         shown = stored if item.kind in ("choice", "radio") else value
         if item.kind == "checkbox":
@@ -799,6 +808,7 @@ async def fill_form(agent: AgentRun, args: FillFormArgs) -> Outcome:
             value=shown,
             source=given.source.strip()[:200],
             options=item.options,
+            option_labels=item.option_labels[: len(item.options)],
             max_length=item.max_length,
         )
     if not proposed:

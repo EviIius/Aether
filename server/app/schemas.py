@@ -1125,6 +1125,8 @@ class FormDraftField(BaseModel):
     value: str = ""
     source: str = ""
     options: list[str] = Field(default_factory=list)
+    # The words printed beside each option on the form ("Yes" for option "1"); "" if none.
+    option_labels: list[str] = Field(default_factory=list)
     max_length: int | None = None
 
 

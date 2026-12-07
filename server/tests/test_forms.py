@@ -142,6 +142,93 @@ def synthetic_form(path: Path, xfa: bool = True) -> Path:
     return path
 
 
+CAPTIONED = b"""BT /F1 10 Tf 72 706 Td (Applicant name . . . . . . . . . .) Tj ET
+BT /F1 10 Tf 72 672 Td (Mailing address) Tj ET
+BT /F1 10 Tf 72 626 Td (City) Tj ET
+BT /F1 10 Tf 230 626 Td (State) Tj ET
+BT /F1 10 Tf 310 626 Td (ZIP) Tj ET
+BT /F1 10 Tf 90 592 Td (I have a pet) Tj ET
+BT /F1 10 Tf 72 560 Td (Did you have a foreign account?) Tj ET
+BT /F1 10 Tf 314 560 Td (Yes) Tj ET
+BT /F1 10 Tf 354 560 Td (No) Tj ET"""
+
+
+def captioned_form(path: Path) -> Path:
+    """An invented form whose only labels are the words printed beside its boxes.
+
+    One box has a tooltip that says less than its printed caption, as many forms do."""
+    writer = PdfWriter()
+    page = writer.add_blank_page(612, 792)
+    font = writer._add_object(
+        DictionaryObject(
+            {
+                NameObject("/Type"): NameObject("/Font"),
+                NameObject("/Subtype"): NameObject("/Type1"),
+                NameObject("/BaseFont"): NameObject("/Helvetica"),
+            }
+        )
+    )
+    page[NameObject("/Resources")] = DictionaryObject(
+        {NameObject("/Font"): DictionaryObject({NameObject("/F1"): font})}
+    )
+    content = DecodedStreamObject()
+    content.set_data(CAPTIONED)
+    page[NameObject("/Contents")] = writer._add_object(content)
+
+    def node(**keys: Any) -> DictionaryObject:
+        return DictionaryObject({NameObject("/" + k): v for k, v in keys.items()})
+
+    def widget(box: tuple[float, float, float, float], **keys: Any) -> Any:
+        states = keys.pop("states", ())
+        if states:
+            normal = DictionaryObject()
+            for state in (*states, "Off"):
+                stream = DecodedStreamObject()
+                stream.set_data(b"")
+                normal[NameObject("/" + state)] = writer._add_object(stream)
+            keys["AP"] = node(N=normal)
+            keys["AS"] = NameObject("/Off")
+        return writer._add_object(
+            node(
+                Type=NameObject("/Annot"),
+                Subtype=NameObject("/Widget"),
+                Rect=ArrayObject([FloatObject(v) for v in box]),
+                **keys,
+            )
+        )
+
+    def text(name: str, box: tuple[float, float, float, float], **keys: Any) -> Any:
+        return widget(box, FT=NameObject("/Tx"), T=TextStringObject(name), **keys)
+
+    applicant = text("c1_1", (250, 702, 500, 718), TU=TextStringObject("Line 1"))
+    mailing = text("c1_2", (72, 650, 400, 666))
+    city = text("c1_5", (100, 622, 220, 638))
+    state = text("c1_6", (262, 622, 300, 638))
+    zip_code = text("c1_7", (332, 622, 420, 638))
+    pet = widget(
+        (72, 590, 84, 602), FT=NameObject("/Btn"), T=TextStringObject("c1_4"), states=("Yes",)
+    )
+    account = writer._add_object(
+        node(FT=NameObject("/Btn"), T=TextStringObject("c1_3"), Ff=NumberObject(fields.RADIO))
+    )
+    first = widget((300, 556, 310, 566), Parent=account, states=("1",))
+    second = widget((340, 556, 350, 566), Parent=account, states=("2",))
+    cast(DictionaryObject, account.get_object())[NameObject("/Kids")] = ArrayObject([first, second])
+    page[NameObject("/Annots")] = ArrayObject(
+        [applicant, mailing, city, state, zip_code, pet, first, second]
+    )
+    writer.root_object[NameObject("/AcroForm")] = writer._add_object(
+        node(
+            Fields=ArrayObject([applicant, mailing, city, state, zip_code, pet, account]),
+            DR=node(Font=node(Helv=font)),
+            DA=TextStringObject("/Helv 0 Tf 0 g"),
+        )
+    )
+    with path.open("wb") as output:
+        writer.write(output)
+    return path
+
+
 def test_fields_are_read_in_tab_order_with_labels_types_and_options(tmp_path: Path) -> None:
     items = fields.read_path(synthetic_form(tmp_path / "form.pdf"))
     assert [(i.number, i.name, i.label, i.kind) for i in items] == [
@@ -167,6 +254,39 @@ def test_values_fit_their_fields(tmp_path: Path) -> None:
     assert fields.wanted(items["status"], "Widowed") is None
     assert fields.wanted(items["plan"], "plus") == "Plus"
     assert fields.wanted(items["plan"], "Gold") is None
+
+
+def test_the_words_printed_beside_a_box_name_it(tmp_path: Path) -> None:
+    items = fields.read_path(captioned_form(tmp_path / "form.pdf"))
+    assert [(i.number, i.name, i.label, i.caption, i.kind) for i in items] == [
+        (1, "c1_1", "Line 1", "Applicant name", "text"),  # Left of it; dot leaders dropped.
+        (2, "c1_2", "Mailing address", "Mailing address", "text"),  # Just above it.
+        (3, "c1_5", "City", "City", "text"),  # One row, three boxes: each its own word.
+        (4, "c1_6", "State", "State", "text"),
+        (5, "c1_7", "ZIP", "ZIP", "text"),
+        (6, "c1_4", "I have a pet", "I have a pet", "checkbox"),  # To its right.
+        (7, "c1_3", "Did you have a foreign account?", "Did you have a foreign account?", "radio"),
+    ]
+    assert (items[6].options, items[6].option_labels) == (["1", "2"], ["Yes", "No"])
+    assert fields.adds(items[0].caption, items[0].label)
+    assert not fields.adds(items[2].caption, items[2].label)
+    # Without a text layer the form still reads, with tooltips and names.
+    plain = fields.read(PdfReader(tmp_path / "form.pdf"), captions=False)
+    assert [i.label for i in plain][:3] == ["Line 1", "c1_2", "c1_5"]
+
+
+def test_an_option_can_be_named_by_its_printed_words(tmp_path: Path) -> None:
+    source = captioned_form(tmp_path / "form.pdf")
+    items = {i.name: i for i in fields.read_path(source)}
+    assert fields.wanted(items["c1_3"], "No") == "2"
+    assert fields.wanted(items["c1_3"], "2") == "2"
+    assert fields.wanted(items["c1_3"], "Maybe") is None
+    assert fields.wanted(items["c1_4"], "I have a pet") == "Yes"
+    # Drafts keep the form's own codes, so filling never depends on reading the words again.
+    target = tmp_path / "filled.pdf"
+    assert fields.fill(source, target, {"c1_3": "2", "c1_4": "Yes", "c1_6": "CO"}) == 3
+    found = PdfReader(target).get_fields() or {}
+    assert (found["c1_3"]["/V"], found["c1_4"]["/V"], found["c1_6"]["/V"]) == ("/2", "/Yes", "CO")
 
 
 def test_fill_writes_a_new_copy_and_leaves_the_original(tmp_path: Path) -> None:
@@ -312,6 +432,46 @@ async def test_the_model_drafts_and_only_save_fills_a_copy(
     # Deleting the chat takes the kept form and its filled copy with it.
     assert (await client.delete(f"/api/chats/{chat['id']}")).status_code == 204
     assert not list((data_dir / "attachments").glob(f"{attachment['id']}*"))
+
+
+async def test_the_model_sees_printed_words_and_drafts_an_option_by_them(
+    chat_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    app, client, runtime = chat_app
+    attachment = await upload(client, captioned_form(tmp_path / "form.pdf"), "Invented.pdf")
+    conn = (await client.get("/api/connections")).json()[0]["id"]
+    chat = (
+        await client.post(
+            "/api/chats",
+            json={"connection_id": conn, "model_id": "fake-tools", "web_enabled": False},
+        )
+    ).json()
+    response = await client.post(
+        f"/api/chats/{chat['id']}/messages",
+        json={"content": "#agent:form Fill this in.", "attachment_ids": [attachment["id"]]},
+    )
+    run = await finish(app, response.json())
+    tool_text = [m for m in model_calls(runtime)[-1]["messages"] if m["role"] == "tool"]
+    listed = tool_text[0]["content"]
+    assert '1. [text] Line 1 (page 1) · printed: "Applicant name"' in listed
+    assert "3. [text] City (page 1)\n" in listed  # Nothing printed beyond its label.
+    assert "7. [radio] Did you have a foreign account? (page 1) · options: 1 (Yes), 2 (No)" in (
+        listed
+    )
+    drafts = (await client.get(f"/api/forms/drafts?message_id={run.message.id}")).json()
+    [field] = drafts[0]["fields"]
+    assert (field["name"], field["value"], field["options"], field["option_labels"]) == (
+        "c1_3",
+        "2",  # The form's own code for "No".
+        ["1", "2"],
+        ["Yes", "No"],
+    )
+    saved = await client.post(
+        f"/api/forms/drafts/{drafts[0]['id']}/save",
+        json={"values": [{"name": "c1_3", "value": "2"}]},
+    )
+    assert (saved.json()["status"], saved.json()["filled"]) == ("saved", 1)
 
 
 async def test_reading_a_form_closes_the_web_for_the_answer(

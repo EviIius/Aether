@@ -186,6 +186,17 @@ const draft = (patch: Partial<FormDraft> = {}): FormDraft => ({
       options: ["Single", "Married filing jointly", "Head of household"],
     },
     {
+      number: 4,
+      name: "c1_3",
+      label: "Did you have a foreign account?",
+      kind: "radio",
+      page: 1,
+      value: "2",
+      source: "the user's message",
+      options: ["1", "2"],
+      option_labels: ["Yes", "No"],
+    },
+    {
       number: 5,
       name: "wages",
       label: "Wages, tips, other compensation",

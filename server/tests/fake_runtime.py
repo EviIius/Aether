@@ -90,6 +90,7 @@ def agent_script(
             "Full name": "Avery Synthetic",
             "Agree to terms": "yes",
             "Filing status": "Single",
+            "Did you have a foreign account?": "No",  # The words beside option 2.
         }
         values = [
             {"field": int(n), "value": wanted[label], "source": "the user's message"}

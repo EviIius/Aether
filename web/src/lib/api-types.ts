@@ -2471,6 +2471,8 @@ export interface components {
             source: string;
             /** Options */
             options?: string[];
+            /** Option Labels */
+            option_labels?: string[];
             /** Max Length */
             max_length?: number | null;
         };

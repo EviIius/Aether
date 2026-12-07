@@ -41,6 +41,12 @@ for (const width of [390, 1440])
           await expect(
             page.locator("[data-slot=document-chip]").first(),
           ).toContainText("3 pages · 2 scanned · fillable form");
+        // The tray fills in an effect after the click, so its warning can
+        // mount (and start fading in) after settle() has already returned.
+        if (state === "Overflow")
+          await expect(page.locator(".attachment-status")).toContainText(
+            "input tokens",
+          );
         if (state.startsWith("document_"))
           await expect(
             page
