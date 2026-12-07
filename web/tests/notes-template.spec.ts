@@ -102,10 +102,11 @@ for (const width of [390, 1280])
         .click();
       for (const [n, caption] of [
         [1, "How the sync ran (agenda order)"],
-        [2, "Plot sign-ups, now and planned"],
-        [3, "What happens when"],
-        [4, "Who looks after what"],
-        [5, "The shared spreadsheet at the center"],
+        [2, "The 2027 budget, as drafted and as proposed"],
+        [3, "Volunteer sign-up, now and planned"],
+        [4, "The shared spreadsheet at the center: who writes what"],
+        [5, "Who looks after what"],
+        [6, "What happens when"],
       ])
         await expect(
           section.getByRole("figure", { name: `Figure ${n}. ${caption}` }),

@@ -172,6 +172,31 @@ def test_word_document_parts_styles_lists_and_links() -> None:
     assert b"<dc:title>Weekly sync" in body["docProps/core.xml"]
 
 
+def test_tables_keep_whole_words_and_short_tables_stay_on_one_page() -> None:
+    widths = docx.column_widths(
+        [["Decision", "Recommend raising the plot fee from $40 to $55"], ["Who", "Committee"]]
+    )
+    assert sum(widths) == docx.TEXT_WIDTH
+    assert widths[1] >= len("Committee") * docx.CHAR + docx.PADDING  # Never "Committe-e".
+    assert widths[0] > widths[1]  # The rest goes to the column with the most words.
+    crowded = docx.column_widths([["word " * 40]] * 3 + [["Supercalifragilistic"] * 2] * 6)
+    assert sum(crowded) == docx.TEXT_WIDTH and min(crowded) > 0
+
+    def kept(rows: int) -> list[bool]:
+        lines = "".join(f"| r{n} | v{n} |\n" for n in range(rows))
+        document = ET.fromstring(
+            parts(docx.build(f"| Metric | Value |\n|---|---|\n{lines}"))["word/document.xml"]
+        )
+        table = next(document.iter(f"{W}tbl"))
+        return [
+            next(row.iter(f"{W}pPr")).find(f"{W}keepNext") is not None
+            for row in table.iter(f"{W}tr")
+        ]
+
+    assert kept(4) == [True, True, True, True, False]  # Header and rows ride together.
+    assert not any(kept(docx.KEEP_ROWS))  # A long one breaks between rows.
+
+
 def test_excel_types_cells_like_a_person_would() -> None:
     sheets: set[str] = set()
     cases = {

@@ -87,6 +87,39 @@ CALLOUTS = {
 }
 
 
+KEEP_ROWS = 15  # Tables up to this many rows, header included, never break across pages.
+CHAR, PADDING = 110, 280  # Twips: a wide Calibri 10 pt character; a cell's side margins.
+
+
+def column_widths(columns: list[list[str]], total: int = TEXT_WIDTH) -> list[int]:
+    """Column widths in twips: each wide enough for its longest word, so no word breaks
+    mid-way ("Committe-e"), and none under 12% of the page; the rest of the width goes to
+    the columns with the most words."""
+    need = [max([len(text) for text in column] + [3]) for column in columns]
+    floor = [
+        max(int(total * 0.12), max([len(w) for t in column for w in t.split()] + [1]) * CHAR)
+        + PADDING
+        for column in columns
+    ]
+    if sum(floor) >= total:  # Too many long words: share the page by need, words or not.
+        floor = [int(total * n / sum(need)) for n in need]
+    widths = [0] * len(columns)
+    free, room = list(range(len(columns))), total
+    while free:
+        weight = sum(need[c] for c in free)
+        short = [c for c in free if room * need[c] / weight < floor[c]]
+        if not short:
+            for c in free:
+                widths[c] = int(room * need[c] / weight)
+            break
+        for c in short:
+            widths[c] = floor[c]
+            room -= floor[c]
+            free.remove(c)
+    widths[-1] += total - sum(widths)
+    return widths
+
+
 class Writer:
     def __init__(self) -> None:
         self.links: dict[str, str] = {}
@@ -197,14 +230,12 @@ class Writer:
     def table(self, block: Table) -> str:
         count = max(1, len(block.header))
         rows = [block.header, *block.rows]
-        # Columns as wide as their words need, none narrower than 12% of the page.
-        need = [
-            max([len(plain(row[c])) for row in rows if c < len(row)] + [3]) for c in range(count)
-        ]
-        floor = TEXT_WIDTH * 0.12
-        share = [max(floor, TEXT_WIDTH * n / sum(need)) for n in need]
-        widths = [int(TEXT_WIDTH * s / sum(share)) for s in share]
-        widths[-1] += TEXT_WIDTH - sum(widths)
+        widths = column_widths(
+            [[plain(row[c]) for row in rows if c < len(row)] for c in range(count)]
+        )
+        # A short table stays on one page with the heading above it (headings keep with the
+        # next paragraph); a long one may break between rows, repeating its header row.
+        together = len(rows) <= KEEP_ROWS
         key_column = count == 2 and plain(block.header[0]).strip().lower() == "item"
         edge = "".join(
             f'<w:{side} w:val="single" w:sz="4" w:space="0" w:color="{LINE}"/>'
@@ -217,6 +248,8 @@ class Writer:
             for column, value in enumerate(row):
                 align = block.align[column] if column < len(block.align) else None
                 justify = f'<w:jc w:val="{align}"/>' if align else ""
+                if together and index < len(rows) - 1:
+                    justify = "<w:keepNext/>" + justify
                 shade = f'<w:shd w:val="clear" w:color="auto" w:fill="{NAVY}"/>' if header else ""
                 bold = header or (key_column and column == 0)
                 runs = [
