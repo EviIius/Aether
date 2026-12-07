@@ -35,35 +35,43 @@ Aether is moving from a local chat app to a personal agent that runs on the Mac 
 
 ## P3 · Aether works while you're away, and does the paperwork
 
-The theme: your documents, automation and your own corpus. Everything here runs on the Mac, and asks before it changes anything outside Aether.
+The theme: your documents, automation and your own corpus. Everything here runs on the Mac, and asks before it changes anything outside Aether. Items are in build order.
 
-1. **Documents: read anything, fill forms.** The aim is a small local model that fills out a tax form from your documents, accurately, with you checking every value.
+1. **Documents: read anything, fill forms, make files.** The aim is a small local model that fills out a tax form from your documents, accurately, with you checking every value.
    - **Done (December 2026):** scanned pages and phone photos are read with Apple's text recognition on the Mac, so every digit of a W-2 or a receipt reaches the model as printed. See SPEC §F10.
    - **Done (December 2026):** fillable PDF forms. The model reads a form's fields and drafts values from your messages and attached documents, each with its source; you review, change or drop any of them, and Save writes a filled copy. The original is never changed and nothing is submitted. Reading a form closes the web for that answer. See SPEC §F10.
+   - **Done (December 2026):** Word and Excel files. Ask for "notes in a Word doc" or "put this in a spreadsheet" and the answer comes with a .docx or .xlsx; any answer downloads as Word (or Excel when it has a table), and a chat exports to Word. No new packages. See SPEC §F11.
    - **Next:** a form eval set of invented W-2s, 1099s and a 1040 page, scoring how many fields Qwen4 fills right, run before any model or prompt change; then tuning from what it finds (field hints, a second check pass on amounts).
    - **Next:** flat forms (a scan with no fields): answers listed beside each question, and, with an OK, written onto a copy at the right spots.
-2. **Watches.** "Tell me when this page changes" or "when there's news about X": a routine that fetches a page or runs a SearXNG query, keeps a snapshot, and notifies only when something new appears. Snapshots go to the Library, so a watch builds a history you can ask about.
-3. **Your own corpus.**
+2. **The meeting pipeline.** When a recording's transcript is ready, Aether writes detailed notes in their own chat and notifies your phone; the notes download as Word. Later: a watched folder on the Mac feeding recordings in, and notes filed into the Library. The transcription side stays frozen; the notes are a read-only consumer. Jake approved this read-only version in December 2026 (AGENTS.md rule 3).
+3. **An inbox for approvals.** The home feed becomes the one place for everything waiting on you: memory suggestions, form drafts, notes to save, reminders to create, watch alerts. Phone notifications get Approve and Dismiss buttons.
+4. **Your own corpus.**
    - *Save to Library* on any source, answer or routine result; routine results can file themselves into a collection ("Daily briefs").
    - *Add a site:* crawl a site you choose into a collection: same host only, robots.txt respected, rate-limited and size-capped, refreshed on a schedule. Uses the existing fetch, extract and embedding pipeline.
    - *Feeds:* subscribe to RSS or Atom; new items land in a collection and a routine can summarise them.
    - Every collection is searchable by the agent (`library_search`) and, with an OK, over MCP.
-4. **The meeting pipeline.** Recorder → a watched folder on the Mac → transcript → a "detailed notes" routine → notes saved to the Library and a notes folder, with a push when they're ready. The transcription side stays frozen; the folder watch and notes routine are read-only consumers. Jake approved this read-only version in December 2026 (AGENTS.md rule 3).
-5. **An inbox for approvals.** The home feed becomes the one place for everything waiting on you: memory suggestions, form drafts, notes to save, reminders to create, watch alerts. Phone notifications get Approve and Dismiss buttons.
+
+**Checkpoint D1 · the premium design pass.** Jake asked for a set point where the whole app is made to feel premium (6 December 2026). It comes here, once items 1–4 have added their screens and before more features land, so every surface gets the same pass:
+
+- **Scope:** Home, the chat (answers, steps and every card: forms, files, notes, memory), the composer and its menus, the sidebar, every Settings pane in the grouped-row design, Library, Activity, the approvals inbox, and `/design`. Phone and desktop, Midnight first, then light and dark and the other palettes.
+- **What it fixes:** one type scale and spacing rhythm; one card material; consistent icons, empty states and loading skeletons (no jumps or layout shift); motion for arrival, progress and completion, with reduced motion respected; 44 px touch targets; copy read aloud for tone.
+- **Done when:** screenshots of every screen at 390 and 1280 px, Midnight light and dark, are reviewed side by side against the previous build; axe, contrast and motion audits pass; and Jake signs off on his phone.
+
+5. **Watches.** "Tell me when this page changes" or "when there's news about X": a routine that fetches a page or runs a SearXNG query, keeps a snapshot, and notifies only when something new appears. Snapshots go to the Library, so a watch builds a history you can ask about.
 6. **Write tools, always with approval.** Create a note or a reminder (through macOS Shortcuts), save a file into `~/Aether/Outputs`, send something to your phone. A routine can be marked trusted for its own write tools.
 7. **An MCP client** with per-tool tiers, so connected servers (calendar, mail, files) become tools the agent can use under the same rules.
 8. **Search you can lean on.** SearXNG health in Settings with a one-tap restart, per-engine status, a daily result cache, and sites you trust ranked first and sites you don't hidden.
-9. **Proof it works.** The agent eval set grows to cover routines, watches and the corpus, and runs before any model or prompt change.
+9. **Proof it works.** The agent eval set grows to cover routines, watches, the corpus and forms, and runs before any model or prompt change.
 
 ## P4 · One place for everything
 
 The theme: robustness and reach, so Aether can replace the other tabs.
 
-1. **Filling forms on websites (first in P4).** TurboTax-style sites, where the form is a web page, not a PDF.
+1. **Filling forms on websites (first in P4).** TurboTax-style sites, where the form is a web page, not a PDF. Jake asked for this on 6 December 2026: Aether looks at a site's sections and fills in the fields when he does his taxes.
    - Aether drives its own browser profile on the Mac (Playwright with Chromium, never your everyday Chrome), which you sign in to yourself.
    - One page at a time: Aether reads the page's fields and labels, drafts values from your documents with their sources, and shows the same review card as PDF forms. Only the values you approve are typed in.
    - It never presses submit, pay, file or sign, never types passwords or one-time codes, and leaves full Social Security, bank and card numbers for you to type. You move to the next page yourself.
-   - Each page's fields and what was typed are kept in Activity. Needs your OK before it's built, as AGENTS.md asks for a new dependency (Playwright) and a new act tool.
+   - Each page's fields and what was typed are kept in Activity. Jake's request covers what AGENTS.md asks him to approve: one new dependency (Playwright and its Chromium) and one new act tool.
 2. **Projects.** Chats, collections, routines, memory and instructions grouped per project, each with its own defaults.
 3. **Across your meetings.** People, decisions and action items pulled out of transcripts into a timeline you can ask ("what did we decide about the vendor last month?"), with links back to the moment in the recording.
 4. **Deep research.** A longer mode that plans, delegates to sub-agents with their own budgets, and writes a cited report into the Library.
@@ -71,6 +79,8 @@ The theme: robustness and reach, so Aether can replace the other tabs.
 6. **Everywhere on your devices.** A share-sheet "Send to Aether" on the iPhone, a quick-ask hotkey and menu-bar item on the Mac, and Home Screen widgets for routine results.
 7. **Never lose anything.** Scheduled encrypted backups to another disk, monthly restore rehearsals, and a health page (models, SearXNG, disk, queues) that notifies you when something needs attention.
 8. **Voice.** Push-to-talk on the phone and spoken answers, all local (needs an OK where it touches transcription).
+
+Later, to scope with Jake: **draft flows**, like the ones in his other repos (he'll point at the one he means).
 
 Not planned: more image generation. The image tools stay as they are.
 

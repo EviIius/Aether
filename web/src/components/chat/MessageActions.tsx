@@ -6,6 +6,9 @@ import {
   Pencil,
   Info,
   ChevronDown,
+  FileDown,
+  FileSpreadsheet,
+  FileText,
 } from "lucide-react";
 import { useCopyFeedback } from "@/hooks/useCopyFeedback";
 import { CopyFeedback } from "./CopyFeedback";
@@ -25,6 +28,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { modelLabel } from "@/lib/chat-presentation";
 import { siblings } from "@/lib/tree";
+import { downloadUrl, hasTable } from "./AnswerFiles";
 export function MessageActions({
   message,
   messages,
@@ -95,6 +99,34 @@ export function MessageActions({
               </DropdownMenuContent>
             </DropdownMenu>
           )}
+          {message.kind !== "image" &&
+            message.content.trim() &&
+            (message.status === "complete" || message.status === "stopped") && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <IconButton label="Download answer">
+                    <FileDown />
+                  </IconButton>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent>
+                  <DropdownMenuLabel>Download as…</DropdownMenuLabel>
+                  <DropdownMenuItem asChild>
+                    <a href={downloadUrl(message, "docx")} download>
+                      <FileText />
+                      Word document (.docx)
+                    </a>
+                  </DropdownMenuItem>
+                  {hasTable(message.content) && (
+                    <DropdownMenuItem asChild>
+                      <a href={downloadUrl(message, "xlsx")} download>
+                        <FileSpreadsheet />
+                        Excel workbook (.xlsx)
+                      </a>
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
           <Popover>
             <PopoverTrigger asChild>
               <IconButton label="Message info">

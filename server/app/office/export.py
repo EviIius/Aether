@@ -1,0 +1,89 @@
+"""Answers and chats as Word or Excel files, with their sources."""
+
+from __future__ import annotations
+
+import re
+from datetime import datetime
+from urllib.parse import quote
+
+from ..schemas import Chat, Message, Source
+from . import docx, xlsx
+from .markdown import Block, Heading, Paragraph, Run, first_heading, parse
+
+MIME = {"docx": docx.MIME, "xlsx": xlsx.MIME}
+UNSAFE_NAME = re.compile(r'[\x00-\x1f\x7f/\\:*?"<>|#%&{}$!\'@+`=]')
+
+
+def cell(value: str) -> str:
+    return value.replace("|", "\\|").replace("\n", " ")
+
+
+def with_sources(content: str, sources: list[Source], kind: str) -> str:
+    """The answer, followed by its sources: a list for Word, a sheet for Excel."""
+    if not sources:
+        return content
+    if kind == "docx":
+        lines = []
+        for source in sources:
+            where = source.site_name or source.domain
+            link = source.url if source.url.startswith(("http://", "https://")) else ""
+            name = f"[{source.title or where}]({link})" if link else (source.title or where)
+            lines.append(f"{source.n}. {name}" + (f" · {where}" if where and link else ""))
+        return content.rstrip() + "\n\n## Sources\n\n" + "\n".join(lines) + "\n"
+    rows = "\n".join(
+        f"| {source.n} | {cell(source.title)} | {cell(source.site_name or source.domain)} | "
+        f"{cell(source.url)} |"
+        for source in sources
+    )
+    return (
+        content.rstrip()
+        + "\n\n## Sources\n\n| # | Title | Site | Link |\n|---|---|---|---|\n"
+        + rows
+    )
+
+
+def title_of(content: str, chat: Chat | None) -> str:
+    return first_heading(parse(content)) or (chat.title if chat else "") or "Aether answer"
+
+
+def filename(title: str, kind: str) -> str:
+    name = UNSAFE_NAME.sub(" ", title)
+    name = " ".join(name.split()).strip(" .")[:80].strip() or "Aether answer"
+    return f"{name}.{kind}"
+
+
+def disposition(name: str) -> str:
+    fallback = name.encode("ascii", "replace").decode().replace("?", "-")
+    return f"attachment; filename=\"{fallback}\"; filename*=UTF-8''{quote(name, safe='')}"
+
+
+def answer(
+    message: Message, chat: Chat | None, sources: list[Source], kind: str
+) -> tuple[bytes, str]:
+    title = title_of(message.content, chat)
+    text = with_sources(message.content, sources, kind)
+    moment = datetime.fromisoformat(message.created_at.replace("Z", "+00:00"))
+    body = docx.build(text, title, moment) if kind == "docx" else xlsx.build(text, title, moment)
+    return body, filename(title, kind)
+
+
+def chat_document(chat: Chat, branch: list[Message], sources: dict[str, list[Source]]) -> bytes:
+    """The chat as one Word document: its title, then each turn under "You" or "Aether",
+    with an answer's own headings moved down two levels to sit inside its turn."""
+    blocks: list[Block] = [Heading(1, [Run(chat.title or "Chat")])]
+    for message in branch:
+        if message.kind != "text" or not message.content.strip():
+            continue
+        speaker = "You" if message.role == "user" else "Aether"
+        blocks.append(Heading(2, [Run(speaker)]))
+        text = message.content
+        if message.role == "assistant":
+            text = with_sources(text, sources.get(message.id, []), "docx")
+        for block in parse(text):
+            if isinstance(block, Heading):
+                block.level = min(block.level + 2, 4)
+            blocks.append(block)
+    if len(blocks) == 1:
+        blocks.append(Paragraph([Run("This chat has no text yet.")]))
+    moment = datetime.fromisoformat(chat.updated_at.replace("Z", "+00:00"))
+    return docx.build_blocks(blocks, chat.title, moment)

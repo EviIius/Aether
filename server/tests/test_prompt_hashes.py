@@ -13,6 +13,7 @@ from app.agent.prompt import build as agent_prompt
 from app.agent.tools import FORM_TOOLS, ORDER, TRANSCRIPT_TOOLS
 from app.db.settings import DEFAULTS
 from app.library.prompt import PROMPT as LIBRARY
+from app.office.intent import EXCEL_LINE, WORD_LINE
 from app.search.planner import PROMPT as PLANNER
 from app.search.prompt import PROMPT as ANSWER
 
@@ -109,6 +110,9 @@ def test_phase3_prompt_hashes() -> None:
         ],
         ensure_ascii=False,
     )
+    # Answers that come as Word or Excel files (6 December 2026): added to the system prompt
+    # only when the user's own words ask for a file, so no other prompt changes.
+    values["office/intent.py file lines"] = json.dumps([WORD_LINE, EXCEL_LINE])
     match = re.search(
         r"### 6\.2 Prompt.*?```text\n(.*?)\n```",
         (ROOT / "docs/TRANSCRIPTION-SPEC.md").read_text(),

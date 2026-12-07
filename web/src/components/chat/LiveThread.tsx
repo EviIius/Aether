@@ -28,6 +28,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import type { Message, Source, WebRead, Model, Bootstrap } from "@/lib/api";
 import { MessageActions } from "./MessageActions";
+import { AnswerFiles } from "./AnswerFiles";
 import { StatsLine } from "./StatsLine";
 import { SearchActivity } from "./SearchActivity";
 import { messageError } from "@/lib/errors";
@@ -658,6 +659,7 @@ export const MessageRow = memo(function MessageRow({
               </>
             )}
           {renderSources?.(message, sources ?? [], reads ?? [])}
+          <AnswerFiles message={message} />
           {replyState(message) && (
             <div
               className="mt-3 flex flex-wrap items-center gap-1 text-sm text-fg-2"

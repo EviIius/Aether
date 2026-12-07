@@ -1,10 +1,11 @@
 import json
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response
 
 from ..db import chats, messages, settings
 from ..db.connections import now, uid
 from ..errors import AppError
+from ..office import export
 from ..runs.context import assemble
 from ..schemas import Regenerate, RunResponse
 
@@ -74,3 +75,24 @@ async def start_regeneration(identifier: str, body: Regenerate, request: Request
     assistant = await messages.message(store, new_id)
     run = request.app.state.runs.start(assistant, model, assembled, params, body.force_web)
     return RunResponse(run_id=run.id, assistant_message=assistant)
+
+
+@router.get("/{identifier}/download")
+async def download(identifier: str, request: Request, format: str = "docx") -> Response:
+    """An answer as a Word document or an Excel workbook, made when asked for."""
+    store = request.app.state.store
+    message = await messages.message(store, identifier)
+    if format not in export.MIME:
+        raise AppError("validation_error", "Download format must be docx or xlsx.", 422)
+    if message.role != "assistant" or message.kind != "text":
+        raise AppError("validation_error", "Only answers can be downloaded as files.", 422)
+    if message.status == "streaming" or not message.content.strip():
+        raise AppError("validation_error", "This answer has nothing to download yet.", 422)
+    chat = await chats.chat(store, message.chat_id)
+    sources = (await messages.sources(store, message.chat_id)).get(message.id, [])
+    body, name = export.answer(message, chat, sources, format)
+    return Response(
+        body,
+        media_type=export.MIME[format],
+        headers={"Content-Disposition": export.disposition(name), "Cache-Control": "no-store"},
+    )

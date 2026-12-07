@@ -1,5 +1,6 @@
 import { LibraryPreview } from "./LibraryPreview";
-import { AgentPreview } from "./AgentPreview";
+import { AgentPreview, answerFileStates } from "./AgentPreview";
+import { AnswerFiles } from "@/components/chat/AnswerFiles";
 import { CleanupPreview } from "./CleanupPreview";
 import { OrganizationPreview } from "./OrganizationPreview";
 import { DocumentsPreview } from "./DocumentsPreview";
@@ -289,6 +290,21 @@ export function DesignPage() {
         </p>
       </section>
       <AgentPreview />
+      <section className="design-card mb-8" aria-label="Answer files">
+        <h2 className="mb-2 text-lg font-medium">
+          Files from answers · Word and Excel
+        </h2>
+        <p className="mb-4 text-sm text-fg-3">
+          Shown when the user's message asked for a file; made from the answer
+          when downloaded.
+        </p>
+        {answerFileStates.map(([name, message]) => (
+          <div key={name} className="mb-5">
+            <p className="meta mb-1">{name}</p>
+            <AnswerFiles message={message} />
+          </div>
+        ))}
+      </section>
       <section className="design-card mb-8" aria-label="Runtime error copy">
         <h2 className="mb-5 text-lg font-medium">
           Runtime errors · synthetic fixtures

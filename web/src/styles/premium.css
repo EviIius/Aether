@@ -737,3 +737,120 @@ nav[aria-label="Workspace"] a[aria-current="page"] {
     font-size: 16px;
   }
 }
+
+/* ---------- Files from an answer (Word, Excel) ---------- */
+
+.answer-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0 6px;
+}
+.answer-file {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  width: min(100%, 400px);
+  padding: 10px 10px 10px 12px;
+  border-radius: 12px;
+  background: var(--group-bg);
+  box-shadow:
+    0 0 0 1px var(--line),
+    var(--edge);
+  color: var(--text);
+  text-decoration: none;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+.answer-file:hover {
+  background: var(--hover-fill);
+}
+.answer-file:active {
+  transform: scale(0.99);
+}
+.answer-file-icon {
+  display: grid;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border-radius: 10px;
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22);
+}
+/* The colours people know these files by: Word's blue, Excel's green. */
+.answer-file[data-kind="docx"] .answer-file-icon {
+  background: linear-gradient(180deg, #3b7ae8, #1f56c8);
+}
+.answer-file[data-kind="xlsx"] .answer-file-icon {
+  background: linear-gradient(180deg, #23a868, #157a4a);
+}
+.answer-file-icon svg {
+  width: 19px;
+  height: 19px;
+}
+.answer-file-text {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+}
+.answer-file-name {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.answer-file-meta {
+  color: var(--text-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.answer-file-action {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 9px;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 500;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+.answer-file:hover .answer-file-action {
+  background: var(--press-fill);
+  color: var(--text);
+}
+.answer-file-action svg {
+  width: 16px;
+  height: 16px;
+}
+@media (max-width: 639px) {
+  .answer-file {
+    width: 100%;
+  }
+  .answer-file-action > span {
+    display: none;
+  }
+  .answer-file-action {
+    width: 40px;
+    min-height: 40px;
+    justify-content: center;
+    padding: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .answer-file:active {
+    transform: none;
+  }
+}

@@ -54,6 +54,7 @@ async def message(store: Store, identifier: str) -> Message:
             if row["library_json"]
             else None,
             "agent": AgentInfo(**json.loads(row["agent_json"])) if row.get("agent_json") else None,
+            "files": json.loads(row["files_json"]) if row.get("files_json") else [],
             "images": [
                 await image_job(store, r["job_id"])
                 for r in await store.rows(
@@ -142,7 +143,7 @@ async def save(store: Store, msg: Message, final: bool = False) -> None:
     statements: list[tuple[str, tuple[object, ...]]] = [
         (
             "UPDATE messages SET content=?,reasoning=?,status=?,error_json=?,stats_js"
-            "on=?,web_json=?,library_json=?,agent_json=?,updated_at=? WHERE id=?",
+            "on=?,web_json=?,library_json=?,agent_json=?,files_json=?,updated_at=? WHERE id=?",
             (
                 msg.content,
                 msg.reasoning,
@@ -152,6 +153,7 @@ async def save(store: Store, msg: Message, final: bool = False) -> None:
                 msg.web.model_dump_json() if msg.web else None,
                 msg.library.model_dump_json() if msg.library else None,
                 msg.agent.model_dump_json() if msg.agent else None,
+                json.dumps(msg.files) if msg.files else None,
                 now(),
                 msg.id,
             ),

@@ -678,6 +678,8 @@ class Message(BaseModel):
     created_at: str
     kind: Literal["text", "image"] = "text"
     images: list[ImageJob] | None = None
+    # Word or Excel files the user's message asked for; made from the answer on download.
+    files: list[Literal["docx", "xlsx"]] = Field(default_factory=list)
 
 
 class ChatDetail(BaseModel):

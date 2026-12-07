@@ -218,6 +218,16 @@ async def export(identifier: str, request: Request, format: str = "md") -> Respo
                 row["seeds"] = [job.seed for job in message.images or []]
         text = json.dumps(exported, indent=2, ensure_ascii=False)
         mime = "application/json"
+    elif format == "docx":
+        from ..office import export as office
+
+        title = re.sub(r'[\x00-\x1f\x7f/\\:*?"<>|]', "-", data.chat.title).strip(" .")[:120]
+        name = f"{title or 'Untitled chat'}.docx"
+        return Response(
+            office.chat_document(data.chat, branch, data.sources),
+            media_type=office.MIME["docx"],
+            headers={"Content-Disposition": office.disposition(name), "Cache-Control": "no-store"},
+        )
     elif format == "md":
         text = (
             "# "
@@ -241,7 +251,7 @@ async def export(identifier: str, request: Request, format: str = "md") -> Respo
         )
         mime = "text/markdown"
     else:
-        raise AppError("validation_error", "Export format must be md or json.", 422)
+        raise AppError("validation_error", "Export format must be md, json or docx.", 422)
     title = re.sub(r'[\x00-\x1f\x7f/\\:*?"<>|]', "-", data.chat.title).strip(" .")[:120]
     title = title or "Untitled chat"
     filename = f"{title}.{format}"

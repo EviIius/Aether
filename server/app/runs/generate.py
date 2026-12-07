@@ -12,6 +12,7 @@ from .. import memory
 from ..agent.loop import Slot, Step
 from ..db import chats, messages, settings
 from ..errors import AppError
+from ..office import intent
 from ..providers.base import (
     ChatRequest,
     Finish,
@@ -157,6 +158,13 @@ async def generate(
                 },
             )
             adapter = await manager.registry.adapter(conn)
+            asked = await manager.store.one(
+                "SELECT content FROM messages WHERE id=?", (run.message.parent_id,)
+            )
+            files = intent.wanted(str(asked["content"])) if asked else []
+            if files and run.message.kind == "text" and context.messages[0].role == "system":
+                run.message.files = files
+                context.messages[0].content += intent.prompt(files)
             request = ChatRequest(
                 model.model_id,
                 context.messages,

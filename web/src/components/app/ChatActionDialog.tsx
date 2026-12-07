@@ -80,6 +80,7 @@ function ChatActionContent({
         description={`Save the current branch. Choose a format before saving; other branches remain in ${config.APP_NAME}.`}
         options={[
           { format: "md", label: "Markdown (.md)" },
+          { format: "docx", label: "Word document (.docx)" },
           { format: "json", label: "JSON (.json)" },
         ].map((option) => ({
           ...option,

@@ -204,6 +204,35 @@ const formTools = {
   loop_ms: 2100,
 };
 
+/** Answers whose question asked for a file ("make this a Word doc"). */
+export const answerFileStates: [string, Message][] = [
+  [
+    "Word document",
+    message([], {
+      id: "design-file-docx",
+      content: "# Weekly sync — detailed notes\n\n## Summary\nInvented notes.",
+      files: ["docx"],
+    }),
+  ],
+  [
+    "Excel workbook",
+    message([], {
+      id: "design-file-xlsx",
+      content: "## Budget\n\n| Item | Cost |\n|---|---|\n| Rent | $1,200.00 |",
+      files: ["xlsx"],
+    }),
+  ],
+  [
+    "Both, and a long title on a phone",
+    message([], {
+      id: "design-file-both",
+      content:
+        "# Quarterly planning notes for the invented widgets team, with every decision\n\n| a | b |\n|---|---|\n| 1 | 2 |",
+      files: ["docx", "xlsx"],
+    }),
+  ],
+];
+
 const designRoutines: Routine[] = [
   {
     id: "brief",
