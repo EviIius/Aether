@@ -1611,6 +1611,19 @@ Jake asked for answers as Word documents and Excel workbooks, the way other assi
 - **API.** `GET /api/messages/{id}/download?format=docx|xlsx` (answers only, not while streaming; `Content-Disposition` with the title, `Cache-Control: no-store`); `GET /api/chats/{id}/export?format=docx`.
 - **Not yet.** Charts, images and math in files; PowerPoint; editing an uploaded Word or Excel file in place.
 
+## F12. Meeting notes (built December 2026)
+
+When a recording's transcript is ready, Aether writes detailed notes in a chat of their own and tells the phone. Jake approved it as a read-only consumer of transcription (AGENTS.md rule 3): nothing here changes a recording, a transcript or the transcription flow.
+
+- **Turning it on.** Settings › Routines › Meeting notes, *Write notes when a recording is transcribed* (`notes.auto`, off by default). Turning it on records every recording already transcribed as skipped ("Transcribed before meeting notes were turned on"), so only new ones get notes. Settings › Notifications › *Meeting notes are ready* (`push.notes`, on by default).
+- **Watching.** `app/notes.py` looks every 15 seconds for a transcript that is ready, at least 15 seconds old, not being cleaned up, and has no `meeting_notes` row (migration 023). One at a time. A recording with no speech is recorded as failed and nothing is sent.
+- **The notes chat.** Made with the default model, which must run on this Mac (else failed: "Notes need a model that runs on this Mac."), the default preset, web search off, titled "Notes · <recording title>" (kept from auto-titling) and filed in the "Meeting notes" folder (made if missing). Its first message asks for the notes (the same sections as the MCP `detailed_notes` prompt: a `#` title with the date, summary, topics with specifics, decisions, action items, open questions; nothing that wasn't said) and carries the recording by reference: `messages.transcript_of` (`Send.transcript_of`, which must name a recording with a ready transcript). The context reads the transcript the way an attached recording's is read, the best version at the time, in the same `<transcript name duration>` block (frozen separately, "runs/context.py carried transcript"), and the chat counts as a recording chat: local models only, web search blocked, the agent loop not used. If the recording is deleted later, the chat stays a recording chat and the model is told the transcript is gone.
+- **On screen.** The request shows a *Meeting notes from <recording>* chip with the recording's length, linking to the chat the recording was sent in. The notes download as Word from the answer's actions (§F11). Settings › Routines lists recent notes: Ready (opens the chat), Writing now…, or Couldn't write with the reason.
+- **Phone.** When the notes are done, a notification with the chat's title and the start of the notes (or that they couldn't be written).
+- **Restarts.** Notes that were being written when Aether stopped are recorded as failed ("Interrupted because Aether restarted.").
+- **API.** `GET /api/notes`: the last 20 notes that weren't skipped, newest first.
+- **Not yet.** A watched folder that brings recordings in by itself; filing notes into the Library; notes for a recording you pick by hand (ask in its chat for now); very long recordings that don't fit the model's context window fail with the usual message.
+
 ---
 
 # Part G. Design system and UI

@@ -854,3 +854,58 @@ nav[aria-label="Workspace"] a[aria-current="page"] {
     transform: none;
   }
 }
+
+/* ---------- A recording carried by a meeting-notes request ---------- */
+
+.carried-recording {
+  display: flex;
+  width: fit-content;
+  max-width: min(100%, 420px);
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 8px auto;
+  padding: 8px 12px 8px 8px;
+  border-radius: 12px;
+  background: var(--group-bg);
+  box-shadow:
+    0 0 0 1px var(--line),
+    var(--edge);
+}
+.carried-recording-icon {
+  display: grid;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--press-fill);
+  color: var(--text-2);
+}
+.carried-recording-icon svg {
+  width: 16px;
+  height: 16px;
+}
+.carried-recording-text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+.carried-recording-label {
+  color: var(--text-3);
+  font-size: 11px;
+  letter-spacing: 0.01em;
+}
+.carried-recording-title {
+  overflow: hidden;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.carried-recording-time {
+  flex: none;
+  color: var(--text-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}

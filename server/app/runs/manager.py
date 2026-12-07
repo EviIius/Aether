@@ -27,6 +27,7 @@ class Run:
     task: asyncio.Task[None] | None = None
     answer_now: asyncio.Event = field(default_factory=asyncio.Event)
     routine: str | None = None  # Set when a routine started this run.
+    notes: str | None = None  # The recording, when meeting notes started this run.
 
     async def emit(self, kind: Any, data: dict[str, Any]) -> None:
         async with self.changed:

@@ -110,6 +110,19 @@ def test_phase3_prompt_hashes() -> None:
         ],
         ensure_ascii=False,
     )
+    # A recording carried by reference (meeting notes, 6 December 2026): the same block an
+    # attached recording gives, from its own function, frozen alone.
+    carrier = next(
+        n for n in tree.body if isinstance(n, ast.AsyncFunctionDef) and n.name == "carried"
+    )
+    values["runs/context.py carried transcript"] = json.dumps(
+        [
+            n.value
+            for n in ast.walk(carrier)
+            if isinstance(n, ast.Constant) and isinstance(n.value, str)
+        ],
+        ensure_ascii=False,
+    )
     # Answers that come as Word or Excel files (6 December 2026): added to the system prompt
     # only when the user's own words ask for a file, so no other prompt changes.
     values["office/intent.py file lines"] = json.dumps([WORD_LINE, EXCEL_LINE])

@@ -660,6 +660,26 @@ class AgentInfo(BaseModel):
     loop_ms: float = 0
 
 
+class RecordingRef(BaseModel):
+    """A recording a message carries by reference (meeting notes)."""
+
+    id: str
+    filename: str
+    duration_seconds: float | None = None
+    chat_id: str | None = None  # The chat the recording itself was sent in, if any.
+
+
+class MeetingNote(BaseModel):
+    attachment_id: str
+    filename: str = ""
+    chat_id: str | None = None
+    message_id: str | None = None
+    status: Literal["skipped", "running", "ready", "failed"]
+    detail: str | None = None
+    created_at: str
+    updated_at: str
+
+
 class Message(BaseModel):
     id: str
     chat_id: str
@@ -680,6 +700,9 @@ class Message(BaseModel):
     images: list[ImageJob] | None = None
     # Word or Excel files the user's message asked for; made from the answer on download.
     files: list[Literal["docx", "xlsx"]] = Field(default_factory=list)
+    # A recording whose transcript this message carries (meeting notes).
+    transcript_of: str | None = None
+    recording: RecordingRef | None = None
 
 
 class ChatDetail(BaseModel):
@@ -693,6 +716,8 @@ class Send(Input):
     content: str = Field(min_length=1, max_length=500000)
     parent_id: str | None = None
     attachment_ids: list[str] = Field(default_factory=list, max_length=8)
+    # Carry a transcribed recording by reference instead of attaching it (meeting notes).
+    transcript_of: str | None = Field(default=None, max_length=64)
     web: bool | None = None
     library: bool | None = None
 

@@ -4,7 +4,14 @@ import json
 from typing import Any
 
 from ..errors import AppError
-from ..schemas import Attachment, CleanupInfo, DocumentInfo, Transcript, TranscriptInfo
+from ..schemas import (
+    Attachment,
+    CleanupInfo,
+    DocumentInfo,
+    RecordingRef,
+    Transcript,
+    TranscriptInfo,
+)
 from .core import Store
 
 
@@ -89,3 +96,14 @@ def result_meta(result: dict[str, Any]) -> dict[str, Any]:
         )
         if key in result
     }
+
+
+async def recording_ref(store: Store, identifier: str) -> RecordingRef | None:
+    """A transcribed recording, for a message that carries it by reference."""
+    row = await store.one(
+        "SELECT a.id, a.filename, t.duration_seconds, m.chat_id FROM attachments a "
+        "JOIN transcripts t ON t.attachment_id = a.id AND t.status = 'ready' "
+        "LEFT JOIN messages m ON m.id = a.message_id WHERE a.id = ? AND a.kind = 'audio'",
+        (identifier,),
+    )
+    return RecordingRef(**row) if row else None

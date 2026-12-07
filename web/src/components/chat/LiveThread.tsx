@@ -29,6 +29,7 @@ import { Textarea } from "@/components/ui/textarea";
 import type { Message, Source, WebRead, Model, Bootstrap } from "@/lib/api";
 import { MessageActions } from "./MessageActions";
 import { AnswerFiles } from "./AnswerFiles";
+import { RecordingReference } from "./RecordingReference";
 import { StatsLine } from "./StatsLine";
 import { SearchActivity } from "./SearchActivity";
 import { messageError } from "@/lib/errors";
@@ -487,6 +488,7 @@ export const MessageRow = memo(function MessageRow({
               model={selectedModel}
               fixtures={attachmentFixtures}
             />
+            <RecordingReference message={message} />
             {routineRun && (
               <p
                 data-slot="routine-run"

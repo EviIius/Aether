@@ -71,3 +71,5 @@ export type BackupStatus = components["schemas"]["BackupStatus"];
 export type MemoryItem = components["schemas"]["Memory"];
 export type FormDraft = components["schemas"]["FormDraft"];
 export type FormDraftField = components["schemas"]["FormDraftField"];
+export type MeetingNote = components["schemas"]["MeetingNote"];
+export type RecordingRef = components["schemas"]["RecordingRef"];

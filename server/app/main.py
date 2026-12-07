@@ -25,6 +25,7 @@ from .api import (
     memory,
     messages,
     models,
+    notes,
     presets,
     push,
     routines,
@@ -45,6 +46,7 @@ from .images.jobs import Images
 from .images.uploads import ImageUploads
 from .library.ingest import Library
 from .library.pipeline import Pipeline as LibraryPipeline
+from .notes import MeetingNotes
 from .providers.registry import Registry
 from .push import Push
 from .routines import Routines
@@ -118,9 +120,12 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
             await app.state.backups.start()
             app.state.routines = Routines(app)
             await app.state.routines.start()
+            app.state.notes = MeetingNotes(app)
+            await app.state.notes.start()
             try:
                 yield
             finally:
+                await app.state.notes.close()
                 await app.state.images.close()
                 await app.state.library.close()
                 await app.state.backups.close()
@@ -170,6 +175,7 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
         presets.router,
         memory.router,
         forms.router,
+        notes.router,
         push.router,
         routines.router,
         runs.router,

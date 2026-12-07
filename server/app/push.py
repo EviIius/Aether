@@ -216,29 +216,36 @@ class Push:
         return sent, failed
 
     async def answer_finished(
-        self, message: Message, seconds: float, routine: str | None = None
+        self,
+        message: Message,
+        seconds: float,
+        routine: str | None = None,
+        notes: str | None = None,
     ) -> None:
-        """Tell the phone a long answer, or any routine run, is ready, unless it's showing
-        Aether already."""
+        """Tell the phone a long answer, any routine run, or meeting notes are ready, unless
+        it's showing Aether already."""
         if message.status not in ("complete", "error"):
             return
-        if routine is None and seconds < LONG_ANSWER:
+        if routine is None and notes is None and seconds < LONG_ANSWER:
             return
         if not await self.store.one("SELECT 1 FROM push_devices LIMIT 1"):
             return
-        key = "push.routines" if routine else "push.answers"
+        key = "push.notes" if notes else "push.routines" if routine else "push.answers"
         if (await settings.get(self.store)).get(key, True) is False:
             return
         chat = await self.store.one("SELECT title FROM chats WHERE id=?", (message.chat_id,))
         title = str(chat["title"]) if chat else "Aether"
-        if routine:
+        if routine or notes:
+            failed = (
+                "These notes couldn't be written. Open them to see why."
+                if notes
+                else "This routine's run failed. Open it to see why."
+            )
             await self.send(
                 title,
-                preview(message.content)
-                if message.status == "complete"
-                else "This routine's run failed. Open it to see why.",
+                preview(message.content) if message.status == "complete" else failed,
                 "/c/" + message.chat_id,
-                "routine-" + routine,
+                f"notes-{notes}" if notes else f"routine-{routine}",
             )
             return
         await self.send(
@@ -248,12 +255,18 @@ class Push:
             "answer-" + message.chat_id,
         )
 
-    def later(self, message: Message, seconds: float, routine: str | None = None) -> None:
+    def later(
+        self,
+        message: Message,
+        seconds: float,
+        routine: str | None = None,
+        notes: str | None = None,
+    ) -> None:
         """Send in the background: a slow push service never holds up a run."""
 
         async def run() -> None:
             try:
-                await self.answer_finished(message, seconds, routine)
+                await self.answer_finished(message, seconds, routine, notes)
             except Exception as exc:  # noqa: BLE001
                 log.info("answer notification failed: %s", type(exc).__name__)
 

@@ -39,11 +39,16 @@ async def get(request: Request) -> dict[str, Any]:
 
 @router.patch("/settings")
 async def patch(body: dict[str, Any], request: Request) -> dict[str, Any]:
+    store = request.app.state.store
+    before = await settings.get(store)
     try:
         if any(k.startswith("library.") for k in body):
             await request.app.state.library.preferences(body)
         else:
-            await settings.patch(request.app.state.store, body)
+            await settings.patch(store, body)
     except (ValueError, TypeError) as exc:
         raise AppError("validation_error", str(exc), 422) from exc
+    if body.get("notes.auto") is True and not before["notes.auto"]:
+        # Notes cover recordings transcribed from now on, not everything already there.
+        await request.app.state.notes.baseline()
     return await get(request)

@@ -42,6 +42,26 @@ def text_path(messages: list[Message], leaf: str | None) -> list[Message]:
     return [message for message in path(messages, leaf) if message.kind != "image"]
 
 
+async def carried(store: Store, identifier: str) -> str:
+    """A recording's transcript carried by reference (meeting notes), in the same block an
+    attached recording gives. Frozen separately ("runs/context.py carried transcript")."""
+    from ..db.attachments import best_text
+
+    row = await store.one("SELECT filename FROM attachments WHERE id=?", (identifier,))
+    try:
+        text, duration = await best_text(store, identifier)
+    except AppError:
+        return "[This recording's transcript is no longer in Aether.]\n"
+    seconds = int(duration)
+    clock = f"{seconds // 3600}:{seconds // 60 % 60:02}:{seconds % 60:02}"
+    name = escape(str(row["filename"]) if row else "recording", quote=True)
+    return (
+        f'<transcript name="{name}" duration="{clock}">\n'
+        + text.replace("</transcript>", "&lt;/transcript&gt;")
+        + "\n</transcript>\n"
+    )
+
+
 def image_text(file: Path, filename: str) -> str:
     """A photo's recognized text, read on upload (macOS), so the model has exact digits.
 
@@ -83,6 +103,8 @@ async def assemble(
         system += "\n\n" + remembered
     selected = text_path(messages, leaf)
     has_recording = any(a.kind == "audio" for m in selected for a in m.attachments)
+    # A notes chat carries its recording by reference; it is a recording chat all the same.
+    has_recording = has_recording or any(m.transcript_of for m in selected)
     if has_recording:
         connection = await store.one(
             "SELECT base_url FROM connections WHERE id=?", (model.connection_id,)
@@ -137,6 +159,8 @@ async def assemble(
             else:
                 content = "[image omitted]\n" + content
                 content = image_text(file, attachment.filename) + content
+        if m.transcript_of:
+            content = await carried(store, m.transcript_of) + content
         output.append(ProviderMessage(cast(Any, m.role), content, images))
     maximum = model.context_length or 8192
     reserve = int(params.get("max_tokens") or max(1024, min(8192, maximum * 0.25)))

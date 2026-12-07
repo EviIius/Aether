@@ -1,6 +1,13 @@
 import { LibraryPreview } from "./LibraryPreview";
-import { AgentPreview, answerFileStates } from "./AgentPreview";
+import {
+  AgentPreview,
+  answerFileStates,
+  notesPreview,
+  notesRequests,
+} from "./AgentPreview";
 import { AnswerFiles } from "@/components/chat/AnswerFiles";
+import { RecordingReference } from "@/components/chat/RecordingReference";
+import { MeetingNotesGroup } from "@/components/settings/RoutinesPane";
 import { CleanupPreview } from "./CleanupPreview";
 import { OrganizationPreview } from "./OrganizationPreview";
 import { DocumentsPreview } from "./DocumentsPreview";
@@ -304,6 +311,22 @@ export function DesignPage() {
             <AnswerFiles message={message} />
           </div>
         ))}
+      </section>
+      <section className="design-card mb-8" aria-label="Meeting notes states">
+        <h2 className="mb-2 text-lg font-medium">
+          Meeting notes · automatic, from new recordings
+        </h2>
+        <p className="mb-4 text-sm text-fg-3">
+          The request that carries a recording, then Settings › Routines.
+        </p>
+        <div className="mb-5 max-w-xl space-y-2">
+          {notesRequests.map((message) => (
+            <RecordingReference key={message.id} message={message} />
+          ))}
+        </div>
+        <div className="max-w-xl">
+          <MeetingNotesGroup on onChange={() => {}} preview={notesPreview} />
+        </div>
       </section>
       <section className="design-card mb-8" aria-label="Runtime error copy">
         <h2 className="mb-5 text-lg font-medium">

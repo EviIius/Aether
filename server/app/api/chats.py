@@ -325,6 +325,13 @@ async def start_message(identifier: str, body: Send, request: Request) -> RunRes
         attachments.append(a)
     if sum(a["kind"] == "image" for a in attachments) > 4:
         raise AppError("validation_error", "At most four images per message.", 422)
+    recording = None
+    if body.transcript_of:
+        from ..db.attachments import recording_ref
+
+        recording = await recording_ref(store, body.transcript_of)
+        if recording is None:
+            raise AppError("transcript_not_ready", "Waiting for the transcript", 422)
     from ..schemas import Message
 
     user_id, assistant_id, date = uid(), uid(), now()
@@ -338,6 +345,8 @@ async def start_message(identifier: str, body: Send, request: Request) -> RunRes
         status="complete",
         created_at=date,
         attachments=[await records.attachment(store, str(a["id"])) for a in attachments],
+        transcript_of=body.transcript_of if recording else None,
+        recording=recording,
     )
     if any(
         a.kind == "audio" and (not a.transcript or a.transcript.status != "ready")
@@ -359,8 +368,8 @@ async def start_message(identifier: str, body: Send, request: Request) -> RunRes
     statements: list[tuple[str, tuple[object, ...]]] = [
         (
             "INSERT INTO messages(id,chat_id,parent_id,role,content,created_at,update"
-            "d_at) VALUES (?,?,?,'user',?,?,?)",
-            (user_id, identifier, body.parent_id, body.content, date, date),
+            "d_at,transcript_of) VALUES (?,?,?,'user',?,?,?,?)",
+            (user_id, identifier, body.parent_id, body.content, date, date, user.transcript_of),
         ),
         (
             "INSERT INTO messages(id,chat_id,parent_id,role,status,connection_id,mode"

@@ -88,6 +88,8 @@ export function NotificationsPane({
   onAnswersChange,
   routines = true,
   onRoutinesChange = () => {},
+  notes = true,
+  onNotesChange = () => {},
   env,
   preview,
 }: {
@@ -95,6 +97,8 @@ export function NotificationsPane({
   onAnswersChange: (value: boolean) => void;
   routines?: boolean;
   onRoutinesChange?: (value: boolean) => void;
+  notes?: boolean;
+  onNotesChange?: (value: boolean) => void;
   env?: PushEnvironment;
   preview?: PushState;
 }) {
@@ -234,6 +238,19 @@ export function NotificationsPane({
             <small className="block text-xs text-fg-3">
               With the start of its answer, so a morning brief reads from the
               lock screen.
+            </small>
+          </span>
+        </label>
+        <label className="flex min-h-11 items-start gap-3 text-sm">
+          <Switch
+            className="mt-1"
+            checked={notes}
+            onCheckedChange={onNotesChange}
+          />
+          <span>
+            Meeting notes are ready
+            <small className="block text-xs text-fg-3">
+              When Aether has written notes from a new recording.
             </small>
           </span>
         </label>

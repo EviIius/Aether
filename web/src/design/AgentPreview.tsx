@@ -11,6 +11,7 @@ import type { PushEnvironment } from "@/lib/push";
 import type {
   AgentStep,
   FormDraft,
+  MeetingNote,
   MemoryItem,
   Message,
   Source,
@@ -231,6 +232,64 @@ export const answerFileStates: [string, Message][] = [
       files: ["docx", "xlsx"],
     }),
   ],
+];
+
+/** Meeting-notes requests: one whose recording is in a chat, one whose recording is gone. */
+export const notesRequests: Message[] = [
+  {
+    id: "design-notes-request",
+    chat_id: "design-notes",
+    role: "user",
+    status: "complete",
+    content: "Write detailed notes from the recording…",
+    created_at: "2026-12-06T15:50:00Z",
+    transcript_of: "design-recording",
+    recording: {
+      id: "design-recording",
+      filename: "2026-12-06 15.04 Weekly sync.m4a",
+      duration_seconds: 2520,
+      chat_id: "design",
+    },
+  },
+  {
+    id: "design-notes-gone",
+    chat_id: "design-notes",
+    role: "user",
+    status: "complete",
+    content: "Write detailed notes from the recording…",
+    created_at: "2026-12-06T15:50:00Z",
+    transcript_of: "design-recording-gone",
+    recording: null,
+  },
+];
+
+export const notesPreview: MeetingNote[] = [
+  {
+    attachment_id: "n1",
+    filename: "2026-12-06 15.04 Weekly sync.m4a",
+    chat_id: "design",
+    message_id: "m1",
+    status: "ready",
+    created_at: "2026-12-06T15:50:00Z",
+    updated_at: "2026-12-06T15:52:00Z",
+  },
+  {
+    attachment_id: "n2",
+    filename: "2026-12-06 16.30 Vendor call.m4a",
+    chat_id: "design",
+    message_id: "m2",
+    status: "running",
+    created_at: "2026-12-06T16:40:00Z",
+    updated_at: "2026-12-06T16:40:00Z",
+  },
+  {
+    attachment_id: "n3",
+    filename: "2026-12-05 09.00 Standup.m4a",
+    status: "failed",
+    detail: "Notes need a model that runs on this Mac.",
+    created_at: "2026-12-05T09:20:00Z",
+    updated_at: "2026-12-05T09:20:00Z",
+  },
 ];
 
 const designRoutines: Routine[] = [

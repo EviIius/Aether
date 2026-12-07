@@ -14,7 +14,7 @@ from ..schemas import (
     WebInfo,
     WebRead,
 )
-from .attachments import attachment
+from .attachments import attachment, recording_ref
 from .core import Store
 from .image_jobs import image_job
 
@@ -55,6 +55,9 @@ async def message(store: Store, identifier: str) -> Message:
             else None,
             "agent": AgentInfo(**json.loads(row["agent_json"])) if row.get("agent_json") else None,
             "files": json.loads(row["files_json"]) if row.get("files_json") else [],
+            "recording": await recording_ref(store, str(row["transcript_of"]))
+            if row.get("transcript_of")
+            else None,
             "images": [
                 await image_job(store, r["job_id"])
                 for r in await store.rows(

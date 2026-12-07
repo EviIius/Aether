@@ -3,16 +3,102 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { api } from "@/lib/api";
+import { Switch } from "@/components/ui/switch";
+import { api, type MeetingNote } from "@/lib/api";
 import { describeSchedule, nextRunLabel, type Routine } from "@/lib/routines";
 
-/** Settings › Routines: every scheduled chat in one list. */
-export function RoutinesPane({
+const NOTE_STATUS: Record<MeetingNote["status"], string> = {
+  running: "Writing now…",
+  ready: "Ready",
+  failed: "Couldn't write",
+  skipped: "Skipped",
+};
+
+/** "2026-12-06 15.04 Weekly sync.m4a" -> "2026-12-06 15.04 Weekly sync" */
+const stem = (filename: string) => filename.replace(/\.[^./]+$/, "");
+
+/** Meeting notes: written by Aether when a recording's transcript is ready. */
+export function MeetingNotesGroup({
+  on,
+  onChange,
   onOpen,
   preview,
 }: {
+  on: boolean;
+  onChange: (value: boolean) => void;
+  onOpen?: () => void;
+  preview?: MeetingNote[];
+}) {
+  const state = useQuery({
+    queryKey: ["notes"],
+    queryFn: () => api<MeetingNote[]>("/notes"),
+    enabled: !preview && on,
+    refetchInterval: (query) =>
+      query.state.data?.some((note) => note.status === "running")
+        ? 4000
+        : false,
+  });
+  const notes = preview ?? (on ? state.data : []);
+  return (
+    <section aria-labelledby="meeting-notes" className="space-y-2">
+      <h3 id="meeting-notes" className="font-medium">
+        Meeting notes
+      </h3>
+      <div className="inset-group">
+        <label className="inset-row">
+          <span className="inset-row-text">
+            <span className="inset-row-title">
+              Write notes when a recording is transcribed
+            </span>
+            <span className="inset-row-hint">
+              Summary, topics, decisions and action items, in a chat of their
+              own under Meeting notes, with a note to your phone. Written on
+              this Mac, from recordings transcribed after you turn this on.
+            </span>
+          </span>
+          <Switch checked={on} onCheckedChange={onChange} />
+        </label>
+        {notes?.map((note) => (
+          <div key={note.attachment_id} className="inset-row">
+            <span className="inset-row-text">
+              {note.chat_id ? (
+                <Link
+                  to={"/c/" + note.chat_id}
+                  onClick={onOpen}
+                  className="inset-row-title truncate hover:underline"
+                >
+                  {stem(note.filename)}
+                </Link>
+              ) : (
+                <span className="inset-row-title truncate">
+                  {stem(note.filename)}
+                </span>
+              )}
+              <span className="inset-row-hint" data-status={note.status}>
+                {NOTE_STATUS[note.status]}
+                {note.detail ? ` · ${note.detail}` : ""}
+              </span>
+            </span>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** Settings › Routines: every scheduled chat in one list, and meeting notes. */
+export function RoutinesPane({
+  onOpen,
+  preview,
+  notes = false,
+  onNotesChange = () => {},
+  notesPreview,
+}: {
   onOpen?: () => void;
   preview?: Routine[];
+  notes?: boolean;
+  onNotesChange?: (value: boolean) => void;
+  notesPreview?: MeetingNote[];
 }) {
   const query = useQueryClient();
   const state = useQuery({
@@ -124,6 +210,12 @@ export function RoutinesPane({
           {state.isLoading && !preview ? "Loading…" : "No routines yet."}
         </p>
       )}
+      <MeetingNotesGroup
+        on={notes}
+        onChange={onNotesChange}
+        onOpen={onOpen}
+        preview={notesPreview}
+      />
     </div>
   );
 }

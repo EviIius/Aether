@@ -43,7 +43,9 @@ The theme: your documents, automation and your own corpus. Everything here runs 
    - **Done (December 2026):** Word and Excel files. Ask for "notes in a Word doc" or "put this in a spreadsheet" and the answer comes with a .docx or .xlsx; any answer downloads as Word (or Excel when it has a table), and a chat exports to Word. No new packages. See SPEC §F11.
    - **Next:** a form eval set of invented W-2s, 1099s and a 1040 page, scoring how many fields Qwen4 fills right, run before any model or prompt change; then tuning from what it finds (field hints, a second check pass on amounts).
    - **Next:** flat forms (a scan with no fields): answers listed beside each question, and, with an OK, written onto a copy at the right spots.
-2. **The meeting pipeline.** When a recording's transcript is ready, Aether writes detailed notes in their own chat and notifies your phone; the notes download as Word. Later: a watched folder on the Mac feeding recordings in, and notes filed into the Library. The transcription side stays frozen; the notes are a read-only consumer. Jake approved this read-only version in December 2026 (AGENTS.md rule 3).
+2. **The meeting pipeline.** The transcription side stays frozen; the notes are a read-only consumer. Jake approved this read-only version in December 2026 (AGENTS.md rule 3).
+   - **Done (December 2026):** when a recording's transcript is ready, Aether writes detailed notes in a chat of their own, filed under Meeting notes, and notifies your phone; the notes download as Word. Turn it on in Settings › Routines. See SPEC §F12.
+   - **Next:** a watched folder on the Mac feeding recordings in, and notes filed into the Library.
 3. **An inbox for approvals.** The home feed becomes the one place for everything waiting on you: memory suggestions, form drafts, notes to save, reminders to create, watch alerts. Phone notifications get Approve and Dismiss buttons.
 4. **Your own corpus.**
    - *Save to Library* on any source, answer or routine result; routine results can file themselves into a collection ("Daily briefs").

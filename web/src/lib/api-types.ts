@@ -1310,6 +1310,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listing
+         * @description Meeting notes written lately (recordings skipped when notes were turned on aren't
+         *     listed), newest first.
+         */
+        get: operations["listing_api_notes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/push": {
         parameters: {
             query?: never;
@@ -2834,6 +2855,31 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** MeetingNote */
+        MeetingNote: {
+            /** Attachment Id */
+            attachment_id: string;
+            /**
+             * Filename
+             * @default
+             */
+            filename: string;
+            /** Chat Id */
+            chat_id?: string | null;
+            /** Message Id */
+            message_id?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "skipped" | "running" | "ready" | "failed";
+            /** Detail */
+            detail?: string | null;
+            /** Created At */
+            created_at: string;
+            /** Updated At */
+            updated_at: string;
+        };
         /** Memory */
         Memory: {
             /** Id */
@@ -2909,6 +2955,9 @@ export interface components {
             images?: components["schemas"]["ImageJob"][] | null;
             /** Files */
             files?: ("docx" | "xlsx")[];
+            /** Transcript Of */
+            transcript_of?: string | null;
+            recording?: components["schemas"]["RecordingRef"] | null;
         };
         /** MessageErrorData */
         MessageErrorData: {
@@ -3161,6 +3210,20 @@ export interface components {
             /** Default */
             default?: string | null;
         };
+        /**
+         * RecordingRef
+         * @description A recording a message carries by reference (meeting notes).
+         */
+        RecordingRef: {
+            /** Id */
+            id: string;
+            /** Filename */
+            filename: string;
+            /** Duration Seconds */
+            duration_seconds?: number | null;
+            /** Chat Id */
+            chat_id?: string | null;
+        };
         /** Regenerate */
         Regenerate: {
             /** Connection Id */
@@ -3333,6 +3396,8 @@ export interface components {
             parent_id?: string | null;
             /** Attachment Ids */
             attachment_ids?: string[];
+            /** Transcript Of */
+            transcript_of?: string | null;
             /** Web */
             web?: boolean | null;
             /** Library */
@@ -6553,6 +6618,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listing_api_notes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeetingNote"][];
                 };
             };
         };

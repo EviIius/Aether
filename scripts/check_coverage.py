@@ -10,12 +10,13 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server"))
-TARGETS = [ROOT / 'server/app' / name for name in ('agent', 'mcp', 'providers', 'runs', 'search', 'transcribe', 'documents', 'library', 'images')]
+TARGETS = [ROOT / 'server/app' / name for name in ('agent', 'mcp', 'providers', 'runs', 'search', 'transcribe', 'documents', 'library', 'images', 'forms', 'office')]
 TARGETS.append(ROOT / 'server/app/backup.py')
 TARGETS.append(ROOT / 'server/app/capacity.py')
 TARGETS.append(ROOT / 'server/app/push.py')
 TARGETS.append(ROOT / 'server/app/routines.py')
 TARGETS.append(ROOT / 'server/app/memory.py')
+TARGETS.append(ROOT / 'server/app/notes.py')
 hits: dict[str, set[int]] = {}
 
 def trace(frame, event, arg):

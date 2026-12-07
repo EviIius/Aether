@@ -886,7 +886,16 @@ export function LiveSettingsPane({
     return (
       <ActivityPane onOpen={() => useUI.getState().set({ settings: false })} />
     );
-  if (pane === "Routines") return <RoutinesPane onOpen={onClose} />;
+  if (pane === "Routines")
+    return (
+      <RoutinesPane
+        onOpen={onClose}
+        notes={bootstrap?.settings["notes.auto"] === true}
+        onNotesChange={(value) =>
+          void update("/settings", { "notes.auto": value }, "PATCH")
+        }
+      />
+    );
   if (pane === "Memory")
     return (
       <MemoryPane
@@ -910,6 +919,10 @@ export function LiveSettingsPane({
         routines={bootstrap?.settings["push.routines"] !== false}
         onRoutinesChange={(value) =>
           void update("/settings", { "push.routines": value }, "PATCH")
+        }
+        notes={bootstrap?.settings["push.notes"] !== false}
+        onNotesChange={(value) =>
+          void update("/settings", { "push.notes": value }, "PATCH")
         }
       />
     );
