@@ -29,6 +29,7 @@ import {
 import { modelLabel } from "@/lib/chat-presentation";
 import { siblings } from "@/lib/tree";
 import { downloadUrl, hasTable } from "./AnswerFiles";
+import { SaveToLibrary } from "./SaveToLibrary";
 export function MessageActions({
   message,
   messages,
@@ -126,6 +127,11 @@ export function MessageActions({
                   )}
                 </DropdownMenuContent>
               </DropdownMenu>
+            )}
+          {message.kind !== "image" &&
+            message.content.trim() &&
+            (message.status === "complete" || message.status === "stopped") && (
+              <SaveToLibrary messageId={message.id} />
             )}
           <Popover>
             <PopoverTrigger asChild>

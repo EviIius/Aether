@@ -13,6 +13,8 @@ from app.library import ingest
 from app.library.extract import extract, passages
 from app.library.ingest import Library
 from app.library.worker import extract as read_file
+from app.search import cache
+from app.search.extract import Page
 from tests.test_chat import finish, start
 
 FIXTURES = Path(__file__).parent / "fixtures/documents"
@@ -485,3 +487,73 @@ def test_library_worker_bounded_utf8_and_private_protocol(
     with pytest.raises(AppError) as caught:
         read_file(source, ".txt")
     assert caught.value.code == "document_unreadable"
+
+
+async def test_an_answer_or_its_source_saves_into_the_library(
+    chat_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app, client, _ = chat_app
+    run = await finish(app, await start(client, "Invented lanterns for the save test", "fake-chat"))
+    answer = run.message
+    await app.state.store.execute(
+        "INSERT INTO message_sources(message_id,n,url,title,site_name,kind,passages_json) "
+        "VALUES (?,1,'https://example.org/lanterns','Invented lanterns','Example','page','[]')",
+        (answer.id,),
+    )
+    collection = (
+        await client.post("/api/library/collections", json={"name": "Saved answers"})
+    ).json()
+    saved = await client.post(
+        "/api/library/save", json={"message_id": answer.id, "collection_id": collection["id"]}
+    )
+    assert saved.status_code == 201, saved.text
+    document = saved.json()
+    assert document["filename"].endswith(".md") and document["status"] == "queued"
+    assert document["collection_id"] == collection["id"]
+    stored = await app.state.store.one(
+        "SELECT path FROM library_documents WHERE id=?", (document["id"],)
+    )
+    text = (app.state.library.folder.parent / stored["path"]).read_text()
+    assert text.startswith("# ") and answer.content.strip() in text
+    assert "## Sources" in text and "https://example.org/lanterns" in text  # Listed, linked.
+    again = await client.post("/api/library/save", json={"message_id": answer.id})
+    assert again.status_code == 409 and again.json()["error"]["document_id"] == document["id"]
+
+    async def page(*args: Any, **kwargs: Any) -> Page:
+        return Page(
+            "https://example.org/lanterns",
+            "Invented lanterns",
+            "Example",
+            None,
+            "Invented lanterns are blue and glow at dusk.",
+        )
+
+    monkeypatch.setattr(cache, "read", page)
+    source = await client.post("/api/library/save", json={"message_id": answer.id, "source": 1})
+    assert source.status_code == 201, source.text
+    stored = await app.state.store.one(
+        "SELECT path, filename FROM library_documents WHERE id=?", (source.json()["id"],)
+    )
+    text = (app.state.library.folder.parent / stored["path"]).read_text()
+    assert stored["filename"] == "Invented lanterns.md"
+    assert text == (
+        "# Invented lanterns\n\n<https://example.org/lanterns>\n\n"
+        "Invented lanterns are blue and glow at dusk.\n"
+    )
+    await select(app, client)
+    await terminal(app.state.library, source.json()["id"])  # Searchable like any upload.
+
+    async def broken(*args: Any, **kwargs: Any) -> Page:
+        raise OSError("offline")
+
+    monkeypatch.setattr(cache, "read", broken)
+    for body, status in [
+        ({"message_id": answer.id, "source": 1}, 502),  # The page can't be read now.
+        ({"message_id": answer.id, "source": 2}, 404),  # Not one of its sources.
+        ({"message_id": answer.parent_id}, 422),  # A question isn't an answer.
+        ({"message_id": answer.id, "collection_id": "missing"}, 404),
+    ]:
+        refused = await client.post("/api/library/save", json=body)
+        assert refused.status_code == status, (body, refused.text)
+    assert len(list(app.state.library.folder.iterdir())) == 2  # Nothing left behind.

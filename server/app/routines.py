@@ -79,6 +79,8 @@ class Routines:
             schedule=RoutineSchedule.model_validate_json(str(row["schedule_json"])),
             enabled=bool(row["enabled"]),
             web=bool(row["web"]),
+            library=bool(row["library"]),
+            collection_id=row["collection_id"],
             next_run_at=row["next_run_at"],
             last_run_at=row["last_run_at"],
             last_status=row["last_status"],
@@ -104,16 +106,25 @@ class Routines:
     def upcoming(self, schedule: RoutineSchedule, enabled: bool) -> str | None:
         return stamp(next_run(schedule, self.clock())) if enabled else None
 
+    async def collection(self, identifier: str | None) -> None:
+        if identifier and not await self.store.one(
+            "SELECT id FROM library_collections WHERE id=?", (identifier,)
+        ):
+            raise AppError("not_found", "Collection not found.", 404)
+
     async def save(self, chat_id: str, body: RoutineInput) -> Routine:
         """Make this chat a routine, or replace its routine."""
         await chats.chat(self.store, chat_id)  # 404 for a chat that doesn't exist.
+        await self.collection(body.collection_id)
         date = now()
         await self.store.execute(
             "INSERT INTO routines (id,chat_id,prompt,schedule_json,enabled,next_run_at,"
-            "created_at,updated_at,web) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(chat_id) DO "
+            "created_at,updated_at,web,library,collection_id) VALUES (?,?,?,?,?,?,?,?,?,?,?) "
+            "ON CONFLICT(chat_id) DO "
             "UPDATE SET prompt=excluded.prompt,schedule_json=excluded.schedule_json,"
             "enabled=excluded.enabled,next_run_at=excluded.next_run_at,"
-            "updated_at=excluded.updated_at,web=excluded.web",
+            "updated_at=excluded.updated_at,web=excluded.web,library=excluded.library,"
+            "collection_id=excluded.collection_id",
             (
                 uid(),
                 chat_id,
@@ -124,6 +135,8 @@ class Routines:
                 date,
                 date,
                 int(body.web),
+                int(body.library),
+                body.collection_id if body.library else None,
             ),
         )
         self.wake.set()
@@ -136,9 +149,14 @@ class Routines:
         schedule = body.schedule or RoutineSchedule.model_validate_json(str(row["schedule_json"]))
         enabled = bool(row["enabled"]) if body.enabled is None else body.enabled
         web = bool(row["web"]) if body.web is None else body.web
+        library = bool(row["library"]) if body.library is None else body.library
+        collection = (
+            body.collection_id if "collection_id" in body.model_fields_set else row["collection_id"]
+        )
+        await self.collection(collection)
         await self.store.execute(
             "UPDATE routines SET prompt=?,schedule_json=?,enabled=?,next_run_at=?,updated_at=?,"
-            "web=? WHERE id=?",
+            "web=?,library=?,collection_id=? WHERE id=?",
             (
                 body.prompt or row["prompt"],
                 schedule.model_dump_json(),
@@ -146,6 +164,8 @@ class Routines:
                 self.upcoming(schedule, enabled),
                 now(),
                 int(web),
+                int(library),
+                collection if library else None,
                 identifier,
             ),
         )
@@ -300,3 +320,24 @@ class Routines:
                 ("UPDATE routines SET last_status=? WHERE id=?", (status, routine)),
             ]
         )
+        if status == "complete":
+            await self.file(routine, run.message.id)
+
+    async def file(self, routine: str, message_id: str) -> None:
+        """A routine that files its results puts this one in the Library; a result already
+        there, or a Library that can't take it, is left as it is (the chat still has it)."""
+        row = await self.store.one(
+            "SELECT library,collection_id FROM routines WHERE id=?", (routine,)
+        )
+        if not row or not row["library"]:
+            return
+        from .api.library import keep
+        from .schemas import LibrarySave
+
+        try:
+            await keep(
+                self.app,
+                LibrarySave(message_id=message_id, collection_id=row["collection_id"]),
+            )
+        except AppError as exc:
+            log.warning("routine result not filed: %s", exc.message)

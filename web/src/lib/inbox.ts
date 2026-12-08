@@ -60,4 +60,5 @@ export const DONE = {
   forget: "Not saved",
   discard: "Values discarded",
   dismiss: "Dismissed",
+  filed: "Saved to your Library",
 } as const;

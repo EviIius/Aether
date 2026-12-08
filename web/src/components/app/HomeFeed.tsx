@@ -11,7 +11,7 @@ import {
 import { Link } from "react-router";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { api, type Inbox, type InboxItem } from "@/lib/api";
+import { api, ApiError, type Inbox, type InboxItem } from "@/lib/api";
 import { DONE, itemCopy, itemKey, itemPath, waitingLabel } from "@/lib/inbox";
 import type { Routine } from "@/lib/routines";
 
@@ -294,6 +294,37 @@ function Waiting({
                         >
                           Open
                         </Link>
+                      </Button>
+                    )}
+                    {item.message_id && !item.failed && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={disabled}
+                        aria-label={`Save notes from ${item.text} to your Library`}
+                        onClick={() =>
+                          void act(
+                            item,
+                            async () => {
+                              try {
+                                await api("/library/save", {
+                                  message_id: item.message_id,
+                                });
+                              } catch (error) {
+                                // Saved before: the notes are filed all the same.
+                                if (!(
+                                  error instanceof ApiError &&
+                                  error.code === "document_duplicate"
+                                ))
+                                  throw error;
+                              }
+                              await api(`/notes/${item.id}/seen`, {});
+                            },
+                            DONE.filed,
+                          )
+                        }
+                      >
+                        Save to Library
                       </Button>
                     )}
                     <Button

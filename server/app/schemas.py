@@ -944,6 +944,14 @@ class LibraryMove(Input):
     collection_id: str | None = None
 
 
+class LibrarySave(Input):
+    """Save an answer, or one of its web sources by number, into the Library."""
+
+    message_id: str = Field(min_length=1, max_length=64)
+    source: int | None = Field(default=None, ge=1, le=500)
+    collection_id: str | None = None
+
+
 class LibraryDelete(Input):
     confirmation: str
 
@@ -1084,6 +1092,8 @@ class RoutineInput(BaseModel):
     schedule: RoutineSchedule
     enabled: bool = True
     web: bool = True
+    library: bool = False  # File each result into the Library…
+    collection_id: str | None = None  # …into this collection, or unfiled.
 
 
 class RoutinePatch(BaseModel):
@@ -1092,6 +1102,8 @@ class RoutinePatch(BaseModel):
     schedule: RoutineSchedule | None = None
     enabled: bool | None = None
     web: bool | None = None
+    library: bool | None = None
+    collection_id: str | None = None  # Sent as null: unfiled; left out: unchanged.
 
 
 class Routine(BaseModel):
@@ -1102,6 +1114,8 @@ class Routine(BaseModel):
     schedule: RoutineSchedule
     enabled: bool
     web: bool = True
+    library: bool = False
+    collection_id: str | None = None
     next_run_at: str | None = None
     last_run_at: str | None = None
     last_status: str | None = None

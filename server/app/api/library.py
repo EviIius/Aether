@@ -5,13 +5,15 @@ import sqlite3
 from pathlib import Path
 from urllib.parse import quote
 
-from fastapi import APIRouter, Form, Request, Response, UploadFile
+from fastapi import APIRouter, FastAPI, Form, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from sse_starlette.sse import EventSourceResponse
 
+from ..db import chats, messages
 from ..db.connections import now, uid
 from ..errors import AppError
 from ..library.ingest import Library
+from ..office import export
 from ..schemas import (
     LibraryCollection,
     LibraryCollectionInfo,
@@ -19,9 +21,11 @@ from ..schemas import (
     LibraryDocument,
     LibraryIndex,
     LibraryMove,
+    LibrarySave,
     LibrarySelection,
     LibraryText,
 )
+from ..search import cache
 
 router = APIRouter(prefix="/api/library")
 LIMIT = 100 * 1024**2
@@ -57,6 +61,60 @@ async def events(request: Request, after: int = 0) -> EventSourceResponse:
         raise AppError("validation_error", "Invalid event cursor.", 422) from None
     return EventSourceResponse(
         manager(request).events(cursor), ping=15, headers={"Cache-Control": "no-store"}
+    )
+
+
+async def record(
+    library: Library,
+    identifier: str,
+    filename: str,
+    partial: Path,
+    target: Path,
+    total: int,
+    sha256: str,
+    collection_id: str | None,
+) -> LibraryDocument | JSONResponse:
+    """A file already written to `partial` becomes a queued Library document, unless the
+    same bytes are already there (409 with that document's id). Hold `library.control`."""
+    duplicate = await library.store.one(
+        "SELECT id FROM library_documents WHERE sha256=?", (sha256,)
+    )
+    if duplicate:
+        return JSONResponse(
+            status_code=409,
+            content={
+                "error": {
+                    "code": "document_duplicate",
+                    "message": "This file is already in the Library.",
+                    "document_id": duplicate["id"],
+                }
+            },
+        )
+    partial.replace(target)
+    stamp = now()
+    await library.store.execute(
+        (
+            "INSERT INTO "
+            "library_documents(id,collection_id,filename,mime_type,bytes,"
+            "sha256,path,status,created_at,updated_at) "
+            "VALUES (?,?,?,?,?,?,?,'queued',?,?)"
+        ),
+        (
+            identifier,
+            collection_id,
+            filename,
+            TYPES[target.suffix],
+            total,
+            sha256,
+            "library/" + target.name,
+            stamp,
+            stamp,
+        ),
+    )
+    await library.emit("document.queued", {"id": identifier, "status": "queued"})
+    value = await library.snapshot()
+    return LibraryDocument.model_validate(
+        next(d for d in value["documents"] if d["id"] == identifier)
     )
 
 
@@ -103,53 +161,116 @@ async def upload(
                 except asyncio.CancelledError:
                     await syncing
                     raise
-            duplicate = await library.store.one(
-                "SELECT id FROM library_documents WHERE sha256=?", (digest.hexdigest(),)
+            answer = await record(
+                library,
+                identifier,
+                filename,
+                partial,
+                target,
+                total,
+                digest.hexdigest(),
+                collection_id,
             )
-            if duplicate:
-                return JSONResponse(
-                    status_code=409,
-                    content={
-                        "error": {
-                            "code": "document_duplicate",
-                            "message": "This file is already in the Library.",
-                            "document_id": duplicate["id"],
-                        }
-                    },
-                )
-            partial.replace(target)
-            stamp = now()
-            await library.store.execute(
-                (
-                    "INSERT INTO "
-                    "library_documents(id,collection_id,filename,mime_type,bytes,"
-                    "sha256,path,status,created_at,updated_at) "
-                    "VALUES (?,?,?,?,?,?,?,'queued',?,?)"
-                ),
-                (
-                    identifier,
-                    collection_id,
-                    filename,
-                    TYPES[suffix],
-                    total,
-                    digest.hexdigest(),
-                    "library/" + target.name,
-                    stamp,
-                    stamp,
-                ),
-            )
-            inserted = True
-            await library.emit("document.queued", {"id": identifier, "status": "queued"})
+            inserted = not isinstance(answer, JSONResponse)
+            if not inserted:
+                return answer
             library.resume()
-        value = await library.snapshot()
-        return LibraryDocument.model_validate(
-            next(d for d in value["documents"] if d["id"] == identifier)
-        )
+        return answer
     finally:
         partial.unlink(missing_ok=True)
         if not inserted:
             target.unlink(missing_ok=True)
         await file.close()
+
+
+def write_private(path: Path, data: bytes) -> None:
+    with path.open("xb") as destination:
+        path.chmod(0o600)
+        destination.write(data)
+        destination.flush()
+        os.fsync(destination.fileno())
+
+
+async def saved_text(body: LibrarySave, app: FastAPI) -> tuple[str, str]:
+    """The Markdown to save and its file name: the answer with its sources listed, or the
+    text of one of its web sources, read the way the agent reads pages."""
+    store = app.state.store
+    message = await messages.message(store, body.message_id)
+    if (
+        message.role != "assistant"
+        or message.kind != "text"
+        or message.status == "streaming"
+        or not message.content.strip()
+    ):
+        raise AppError("validation_error", "Only a finished answer can be saved.", 422)
+    sources = (await messages.sources(store, message.chat_id)).get(message.id, [])
+    if body.source is None:
+        chat = await chats.chat(store, message.chat_id)
+        title = export.title_of(message.content, chat)
+        markdown = export.with_sources(message.content, sources, "docx")
+        if not message.content.lstrip().startswith("# "):
+            markdown = f"# {title}\n\n{markdown}"
+        return markdown, export.filename(title, "md")
+    source = next((s for s in sources if s.n == body.source), None)
+    if source is None:
+        raise AppError("not_found", "That source isn't in this answer.", 404)
+    if source.kind == "document":
+        raise AppError("validation_error", "That source is already in your Library.", 422)
+    try:
+        page = await cache.read(store, source.url, 7, app.state.search.fixtures)
+    except Exception as exc:  # noqa: BLE001 - any reader failure is the same to the user
+        raise AppError("page_unreadable", "That page couldn't be read just now.", 502) from exc
+    if not page.text.strip():
+        raise AppError("page_unreadable", "That page has no text to save.", 422)
+    title = page.title or source.title or source.domain
+    where = page.url or source.url
+    return f"# {title}\n\n<{where}>\n\n{page.text.strip()}\n", export.filename(title, "md")
+
+
+@router.post("/save", status_code=201, response_model=LibraryDocument)
+async def save(body: LibrarySave, request: Request) -> LibraryDocument | JSONResponse:
+    """An answer (meeting notes are answers too), or one of its web sources, saved into the
+    Library as Markdown, so the agent can search it later. Saving the same text twice
+    answers 409 with the document that has it."""
+    return await keep(request.app, body)
+
+
+async def keep(app: FastAPI, body: LibrarySave) -> LibraryDocument | JSONResponse:
+    """What `save` does, for routines filing their results too."""
+    library: Library = app.state.library
+    if not library.available:
+        raise AppError("library_unavailable", "Library needs SQLite extension support.", 503)
+    markdown, filename = await saved_text(body, app)
+    data = markdown.encode()
+    identifier = uid()
+    target = library.folder / (identifier + ".md")
+    partial = target.with_suffix(".md.part")
+    inserted = False
+    try:
+        async with library.control:
+            if body.collection_id and not await library.store.one(
+                "SELECT id FROM library_collections WHERE id=?", (body.collection_id,)
+            ):
+                raise AppError("not_found", "Collection not found.", 404)
+            await asyncio.to_thread(write_private, partial, data)
+            answer = await record(
+                library,
+                identifier,
+                filename,
+                partial,
+                target,
+                len(data),
+                hashlib.sha256(data).hexdigest(),
+                body.collection_id,
+            )
+            inserted = not isinstance(answer, JSONResponse)
+            if inserted:
+                library.resume()
+        return answer
+    finally:
+        partial.unlink(missing_ok=True)
+        if not inserted:
+            target.unlink(missing_ok=True)
 
 
 @router.patch("/documents/{identifier}", status_code=204)

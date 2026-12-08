@@ -505,6 +505,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/library/save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save
+         * @description An answer (meeting notes are answers too), or one of its web sources, saved into the
+         *     Library as Markdown, so the agent can search it later. Saving the same text twice
+         *     answers 409 with the document that has it.
+         */
+        post: operations["save_api_library_save_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/library/documents/{identifier}": {
         parameters: {
             query?: never;
@@ -2927,6 +2949,18 @@ export interface components {
             /** Collection Id */
             collection_id?: string | null;
         };
+        /**
+         * LibrarySave
+         * @description Save an answer, or one of its web sources by number, into the Library.
+         */
+        LibrarySave: {
+            /** Message Id */
+            message_id: string;
+            /** Source */
+            source?: number | null;
+            /** Collection Id */
+            collection_id?: string | null;
+        };
         /** LibraryScope */
         LibraryScope: {
             /** Collection Ids */
@@ -3342,6 +3376,13 @@ export interface components {
              * @default true
              */
             web: boolean;
+            /**
+             * Library
+             * @default false
+             */
+            library: boolean;
+            /** Collection Id */
+            collection_id?: string | null;
             /** Next Run At */
             next_run_at?: string | null;
             /** Last Run At */
@@ -3368,6 +3409,13 @@ export interface components {
              * @default true
              */
             web: boolean;
+            /**
+             * Library
+             * @default false
+             */
+            library: boolean;
+            /** Collection Id */
+            collection_id?: string | null;
         };
         /** RoutinePatch */
         RoutinePatch: {
@@ -3378,6 +3426,10 @@ export interface components {
             enabled?: boolean | null;
             /** Web */
             web?: boolean | null;
+            /** Library */
+            library?: boolean | null;
+            /** Collection Id */
+            collection_id?: string | null;
         };
         /**
          * RoutineSchedule
@@ -4816,6 +4868,39 @@ export interface operations {
         requestBody: {
             content: {
                 "multipart/form-data": components["schemas"]["Body_upload_api_library_documents_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryDocument"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_api_library_save_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibrarySave"];
             };
         };
         responses: {

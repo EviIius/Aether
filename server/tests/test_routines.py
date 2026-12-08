@@ -253,3 +253,45 @@ async def test_routines_search_the_web_unless_told_not_to(
     await client.post(f"/api/routines/{routine['id']}/run")
     await settle(app)
     assert (await client.get(f"/api/chats/{chat}")).json()["chat"]["web_enabled"] is False
+
+
+async def test_a_routine_can_file_each_result_into_the_library(
+    routines: tuple[FastAPI, httpx.AsyncClient, Clock],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app, client, _ = routines
+    chat = await new_chat(client)
+    collection = (
+        await client.post("/api/library/collections", json={"name": "Daily briefs"})
+    ).json()
+    body = {**routine_body(), "library": True, "collection_id": collection["id"]}
+    routine = (await client.put(f"/api/chats/{chat}/routine", json=body)).json()
+    assert (routine["library"], routine["collection_id"]) == (True, collection["id"])
+    await client.post(f"/api/routines/{routine['id']}/run")
+    await settle(app)
+    rows = await app.state.store.rows("SELECT filename, collection_id FROM library_documents")
+    assert len(rows) == 1 and rows[0]["collection_id"] == collection["id"]
+    assert rows[0]["filename"].endswith(".md")
+
+    # Null files unfiled; leaving it out of a change keeps it; off stops filing.
+    unfiled = await client.patch(f"/api/routines/{routine['id']}", json={"collection_id": None})
+    assert unfiled.json()["collection_id"] is None and unfiled.json()["library"] is True
+    kept = await client.patch(f"/api/routines/{routine['id']}", json={"web": False})
+    assert kept.json()["library"] is True
+    off = await client.patch(f"/api/routines/{routine['id']}", json={"library": False})
+    assert off.json()["library"] is False
+    from app.api import library as library_api
+
+    filed: list[str] = []
+
+    async def spy(app: FastAPI, body: Any) -> None:
+        filed.append(body.message_id)
+
+    monkeypatch.setattr(library_api, "keep", spy)
+    await client.post(f"/api/routines/{routine['id']}/run")
+    await settle(app)
+    assert filed == []  # Not filed once it's off.
+    missing = await client.patch(
+        f"/api/routines/{routine['id']}", json={"library": True, "collection_id": "missing"}
+    )
+    assert missing.status_code == 404

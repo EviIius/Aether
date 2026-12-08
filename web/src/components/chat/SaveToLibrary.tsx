@@ -1,0 +1,103 @@
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { BookOpen } from "lucide-react";
+import { toast } from "sonner";
+import { IconButton } from "@/components/app/IconButton";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { api, ApiError } from "@/lib/api";
+import type { components } from "@/lib/api-types";
+
+type Index = components["schemas"]["LibraryIndex"];
+type Saved = components["schemas"]["LibraryDocument"];
+export type SaveRequest = components["schemas"]["LibrarySave"];
+
+/** Save an answer (or one of its web sources) into the Library, saying what happened. */
+export async function saveToLibrary(
+  body: SaveRequest,
+  where = "your Library",
+): Promise<boolean> {
+  try {
+    await api<Saved>("/library/save", body);
+    toast.success(`Saved to ${where}`, {
+      description: "Aether can search it from any chat.",
+    });
+    return true;
+  } catch (error) {
+    if (error instanceof ApiError && error.code === "document_duplicate")
+      toast("Already in your Library");
+    else
+      toast.error("Couldn't save to the Library", {
+        description: error instanceof Error ? error.message : undefined,
+      });
+    return false;
+  }
+}
+
+/** The answer's "Save to Library" menu: Unfiled, or one of the collections. */
+export function SaveToLibrary({
+  messageId,
+  source,
+  label = "Save to Library",
+}: {
+  messageId: string;
+  source?: number;
+  label?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const query = useQueryClient();
+  const index = useQuery({
+    queryKey: ["library", "save"],
+    queryFn: () => api<Index>("/library"),
+    enabled: open,
+    staleTime: 30_000,
+  });
+  const save = async (collection: { id: string; name: string } | null) => {
+    const saved = await saveToLibrary(
+      {
+        message_id: messageId,
+        source: source ?? null,
+        collection_id: collection?.id ?? null,
+      },
+      collection ? collection.name : "your Library",
+    );
+    if (saved) void query.invalidateQueries({ queryKey: ["library"] });
+  };
+  const unavailable = index.data && !index.data.available;
+  return (
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <DropdownMenuTrigger asChild>
+        <IconButton label={label}>
+          <BookOpen />
+        </IconButton>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent>
+        <DropdownMenuLabel>{label}</DropdownMenuLabel>
+        {unavailable ? (
+          <DropdownMenuItem disabled>
+            The Library isn't available
+          </DropdownMenuItem>
+        ) : (
+          <>
+            <DropdownMenuItem onSelect={() => void save(null)}>
+              Unfiled
+            </DropdownMenuItem>
+            {(index.data?.collections ?? []).map((collection) => (
+              <DropdownMenuItem
+                key={collection.id}
+                onSelect={() => void save(collection)}
+              >
+                {collection.name}
+              </DropdownMenuItem>
+            ))}
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}

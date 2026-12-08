@@ -24,6 +24,7 @@ import {
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import type { Message, Source, WebRead } from "@/lib/api";
 import { SourceIcon, sourcePages } from "./CitationPill";
+import { SaveToLibrary } from "./SaveToLibrary";
 export function SourcesSheet({
   message,
   sources,
@@ -93,6 +94,13 @@ export function SourcesSheet({
                   : `Published: ${s.published_at ?? "Unknown"}`}
               </p>
             </div>
+            {s.kind !== "document" && s.url && (
+              <SaveToLibrary
+                messageId={message.id}
+                source={s.n}
+                label={`Save source ${s.n} to Library`}
+              />
+            )}
           </div>
           <Collapsible className="mt-2">
             <CollapsibleTrigger className="flex min-h-11 w-full items-center gap-2 cursor-pointer py-3 text-xs font-medium">
