@@ -944,6 +944,32 @@ class LibraryMove(Input):
     collection_id: str | None = None
 
 
+class LibrarySiteInput(Input):
+    """A site to read into the Library (same host, robots.txt respected), or a feed."""
+
+    kind: Literal["site", "feed"] = "site"
+    url: str = Field(min_length=8, max_length=2000)
+    collection_id: str | None = None
+    max_pages: int = Field(default=50, ge=1, le=200)
+    refresh_days: int | None = Field(default=7, ge=1, le=90)
+
+
+class LibrarySite(BaseModel):
+    id: str
+    kind: Literal["site", "feed"]
+    url: str
+    title: str
+    collection_id: str | None = None
+    max_pages: int
+    refresh_days: int | None = None
+    status: Literal["queued", "reading", "ready", "failed"]
+    detail: str | None = None
+    pages: int = 0
+    last_read_at: str | None = None
+    next_read_at: str | None = None
+    created_at: str
+
+
 class LibrarySave(Input):
     """Save an answer, or one of its web sources by number, into the Library."""
 

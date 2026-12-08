@@ -2,7 +2,7 @@
 
 Aether is a private AI workspace that runs on a Mac. Models run locally through Ollama; you use Aether from a browser or install it on your iPhone over Tailscale. Nothing leaves the Mac unless you turn on web search, turn on phone notifications, or have a connected app such as Claude read a transcript.
 
-- **Chat:** pick a model, attach documents and photos, branch replies, search the web with cited sources, or answer from your own files (Library). Any answer, notes or web source can be saved into the Library, and a routine can file each result there.
+- **Chat:** pick a model, attach documents and photos, branch replies, search the web with cited sources, or answer from your own files (Library). Any answer, notes or web source can be saved into the Library, a routine can file each result there, and Settings › Library can read a whole site or follow an RSS or Atom feed into a collection.
 - **Recordings:** transcribe audio locally with whisper.cpp, review timestamps, download text, SRT or JSON, or let Claude read them directly.
 - **Images:** create images in chat and edit photos with a local FLUX.2 klein 4B worker; keep results in the gallery.
 - **Themes:** nine palettes in light and dark, with restrained motion, including Industrial: an instrument-panel look with mono labels and one signal-orange key.

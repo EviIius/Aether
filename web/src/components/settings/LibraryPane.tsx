@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MoreHorizontal, Upload } from "lucide-react";
+import { LibrarySites } from "./LibrarySites";
 import { api, ApiError, type Model } from "@/lib/api";
 import type { components } from "@/lib/api-types";
 import { failureCopy } from "@/lib/errors";
@@ -347,6 +348,7 @@ export function LibraryView({
           </div>
         ))}
       </section>
+      <LibrarySites collections={data.collections} />
       <section aria-label="Library files" className="space-y-3">
         <h3 className="font-medium">Files</h3>
         {!data.documents.length && (

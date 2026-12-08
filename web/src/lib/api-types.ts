@@ -527,6 +527,69 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/library/sites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Site List */
+        get: operations["site_list_api_library_sites_get"];
+        put?: never;
+        /**
+         * Add Site
+         * @description A site to read into the Library (its pages on the same host, as robots.txt allows),
+         *     or an RSS or Atom feed whose items land there. Reading starts in the background.
+         */
+        post: operations["add_site_api_library_sites_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/library/sites/{identifier}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read Site
+         * @description Read a site or feed again now (pages that changed replace their copies).
+         */
+        post: operations["read_site_api_library_sites__identifier__read_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/library/sites/{identifier}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Site
+         * @description Stop reading a site or feed; its pages leave the Library too unless `documents` is
+         *     false.
+         */
+        delete: operations["remove_site_api_library_sites__identifier__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/library/documents/{identifier}": {
         parameters: {
             query?: never;
@@ -2970,6 +3033,70 @@ export interface components {
         LibrarySelection: {
             embedding?: components["schemas"]["LibraryEmbedding"] | null;
         };
+        /** LibrarySite */
+        LibrarySite: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "site" | "feed";
+            /** Url */
+            url: string;
+            /** Title */
+            title: string;
+            /** Collection Id */
+            collection_id?: string | null;
+            /** Max Pages */
+            max_pages: number;
+            /** Refresh Days */
+            refresh_days?: number | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "reading" | "ready" | "failed";
+            /** Detail */
+            detail?: string | null;
+            /**
+             * Pages
+             * @default 0
+             */
+            pages: number;
+            /** Last Read At */
+            last_read_at?: string | null;
+            /** Next Read At */
+            next_read_at?: string | null;
+            /** Created At */
+            created_at: string;
+        };
+        /**
+         * LibrarySiteInput
+         * @description A site to read into the Library (same host, robots.txt respected), or a feed.
+         */
+        LibrarySiteInput: {
+            /**
+             * Kind
+             * @default site
+             * @enum {string}
+             */
+            kind: "site" | "feed";
+            /** Url */
+            url: string;
+            /** Collection Id */
+            collection_id?: string | null;
+            /**
+             * Max Pages
+             * @default 50
+             */
+            max_pages: number;
+            /**
+             * Refresh Days
+             * @default 7
+             */
+            refresh_days: number | null;
+        };
         /** LibraryText */
         LibraryText: {
             /** Text */
@@ -4912,6 +5039,121 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["LibraryDocument"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    site_list_api_library_sites_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibrarySite"][];
+                };
+            };
+        };
+    };
+    add_site_api_library_sites_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibrarySiteInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibrarySite"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_site_api_library_sites__identifier__read_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibrarySite"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_site_api_library_sites__identifier__delete: {
+        parameters: {
+            query?: {
+                documents?: boolean;
+            };
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

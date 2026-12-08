@@ -3,7 +3,7 @@ import hashlib
 import os
 import sqlite3
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from fastapi import APIRouter, FastAPI, Form, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
@@ -12,7 +12,10 @@ from sse_starlette.sse import EventSourceResponse
 from ..db import chats, messages
 from ..db.connections import now, uid
 from ..errors import AppError
+from ..library import files
+from ..library.files import TYPES
 from ..library.ingest import Library
+from ..library.sites import Sites, canonical
 from ..office import export
 from ..schemas import (
     LibraryCollection,
@@ -23,19 +26,14 @@ from ..schemas import (
     LibraryMove,
     LibrarySave,
     LibrarySelection,
+    LibrarySite,
+    LibrarySiteInput,
     LibraryText,
 )
 from ..search import cache
 
 router = APIRouter(prefix="/api/library")
 LIMIT = 100 * 1024**2
-TYPES = {
-    ".pdf": "application/pdf",
-    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    ".txt": "text/plain",
-    ".md": "text/markdown",
-    ".html": "text/html",
-}
 
 
 def manager(request: Request) -> Library:
@@ -61,60 +59,6 @@ async def events(request: Request, after: int = 0) -> EventSourceResponse:
         raise AppError("validation_error", "Invalid event cursor.", 422) from None
     return EventSourceResponse(
         manager(request).events(cursor), ping=15, headers={"Cache-Control": "no-store"}
-    )
-
-
-async def record(
-    library: Library,
-    identifier: str,
-    filename: str,
-    partial: Path,
-    target: Path,
-    total: int,
-    sha256: str,
-    collection_id: str | None,
-) -> LibraryDocument | JSONResponse:
-    """A file already written to `partial` becomes a queued Library document, unless the
-    same bytes are already there (409 with that document's id). Hold `library.control`."""
-    duplicate = await library.store.one(
-        "SELECT id FROM library_documents WHERE sha256=?", (sha256,)
-    )
-    if duplicate:
-        return JSONResponse(
-            status_code=409,
-            content={
-                "error": {
-                    "code": "document_duplicate",
-                    "message": "This file is already in the Library.",
-                    "document_id": duplicate["id"],
-                }
-            },
-        )
-    partial.replace(target)
-    stamp = now()
-    await library.store.execute(
-        (
-            "INSERT INTO "
-            "library_documents(id,collection_id,filename,mime_type,bytes,"
-            "sha256,path,status,created_at,updated_at) "
-            "VALUES (?,?,?,?,?,?,?,'queued',?,?)"
-        ),
-        (
-            identifier,
-            collection_id,
-            filename,
-            TYPES[target.suffix],
-            total,
-            sha256,
-            "library/" + target.name,
-            stamp,
-            stamp,
-        ),
-    )
-    await library.emit("document.queued", {"id": identifier, "status": "queued"})
-    value = await library.snapshot()
-    return LibraryDocument.model_validate(
-        next(d for d in value["documents"] if d["id"] == identifier)
     )
 
 
@@ -161,7 +105,7 @@ async def upload(
                 except asyncio.CancelledError:
                     await syncing
                     raise
-            answer = await record(
+            answer = await files.record(
                 library,
                 identifier,
                 filename,
@@ -171,9 +115,9 @@ async def upload(
                 digest.hexdigest(),
                 collection_id,
             )
-            inserted = not isinstance(answer, JSONResponse)
-            if not inserted:
-                return answer
+            if isinstance(answer, files.Duplicate):
+                return duplicate(answer)
+            inserted = True
             library.resume()
         return answer
     finally:
@@ -181,14 +125,6 @@ async def upload(
         if not inserted:
             target.unlink(missing_ok=True)
         await file.close()
-
-
-def write_private(path: Path, data: bytes) -> None:
-    with path.open("xb") as destination:
-        path.chmod(0o600)
-        destination.write(data)
-        destination.flush()
-        os.fsync(destination.fileno())
 
 
 async def saved_text(body: LibrarySave, app: FastAPI) -> tuple[str, str]:
@@ -241,36 +177,103 @@ async def keep(app: FastAPI, body: LibrarySave) -> LibraryDocument | JSONRespons
     if not library.available:
         raise AppError("library_unavailable", "Library needs SQLite extension support.", 503)
     markdown, filename = await saved_text(body, app)
-    data = markdown.encode()
-    identifier = uid()
-    target = library.folder / (identifier + ".md")
-    partial = target.with_suffix(".md.part")
-    inserted = False
-    try:
-        async with library.control:
-            if body.collection_id and not await library.store.one(
-                "SELECT id FROM library_collections WHERE id=?", (body.collection_id,)
-            ):
-                raise AppError("not_found", "Collection not found.", 404)
-            await asyncio.to_thread(write_private, partial, data)
-            answer = await record(
-                library,
-                identifier,
-                filename,
-                partial,
-                target,
-                len(data),
-                hashlib.sha256(data).hexdigest(),
-                body.collection_id,
-            )
-            inserted = not isinstance(answer, JSONResponse)
-            if inserted:
-                library.resume()
-        return answer
-    finally:
-        partial.unlink(missing_ok=True)
-        if not inserted:
-            target.unlink(missing_ok=True)
+    answer = await files.add_markdown(library, filename, markdown, body.collection_id)
+    return duplicate(answer) if isinstance(answer, files.Duplicate) else answer
+
+
+def duplicate(found: files.Duplicate) -> JSONResponse:
+    return JSONResponse(
+        status_code=409,
+        content={
+            "error": {
+                "code": "document_duplicate",
+                "message": "This file is already in the Library.",
+                "document_id": found.document_id,
+            }
+        },
+    )
+
+
+@router.get("/sites")
+async def site_list(request: Request) -> list[LibrarySite]:
+    sites: Sites = request.app.state.sites
+    return await sites.all()
+
+
+@router.post("/sites", status_code=201)
+async def add_site(body: LibrarySiteInput, request: Request) -> LibrarySite:
+    """A site to read into the Library (its pages on the same host, as robots.txt allows),
+    or an RSS or Atom feed whose items land there. Reading starts in the background."""
+    library = manager(request)
+    sites: Sites = request.app.state.sites
+    if not library.available:
+        raise AppError("library_unavailable", "Library needs SQLite extension support.", 503)
+    url = canonical(body.url)
+    if not url:
+        raise AppError("validation_error", "Use the page's full https:// address.", 422)
+    if body.collection_id and not await library.store.one(
+        "SELECT id FROM library_collections WHERE id=?", (body.collection_id,)
+    ):
+        raise AppError("not_found", "Collection not found.", 404)
+    if await library.store.one(
+        "SELECT id FROM library_sites WHERE kind=? AND url=?", (body.kind, url)
+    ):
+        raise AppError("site_exists", "That's already in your Library.", 409)
+    identifier, stamp = uid(), now()
+    await library.store.execute(
+        "INSERT INTO library_sites(id,kind,url,title,collection_id,max_pages,refresh_days,"
+        "status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,'queued',?,?)",
+        (
+            identifier,
+            body.kind,
+            url,
+            urlsplit(url).hostname or url,
+            body.collection_id,
+            body.max_pages,
+            body.refresh_days,
+            stamp,
+            stamp,
+        ),
+    )
+    sites.wake.set()
+    await sites.changed()
+    return await sites.site(identifier)
+
+
+@router.post("/sites/{identifier}/read", status_code=202)
+async def read_site(identifier: str, request: Request) -> LibrarySite:
+    """Read a site or feed again now (pages that changed replace their copies)."""
+    sites: Sites = request.app.state.sites
+    await sites.site(identifier)
+    await sites.store.execute(
+        "UPDATE library_sites SET status='queued',detail=NULL,updated_at=? "
+        "WHERE id=? AND status!='reading'",
+        (now(), identifier),
+    )
+    sites.wake.set()
+    await sites.changed()
+    return await sites.site(identifier)
+
+
+@router.delete("/sites/{identifier}", status_code=204)
+async def remove_site(identifier: str, request: Request, documents: bool = True) -> None:
+    """Stop reading a site or feed; its pages leave the Library too unless `documents` is
+    false."""
+    library = manager(request)
+    sites: Sites = request.app.state.sites
+    await sites.site(identifier)
+    kept = await library.store.rows(
+        "SELECT document_id FROM library_site_pages WHERE site_id=? AND document_id IS NOT NULL",
+        (identifier,),
+    )
+    await library.store.execute("DELETE FROM library_sites WHERE id=?", (identifier,))
+    if documents:
+        for row in kept:
+            try:
+                await library.delete(str(row["document_id"]))
+            except AppError:
+                pass  # Removed by hand already.
+    await sites.changed()
 
 
 @router.patch("/documents/{identifier}", status_code=204)

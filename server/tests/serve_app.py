@@ -45,6 +45,12 @@ async def lifespan(server: FastAPI) -> AsyncIterator[None]:
 
         server.state.images.engine = FakeImageEngine()
         server.state.images.references.codec = FakeCodec()
+        # Sites and feeds read an invented site, never the network.
+        from tests.test_library_sites import Fake, site
+
+        invented = Fake(site())
+        server.state.sites.fetch = invented.fetch
+        server.state.sites.pause = invented.pause
         yield
     finally:
         await server.state.fake_lifecycle.__aexit__(None, None, None)

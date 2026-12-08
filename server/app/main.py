@@ -48,6 +48,7 @@ from .images.jobs import Images
 from .images.uploads import ImageUploads
 from .library.ingest import Library
 from .library.pipeline import Pipeline as LibraryPipeline
+from .library.sites import Sites
 from .notes import MeetingNotes
 from .providers.registry import Registry
 from .push import Push
@@ -126,9 +127,12 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
             await app.state.routines.start()
             app.state.notes = MeetingNotes(app)
             await app.state.notes.start()
+            app.state.sites = Sites(app)
+            await app.state.sites.start()
             try:
                 yield
             finally:
+                await app.state.sites.close()
                 await app.state.notes.close()
                 await app.state.images.close()
                 await app.state.library.close()

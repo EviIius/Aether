@@ -55,8 +55,7 @@ The theme: your documents, automation and your own corpus. Everything here runs 
    - **Next:** reminders and watch alerts as they arrive (items 5 and 6).
 4. **Your own corpus.**
    - **Done (December 2026):** *Save to Library* on any answer (notes included) and any web source, unfiled or into a collection; routine results can file themselves into a collection ("Daily briefs"). See SPEC §F15.
-   - *Add a site:* crawl a site you choose into a collection: same host only, robots.txt respected, rate-limited and size-capped, refreshed on a schedule. Uses the existing fetch, extract and embedding pipeline.
-   - *Feeds:* subscribe to RSS or Atom; new items land in a collection and a routine can summarise them.
+   - **Done (December 2026):** *Add a site*: a site you choose is read into a collection (same host only, robots.txt respected, a second or more between requests, a page cap) and read again on a schedule, changed pages replacing their copies. *Feeds*: RSS or Atom; new items land in a collection, and a routine can summarise them. See SPEC §F15.
    - Every collection is searchable by the agent (`library_search`) and, with an OK, over MCP.
 
 **Checkpoint D1 · the premium design pass.** Jake asked for a set point where the whole app is made to feel premium (6 December 2026). It comes here, once items 1–4 have added their screens and before more features land, so every surface gets the same pass:
