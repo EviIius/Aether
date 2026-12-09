@@ -12,11 +12,12 @@ from .. import memory
 from ..agent.loop import Slot, Step
 from ..db import chats, messages, settings
 from ..errors import AppError
-from ..office import intent, terms
+from ..office import intent, owners, template, terms
 from ..providers.base import (
     ChatRequest,
     Finish,
     ProviderEvent,
+    ProviderMessage,
     ReasoningDelta,
     TextDelta,
     Timing,
@@ -42,6 +43,67 @@ async def names_and_terms(manager: RunManager, connection_id: str, source: str) 
         return ""
     found = terms.for_source(text, source)
     return "\n\n" + found if found else ""
+
+
+OWNER_CHECK_SECONDS = 600
+
+
+async def check_owners(
+    manager: RunManager,
+    adapter: Any,
+    model: ModelInfo,
+    params: dict[str, Any],
+    source: str,
+    draft: str,
+) -> str:
+    """One more call to the same model, asking only who owns each action item."""
+    system = owners.CHECK + await names_and_terms(manager, model.connection_id, source)
+    request = ChatRequest(
+        model.model_id,
+        [
+            ProviderMessage("system", system),
+            ProviderMessage("user", owners.ASK.format(source=source, draft=draft)),
+        ],
+        params,
+        model.context_length,
+        params.get("reasoning"),
+    )
+    reply = ""
+    stream = adapter.stream(request)
+    try:
+        async for event in stream:
+            if isinstance(event, TextDelta):
+                reply += event.text
+            elif isinstance(event, Finish) and event.reason == "error":
+                raise AppError("provider_error", event.detail or "provider_error", 502)
+    finally:
+        await stream.aclose()
+    return reply
+
+
+async def finish_notes(
+    manager: RunManager,
+    run: Run,
+    adapter: Any,
+    model: ModelInfo,
+    params: dict[str, Any],
+    source: str,
+) -> None:
+    """Notes put back into the template's shape, then, for a model on this Mac, their action
+    owners checked against the source. Either step failing leaves the notes as written."""
+    draft = template.repair(run.message.content, intent.shape(len(source.split()))["flows"])
+    from ..library.privacy import local
+
+    if owners.rows(draft) and await local(manager.store, model.connection_id):
+        try:
+            raw = await asyncio.wait_for(
+                check_owners(manager, adapter, model, params, source, draft),
+                OWNER_CHECK_SECONDS,
+            )
+            draft, _ = owners.apply(draft, raw)
+        except Exception:  # noqa: BLE001 - the notes as written stand; the check is a second look.
+            pass
+    run.message.content = draft
 
 
 async def generate(
@@ -181,6 +243,7 @@ async def generate(
                 context.messages[0].content += intent.prompt(files)
             # Notes follow the template; a request for a flow gets the flow syntax.
             found = intent.guides(str(asked["content"])) if asked else []
+            notes, source = False, ""
             if found and run.message.kind == "text" and context.messages[0].role == "system":
                 # The message as sent, with its transcript or files: it sets the notes' size,
                 # and decides which of the user's names and terms come along.
@@ -189,6 +252,7 @@ async def generate(
                 )
                 context.messages[0].content += intent.guide_prompt(found, len(source.split()))
                 if "notes" in found:
+                    notes = True
                     context.messages[0].content += await names_and_terms(manager, conn, source)
             request = ChatRequest(
                 model.model_id,
@@ -242,6 +306,8 @@ async def generate(
                 if adapter.capacity and adapter.capacity.busy:
                     await run.emit("run.queued", {"position": 1})
                 await step(adapter, request)
+            if notes and run.message.content.strip():
+                await finish_notes(manager, run, adapter, model, params, source)
             run.message.status = "complete"
         finally:
             slot.release()

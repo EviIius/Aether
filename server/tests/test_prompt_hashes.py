@@ -14,6 +14,8 @@ from app.agent.tools import FORM_TOOLS, ORDER, TRANSCRIPT_TOOLS
 from app.db.settings import DEFAULTS
 from app.library.prompt import PROMPT as LIBRARY
 from app.office.intent import EXCEL_LINE, FLOW_LINE, NOTES_LINE, WORD_LINE
+from app.office.owners import ASK as OWNERS_ASK
+from app.office.owners import CHECK as OWNERS_CHECK
 from app.office.terms import HEADER as TERMS_HEADER
 from app.search.planner import PROMPT as PLANNER
 from app.search.prompt import PROMPT as ANSWER
@@ -134,6 +136,8 @@ def test_phase3_prompt_hashes() -> None:
     # for local models only. Before/after evidence: SPEC §F14, "Getting it right".
     values["office/intent.py notes and flows"] = json.dumps([NOTES_LINE, FLOW_LINE])
     values["office/terms.py header"] = TERMS_HEADER
+    # The owner check after notes (9 December 2026); evidence in SPEC §F14, "Owners checked".
+    values["office/owners.py check"] = json.dumps([OWNERS_CHECK, OWNERS_ASK])
     match = re.search(
         r"### 6\.2 Prompt.*?```text\n(.*?)\n```",
         (ROOT / "docs/TRANSCRIPTION-SPEC.md").read_text(),

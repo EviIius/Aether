@@ -298,6 +298,9 @@ def create_fake_runtime() -> FastAPI:
             text = MARKDOWN
         elif "<search_results" in prompt:
             text = "Synthetic web answer: Milwaukee Bucks defeated Phoenix Suns 4–2 in 2021 [1][2]."
+        elif prompt.startswith("The transcript:") and "#owners:" in prompt:
+            # The notes' owner check: reply with the corrections the test scripted.
+            text = prompt.split("#owners:", 1)[1].split("\n", 1)[0]
         elif prompt.startswith("#planner:"):
             text = prompt.removeprefix("#planner:")
         elif prompt.startswith("#cite"):
