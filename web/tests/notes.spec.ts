@@ -30,6 +30,31 @@ test("meeting notes turn on from Settings › Routines @smoke", async ({
   await request.patch("/api/settings", { data: { "notes.auto": false } });
 });
 
+test("the Meeting notes chip asks for notes and opens the file picker", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const chooser = page.waitForEvent("filechooser");
+  await page
+    .getByRole("button", { name: "Meeting notes", exact: true })
+    .click();
+  await (
+    await chooser
+  ).setFiles({
+    name: "garden-co-op-standup.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from(
+      "Avery: the seed order goes out Friday. Blake: I'll book the van.",
+    ),
+  });
+  await expect(page.locator(".composer textarea")).toHaveValue(
+    "Make detailed notes from the attached transcript, with flows, as a Word document.",
+  );
+  await expect(
+    page.getByText("garden-co-op-standup.txt").first(),
+  ).toBeVisible();
+});
+
 test("names and terms for notes are saved from Settings › Routines", async ({
   page,
   request,

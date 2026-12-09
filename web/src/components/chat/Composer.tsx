@@ -54,6 +54,10 @@ const AttachmentTray = lazy(() =>
   import("./AttachmentTray").then((m) => ({ default: m.AttachmentTray })),
 );
 const PhotoReferenceTray = lazy(() => import("./PhotoReferenceTray"));
+/** The Home chip for notes: its words ask for notes in the template and a Word file. */
+export const MEETING_NOTES =
+  "Make detailed notes from the attached transcript, with flows, as a Word document.";
+
 export function Composer({
   draftKey,
   images = false,
@@ -1056,6 +1060,7 @@ export function Composer({
               ? ["Summarize", "Action items", "Decisions"]
               : [
                   ...(onWebChange && !webBlocked ? ["Today's news"] : []),
+                  ...(onAttach ? ["Meeting notes"] : []),
                   ...(transcriptionReady ? ["Transcribe a recording"] : []),
                   ...(libraryControl ? ["Ask my files"] : []),
                   ...recentPrompts.slice(0, 2),
@@ -1073,6 +1078,12 @@ export function Composer({
                       "What are today's top news stories? Give me the key points with sources.",
                     );
                     textarea.current?.focus();
+                    return;
+                  }
+                  if (!recordingReady && label === "Meeting notes") {
+                    updateDraft(MEETING_NOTES);
+                    textarea.current?.focus();
+                    fileInput.current?.click();
                     return;
                   }
                   if (!recordingReady && label === "Transcribe a recording") {
