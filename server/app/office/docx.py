@@ -449,7 +449,7 @@ class Writer:
                 body.append(self.paragraph([Run("Detailed Notes")], "Title"))
                 if subtitle:
                     body.append(self.paragraph([Run(subtitle)], "Subtitle"))
-                footing = (subtitle or "Notes") + " — detailed notes"
+                footing = shortened(subtitle or "Notes", 70) + " — detailed notes"
             else:
                 body.append(self.paragraph(blocks[0].runs, "Title"))
                 footing = title
@@ -687,9 +687,18 @@ def numbering(starts: dict[int, tuple[int, int]]) -> str:
     )
 
 
+def shortened(title: str, limit: int = 90) -> str:
+    """A long title cut at a word, with an ellipsis: never "aged intake tickets (December"."""
+    if len(title) <= limit:
+        return title
+    head = title[: limit + 1]
+    cut = head.rsplit(" ", 1)[0].rstrip(" ,;:(—–-") if " " in head else ""
+    return (cut or title[:limit].rstrip()) + "…"
+
+
 def footer(words: str) -> str:
     """Right-aligned, small and grey: "<title> — page N"."""
-    prefix = f"{words[:90]} — page " if words else "Page "
+    prefix = f"{shortened(words)} — page " if words else "Page "
     run = '<w:r><w:rPr><w:color w:val="7F7F7F"/><w:sz w:val="16"/><w:szCs w:val="16"/></w:rPr>'
     return (
         f'{DECLARATION}<w:ftr xmlns:w="{W}" xmlns:r="{R}"><w:p><w:pPr>'

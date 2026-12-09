@@ -12,7 +12,7 @@ from .. import memory
 from ..agent.loop import Slot, Step
 from ..db import chats, messages, settings
 from ..errors import AppError
-from ..office import intent
+from ..office import intent, terms
 from ..providers.base import (
     ChatRequest,
     Finish,
@@ -28,6 +28,20 @@ from .context import Context
 
 if TYPE_CHECKING:
     from .manager import Run, RunManager
+
+
+async def names_and_terms(manager: RunManager, connection_id: str, source: str) -> str:
+    """The user's names and terms that this source mentions, for a model on this Mac only:
+    the list is the user's own data and never goes to a remote model."""
+    text = str((await settings.get(manager.store))["notes.terms"] or "")
+    if not text.strip():
+        return ""
+    from ..library.privacy import local
+
+    if not await local(manager.store, connection_id):
+        return ""
+    found = terms.for_source(text, source)
+    return "\n\n" + found if found else ""
 
 
 async def generate(
@@ -168,7 +182,14 @@ async def generate(
             # Notes follow the template; a request for a flow gets the flow syntax.
             found = intent.guides(str(asked["content"])) if asked else []
             if found and run.message.kind == "text" and context.messages[0].role == "system":
-                context.messages[0].content += intent.guide_prompt(found)
+                # The message as sent, with its transcript or files: it sets the notes' size,
+                # and decides which of the user's names and terms come along.
+                source = next(
+                    (m.content for m in reversed(context.messages) if m.role == "user"), ""
+                )
+                context.messages[0].content += intent.guide_prompt(found, len(source.split()))
+                if "notes" in found:
+                    context.messages[0].content += await names_and_terms(manager, conn, source)
             request = ChatRequest(
                 model.model_id,
                 context.messages,

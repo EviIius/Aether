@@ -111,6 +111,19 @@ def item_of(text: str, kind: str) -> Item:
     return Item(clip(text), "", color)
 
 
+def opener(text: str) -> tuple[str, str, str] | None:
+    """A bullet that names a row or column with a color ("Before (red):", "After (green):
+    online form"): its name, color and any text after the colon."""
+    text = text.strip()
+    label, sep, rest = text.partition(":")
+    if not sep or "|" in label:
+        return None
+    name, color = colored(label)
+    if not color or not 0 < len(name) <= LABEL_LIMIT:
+        return None
+    return name, color, rest.strip()
+
+
 def parse(source: str) -> Flow | None:
     """A flow from its lines, or None when there's nothing to draw."""
     settings: dict[str, str] = {}
@@ -128,6 +141,11 @@ def parse(source: str) -> Flow | None:
     )
     kind = declared if declared in KINDS else ""
     current: Item | None = None  # The item an indented bullet belongs to.
+    # A compare's rows (a groups' columns) are opened by "Before (red):" lines. Models often
+    # write them as bullets ("- Before (red): paper forms"); until a real opener line is
+    # seen, a colored bullet like that opens the row instead of being one of its steps.
+    openers = kind in ("compare", "groups")
+    bare = False  # Under a bulleted opener with no text, indented bullets are its items.
 
     def add(item: Item) -> Item | None:
         if not sections:
@@ -141,12 +159,28 @@ def parse(source: str) -> Flow | None:
         if not line:
             continue
         bullet = BULLET.match(line)
-        if bullet and len(original) - len(original.lstrip()) >= 2 and current is not None:
+        indented = len(original) - len(original.lstrip()) >= 2
+        if bullet and indented and bare:
+            add(item_of(line[bullet.end() :], kind))
+            continue
+        bare = False
+        if bullet and indented and current is not None:
             if len(current.points) < POINT_LIMIT:
                 current.points.append(clip(line[bullet.end() :], POINT_TEXT_LIMIT))
             continue
         if bullet:
-            current = add(item_of(line[bullet.end() :], kind))
+            opened = opener(line[bullet.end() :]) if openers else None
+            if opened is None:
+                current = add(item_of(line[bullet.end() :], kind))
+                continue
+            name, color, rest = opened
+            current = None
+            if len(sections) < SECTION_LIMIT:
+                sections.append(Section(clip(name, LABEL_LIMIT), color))
+                if rest:
+                    current = add(Item(clip(rest)))
+                else:
+                    bare = True
             continue
         current = None
         key, sep, value = line.partition(":")
@@ -158,6 +192,7 @@ def parse(source: str) -> Flow | None:
                 settings.setdefault(key, value.strip())
             continue
         if line.endswith(":") and len(line) <= LABEL_LIMIT + 12:
+            openers = False  # Real opener lines: bullets are steps again.
             if len(sections) < SECTION_LIMIT:
                 name, color = colored(line[:-1])
                 sections.append(Section(clip(name, LABEL_LIMIT), color))

@@ -141,6 +141,19 @@ function itemOf(raw: string, kind: string): FlowItem {
   };
 }
 
+/** A bullet that names a row or column with a color ("Before (red):", "After (green):
+ * online form"): its name, color and any text after the colon. */
+function opener(raw: string): [string, Tone, string] | null {
+  const text = raw.trim();
+  const at = text.indexOf(":");
+  if (at < 0) return null;
+  const label = text.slice(0, at);
+  if (label.includes("|")) return null;
+  const [name, color] = colored(label);
+  if (!color || !name.length || name.length > LIMITS.label) return null;
+  return [name, color, text.slice(at + 1).trim()];
+}
+
 const blank = (name = "", color: Tone | "" = ""): FlowSection => ({
   name,
   color,
@@ -164,6 +177,12 @@ export function parseFlow(source: string): Flow | null {
   let kind: string = (KINDS as string[]).includes(declared) ? declared : "";
   // The item an indented bullet belongs to.
   let current: FlowItem | null = null;
+  // A compare's rows (a groups' columns) are opened by "Before (red):" lines. Models often
+  // write them as bullets ("- Before (red): paper forms"); until a real opener line is
+  // seen, a colored bullet like that opens the row instead of being one of its steps.
+  let openers = kind === "compare" || kind === "groups";
+  // Under a bulleted opener with no text, indented bullets are its items.
+  let bare = false;
   const add = (item: FlowItem): FlowItem | null => {
     if (!sections.length) sections.push(blank());
     const last = sections[sections.length - 1]!;
@@ -176,13 +195,37 @@ export function parseFlow(source: string): Flow | null {
     const original = raw[index]!;
     const bullet = BULLET.exec(line);
     const indent = original.length - original.trimStart().length;
+    if (bullet && indent >= 2 && bare) {
+      add(itemOf(line.slice(bullet[0].length), kind));
+      return;
+    }
+    bare = false;
     if (bullet && indent >= 2 && current) {
       if (current.points.length < LIMITS.points)
         current.points.push(clip(line.slice(bullet[0].length), LIMITS.point));
       return;
     }
     if (bullet) {
-      current = add(itemOf(line.slice(bullet[0].length), kind));
+      const opened = openers ? opener(line.slice(bullet[0].length)) : null;
+      if (!opened) {
+        current = add(itemOf(line.slice(bullet[0].length), kind));
+        return;
+      }
+      const [name, color, rest] = opened;
+      current = null;
+      if (sections.length < LIMITS.sections) {
+        sections.push(blank(clip(name, LIMITS.label), color));
+        if (rest)
+          current = add({
+            text: clip(rest),
+            label: "",
+            color: "",
+            period: "",
+            lane: "",
+            points: [],
+          });
+        else bare = true;
+      }
       return;
     }
     current = null;
@@ -197,6 +240,7 @@ export function parseFlow(source: string): Flow | null {
       }
     }
     if (line.endsWith(":") && line.length <= LIMITS.label + 12) {
+      openers = false; // Real opener lines: bullets are steps again.
       if (sections.length < LIMITS.sections) {
         const [name, color] = colored(line.slice(0, -1));
         sections.push(blank(clip(name, LIMITS.label), color));

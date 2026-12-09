@@ -30,6 +30,32 @@ test("meeting notes turn on from Settings › Routines @smoke", async ({
   await request.patch("/api/settings", { data: { "notes.auto": false } });
 });
 
+test("names and terms for notes are saved from Settings › Routines", async ({
+  page,
+  request,
+}) => {
+  await request.patch("/api/settings", { data: { "notes.terms": "" } });
+  await page.goto("/");
+  await page.keyboard.press("Control+,");
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await settings.getByRole("button", { name: "Routines", exact: true }).click();
+  const group = settings.getByRole("region", { name: "Meeting notes" });
+  const terms = group.getByRole("textbox", { name: "Names and terms" });
+  await expect(group.getByText("0 entries")).toBeVisible();
+  await terms.fill(
+    '# Garden co-op\nAvery: runs the budget (heard as "Avary")\nSEEDBNK: the seed bank',
+  );
+  await expect(group.getByText("2 entries")).toBeVisible();
+  await terms.blur();
+  await expect
+    .poll(
+      async () =>
+        (await (await request.get("/api/settings")).json())["notes.terms"],
+    )
+    .toContain('Avery: runs the budget (heard as "Avary")');
+  await request.patch("/api/settings", { data: { "notes.terms": "" } });
+});
+
 for (const width of [390, 1280])
   for (const theme of ["light", "dark"])
     test(`meeting notes on /design are accessible at ${width} ${theme}`, async ({

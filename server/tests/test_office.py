@@ -172,6 +172,26 @@ def test_word_document_parts_styles_lists_and_links() -> None:
     assert b"<dc:title>Weekly sync" in body["docProps/core.xml"]
 
 
+def test_a_long_title_is_cut_at_a_word_in_the_footer() -> None:
+    title = "Garden co-op stand-up, the plot plan, seed orders and the waiting list (December 8)"
+    assert (
+        docx.shortened(title, 66)
+        == "Garden co-op stand-up, the plot plan, seed orders and the waiting…"
+    )
+    assert (
+        docx.shortened(title, 70)
+        == "Garden co-op stand-up, the plot plan, seed orders and the waiting list…"
+    )
+    assert docx.shortened("Weekly sync") == "Weekly sync"
+    assert docx.shortened("x" * 120, 90) == "x" * 90 + "…"
+    long = title + " — " + title
+    assert docx.shortened(long) == title + "…"
+    footer = parts(docx.build("# " + long))["word/footer1.xml"].decode()
+    assert title + "… — page " in footer and "Garde…" not in footer
+    notes = parts(docx.build("# Detailed notes: " + long + "\n\nText."))["word/footer1.xml"]
+    assert "the waiting list… — detailed notes — page " in notes.decode()
+
+
 def test_tables_keep_whole_words_and_short_tables_stay_on_one_page() -> None:
     widths = docx.column_widths(
         [["Decision", "Recommend raising the plot fee from $40 to $55"], ["Who", "Committee"]]
@@ -285,7 +305,8 @@ def test_intent_guides_notes_and_flows() -> None:
     ]:
         assert intent.guides(text) == [], text
     assert intent.guide_prompt([]) == ""
-    assert intent.guide_prompt(["notes"]) == "\n\n" + intent.NOTES_LINE
+    assert intent.guide_prompt(["notes"]) == "\n\n" + intent.notes_line(0)
+    assert intent.guide_prompt(["notes"], 3654) == "\n\n" + intent.notes_line(3654)
     assert intent.FLOW_GUIDE in intent.NOTES_LINE  # Notes can draw flows too.
 
 
@@ -342,8 +363,10 @@ async def test_asking_for_notes_or_a_flow_adds_its_guide(
     chat_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],  # noqa: F811
 ) -> None:
     app, client, runtime = chat_app
-    await finish(app, await ask(client, "Take notes on this: we agreed to meet Friday."))
-    assert runtime.state.captures[-1]["messages"][0]["content"].endswith(intent.NOTES_LINE)
+    text = "Take notes on this: we agreed to meet Friday."
+    await finish(app, await ask(client, text))
+    system = runtime.state.captures[-1]["messages"][0]["content"]
+    assert system.endswith(intent.notes_line(len(text.split())))
     await finish(app, await ask(client, "Draw a flow of how an invented refund works"))
     assert runtime.state.captures[-1]["messages"][0]["content"].endswith(intent.FLOW_LINE)
 
@@ -356,7 +379,7 @@ async def test_other_messages_keep_their_prompt(
     assert run.message.files == []
     system = runtime.state.captures[-1]["messages"][0]["content"]
     assert intent.WORD_LINE not in system and intent.EXCEL_LINE not in system
-    assert intent.NOTES_LINE not in system and intent.FLOW_GUIDE not in system
+    assert "The user wants notes." not in system and intent.FLOW_GUIDE not in system
 
 
 def test_sources_follow_the_answer() -> None:

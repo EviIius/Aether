@@ -118,9 +118,9 @@ async def test_turning_notes_on_skips_the_archive_and_notes_new_recordings(
     )
     assert "I'll write the release note by Thursday." in sent[-1]["content"]
     # The notes follow Jake's template, which comes with the request.
-    from app.office.intent import NOTES_LINE
+    from app.office.intent import notes_line
 
-    assert sent[0]["content"].endswith(NOTES_LINE)
+    assert sent[0]["content"].endswith(notes_line(len(sent[-1]["content"].split())))
     assert pushed == [("complete", None, "meeting")]
     listed = (await client.get("/api/notes")).json()
     assert [(n["filename"], n["status"]) for n in listed] == [

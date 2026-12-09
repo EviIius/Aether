@@ -34,6 +34,7 @@ DEFAULTS: dict[str, Any] = {
     "push.notes": True,
     "push.badge": True,
     "notes.auto": False,
+    "notes.terms": "",
     "web.max_sources": 6,
     "web.embedding": None,
     "library.embedding": None,
@@ -139,9 +140,12 @@ async def patch(store: Store, values: dict[str, Any]) -> None:
         "web.searxng_url",
         "library.query_prefix",
         "library.document_prefix",
+        "notes.terms",
     ):
         if key in values and not isinstance(values[key], str):
             raise ValueError("Expected a text setting")
+    if "notes.terms" in values and len(values["notes.terms"]) > 20_000:
+        raise ValueError("Names and terms can be up to 20,000 characters")
     if "web.provider_order" in values and (
         not isinstance(values["web.provider_order"], list)
         or len(values["web.provider_order"]) != len(set(values["web.provider_order"]))

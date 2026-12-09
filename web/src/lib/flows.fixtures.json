@@ -512,5 +512,153 @@
       "center": "",
       "lanes": []
     }
+  },
+  {
+    "name": "compare rows opened by colored bullets",
+    "source": "type: compare\ntitle: Sign-ups, now and planned\n- Today (red): paper form at the shed\n- typed into the sheet\n- Planned (green):\n- online form",
+    "expect": {
+      "kind": "compare",
+      "title": "Sign-ups, now and planned",
+      "caption": "",
+      "sections": [
+        {
+          "name": "Today",
+          "color": "red",
+          "items": [
+            {
+              "text": "paper form at the shed",
+              "label": "",
+              "color": "",
+              "period": "",
+              "lane": "",
+              "points": []
+            },
+            {
+              "text": "typed into the sheet",
+              "label": "",
+              "color": "",
+              "period": "",
+              "lane": "",
+              "points": []
+            }
+          ]
+        },
+        {
+          "name": "Planned",
+          "color": "green",
+          "items": [
+            {
+              "text": "online form",
+              "label": "",
+              "color": "",
+              "period": "",
+              "lane": "",
+              "points": []
+            }
+          ]
+        }
+      ],
+      "notes": [],
+      "top": "",
+      "bottom": "",
+      "center": "",
+      "lanes": []
+    }
+  },
+  {
+    "name": "groups columns opened by colored bullets",
+    "source": "type: groups\ntop: Garden co-op roles\n- Money (blue):\n  - dues\n  - grants\n- People (green): volunteers",
+    "expect": {
+      "kind": "groups",
+      "title": "",
+      "caption": "",
+      "sections": [
+        {
+          "name": "Money",
+          "color": "blue",
+          "items": [
+            {
+              "text": "dues",
+              "label": "",
+              "color": "",
+              "period": "",
+              "lane": "",
+              "points": []
+            },
+            {
+              "text": "grants",
+              "label": "",
+              "color": "",
+              "period": "",
+              "lane": "",
+              "points": []
+            }
+          ]
+        },
+        {
+          "name": "People",
+          "color": "green",
+          "items": [
+            {
+              "text": "volunteers",
+              "label": "",
+              "color": "",
+              "period": "",
+              "lane": "",
+              "points": []
+            }
+          ]
+        }
+      ],
+      "notes": [],
+      "top": "Garden co-op roles",
+      "bottom": "",
+      "center": "",
+      "lanes": []
+    }
+  },
+  {
+    "name": "a real opener line keeps colored bullets as steps",
+    "source": "type: compare\nBefore (red):\n- Paper (blue): form at the shed\nAfter (green):\n- Online form",
+    "expect": {
+      "kind": "compare",
+      "title": "",
+      "caption": "",
+      "sections": [
+        {
+          "name": "Before",
+          "color": "red",
+          "items": [
+            {
+              "text": "form at the shed",
+              "label": "Paper",
+              "color": "blue",
+              "period": "",
+              "lane": "",
+              "points": []
+            }
+          ]
+        },
+        {
+          "name": "After",
+          "color": "green",
+          "items": [
+            {
+              "text": "Online form",
+              "label": "",
+              "color": "",
+              "period": "",
+              "lane": "",
+              "points": []
+            }
+          ]
+        }
+      ],
+      "notes": [],
+      "top": "",
+      "bottom": "",
+      "center": "",
+      "lanes": []
+    }
   }
 ]

@@ -894,6 +894,10 @@ export function LiveSettingsPane({
         onNotesChange={(value) =>
           void update("/settings", { "notes.auto": value }, "PATCH")
         }
+        terms={String(bootstrap?.settings["notes.terms"] ?? "")}
+        onTermsChange={(value) =>
+          void update("/settings", { "notes.terms": value }, "PATCH")
+        }
       />
     );
   if (pane === "Memory")

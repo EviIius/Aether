@@ -14,6 +14,7 @@ from app.agent.tools import FORM_TOOLS, ORDER, TRANSCRIPT_TOOLS
 from app.db.settings import DEFAULTS
 from app.library.prompt import PROMPT as LIBRARY
 from app.office.intent import EXCEL_LINE, FLOW_LINE, NOTES_LINE, WORD_LINE
+from app.office.terms import HEADER as TERMS_HEADER
 from app.search.planner import PROMPT as PLANNER
 from app.search.prompt import PROMPT as ANSWER
 
@@ -128,7 +129,11 @@ def test_phase3_prompt_hashes() -> None:
     values["office/intent.py file lines"] = json.dumps([WORD_LINE, EXCEL_LINE])
     # Notes in Jake's template and drafted flows (7 December 2026): added to the system
     # prompt only when the user's own words ask for notes or a diagram.
+    # Notes precision (8 December 2026): the notes guide is sized to its source and checks who
+    # said what; a list of the user's own names and terms that the source mentions follows it,
+    # for local models only. Before/after evidence: SPEC §F14, "Getting it right".
     values["office/intent.py notes and flows"] = json.dumps([NOTES_LINE, FLOW_LINE])
+    values["office/terms.py header"] = TERMS_HEADER
     match = re.search(
         r"### 6\.2 Prompt.*?```text\n(.*?)\n```",
         (ROOT / "docs/TRANSCRIPTION-SPEC.md").read_text(),
