@@ -136,10 +136,14 @@ async def listing(
 async def create(body: ChatCreate, request: Request) -> Chat:
     values = await settings.get(request.app.state.store)
     if not body.model_id:
-        model = next(iter(await request.app.state.registry.models()), None)
-        if model:
-            body.connection_id = model.connection_id
-            body.model_id = model.model_id
+        if values["default_connection_id"] and values["default_model_id"]:
+            body.connection_id = str(values["default_connection_id"])
+            body.model_id = str(values["default_model_id"])
+        else:
+            model = next(iter(await request.app.state.registry.models()), None)
+            if model:
+                body.connection_id = model.connection_id
+                body.model_id = model.model_id
     if body.web_enabled is None:
         body.web_enabled = values["web.default_on"]
     identifier = (

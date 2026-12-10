@@ -128,3 +128,16 @@ async def test_a_failed_check_keeps_the_notes(
     monkeypatch.setattr("app.runs.generate.check_owners", broken)
     run = await finish(app, await ask(client, ASK))
     assert run.message.status == "complete" and ROW in run.message.content
+
+
+async def test_a_chat_made_without_a_model_uses_the_default_model(
+    chat_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],  # noqa: F811
+) -> None:
+    _, client, _ = chat_app
+    connection = (await client.get("/api/connections")).json()[0]["id"]
+    await client.patch(
+        "/api/settings",
+        json={"default_connection_id": connection, "default_model_id": "fake-tools"},
+    )
+    chat = (await client.post("/api/chats", json={})).json()
+    assert chat["model_id"] == "fake-tools"  # Not just the first model listed.
