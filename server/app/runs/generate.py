@@ -4,6 +4,7 @@ loop runs provider steps with tools. Both use `step()` to stream into the messag
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import AsyncGenerator
 from time import monotonic
 from typing import TYPE_CHECKING, Any
@@ -30,6 +31,8 @@ from .context import Context
 if TYPE_CHECKING:
     from .manager import Run, RunManager
 
+log = logging.getLogger(__name__)
+
 
 async def names_and_terms(manager: RunManager, connection_id: str, source: str) -> str:
     """The user's names and terms that this source mentions, for a model on this Mac only:
@@ -45,7 +48,9 @@ async def names_and_terms(manager: RunManager, connection_id: str, source: str) 
     return "\n\n" + found if found else ""
 
 
-OWNER_CHECK_SECONDS = 600
+OWNER_CHECK_SECONDS = 300  # At low thinking the check takes about a minute.
+OWNER_CHECK_REASONING = "low"
+FIGURE_BUDGET_WORDS = 1500  # About ten minutes of speech.
 
 
 async def check_owners(
@@ -56,8 +61,11 @@ async def check_owners(
     source: str,
     draft: str,
 ) -> str:
-    """One more call to the same model, asking only who owns each action item."""
+    """One more call to the same model, asking only who owns each action item, at low
+    thinking where the model offers it: higher levels found the same owners but sometimes
+    deliberated for over ten minutes (SPEC §F14)."""
     system = owners.CHECK + await names_and_terms(manager, model.connection_id, source)
+    low = model.reasoning is not None and OWNER_CHECK_REASONING in model.reasoning.options
     request = ChatRequest(
         model.model_id,
         [
@@ -66,7 +74,7 @@ async def check_owners(
         ],
         params,
         model.context_length,
-        params.get("reasoning"),
+        OWNER_CHECK_REASONING if low else params.get("reasoning"),
     )
     reply = ""
     stream = adapter.stream(request)
@@ -91,18 +99,29 @@ async def finish_notes(
 ) -> None:
     """Notes put back into the template's shape, then, for a model on this Mac, their action
     owners checked against the source. Either step failing leaves the notes as written."""
-    draft = template.repair(run.message.content, intent.shape(len(source.split()))["flows"])
+    words = len(source.split())
+    # The figure budget follows a recording's length. A short message asking for notes is no
+    # recording, so it keeps every figure the model drew.
+    budget = intent.shape(words)["flows"] if words >= FIGURE_BUDGET_WORDS else None
+    draft = template.repair(run.message.content, budget)
     from ..library.privacy import local
 
     if owners.rows(draft) and await local(manager.store, model.connection_id):
+        started = monotonic()
         try:
             raw = await asyncio.wait_for(
                 check_owners(manager, adapter, model, params, source, draft),
                 OWNER_CHECK_SECONDS,
             )
-            draft, _ = owners.apply(draft, raw)
+            draft, changed = owners.apply(draft, raw)
+            log.info(
+                "owner check: %d of %d suggested changes applied in %.0f s",
+                changed,
+                len(owners.parse(raw)),
+                monotonic() - started,
+            )
         except Exception:  # noqa: BLE001 - the notes as written stand; the check is a second look.
-            pass
+            log.warning("owner check failed after %.0f s", monotonic() - started, exc_info=True)
     run.message.content = draft
 
 

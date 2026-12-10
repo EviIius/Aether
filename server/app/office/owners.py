@@ -3,8 +3,8 @@
 Transcripts carry no speaker labels, so the owner of an action is the part of local notes most
 likely to be wrong. One extra call to the same model gets only that job: find where each action
 was taken on, quote it, and say who said it. The host then changes only the Owner cell of a row
-the model names exactly, so the check can fix an owner but can't rewrite the notes. Measured on
-five real meetings (SPEC §F14): four owners fixed, none made wrong.
+the model names (spacing aside), so the check can fix an owner but can't rewrite the notes.
+Measured on five real meetings (SPEC §F14): four owners fixed, none made wrong.
 """
 
 from __future__ import annotations
@@ -68,31 +68,40 @@ def parse(raw: str) -> list[dict[str, object]]:
     return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
 
 
+def _key(cells: list[str]) -> tuple[str, ...]:
+    """Cells compared the way a model copies them: spacing and case don't count."""
+    return tuple(" ".join(cell.split()).casefold() for cell in cells)
+
+
 def apply(text: str, raw: str) -> tuple[str, int]:
     """The notes with corrected owners, and how many changed. A correction counts only when
-    its row is in the Action items table as written and nothing but the Owner cell differs."""
+    its row is in the Action items table, whatever the spacing the model copied it with, and
+    nothing but the Owner cell differs."""
     table = rows(text)
     changed = 0
     for fix in parse(raw):
         line, fixed = fix.get("line"), fix.get("fixed")
-        if not isinstance(line, str) or not isinstance(fixed, str) or line not in table:
+        if not isinstance(line, str) or not isinstance(fixed, str):
             continue
         old, new = _cells(line), _cells(fixed)
-        owner = new[0] if new else ""
+        owner = " ".join(new[0].split()) if new else ""
+        target = next(
+            (row for row in table if _key(_cells(row)) == _key(old) and len(old) > 1), None
+        )
         if (
-            len(old) != len(new)
-            or old[1:] != new[1:]
+            target is None
+            or len(old) != len(new)
+            or _key(old[1:]) != _key(new[1:])
             or not owner
-            or owner == old[0]
+            or owner.casefold() == old[0].casefold()
             or len(owner) > OWNER_LIMIT
-            or "\n" in owner
         ):
             continue
-        match = FIRST_CELL.match(line)
+        match = FIRST_CELL.match(target)
         if not match:
             continue
-        row = match.group(1) + owner + match.group(3) + line[match.end() :]
-        text = text.replace(line, row, 1)
-        table[table.index(line)] = row
+        row = match.group(1) + owner + match.group(3) + target[match.end() :]
+        text = text.replace(target, row, 1)
+        table[table.index(target)] = row
         changed += 1
     return text, changed
