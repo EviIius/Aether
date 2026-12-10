@@ -1,3 +1,4 @@
+import { useUI } from "@/stores/ui";
 import { useEffect, useRef, useState } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import {
@@ -12,6 +13,7 @@ import {
   Layers,
   BookOpen,
   Images,
+  PanelsTopLeft,
 } from "lucide-react";
 import { api, type Chat } from "@/lib/api";
 import type { components } from "@/lib/api-types";
@@ -141,6 +143,11 @@ export function CommandPalette({
   ]);
   const destinations = [
     { label: "Images", icon: Images, action: actions.images },
+    {
+      label: "Aether's browser",
+      icon: PanelsTopLeft,
+      action: () => useUI.getState().set({ command: false, browser: true }),
+    },
   ].filter(
     (item) =>
       item.action &&

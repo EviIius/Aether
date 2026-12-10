@@ -283,6 +283,17 @@ def main() -> None:
     # A developer shell's VIRTUAL_ENV points at the checkout's venv; uv would warn and ignore it.
     clean = {key: value for key, value in os.environ.items() if key != "VIRTUAL_ENV"}
     run([uv, "sync", "--frozen", "--no-dev"], cwd=app / "server", env=clean)
+    # Aether's browser (Settings › Websites) uses Playwright's Chromium; a no-op once it's there.
+    try:
+        browser = subprocess.run(
+            [str(app / "server/.venv/bin/python"), "-m", "playwright", "install", "chromium"],
+            env=clean,
+            text=True,
+        ).returncode
+    except OSError:
+        browser = 1
+    if browser:
+        print("Aether's browser needs Chromium: run the deploy again when you're online.")
     engine = app / "transcribe"
     install_engine(source, engine)
     values = {

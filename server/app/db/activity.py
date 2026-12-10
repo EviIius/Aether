@@ -39,6 +39,20 @@ async def record_connected(
     )
 
 
+async def record_browser(
+    store: Store, tool: str, summary: str, status: str, detail: str | None, ms: float | None
+) -> None:
+    """Something the user did through Aether's browser: typed approved values, pressed."""
+    await store.execute(
+        "INSERT INTO browser_activity(id,created_at,tool,summary,status,detail,ms)"
+        " VALUES (?,?,?,?,?,?,?)",
+        (uid(), now(), tool, summary[:300], status, detail, ms),
+    )
+
+
+BROWSER = "Aether's browser"
+
+
 async def page(store: Store, before: str | None = None, limit: int = 50) -> ActivityPage:
     """Return activity newest first. `before` is the cursor from the previous page."""
     created, _, identifier = (before or "").partition("|")
@@ -53,9 +67,12 @@ async def page(store: Store, before: str | None = None, limit: int = 50) -> Acti
         " UNION ALL"
         " SELECT id, created_at, NULL, NULL, NULL, tool, tier, summary, status, detail, ms,"
         " client FROM mcp_activity"
+        " UNION ALL"
+        " SELECT id, created_at, NULL, NULL, NULL, tool, 'act', summary, status, detail, ms,"
+        " ? FROM browser_activity"
         ") WHERE (? = '' OR created_at < ? OR (created_at = ? AND id < ?))"
         " ORDER BY created_at DESC, id DESC LIMIT ?",
-        (created, created, created, identifier, limit + 1),
+        (BROWSER, created, created, created, identifier, limit + 1),
     )
     items = [ActivityItem.model_validate(row) for row in rows[:limit]]
     following = None

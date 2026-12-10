@@ -351,7 +351,9 @@ def test_offer_only_with_tools_web_and_no_recording() -> None:
         "current_time",
     ]
     reading = [
-        name for name in tools.ORDER if name not in ("remember", "weather", *tools.FORM_TOOLS)
+        name
+        for name in tools.ORDER
+        if name not in ("remember", "weather", *tools.FORM_TOOLS, *tools.PAGE_TOOLS)
     ]
     both = [name for name in reading if name not in tools.TRANSCRIPT_TOOLS]
     assert agent.offer(model, chat, context, values, False, True) == both

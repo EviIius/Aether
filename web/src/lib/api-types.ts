@@ -1395,6 +1395,225 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/browser/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get State */
+        get: operations["get_state_api_browser_state_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/browser/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Events */
+        get: operations["events_api_browser_events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/browser/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open Site
+         * @description The user's tap: open a start address, or an address they typed, on a listed site.
+         */
+        post: operations["open_site_api_browser_open_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/browser/back": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Back */
+        post: operations["back_api_browser_back_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/browser/reload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reload */
+        post: operations["reload_api_browser_reload_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/browser/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Close */
+        post: operations["close_api_browser_close_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/browser/page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Page
+         * @description The page now, for the browser sheet: its buttons and links, and fields in brief.
+         */
+        get: operations["page_api_browser_page_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/browser/picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Picture
+         * @description The page as it looks now. Kept in memory only; never stored.
+         */
+        get: operations["picture_api_browser_picture_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/browser/press": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Press
+         * @description The user tapped a button or link on the browser sheet: press that one.
+         */
+        post: operations["press_api_browser_press_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/browser/drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Drafts */
+        get: operations["list_drafts_api_browser_drafts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/browser/drafts/{identifier}/type": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Type Draft
+         * @description The user's tap on Type into page: type the values they kept, nothing else.
+         */
+        post: operations["type_draft_api_browser_drafts__identifier__type_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/browser/drafts/{identifier}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Dismiss */
+        post: operations["dismiss_api_browser_drafts__identifier__dismiss_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/inbox": {
         parameters: {
             query?: never;
@@ -1909,7 +2128,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "search" | "read" | "calculate" | "time" | "invalid" | "limit" | "note" | "library" | "transcript" | "memory" | "weather" | "form";
+            kind: "search" | "read" | "calculate" | "time" | "invalid" | "limit" | "note" | "library" | "transcript" | "memory" | "weather" | "form" | "page";
             /** Label */
             label: string;
             /**
@@ -2051,6 +2270,54 @@ export interface components {
             features: {
                 [key: string]: boolean;
             };
+        };
+        /** BrowserOpen */
+        BrowserOpen: {
+            /** Url */
+            url: string;
+        };
+        /** BrowserPress */
+        BrowserPress: {
+            /** Fingerprint */
+            fingerprint: string;
+            /** Action Id */
+            action_id: string;
+            /** Name */
+            name: string;
+        };
+        /** BrowserSite */
+        BrowserSite: {
+            /** Host */
+            host: string;
+            /** Start */
+            start: string;
+        };
+        /**
+         * BrowserState
+         * @description Aether's browser as the app shows it. The page's picture is fetched separately.
+         */
+        BrowserState: {
+            /** Enabled */
+            enabled: boolean;
+            /** Running */
+            running: boolean;
+            /**
+             * Url
+             * @default
+             */
+            url: string;
+            /**
+             * Blocked
+             * @default
+             */
+            blocked: string;
+            /**
+             * Notice
+             * @default
+             */
+            notice: string;
+            /** Sites */
+            sites?: components["schemas"]["BrowserSite"][];
         };
         /** Chat */
         Chat: {
@@ -3300,6 +3567,159 @@ export interface components {
             vision_override?: boolean | null;
             /** Hidden */
             hidden?: boolean | null;
+        };
+        /** PageAction */
+        PageAction: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "button" | "link";
+            /** Name */
+            name: string;
+            /**
+             * Host
+             * @default
+             */
+            host: string;
+            /** Blocked */
+            blocked?: string | null;
+        };
+        /**
+         * PageDraft
+         * @description Values the model drafted for the page in Aether's browser. Nothing is typed until the
+         *     user taps Type into page, and Aether never submits.
+         */
+        PageDraft: {
+            /** Id */
+            id: string;
+            /** Message Id */
+            message_id?: string | null;
+            /** Url */
+            url: string;
+            /** Title */
+            title: string;
+            /** Fingerprint */
+            fingerprint: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "typed" | "dismissed";
+            /** Fields */
+            fields: components["schemas"]["PageDraftField"][];
+            /** Sensitive */
+            sensitive?: components["schemas"]["PageSensitive"][];
+            /** Typed */
+            typed?: components["schemas"]["PageTypedField"][];
+            /** Created At */
+            created_at: string;
+            /** Updated At */
+            updated_at: string;
+        };
+        /**
+         * PageDraftField
+         * @description One field of a web page draft: what the page calls it and what the model proposes.
+         */
+        PageDraftField: {
+            /** Number */
+            number: number;
+            /** Label */
+            label: string;
+            /** Kind */
+            kind: string;
+            /**
+             * Section
+             * @default
+             */
+            section: string;
+            /**
+             * Value
+             * @default
+             */
+            value: string;
+            /**
+             * Source
+             * @default
+             */
+            source: string;
+            /** Options */
+            options?: string[];
+            /** Option Labels */
+            option_labels?: string[];
+            /** Max Length */
+            max_length?: number | null;
+            /**
+             * Check
+             * @default
+             */
+            check: string;
+        };
+        /**
+         * PageSensitive
+         * @description A field on the page that only the user types, and why.
+         */
+        PageSensitive: {
+            /** Number */
+            number: number;
+            /** Label */
+            label: string;
+            /** Why */
+            why: string;
+        };
+        /**
+         * PageType
+         * @description The values the user kept, as they edited them on the review card.
+         */
+        PageType: {
+            /** Values */
+            values: components["schemas"]["PageValue"][];
+        };
+        /** PageTypedField */
+        PageTypedField: {
+            /** Number */
+            number: number;
+            /** Label */
+            label: string;
+            /** Ok */
+            ok: boolean;
+            /**
+             * Problem
+             * @default
+             */
+            problem: string;
+        };
+        /** PageValue */
+        PageValue: {
+            /** Number */
+            number: number;
+            /** Value */
+            value: string;
+        };
+        /**
+         * PageView
+         * @description The page now: its address, fingerprint, fields in brief, and its buttons and links.
+         */
+        PageView: {
+            /** Url */
+            url: string;
+            /** Title */
+            title: string;
+            /** Fingerprint */
+            fingerprint: string;
+            /** Fields */
+            fields: number;
+            /** Sensitive */
+            sensitive?: components["schemas"]["PageSensitive"][];
+            /** Actions */
+            actions: components["schemas"]["PageAction"][];
+            /**
+             * Frames
+             * @default 0
+             */
+            frames: number;
         };
         /** Parameters */
         Parameters: {
@@ -7024,6 +7444,309 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_state_api_browser_state_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserState"];
+                };
+            };
+        };
+    };
+    events_api_browser_events_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    open_site_api_browser_open_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrowserOpen"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    back_api_browser_back_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserState"];
+                };
+            };
+        };
+    };
+    reload_api_browser_reload_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserState"];
+                };
+            };
+        };
+    };
+    close_api_browser_close_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserState"];
+                };
+            };
+        };
+    };
+    page_api_browser_page_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageView"];
+                };
+            };
+        };
+    };
+    picture_api_browser_picture_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    press_api_browser_press_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrowserPress"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageView"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_drafts_api_browser_drafts_get: {
+        parameters: {
+            query: {
+                message_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageDraft"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    type_draft_api_browser_drafts__identifier__type_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PageType"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageDraft"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    dismiss_api_browser_drafts__identifier__dismiss_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageDraft"];
                 };
             };
             /** @description Validation Error */

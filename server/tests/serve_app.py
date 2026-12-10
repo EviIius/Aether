@@ -23,6 +23,7 @@ app = create_app(
         legacy_db=Path(mkdtemp(prefix="workbench-legacy-fixture-")) / "missing.db",
         transcribe_home=Path(__file__).parent / "fake_transcribe",
         web_fixtures=Path(__file__).parent / "fixtures/web",
+        browser_headless=True,
     )
 )
 original = app.router.lifespan_context

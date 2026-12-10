@@ -29,6 +29,8 @@ type UI = {
   panel: boolean;
   settings: boolean;
   settingsPane: string;
+  /** The sheet showing Aether's own browser (P4.1). */
+  browser: boolean;
   command: boolean;
   choosePreset: boolean;
   answerFont: "serif" | "sans";
@@ -47,6 +49,7 @@ export const useUI = create<UI>((set) => ({
   panel: false,
   settings: false,
   settingsPane: "Appearance",
+  browser: false,
   command: false,
   choosePreset: false,
   answerFont: "serif",

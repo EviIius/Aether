@@ -35,9 +35,11 @@ from .api import (
     search,
     transcription,
 )
+from .api import browser as browser_api
 from .api import settings as settings_api
 from .api.health import router as health_router
 from .backup import Backups
+from .browser.session import Browser
 from .capacity import Capacity
 from .config import APP_NAME, VERSION, Settings
 from .db.core import Store, connect
@@ -129,9 +131,18 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
             await app.state.notes.start()
             app.state.sites = Sites(app)
             await app.state.sites.start()
+            app.state.browser_changes = browser_api.Changes()
+            app.state.browser = Browser(
+                config.data_dir / "browser" / "profile",
+                lambda: browser_api.listed(app.state.store),
+                headless=config.browser_headless,
+                on_change=app.state.browser_changes.publish,
+            )
+            app.state.runs.agent.browser = app.state.browser
             try:
                 yield
             finally:
+                await app.state.browser.close()
                 await app.state.sites.close()
                 await app.state.notes.close()
                 await app.state.images.close()
@@ -183,6 +194,7 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
         presets.router,
         memory.router,
         forms.router,
+        browser_api.router,
         inbox.router,
         notes.router,
         push.router,

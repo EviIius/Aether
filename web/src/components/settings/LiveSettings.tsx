@@ -1,6 +1,7 @@
 import { BackupPane } from "./BackupPane";
 import { ActivityPane } from "./ActivityPane";
 import { ConnectedAppsPane } from "./ConnectedAppsPane";
+import { WebsitesPane } from "./WebsitesPane";
 import { MemoryPane } from "./MemoryPane";
 import { RoutinesPane } from "./RoutinesPane";
 import { NotificationsPane } from "./NotificationsPane";
@@ -48,7 +49,7 @@ import {
   searchTrouble,
 } from "@/lib/search-status";
 import { Textarea } from "@/components/ui/textarea";
-import { api, type Bootstrap, type Model } from "@/lib/api";
+import { api, type Bootstrap, type BrowserSite, type Model } from "@/lib/api";
 import type { components } from "@/lib/api-types";
 import { Loading } from "@/components/ui/loading";
 
@@ -974,6 +975,19 @@ export function LiveSettingsPane({
         badge={bootstrap?.settings["push.badge"] !== false}
         onBadgeChange={(value) =>
           void update("/settings", { "push.badge": value }, "PATCH")
+        }
+      />
+    );
+  if (pane === "Websites")
+    return (
+      <WebsitesPane
+        enabled={bootstrap?.settings["browser.enabled"] === true}
+        onEnabledChange={(value) =>
+          void update("/settings", { "browser.enabled": value }, "PATCH")
+        }
+        sites={(bootstrap?.settings["browser.sites"] as BrowserSite[]) ?? []}
+        onSitesChange={(value) =>
+          update("/settings", { "browser.sites": value }, "PATCH")
         }
       />
     );

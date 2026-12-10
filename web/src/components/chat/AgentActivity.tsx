@@ -22,12 +22,14 @@ import { Button } from "@/components/ui/button";
 import type {
   AgentStep,
   FormDraft,
+  PageDraft,
   MemoryItem,
   Message,
   Source,
 } from "@/lib/api";
 import { MemoryApproval, suggestions } from "./MemoryApproval";
 import { FormDrafts, drafted } from "./FormDrafts";
+import { PageDrafts, draftedPage } from "./PageDrafts";
 import { Favicon } from "./CitationPill";
 
 export function host(value: string) {
@@ -93,6 +95,16 @@ export function stepCopy(step: AgentStep) {
       if (step.status !== "done")
         return `Couldn't read the fields of ${step.detail}${result}`;
       return `Read the fields of ${step.detail}${result}`;
+    case "page":
+      if (step.tool === "fill_page") {
+        if (step.status === "running") return "Drafting values for the page…";
+        if (step.status !== "done")
+          return `Couldn't draft values for the page${result}`;
+        return `Drafted values for ${step.detail} for your review`;
+      }
+      if (step.status === "running") return "Reading the page's fields…";
+      if (step.status !== "done") return `Couldn't read the page${result}`;
+      return `Read the fields of ${step.detail}${result}`;
     case "weather":
       if (step.status === "running")
         return `Checking the weather in ${step.detail}…`;
@@ -144,6 +156,7 @@ const ICONS = {
   transcript: FileAudio,
   memory: Brain,
   form: ClipboardPen,
+  page: Globe,
   weather: CloudSun,
   calculate: Calculator,
   time: Clock,
@@ -175,6 +188,8 @@ export function agentSummary(message: Message) {
   const weather = done.filter((s) => s.kind === "weather").length;
   const drafted = done.some((s) => s.tool === "fill_form");
   const formRead = done.some((s) => s.tool === "form_fields");
+  const pageDrafted = done.some((s) => s.tool === "fill_page");
+  const pageRead = done.some((s) => s.tool === "page_fields");
   const others = done.filter((s) =>
     ["calculate", "time"].includes(s.kind),
   ).length;
@@ -201,6 +216,10 @@ export function agentSummary(message: Message) {
   if (drafted)
     parts.push(`${parts.length ? "drafted" : "Drafted"} form values`);
   else if (formRead) parts.push(`${parts.length ? "read" : "Read"} a form`);
+  if (pageDrafted)
+    parts.push(`${parts.length ? "drafted" : "Drafted"} values for the page`);
+  else if (pageRead)
+    parts.push(`${parts.length ? "read" : "Read"} the page's fields`);
   if (remembered)
     parts.push(
       `${parts.length ? "suggested" : "Suggested"} ${remembered === 1 ? "a memory" : `${remembered} memories`}`,
@@ -234,6 +253,7 @@ export function AgentActivity({
   onAnswerNow,
   memories,
   forms,
+  pages,
 }: {
   message: Message;
   sources: Source[];
@@ -242,6 +262,8 @@ export function AgentActivity({
   memories?: MemoryItem[];
   /** Only for /design: form drafts instead of asking the server. */
   forms?: FormDraft[];
+  /** Only for /design: page drafts instead of asking the server. */
+  pages?: PageDraft[];
 }) {
   const agent = message.agent!;
   const steps = agent.steps ?? [];
@@ -341,6 +363,9 @@ export function AgentActivity({
         <MemoryApproval steps={suggestions(steps)} preview={memories} />
       )}
       {drafted(steps) && <FormDrafts messageId={message.id} preview={forms} />}
+      {draftedPage(steps) && (
+        <PageDrafts messageId={message.id} preview={pages} />
+      )}
     </div>
   );
 }

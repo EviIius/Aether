@@ -344,6 +344,7 @@ const shots: Shot[] = [
     "Transcription",
     "Memory",
     "Routines",
+    "Websites",
     "Appearance",
     "Notifications",
     "Shortcuts",

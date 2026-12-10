@@ -3,6 +3,7 @@ import re
 from typing import Any
 from urllib.parse import urlsplit
 
+from ..browser import sites as browser_sites
 from .core import Store
 
 DEFAULTS: dict[str, Any] = {
@@ -35,6 +36,8 @@ DEFAULTS: dict[str, Any] = {
     "push.badge": True,
     "notes.auto": False,
     "notes.terms": "",
+    "browser.enabled": False,
+    "browser.sites": [],
     "web.max_sources": 6,
     "web.embedding": None,
     "library.embedding": None,
@@ -131,6 +134,7 @@ async def patch(store: Store, values: dict[str, Any]) -> None:
         "transcription.block_web",
         "transcription.keep_audio",
         "library.requires_local",
+        "browser.enabled",
     ):
         if key in values and not isinstance(values[key], bool):
             raise ValueError("Expected a boolean setting")
@@ -144,6 +148,8 @@ async def patch(store: Store, values: dict[str, Any]) -> None:
     ):
         if key in values and not isinstance(values[key], str):
             raise ValueError("Expected a text setting")
+    if "browser.sites" in values and (why := browser_sites.problem(values["browser.sites"])):
+        raise ValueError(why)
     if "notes.terms" in values and len(values["notes.terms"]) > 20_000:
         raise ValueError("Names and terms can be up to 20,000 characters")
     if "web.provider_order" in values and (

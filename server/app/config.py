@@ -30,6 +30,8 @@ class Settings(BaseSettings):
     legacy_db: Path = Path.home() / ".local/share/agenticrag/.data/workbench-chats.db"
     transcribe_home: Path | None = None
     image_home: Path | None = None
+    # Aether's browser shows a window on the Mac; tests and Linux run it headless.
+    browser_headless: bool | None = None
 
     @property
     def hosts(self) -> set[str]:

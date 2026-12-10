@@ -19,6 +19,7 @@ dependencies = [
     "pyobjc-framework-vision>=13.1 ; sys_platform == 'darwin'",
     "pyobjc-framework-quartz>=13.1 ; sys_platform == 'darwin'",
     "matplotlib>=3.11,<4",
+    "playwright~=1.63.0",
 ]
 
 [dependency-groups]

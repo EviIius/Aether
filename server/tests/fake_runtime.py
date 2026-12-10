@@ -6,10 +6,11 @@ import json
 import re
 import time
 from collections.abc import AsyncIterator
+from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 
 MODELS = [
     "fake-chat",
@@ -72,6 +73,8 @@ def agent_script(
             "memleak": call("web_search", {"query": "zorbex quillon orchard ledger audit"}),
             "form": call("form_fields", {}),
             "formweb": call("form_fields", {}),
+            "page": call("page_fields", {}),
+            "pageweb": call("page_fields", {}),
         }
         if mode in first:
             return first[mode], "Let me check." if mode == "preamble" else ""
@@ -103,6 +106,31 @@ def agent_script(
             value, source = entry if isinstance(entry, tuple) else (entry, "the user's message")
             values.append({"field": int(n), "value": value, "source": source})
         return call("fill_form", {"values": values or [{"field": 999, "value": "x"}]}), ""
+    if mode == "page" and done == 1:
+        # Draft the fields page_fields numbered, including two the host must refuse.
+        numbers = {
+            label: int(n)
+            for n, label in re.findall(r"(?m)^(\d+)\. \[\w+\] (.+?)(?: · |$)", tool_text)
+        }
+        page_values = {
+            "Full name": ("Avery Stone", "the user's message"),
+            "Email": ("avery@example.org", "the user's message"),
+            "Social Security number": ("123-45-6789", "the user's message"),
+            "Plot size": ("Large (4 x 8)", "the user's message"),
+            "Watering": ("Put me on the rota", "the user's message"),
+            "I need tools": ("yes", "the user's message"),
+            "Anything else": ("4111 1111 1111 1111", "the user's message"),
+        }
+        values = [
+            {"field": numbers[label], "value": value, "source": source}
+            for label, (value, source) in page_values.items()
+            if label in numbers
+        ]
+        return call("fill_page", {"values": values or [{"field": 999, "value": "x"}]}), ""
+    if mode == "pageweb" and done == 1:
+        return call("web_search", {"query": "synthetic plot rules"}), ""
+    if mode in ("page", "pageweb"):
+        return [], "Synthetic answer: review the drafted values below, then type them in."
     if mode == "formweb" and done == 1:
         return call("web_search", {"query": "synthetic filing rules"}), ""
     if mode in ("form", "formweb"):
@@ -155,6 +183,15 @@ def create_fake_runtime() -> FastAPI:
     app.state.disconnected = 0
     app.state.first_tokens = []
     app.state.loaded = {"fake-chat": 16384}
+
+    @app.get("/pages/{name}", response_model=None)
+    async def pages(name: str, request: Request) -> HTMLResponse | JSONResponse:
+        """Invented web pages for Aether's browser in browser tests (website forms)."""
+        path = Path(__file__).parent / "pages" / name
+        if "/" in name or not path.is_file():
+            return JSONResponse({"error": "not found"}, status_code=404)
+        port = str(request.url.port or 80)
+        return HTMLResponse(path.read_text().replace("PORT", port))
 
     @app.get("/api/tags")
     async def tags() -> dict[str, Any]:

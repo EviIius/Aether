@@ -635,6 +635,7 @@ class AgentStep(BaseModel):
         "memory",
         "weather",
         "form",
+        "page",
     ]
     label: str
     detail: str = ""
@@ -1185,6 +1186,110 @@ class FormDraft(BaseModel):
     filled: int = 0
     created_at: str
     updated_at: str
+
+
+class PageDraftField(BaseModel):
+    """One field of a web page draft: what the page calls it and what the model proposes."""
+
+    number: int
+    label: str
+    kind: str  # text, textarea, select, checkbox, radio, date, email, tel, number…
+    section: str = ""
+    value: str = ""
+    source: str = ""
+    options: list[str] = Field(default_factory=list)
+    option_labels: list[str] = Field(default_factory=list)
+    max_length: int | None = None
+    check: str = ""  # A reason to look again, from checks that don't trust the model.
+
+
+class PageSensitive(BaseModel):
+    """A field on the page that only the user types, and why."""
+
+    number: int
+    label: str
+    why: str
+
+
+class PageTypedField(BaseModel):
+    number: int
+    label: str
+    ok: bool
+    problem: str = ""
+
+
+class PageDraft(BaseModel):
+    """Values the model drafted for the page in Aether's browser. Nothing is typed until the
+    user taps Type into page, and Aether never submits."""
+
+    id: str
+    message_id: str | None = None
+    url: str
+    title: str
+    fingerprint: str
+    status: Literal["pending", "typed", "dismissed"]
+    fields: list[PageDraftField]
+    sensitive: list[PageSensitive] = Field(default_factory=list)
+    typed: list[PageTypedField] = Field(default_factory=list)
+    created_at: str
+    updated_at: str
+
+
+class PageValue(Input):
+    number: int = Field(ge=1, le=2000)
+    value: str = Field(max_length=2000)
+
+
+class PageType(Input):
+    """The values the user kept, as they edited them on the review card."""
+
+    values: list[PageValue] = Field(max_length=500)
+
+
+class BrowserSite(Input):
+    host: str = Field(min_length=1, max_length=253)
+    start: str = Field(min_length=1, max_length=2048)
+
+
+class BrowserState(BaseModel):
+    """Aether's browser as the app shows it. The page's picture is fetched separately."""
+
+    enabled: bool
+    running: bool
+    url: str = ""
+    blocked: str = ""  # The last host a navigation was refused for.
+    notice: str = ""  # A dialog cancelled, a window closed, a press that didn't move on.
+    sites: list[BrowserSite] = Field(default_factory=list)
+
+
+class PageAction(BaseModel):
+    id: str
+    kind: Literal["button", "link"]
+    name: str
+    host: str = ""
+    blocked: str | None = None
+
+
+class PageView(BaseModel):
+    """The page now: its address, fingerprint, fields in brief, and its buttons and links."""
+
+    url: str
+    title: str
+    fingerprint: str
+    fields: int
+    sensitive: list[PageSensitive] = Field(default_factory=list)
+    actions: list[PageAction]
+    frames: int = 0
+
+
+class BrowserOpen(Input):
+    url: str = Field(min_length=1, max_length=2048)
+
+
+class BrowserPress(Input):
+    fingerprint: str = Field(min_length=1, max_length=64)
+    action_id: str = Field(min_length=1, max_length=20)
+    name: str = Field(max_length=200)
 
 
 class FormValue(Input):

@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head><title>Garden plot application</title></head>
+<body>
+<h1>Garden plot application</h1>
+<form action="step2.html" method="get">
+  <h2>About you</h2>
+  <label for="name">Full name</label><input id="name" name="name" autocomplete="name" required>
+  <label for="email">Email</label><input id="email" name="email" type="email">
+  <label for="ssn">Social Security number</label><input id="ssn" name="ssn">
+  <label for="last4">Last 4 of your SSN</label><input id="last4" name="last4" maxlength="4">
+  <label for="pw">Password</label><input id="pw" name="pw" type="password" value="hunter2">
+  <input type="hidden" name="token" value="abc">
+  <label for="old">Old field</label><input id="old" name="old" disabled>
+  <h2>Your plot</h2>
+  <label for="size">Plot size</label>
+  <select id="size" name="size"><option value="">Choose</option><option value="s">Small (2 x 4)</option><option value="l">Large (4 x 8)</option></select>
+  <fieldset><legend>Watering</legend>
+    <label><input type="radio" name="water" value="self"> I water it</label>
+    <label><input type="radio" name="water" value="rota"> Put me on the rota</label>
+  </fieldset>
+  <label><input type="checkbox" name="tools" id="tools"> I need tools</label>
+  <label for="notes">Anything else</label><textarea id="notes" name="notes"></textarea>
+  <button type="submit">Continue</button>
+  <button type="button" onclick="document.title='submitted'">Submit application</button>
+  <button type="button" onclick="if (confirm('Really?')) document.title='confirmed'">Check spelling</button>
+  <button type="button" onclick="window.open('step2.html')">Preview</button>
+  <button type="button" aria-label=""></button>
+</form>
+<a href="help.html">Help with plots</a>
+<a href="http://localhost:PORT/elsewhere.html">Partner site</a>
+<a href="mailto:office@example.org">Email the office</a>
+</body>
+</html>

@@ -207,11 +207,11 @@ async def test_the_check_thinks_at_low_where_the_model_offers_it(
         connection_id="c", model_id="m", display_name="M", reasoning=ReasoningCaps(options=options)
     )
     reply = await generate.check_owners(
-        Any,
+        Any,  # type: ignore[arg-type]
         Adapter(),
         model,
         {"reasoning": main},
         "source",
-        NOTES,  # type: ignore[arg-type]
+        NOTES,
     )
     assert reply == "[]" and seen[0].reasoning == sent

@@ -14,6 +14,7 @@ import { MeetingNotesGroup } from "@/components/settings/RoutinesPane";
 import { CleanupPreview } from "./CleanupPreview";
 import { OrganizationPreview } from "./OrganizationPreview";
 import { DocumentsPreview } from "./DocumentsPreview";
+import { WebsitesPreview } from "./WebsitesPreview";
 import { EverydayPreview } from "./EverydayPreview";
 import config from "../../../shared/config.json";
 import { RefinementPreview } from "./RefinementPreview";
@@ -152,6 +153,12 @@ export function DesignPage() {
     return <OrganizationPreview />;
   if (new URLSearchParams(location.search).has("documents"))
     return <DocumentsPreview />;
+  if (new URLSearchParams(location.search).has("websites"))
+    return (
+      <div className="design-page">
+        <WebsitesPreview />
+      </div>
+    );
   if (new URLSearchParams(location.search).has("everyday"))
     return <EverydayPreview />;
   return (

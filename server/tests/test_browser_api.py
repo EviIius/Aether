@@ -1,0 +1,302 @@
+"""Website forms end to end: Settings, the browser routes, the page tools and the review card.
+
+The browser is real headless Chromium on invented local pages; the model is the fake runtime.
+Skipped where Playwright's Chromium isn't installed.
+"""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+import pytest_asyncio
+from fastapi import FastAPI
+
+from app.config import Settings
+from app.main import create_app
+from app.providers.ollama import Ollama
+from tests.fake_runtime import create_fake_runtime
+from tests.test_agent import model_calls
+from tests.test_browser import server  # noqa: F401 - the local pages, as a fixture.
+from tests.test_chat import finish
+
+
+@pytest_asyncio.fixture
+async def site_app(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    server: str,  # noqa: F811
+) -> AsyncIterator[tuple[FastAPI, httpx.AsyncClient, FastAPI]]:
+    runtime = create_fake_runtime()
+    original = Ollama.__init__
+
+    def init(
+        self: Ollama, connection_id: str, base_url: str, keep_alive: str = "30m", **kwargs: Any
+    ) -> None:
+        original(
+            self,
+            connection_id,
+            base_url,
+            keep_alive,
+            client=httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=runtime), base_url="http://fake"
+            ),
+            **kwargs,
+        )
+
+    monkeypatch.setattr(Ollama, "__init__", init)
+    app = create_app(Settings(data_dir=tmp_path, dev=True, browser_headless=True))
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://localhost"
+        ) as client,
+    ):
+        await client.post("/api/connections", json={})
+        await client.patch("/api/settings", json={"auto_title": False})
+        yield app, client, runtime
+
+
+async def turn_on(client: httpx.AsyncClient, server: str) -> None:  # noqa: F811
+    response = await client.patch(
+        "/api/settings",
+        json={
+            "browser.enabled": True,
+            "browser.sites": [{"host": "127.0.0.1", "start": server + "/form.html"}],
+        },
+    )
+    assert response.status_code in (200, 204), response.text
+
+
+async def open_form(client: httpx.AsyncClient, server: str) -> None:  # noqa: F811
+    opened = await client.post("/api/browser/open", json={"url": server + "/form.html"})
+    if opened.status_code == 502:
+        pytest.skip("Playwright's Chromium isn't installed")
+    assert opened.status_code == 200, opened.text
+    assert opened.json()["running"] and opened.json()["url"].endswith("/form.html")
+
+
+async def ask(client: httpx.AsyncClient, content: str) -> dict[str, Any]:
+    conn = (await client.get("/api/connections")).json()[0]["id"]
+    chat = (
+        await client.post(
+            "/api/chats",
+            json={"connection_id": conn, "model_id": "fake-tools", "web_enabled": False},
+        )
+    ).json()
+    response = await client.post(f"/api/chats/{chat['id']}/messages", json={"content": content})
+    assert response.status_code == 202, response.text
+    return dict(response.json())
+
+
+async def test_the_site_list_is_checked_when_saved(
+    site_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],
+) -> None:
+    _, client, _ = site_app
+    bad = await client.patch(
+        "/api/settings",
+        json={"browser.sites": [{"host": "*.gov", "start": "https://example.gov/"}]},
+    )
+    assert bad.status_code == 422 and "too wide" in bad.text
+    state = (await client.get("/api/browser/state")).json()
+    assert state == {
+        "enabled": False,
+        "running": False,
+        "url": "",
+        "blocked": "",
+        "notice": "",
+        "sites": [],
+    }
+
+
+async def test_nothing_opens_while_websites_is_off(
+    site_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],
+    server: str,  # noqa: F811
+) -> None:
+    _, client, _ = site_app
+    opened = await client.post("/api/browser/open", json={"url": server + "/form.html"})
+    assert opened.status_code == 409 and opened.json()["error"]["code"] == "browser_off"
+    await turn_on(client, server)
+    elsewhere = await client.post("/api/browser/open", json={"url": "https://example.org/"})
+    assert elsewhere.status_code == 403
+    assert elsewhere.json()["error"]["code"] == "site_not_listed"
+
+
+async def test_the_model_drafts_the_page_and_only_the_users_tap_types(
+    site_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],
+    server: str,  # noqa: F811
+) -> None:
+    app, client, runtime = site_app
+    await turn_on(client, server)
+    await open_form(client, server)
+
+    run = await finish(app, await ask(client, "#agent:page Fill this page from my notes."))
+    names = [t["function"]["name"] for t in model_calls(runtime)[0]["tools"]]
+    assert names == ["page_fields", "fill_page", "calculate", "current_time"]
+    agent = run.message.agent
+    assert agent and [(s.tool, s.status, s.result) for s in agent.steps] == [
+        ("page_fields", "done", "9 fields"),
+        ("fill_page", "done", "Waiting for you"),
+    ]
+    tool_text = [m for m in model_calls(runtime)[-1]["messages"] if m["role"] == "tool"]
+    assert (
+        "<page>" in tool_text[0]["content"]
+        and "1. [text] Full name · required" in (tool_text[0]["content"])
+    )
+    assert (
+        "Social Security number · the user types this one themselves" in (tool_text[0]["content"])
+    )
+    assert "hunter2" not in tool_text[0]["content"]  # A password is never read back.
+    assert "Buttons the user can press: Continue" in tool_text[0]["content"]
+    assert "Nothing is typed yet" in tool_text[1]["content"]
+    assert (
+        "Social Security number): the user types this one themselves" in (tool_text[1]["content"])
+    )
+
+    drafts = (await client.get(f"/api/browser/drafts?message_id={run.message.id}")).json()
+    assert len(drafts) == 1 and drafts[0]["status"] == "pending"
+    draft = drafts[0]
+    assert [(f["label"], f["value"]) for f in draft["fields"]] == [
+        ("Full name", "Avery Stone"),
+        ("Email", "avery@example.org"),
+        ("Plot size", "Large (4 x 8)"),
+        ("Watering", "Put me on the rota"),
+        ("I need tools", "Yes"),
+    ]  # Not the SSN, not the card number hidden in "Anything else".
+    assert {s["label"] for s in draft["sensitive"]} == {"Social Security number", "Password"}
+    page = app.state.browser.page
+    assert await page.input_value("#name") == ""  # Drafting typed nothing.
+
+    typed = await client.post(
+        f"/api/browser/drafts/{draft['id']}/type",
+        json={
+            "values": [
+                {"number": 1, "value": "Avery Q. Stone"},  # Edited on the card.
+                {"number": 6, "value": "Large (4 x 8)"},
+                {"number": 3, "value": "123-45-6789"},  # Not in the draft: ignored.
+            ]
+        },
+    )
+    assert typed.status_code == 200, typed.text
+    assert typed.json()["status"] == "typed"
+    assert [(t["label"], t["ok"]) for t in typed.json()["typed"]] == [
+        ("Full name", True),
+        ("Plot size", True),
+    ]
+    assert await page.input_value("#name") == "Avery Q. Stone"
+    assert await page.input_value("#ssn") == ""
+    assert await page.title() == "Garden plot application"  # Typing never submits.
+    again = await client.post(f"/api/browser/drafts/{draft['id']}/type", json={"values": []})
+    assert again.status_code == 409
+
+    log = (await client.get("/api/activity")).json()["items"]
+    typing = next(i for i in log if i["tool"] == "type_into_page")
+    assert typing["client"] == "Aether's browser" and typing["tier"] == "act"
+    assert "Full name: Avery Q. Stone" in typing["detail"]
+
+
+async def test_the_user_presses_continue_and_never_submit(
+    site_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],
+    server: str,  # noqa: F811
+) -> None:
+    app, client, _ = site_app
+    await turn_on(client, server)
+    await open_form(client, server)
+    view = (await client.get("/api/browser/page")).json()
+    actions = {a["name"]: a for a in view["actions"]}
+    assert actions["Submit application"]["blocked"]
+    assert {s["label"] for s in view["sensitive"]} == {"Social Security number", "Password"}
+    submit = actions["Submit application"]
+    refused = await client.post(
+        "/api/browser/press",
+        json={
+            "fingerprint": view["fingerprint"],
+            "action_id": submit["id"],
+            "name": submit["name"],
+        },
+    )
+    assert refused.status_code == 403
+    page = app.state.browser.page
+    assert await page.title() == "Garden plot application"
+    await page.fill("#name", "Avery Stone")  # As if typed at the Mac.
+    go = actions["Continue"]
+    pressed = await client.post(
+        "/api/browser/press",
+        json={"fingerprint": view["fingerprint"], "action_id": go["id"], "name": go["name"]},
+    )
+    assert pressed.status_code == 200, pressed.text
+    assert pressed.json()["title"] == "Step 2"
+    log = (await client.get("/api/activity")).json()["items"]
+    assert [(i["tool"], i["summary"], i["status"]) for i in log[:2]] == [
+        ("press", "Continue", "done"),
+        ("press", "Submit application", "refused"),
+    ]
+    picture = await client.get("/api/browser/picture")
+    assert picture.status_code == 200 and picture.headers["content-type"] == "image/jpeg"
+    assert picture.headers["cache-control"] == "no-store"
+
+
+async def test_reading_a_page_closes_the_web_for_that_answer(
+    site_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],
+    server: str,  # noqa: F811
+) -> None:
+    app, client, runtime = site_app
+    await turn_on(client, server)
+    await open_form(client, server)
+    conn = (await client.get("/api/connections")).json()[0]["id"]
+    chat = (
+        await client.post(
+            "/api/chats",
+            json={"connection_id": conn, "model_id": "fake-tools", "web_enabled": True},
+        )
+    ).json()
+    response = await client.post(
+        f"/api/chats/{chat['id']}/messages", json={"content": "#agent:pageweb What's on this page?"}
+    )
+    run = await finish(app, response.json())
+    agent = run.message.agent
+    assert agent and [(s.tool, s.status, s.result) for s in agent.steps] == [
+        ("page_fields", "done", "9 fields"),
+        ("web_search", "failed", "A private form was read"),
+    ]
+
+
+async def test_page_tools_need_a_page_question_and_an_open_page(
+    site_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],
+    server: str,  # noqa: F811
+) -> None:
+    app, client, runtime = site_app
+    await turn_on(client, server)
+    await finish(app, await ask(client, "#agent:calc What is six times seven?"))
+    assert "page_fields" not in str(model_calls(runtime)[-1].get("tools"))  # No page open.
+    await open_form(client, server)
+    await finish(app, await ask(client, "#agent:calc What is six times seven?"))
+    assert "page_fields" not in str(model_calls(runtime)[-1].get("tools"))  # Not about a page.
+
+
+async def test_back_reload_close_and_a_closed_window(
+    site_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],
+    server: str,  # noqa: F811
+) -> None:
+    app, client, _ = site_app
+    await turn_on(client, server)
+    await open_form(client, server)
+    await client.post("/api/browser/open", json={"url": server + "/help.html"})
+    back = await client.post("/api/browser/back", json={})
+    assert back.status_code == 200 and back.json()["url"].endswith("/form.html")
+    assert (await client.post("/api/browser/reload", json={})).status_code == 200
+    await app.state.browser.page.close()  # Jake closed the window on the Mac.
+    assert (await client.get("/api/browser/state")).json()["running"] is False
+    page = await client.get("/api/browser/page")
+    assert page.status_code == 409 and page.json()["error"]["code"] == "browser_not_running"
+    reopened = await client.post("/api/browser/open", json={"url": server + "/form.html"})
+    assert reopened.status_code == 200 and reopened.json()["running"]
+    closed = await client.post("/api/browser/close", json={})
+    assert closed.json()["running"] is False
+    off = await client.patch("/api/settings", json={"browser.enabled": False})
+    assert off.status_code in (200, 204)
+    refused = await client.post("/api/browser/open", json={"url": server + "/form.html"})
+    assert refused.json()["error"]["code"] == "browser_off"

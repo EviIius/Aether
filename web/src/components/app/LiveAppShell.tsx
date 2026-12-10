@@ -85,6 +85,7 @@ const LiveSettingsPane = lazy(() =>
   })),
 );
 const DropOverlay = lazy(() => import("@/components/chat/DropOverlay"));
+const BrowserSheet = lazy(() => import("@/components/browser/BrowserSheet"));
 const PhotoEditingHost = lazy(
   () => import("@/components/chat/PhotoEditingHost"),
 );
@@ -1241,6 +1242,11 @@ export function LiveAppShell() {
             </Suspense>
           )}
         />
+        {ui.browser && (
+          <Suspense fallback={null}>
+            <BrowserSheet />
+          </Suspense>
+        )}
         <CommandPalette
           chatActionsDisabled={workspace}
           open={ui.command}

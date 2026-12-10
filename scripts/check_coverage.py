@@ -10,7 +10,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server"))
-TARGETS = [ROOT / 'server/app' / name for name in ('agent', 'mcp', 'providers', 'runs', 'search', 'transcribe', 'documents', 'library', 'images', 'forms', 'office')]
+TARGETS = [ROOT / 'server/app' / name for name in ('agent', 'mcp', 'providers', 'runs', 'search', 'transcribe', 'documents', 'library', 'images', 'forms', 'office', 'browser')]
 TARGETS.append(ROOT / 'server/app/backup.py')
 TARGETS.append(ROOT / 'server/app/capacity.py')
 TARGETS.append(ROOT / 'server/app/push.py')

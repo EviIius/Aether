@@ -297,6 +297,13 @@ async def generate(
                         )
                     )
                     and await memory.usable(manager.store, values, model.connection_id),
+                    await manager.agent.page_ready(
+                        model,
+                        values,
+                        next(
+                            (m.content for m in reversed(context.messages) if m.role == "user"), ""
+                        ),
+                    ),
                 )
                 if manager.agent
                 else []

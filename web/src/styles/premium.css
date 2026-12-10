@@ -1598,3 +1598,80 @@ nav[aria-label="Workspace"] a[aria-current="page"] {
   text-align: center;
   color: var(--text-2);
 }
+
+/* Website forms (P4.1): a secret-fields note inside a review card, and the browser sheet. */
+.form-draft > .form-draft-note {
+  padding: 10px 14px;
+  border-top: 1px solid var(--line);
+}
+.browser-address {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  font-size: 13px;
+  color: var(--text-2);
+}
+.browser-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.browser-notice[data-tone="warning"] {
+  border-color: color-mix(in srgb, var(--warning) 45%, var(--line));
+}
+.browser-notice svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin-top: 1px;
+}
+.browser-picture {
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  aspect-ratio: 1280 / 900;
+}
+.browser-picture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+.browser-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.browser-held {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+@media (max-width: 639px) {
+  /* A review card's header puts its button under the words on a phone. */
+  .form-draft > .inset-row {
+    flex-wrap: wrap;
+  }
+  .form-draft > .inset-row > .inset-row-text {
+    flex-basis: 100%;
+  }
+}

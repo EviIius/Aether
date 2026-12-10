@@ -45,6 +45,7 @@ from .tools import (
     FORM_TOOLS,
     NUMBER,
     ORDER,
+    PAGE_TOOLS,
     TOOLS,
     TRANSCRIPT_TOOLS,
     WEB_TOOLS,
@@ -54,10 +55,15 @@ from .tools import (
 )
 
 if TYPE_CHECKING:
+    from ..browser.page import PageRead
+    from ..browser.session import Browser
     from ..library.ingest import Library
     from ..runs.context import Context
     from ..runs.manager import Run, RunManager
     from ..transcribe.jobs import TranscriptionManager
+
+# A question about the page in Aether's browser: only then are its page tools offered.
+PAGE_WORDS = re.compile(r"\b(page|form|site|website|browser|fill|field|fields)\b", re.I)
 
 
 @dataclass(frozen=True)
@@ -117,6 +123,20 @@ class Agent:
         self.library: Library | None = None  # Set once the Library service has started.
         self.transcription: TranscriptionManager | None = None  # Read-only: transcripts.
         self.forms: Forms = Forms(manager.data_dir)  # main.py shares the app's own.
+        self.browser: Browser | None = None  # Aether's own browser, once main.py starts it.
+
+    async def page_ready(self, model: ModelInfo, values: dict[str, Any], question: str) -> bool:
+        """The browser's page tools: when the user asks about a page and Aether's browser
+        has one of their listed sites open, and only for a model on this Mac."""
+        if not values.get("browser.enabled") or not values.get("browser.sites"):
+            return False
+        if self.browser is None or not self.browser.running or not PAGE_WORDS.search(question):
+            return False
+        try:
+            await guard(self.store, model.connection_id, {"library.requires_local": True})
+        except AppError:
+            return False
+        return True
 
     async def transcripts_ready(self, model: ModelInfo, values: dict[str, Any]) -> bool:
         """Transcripts are private: only for a model on this Mac, and only when one is ready."""
@@ -168,6 +188,7 @@ class Agent:
         library: bool = False,
         transcripts: bool = False,
         memory: bool = False,
+        page: bool = False,
     ) -> list[str]:
         """Which tools this answer may use. Empty means today's single-shot path."""
         if not values.get("agent.enabled", True) or not model.tools or not model.chat_capable:
@@ -176,7 +197,14 @@ class Agent:
         if context.has_recording or chat.library_enabled:
             return []
         web = chat.web_enabled or force_web
-        if not web and not library and not transcripts and not memory and not context.has_form:
+        if (
+            not web
+            and not library
+            and not transcripts
+            and not memory
+            and not context.has_form
+            and not page
+        ):
             return []
         names = set(WEB_TOOLS if web else ["calculate", "current_time"])
         # Live weather goes through SearXNG's weather engines, so it needs SearXNG on.
@@ -194,6 +222,8 @@ class Agent:
             names.add("remember")
         if context.has_form:
             names.update(FORM_TOOLS)
+        if page:
+            names.update(PAGE_TOOLS)
         return [name for name in ORDER if name in names]
 
     async def __call__(
@@ -282,6 +312,7 @@ class AgentRun:
         # Once a form is read, this answer's web tools close: its contents stay on the Mac.
         self.form_read = False
         self.form_fields: dict[str, list[Any]] = {}
+        self.page: PageRead | None = None  # The last read of the browser's page.
         self.private = private_text(self)
         latest = next((m for m in reversed(request.messages) if m.role == "user"), None)
         self.question = FILE_BLOCKS.sub("", latest.content).strip() if latest else ""
