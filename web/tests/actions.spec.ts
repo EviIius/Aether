@@ -236,8 +236,13 @@ test("data export, confirmation and About details @smoke", async ({
   await page.keyboard.press("Control+,");
   const settings = page.getByRole("dialog", { name: "Settings" });
   await settings.getByRole("button", { name: "About", exact: true }).click();
-  await expect(settings.getByText(/Data folder:/)).toBeVisible();
-  await expect(settings.getByText(/Fake runtime ·/)).toBeVisible();
+  await expect(
+    settings.getByText("Data folder", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    settings.getByText("Fake runtime", { exact: true }),
+  ).toBeVisible();
+  await expect(settings.getByText("Connected", { exact: true })).toBeVisible();
   await settings.getByRole("button", { name: "Data", exact: true }).click();
   const ready = page.waitForEvent("download");
   await settings.getByRole("link", { name: "Export all chats" }).click();

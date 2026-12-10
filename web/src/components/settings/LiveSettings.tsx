@@ -50,6 +50,32 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { api, type Bootstrap, type Model } from "@/lib/api";
 import type { components } from "@/lib/api-types";
+import { Loading } from "@/components/ui/loading";
+
+/** The keyboard shortcuts, grouped as the Shortcuts pane shows them. */
+const SHORTCUTS: [string, [string, string][]][] = [
+  [
+    "Writing",
+    [
+      ["Enter", "Send (on a computer)"],
+      ["⌘/Ctrl Enter", "Send"],
+      ["Shift Enter", "New line"],
+      ["↑", "Edit your last message (empty box)"],
+      ["Esc", "Stop the answer"],
+    ],
+  ],
+  [
+    "Moving around",
+    [
+      ["⌘/Ctrl K", "Search chats and commands"],
+      ["⌘/Ctrl Shift O", "New chat"],
+      ["⌘/Ctrl B", "Show or hide the sidebar"],
+      ["⌘/Ctrl Shift .", "Chat controls"],
+      ["⌘/Ctrl ,", "Settings"],
+      ["⌘/Ctrl /", "Shortcuts"],
+    ],
+  ],
+];
 const LibraryPane = lazy(() => import("./LibraryPane"));
 const PresetsPane = lazy(() => import("./PresetsPane"));
 export function LiveSettingsPane({
@@ -111,7 +137,7 @@ export function LiveSettingsPane({
   };
   if (pane === "Library")
     return (
-      <Suspense fallback={<p role="status">Loading Library…</p>}>
+      <Suspense fallback={<Loading label="Loading Library…" rows={4} />}>
         <LibraryPane
           request={request}
           queryScope={queryScope}
@@ -121,7 +147,7 @@ export function LiveSettingsPane({
     );
   if (pane === "Presets")
     return (
-      <Suspense fallback={<p role="status">Loading presets…</p>}>
+      <Suspense fallback={<Loading label="Loading presets…" />}>
         <PresetsPane
           bootstrap={bootstrap}
           request={request}
@@ -846,39 +872,56 @@ export function LiveSettingsPane({
     );
   if (pane === "Shortcuts")
     return (
-      <dl className="space-y-3 text-sm">
-        <div>Enter · Send on desktop</div>
-        <div>⌘/Ctrl Enter · Send</div>
-        <div>Shift Enter · New line</div>
-        <div>↑ in an empty composer · Edit last message</div>
-        <div>Esc in the composer · Stop generating</div>
-        <div>⌘/Ctrl K · Command palette</div>
-        <div>⌘/Ctrl , · Settings</div>
-        <div>⌘/Ctrl Shift O · New chat</div>
-        <div>⌘/Ctrl B · Toggle sidebar</div>
-        <div>⌘/Ctrl Shift . · Chat controls</div>
-        <div>⌘/Ctrl / · Shortcuts</div>
-      </dl>
+      <>
+        {SHORTCUTS.map(([group, rows]) => (
+          <section key={group} className="space-y-2">
+            <h3 className="font-medium">{group}</h3>
+            <dl className="inset-group">
+              {rows.map(([keys, action]) => (
+                <div key={action} className="inset-row">
+                  <dt className="inset-row-title">{action}</dt>
+                  <dd className="shortcut-keys">
+                    {keys.split(" ").map((key) => (
+                      <kbd key={key}>{key}</kbd>
+                    ))}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        ))}
+      </>
     );
   if (pane === "About")
     return (
       <>
-        <p>
-          {config.APP_NAME} {bootstrap?.version}
-        </p>
-        <p className="text-sm break-all">Data folder: {bootstrap?.data_dir}</p>
-        <ul className="space-y-2 text-sm text-fg-2">
-          {bootstrap?.connections.map((connection) => (
-            <li key={connection.id} className="break-all">
-              {connection.name} · {connection.base_url} ·{" "}
-              {connection.reachable ? "Connected" : "Offline"}
-            </li>
-          ))}
-        </ul>
         <p className="text-sm text-fg-2">
           Private chat and web search, hosted on your Mac. Access from your
           phone through Tailscale.
         </p>
+        <dl className="inset-group">
+          <div className="inset-row">
+            <dt className="inset-row-title">Version</dt>
+            <dd className="text-sm text-fg-2">
+              {config.APP_NAME} {bootstrap?.version}
+            </dd>
+          </div>
+          <div className="inset-row inset-row-grid">
+            <dt className="inset-row-title">Data folder</dt>
+            <dd className="inset-row-hint break-all">{bootstrap?.data_dir}</dd>
+          </div>
+          {bootstrap?.connections.map((connection) => (
+            <div key={connection.id} className="inset-row inset-row-grid">
+              <dt className="inset-row-title">{connection.name}</dt>
+              <dd className="inset-row-hint break-all">
+                {connection.base_url}
+              </dd>
+              <dd className="inset-row-end text-sm text-fg-2">
+                {connection.reachable ? "Connected" : "Offline"}
+              </dd>
+            </div>
+          ))}
+        </dl>
       </>
     );
   if (pane === "Data") return <DataPane />;
@@ -961,20 +1004,28 @@ export function DataPane({ preview = false }: { preview?: boolean }) {
   const [error, setError] = useState("");
   return (
     <div className="space-y-5">
-      <p className="text-sm text-fg-2">
-        Export every chat and branch, including citations, as one JSON file.
-        Attachment files are stored separately on your Mac.
-      </p>
-      <Button asChild variant="outline">
-        <a
-          href={preview ? "#data-preview" : "/api/chats/export"}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={preview ? (event) => event.preventDefault() : undefined}
-        >
-          Export all chats
-        </a>
-      </Button>
+      <div className="inset-group">
+        <div className="inset-row">
+          <div className="inset-row-text">
+            <span className="inset-row-title">Export all chats</span>
+            <span className="inset-row-hint">
+              Every chat and branch, with citations, as one JSON file.
+              Attachment files stay on your Mac.
+            </span>
+          </div>
+          <Button asChild variant="outline" size="sm">
+            <a
+              href={preview ? "#data-preview" : "/api/chats/export"}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Export all chats"
+              onClick={preview ? (event) => event.preventDefault() : undefined}
+            >
+              Export
+            </a>
+          </Button>
+        </div>
+      </div>
       <BackupPane
         fixture={
           preview
@@ -991,9 +1042,26 @@ export function DataPane({ preview = false }: { preview?: boolean }) {
           setError("");
         }}
       >
-        <AlertDialogTrigger asChild>
-          <Button variant="outline">Delete all chats</Button>
-        </AlertDialogTrigger>
+        <div className="inset-group">
+          <div className="inset-row">
+            <div className="inset-row-text">
+              <span className="inset-row-title">Delete all chats</span>
+              <span className="inset-row-hint">
+                Every conversation, branch, citation and attachment file.
+              </span>
+            </div>
+            <AlertDialogTrigger asChild>
+              <Button
+                variant="outline"
+                size="sm"
+                className="text-danger"
+                aria-label="Delete all chats"
+              >
+                Delete…
+              </Button>
+            </AlertDialogTrigger>
+          </div>
+        </div>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete all chats?</AlertDialogTitle>

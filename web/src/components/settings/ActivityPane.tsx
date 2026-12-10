@@ -18,6 +18,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { api, type ActivityItem, type ActivityPage } from "@/lib/api";
 import { host } from "@/components/chat/AgentActivity";
+import { Loading } from "@/components/ui/loading";
 
 const ICONS: Record<string, typeof Globe> = {
   web_search: Globe,
@@ -161,16 +162,14 @@ export function ActivityPane({ onOpen }: { onOpen?: () => void }) {
   });
   const items = query.data?.pages.flatMap((page) => page.items) ?? [];
   return (
-    <section className="space-y-4" aria-label="Activity">
+    <div className="space-y-4">
       <p className="text-sm text-fg-2">
         What the model searched, read and calculated, and which transcripts
         connected apps like Claude read. It stays on this Mac; deleting a chat
         deletes that chat's activity.
       </p>
       {query.isPending ? (
-        <p role="status" className="text-sm text-fg-3">
-          Loading activity…
-        </p>
+        <Loading label="Loading activity…" rows={4} height="h-11" />
       ) : query.isError ? (
         <p role="alert" className="text-sm text-fg-2">
           Couldn't load activity.{" "}
@@ -202,6 +201,6 @@ export function ActivityPane({ onOpen }: { onOpen?: () => void }) {
           something, or a connected app reads a transcript, it shows up here.
         </p>
       )}
-    </section>
+    </div>
   );
 }

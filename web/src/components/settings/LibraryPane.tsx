@@ -27,6 +27,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Loading } from "@/components/ui/loading";
 
 type Index = components["schemas"]["LibraryIndex"];
 type Document = components["schemas"]["LibraryDocument"];
@@ -637,7 +638,8 @@ export function LibraryFeedback({
   kind: "loading" | "error" | "disconnected";
   retry?: () => void;
 }) {
-  if (kind === "loading") return <p role="status">Loading Library…</p>;
+  if (kind === "loading")
+    return <Loading label="Loading Library…" rows={4} height="h-11" />;
   if (kind === "disconnected")
     return (
       <p role="status" className="text-sm text-fg-3">

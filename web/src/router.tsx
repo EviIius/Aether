@@ -6,9 +6,10 @@ export const router = createBrowserRouter([
   {
     element: <App />,
     HydrateFallback: () => (
-      <p role="status" className="p-6 text-fg-2">
-        Loading {config.APP_NAME}…
-      </p>
+      <div role="status" className="app-loading">
+        <span className="app-loading-mark" aria-hidden />
+        <span className="sr-only">Loading {config.APP_NAME}…</span>
+      </div>
     ),
     children: [
       {

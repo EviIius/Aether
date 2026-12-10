@@ -26,7 +26,7 @@
     [data-slot="dialog-description"]
   ) {
   font-family: var(--silk);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -73,7 +73,7 @@
 }
 [data-palette="industrial"] .empty-chat > p {
   font-family: var(--silk);
-  font-size: 10.5px;
+  font-size: 11px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
@@ -146,7 +146,7 @@
 }
 [data-palette="industrial"] .composer-thinking-levels [role="menuitemradio"] {
   font-family: var(--silk);
-  font-size: 10.5px;
+  font-size: 11px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
@@ -176,7 +176,7 @@
 }
 [data-palette="industrial"] [data-testid="agent-activity"] {
   font-family: var(--silk);
-  font-size: 11.5px;
+  font-size: 12px;
 }
 [data-palette="industrial"]
   [data-slot="memory-suggestion"][data-state="pending"] {

@@ -86,13 +86,15 @@ export function SourcesSheet({
                   {s.title}
                 </p>
               )}
-              <p className="text-xs text-fg-3">
-                {s.kind === "document"
-                  ? s.document_id
-                    ? sourcePages(s)
-                    : "Original file removed; saved passages retained"
-                  : `Published: ${s.published_at ?? "Unknown"}`}
-              </p>
+              {(s.kind === "document" || s.published_at) && (
+                <p className="text-xs text-fg-3">
+                  {s.kind === "document"
+                    ? s.document_id
+                      ? sourcePages(s)
+                      : "Original file removed; saved passages retained"
+                    : `Published ${s.published_at}`}
+                </p>
+              )}
             </div>
             {s.kind !== "document" && s.url && (
               <SaveToLibrary
@@ -145,7 +147,8 @@ export function SourcesSheet({
     <>
       <Button
         variant="ghost"
-        className="my-3 max-w-full gap-2"
+        data-slot="sources-trigger"
+        className="my-2 max-w-full gap-2"
         onClick={() => {
           if (phone) useUI.getState().set({ sidebar: false, panel: false });
           setOpen(true);

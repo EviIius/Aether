@@ -88,6 +88,24 @@
   line-height: 16px;
   color: var(--text-3);
 }
+/* A row that is a <dl> group: title and hint stacked, an optional value at the end. */
+.inset-row-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 12px;
+  row-gap: 1px;
+  align-content: center;
+}
+.inset-row-grid > dt {
+  grid-area: 1 / 1;
+}
+.inset-row-grid > .inset-row-hint {
+  grid-area: 2 / 1;
+}
+.inset-row-grid > .inset-row-end {
+  grid-area: 1 / 2 / 3 / 3;
+  align-self: center;
+}
 
 /* ---------- Chat controls ---------- */
 
@@ -512,7 +530,7 @@
   border-radius: 5px;
   box-shadow: inset 0 0 0 1px var(--line-strong);
   color: var(--text-2);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 16px;
 }
 :is([data-slot="history-group"], .sidebar-label) {
@@ -1002,7 +1020,7 @@ nav[aria-label="Workspace"] a[aria-current="page"] {
 }
 .waiting-kind {
   color: var(--text-3);
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 16px;
 }
 .waiting-title {
@@ -1062,7 +1080,7 @@ nav[aria-label="Workspace"] a[aria-current="page"] {
   border-radius: 999px;
   background: var(--brand-fill);
   color: var(--on-brand-fill);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -1234,7 +1252,7 @@ nav[aria-label="Workspace"] a[aria-current="page"] {
 .flow-title {
   margin: 0 0 12px;
   color: var(--flow-title);
-  font-size: 14.5px;
+  font-size: 15px;
   font-weight: 700;
   line-height: 20px;
   text-align: center;
@@ -1243,7 +1261,7 @@ nav[aria-label="Workspace"] a[aria-current="page"] {
 .flow-caption {
   margin-top: 10px;
   color: var(--text-3);
-  font-size: 12.5px;
+  font-size: 12px;
   font-style: italic;
   line-height: 17px;
   text-align: center;
@@ -1279,7 +1297,7 @@ nav[aria-label="Workspace"] a[aria-current="page"] {
 }
 .flow-label {
   color: var(--tone-ink);
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 750;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -1292,7 +1310,7 @@ nav[aria-label="Workspace"] a[aria-current="page"] {
   border-radius: 9px;
   background: var(--tone-solid);
   color: #fff;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 750;
   letter-spacing: 0.05em;
   line-height: 15px;
@@ -1388,7 +1406,7 @@ nav[aria-label="Workspace"] a[aria-current="page"] {
 }
 .flow-row-name {
   color: var(--tone-ink);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 750;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -1424,7 +1442,7 @@ nav[aria-label="Workspace"] a[aria-current="page"] {
   border-bottom: 3px solid var(--flow-arrow);
   margin-bottom: 8px;
   color: var(--flow-title);
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 750;
   text-align: center;
 }
@@ -1447,7 +1465,7 @@ nav[aria-label="Workspace"] a[aria-current="page"] {
   align-items: center;
   padding-right: 10px;
   color: var(--tone-ink);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 750;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -1557,4 +1575,26 @@ nav[aria-label="Workspace"] a[aria-current="page"] {
   color: var(--text-3);
   font-family: var(--font-ui);
   font-size: 13px;
+}
+
+/* ---------- Shortcuts ---------- */
+
+.shortcut-keys {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  margin: 0;
+}
+.shortcut-keys kbd {
+  min-width: 24px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  box-shadow: 0 0 0 1px var(--line);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+  color: var(--text-2);
 }

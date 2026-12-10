@@ -35,6 +35,7 @@ import { SearchActivity } from "./SearchActivity";
 import { messageError } from "@/lib/errors";
 import { SourcesSheet } from "./SourcesSheet";
 import MessageAttachments from "./MessageAttachments";
+import { Loading } from "@/components/ui/loading";
 const Markdown = lazy(() => import("./Markdown"));
 const ImageTurn = lazy(() => import("./ImageTurn"));
 const ImagePrompt = lazy(() => import("./ImagePrompt"));
@@ -517,7 +518,9 @@ export const MessageRow = memo(function MessageRow({
           </>
         )
       ) : message.kind === "image" ? (
-        <Suspense fallback={<p role="status">Loading images…</p>}>
+        <Suspense
+          fallback={<Loading label="Loading images…" rows={1} height="h-48" />}
+        >
           <ImageTurn
             preview={imagePreview}
             message={message}

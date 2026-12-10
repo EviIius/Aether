@@ -153,7 +153,10 @@ function SingleShotActivity({
         </div>
       )}
       <Collapsible open={open} onOpenChange={setOpen} className="py-1">
-        <CollapsibleTrigger className="flex min-h-11 w-full cursor-pointer flex-wrap items-center gap-2 text-left">
+        <CollapsibleTrigger
+          data-slot="activity-trigger"
+          className="flex min-h-11 max-w-full cursor-pointer flex-wrap items-center gap-2 text-left"
+        >
           {!domains.length && <Globe className="size-4" />}
           <span className="flex gap-1">
             {domains.map((domain, index) => (
@@ -171,7 +174,7 @@ function SingleShotActivity({
               ? "Searching the web…"
               : `Searched the web · ${sources.length} sources · ${(Object.values(info?.timings ?? {}).reduce((a, b) => a + b, 0) / 1000).toFixed(1)} s`}
           </span>
-          <ChevronDown className="ml-auto size-3" />
+          <ChevronDown data-slot="activity-chevron" className="size-3" />
         </CollapsibleTrigger>
         <CollapsibleContent>
           <ul className="space-y-2 border-t border-line pt-3">

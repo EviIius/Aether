@@ -15,6 +15,7 @@ import {
   AlertDialogCancel,
   AlertDialogAction,
 } from "@/components/ui/alert-dialog";
+import { Loading } from "@/components/ui/loading";
 const PresetEditor = lazy(() => import("./PresetEditor"));
 export default function PresetsPane({
   bootstrap,
@@ -74,7 +75,7 @@ export default function PresetsPane({
         keep their own copy.
       </p>
       <Button onClick={() => setEditing(null)}>New preset</Button>
-      {presets.isPending && <p role="status">Loading presets…</p>}
+      {presets.isPending && <Loading label="Loading presets…" />}
       {presets.isError && (
         <p role="alert">
           Couldn't load presets.{" "}

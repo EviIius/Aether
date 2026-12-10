@@ -56,14 +56,14 @@
 .prose-answer pre code {
   padding: 0;
   background: none;
-  font-size: 13.5px;
+  font-size: 13px;
   line-height: 21px;
 }
 .prose-answer pre,
 .prose-answer [data-streamdown="code-block"] {
   max-width: 100%;
   font-family: var(--font-code);
-  font-size: 13.5px;
+  font-size: 13px;
   background: var(--code-bg);
 }
 .prose-answer table {

@@ -68,36 +68,47 @@ export function LegacyImportDialog({ preview }: { preview?: ImportPreview }) {
   };
   return (
     <div className="space-y-2">
-      <Button
-        variant="outline"
-        disabled={!available}
-        onClick={() => {
-          setOpen(true);
-          setError("");
-        }}
-      >
-        Import old chats
-      </Button>
-      <p className="text-sm text-fg-2">
-        {available
-          ? "Copy chats from Chat & Web 0.5. Your old database stays unchanged."
-          : statusError
-            ? "Couldn't check the old database."
-            : loading
-              ? "Checking for old chats…"
-              : "No Chat & Web 0.5 database was found on this Mac."}
-      </p>
-      {statusError && (
-        <Button
-          variant="outline"
-          onClick={() => {
-            if (preview) toast("Synthetic retry · no data changed");
-            else void status.refetch();
-          }}
-        >
-          Retry
-        </Button>
-      )}
+      <div className="inset-group">
+        <div className="inset-row">
+          <div className="inset-row-text">
+            <span className="inset-row-title">Import old chats</span>
+            <span className="inset-row-hint">
+              {available
+                ? "Copy chats from Chat & Web 0.5. Your old database stays unchanged."
+                : statusError
+                  ? "Couldn't check the old database."
+                  : loading
+                    ? "Checking for old chats…"
+                    : "No Chat & Web 0.5 database was found on this Mac."}
+            </span>
+          </div>
+          {statusError ? (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                if (preview) toast("Synthetic retry · no data changed");
+                else void status.refetch();
+              }}
+            >
+              Retry
+            </Button>
+          ) : (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!available}
+              aria-label="Import old chats"
+              onClick={() => {
+                setOpen(true);
+                setError("");
+              }}
+            >
+              Import…
+            </Button>
+          )}
+        </div>
+      </div>
       <AlertDialog open={open} onOpenChange={setOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>

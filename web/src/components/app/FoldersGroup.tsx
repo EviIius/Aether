@@ -18,6 +18,7 @@ import {
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
 import type { FolderAction } from "./FolderDialog";
+import { Loading } from "@/components/ui/loading";
 export function FoldersGroup({
   folders,
   loading = false,
@@ -56,9 +57,7 @@ export function FoldersGroup({
         </IconButton>
       </div>
       {loading ? (
-        <p role="status" className="p-3 text-sm text-fg-2">
-          Loading folders…
-        </p>
+        <Loading label="Loading folders…" rows={2} className="p-3" />
       ) : failed ? (
         <p role="alert" className="p-3 text-sm text-danger">
           Couldn't load folders.{" "}

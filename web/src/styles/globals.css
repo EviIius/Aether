@@ -1268,7 +1268,7 @@ html[data-compact-viewport] .model-picker-close-footer {
   line-height: 1.15;
 }
 .composer-thinking-default {
-  font-size: 9px;
+  font-size: 11px;
   letter-spacing: 0.02em;
   opacity: 0.7;
 }
@@ -1359,7 +1359,7 @@ html[data-compact-viewport] .model-picker-close-footer {
 }
 .attachment-photo-placeholder small {
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 11px;
 }
 .attachment-file-open {
   display: flex;
@@ -1565,7 +1565,7 @@ html[data-compact-viewport] .model-picker-close-footer {
   gap: 6px;
   min-width: 0;
   margin-top: 6px;
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 18px;
   color: var(--warning);
 }
@@ -1589,7 +1589,7 @@ html[data-compact-viewport] .model-picker-close-footer {
   right: 4px;
   bottom: 4px;
   border-radius: 4px;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--danger);
   background: var(--surface);
   padding: 1px 3px;
@@ -1768,7 +1768,7 @@ html[data-compact-viewport] .model-picker-close-footer {
   width: 44px;
   height: 52px;
   box-shadow: var(--shadow-sm);
-  font-size: 10px;
+  font-size: 11px;
 }
 .attachment-drop-fan .attachment-badge:first-child {
   left: calc(50% - 64px);
@@ -1961,4 +1961,20 @@ html[data-compact-viewport] .model-picker-close-footer {
     );
     scrollbar-width: none;
   }
+}
+.loading-rows {
+  display: grid;
+  gap: 8px;
+}
+.app-loading {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+}
+.app-loading-mark {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--accent) 0%, transparent 70%);
+  animation: breathe 1.5s var(--ease) infinite;
 }

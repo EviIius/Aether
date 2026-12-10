@@ -77,6 +77,7 @@ import { usePreferenceSync } from "@/hooks/usePreferenceSync";
 import { useAppEntrance } from "@/hooks/useAppEntrance";
 import { useLibraryIndex } from "@/hooks/useLibraryIndex";
 import type { Scope } from "@/components/chat/LibraryControl";
+import { Loading } from "@/components/ui/loading";
 const FolderDialog = lazy(() => import("./FolderDialog"));
 const LiveSettingsPane = lazy(() =>
   import("@/components/settings/LiveSettings").then((module) => ({
@@ -1227,7 +1228,7 @@ export function LiveAppShell() {
         <SettingsDialog
           searchEnabled={Boolean(bootstrap.data?.features.web_search)}
           renderPane={(pane) => (
-            <Suspense fallback={<p role="status">Loading settings…</p>}>
+            <Suspense fallback={<Loading label="Loading settings…" />}>
               <LiveSettingsPane
                 pane={pane}
                 onClose={() => ui.set({ settings: false })}

@@ -267,7 +267,10 @@ export function AgentActivity({
     <div className="mb-4 text-xs text-fg-2" data-testid="agent-activity">
       <Collapsible open={open} onOpenChange={setOpen} className="py-1">
         <div className="flex flex-wrap items-center gap-2">
-          <CollapsibleTrigger className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 text-left">
+          <CollapsibleTrigger
+            data-slot="activity-trigger"
+            className="flex min-h-11 min-w-0 cursor-pointer items-center gap-2 text-left"
+          >
             {domains.length ? (
               <span className="flex gap-1">
                 {domains.map((domain, index) => (
@@ -295,14 +298,17 @@ export function AgentActivity({
             >
               {live ? liveLabel(steps) : agentSummary(message)}
             </span>
-            <ChevronDown className="ml-auto size-3 shrink-0" />
+            <ChevronDown
+              data-slot="activity-chevron"
+              className="size-3 shrink-0"
+            />
           </CollapsibleTrigger>
           {canAnswer && (
             <Button
               type="button"
               variant="outline"
               size="sm"
-              className="min-h-9 text-xs"
+              className="ml-auto min-h-9 text-xs"
               onClick={() => {
                 setAsked(true);
                 onAnswerNow?.();

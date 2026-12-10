@@ -4,6 +4,7 @@ import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import type { components } from "@/lib/api-types";
+import { Loading } from "@/components/ui/loading";
 type Glossary = components["schemas"]["Glossary"];
 export type GlossaryPreview =
   "ready" | "empty" | "loading" | "failed" | "invalid" | "saving" | "saved";
@@ -41,7 +42,7 @@ export function GlossaryEditor({ preview }: { preview?: GlossaryPreview }) {
         starting with # are comments.
       </p>
       {(!preview && fetched.isPending) || preview === "loading" ? (
-        <p role="status">Loading glossary…</p>
+        <Loading label="Loading glossary…" rows={4} />
       ) : (!preview && fetched.isError) || preview === "failed" ? (
         <p role="alert" className="text-sm text-danger">
           Couldn't load the glossary.{" "}
