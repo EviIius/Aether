@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head></head>
+<body>
+<form method="post" action="step2.html">
+  <p><label>Customer name: <input name="custname"></label></p>
+  <p><label>Telephone: <input type="tel" name="custtel"></label></p>
+  <fieldset><legend> Plot size </legend>
+    <p><label> <input type="radio" name="size" value="small"> Small </label></p>
+    <p><label> <input type="radio" name="size" value="large"> Large </label></p>
+  </fieldset>
+  <p><label>Preferred start time: <input type="time" name="start" min="08:00" max="18:00"></label></p>
+  <p><label>Notes for the gardener *: <textarea name="notes"></textarea></label></p>
+  <p><button>Submit order</button></p>
+</form>
+</body>
+</html>

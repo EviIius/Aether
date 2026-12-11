@@ -78,5 +78,6 @@
     actions.push({ id, kind: link ? "link" : "button", name: named(el), href: link ? el.href : "", submits });
   }
   const frames = Array.from(document.querySelectorAll("iframe")).filter(visible).map((f) => f.src).slice(0, 10);
-  return { fields, actions, frames, title: clip(document.title, 200) };
+  const heading = document.querySelector("h1, h2");
+  return { fields, actions, frames, title: clip(document.title, 200), heading: clip(heading && heading.innerText, 200) };
 }

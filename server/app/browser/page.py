@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -97,6 +98,11 @@ KINDS = {
 }
 
 
+def plain(text: Any) -> str:
+    """A label as a person reads it: without the colon or asterisk forms put after it."""
+    return re.sub(r"[\s:*]+$", "", str(text or "")).strip()
+
+
 def kind_of(raw: dict[str, Any]) -> str:
     if raw["tag"] == "select":
         return "select"
@@ -122,13 +128,13 @@ def parse(url: str, raw: dict[str, Any], site_list: list[sites.Site]) -> PageRea
         if kind == "radio":
             key = str(item.get("name") or item["id"])
             group = radios.get(key)
-            choice = str(item.get("label") or item.get("choice") or "")
+            choice = plain(item.get("label") or item.get("choice"))
             if group is None:
                 group = Field(
                     id=item["id"],
                     number=len(fields) + 1,
                     kind="radio",
-                    label=str(item.get("group") or item.get("name") or choice),
+                    label=plain(item.get("group") or item.get("name") or choice),
                     section=str(item.get("section") or ""),
                     help=str(item.get("help") or ""),
                     required=bool(item.get("required")),
@@ -155,7 +161,7 @@ def parse(url: str, raw: dict[str, Any], site_list: list[sites.Site]) -> PageRea
                 id=item["id"],
                 number=len(fields) + 1,
                 kind=kind,
-                label=str(item.get("label") or item.get("name") or item.get("placeholder") or ""),
+                label=plain(item.get("label") or item.get("name") or item.get("placeholder")),
                 section=str(item.get("section") or ""),
                 help=str(item.get("help") or ""),
                 required=bool(item.get("required")),
@@ -185,7 +191,7 @@ def parse(url: str, raw: dict[str, Any], site_list: list[sites.Site]) -> PageRea
         )
     return PageRead(
         url=url,
-        title=str(raw.get("title") or ""),
+        title=str(raw.get("title") or raw.get("heading") or sites.host_of(url)),
         fields=fields,
         actions=actions,
         frames=[str(f) for f in raw.get("frames", [])],

@@ -286,3 +286,21 @@ def test_secret_values() -> None:
     assert rules.secret_value("123-45-6789") and rules.secret_value("4111111111111111")
     assert not rules.secret_value("4111111111111112")  # Fails Luhn.
     assert not rules.secret_value("Avery Stone") and not rules.secret_value("(303) 555-0142")
+
+
+async def test_labels_read_as_people_read_them(browser: Browser, server: str) -> None:
+    await browser.open(server + "/order.html")
+    read = await browser.read()
+    assert read.title == "127.0.0.1"  # No title and no heading: the site's name.
+    assert [(f.label, f.kind) for f in read.fields] == [
+        ("Customer name", "text"),
+        ("Telephone", "tel"),
+        ("Plot size", "radio"),
+        ("Preferred start time", "time"),
+        ("Notes for the gardener", "textarea"),
+    ]
+    assert read.fields[2].option_labels == ["Small", "Large"]
+    typed = await browser.type_values(read.fingerprint, [(3, "Large"), (4, "09:30")])
+    assert all(t.ok for t in typed)
+    page = browser.page
+    assert page is not None and await page.input_value("input[name=start]") == "09:30"
