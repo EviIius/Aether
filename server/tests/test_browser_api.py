@@ -300,3 +300,58 @@ async def test_back_reload_close_and_a_closed_window(
     assert off.status_code in (200, 204)
     refused = await client.post("/api/browser/open", json={"url": server + "/form.html"})
     assert refused.json()["error"]["code"] == "browser_off"
+
+
+async def test_an_address_the_user_typed_opens_and_fills(
+    site_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],
+    server: str,  # noqa: F811
+) -> None:
+    app, client, runtime = site_app
+    await turn_on(client, server)
+    assert app.state.browser.running is False  # Nothing open: the address is enough.
+    run = await finish(
+        app, await ask(client, f"#agent:open Fill out this form {server}/form.html please.")
+    )
+    names = [t["function"]["name"] for t in model_calls(runtime)[0]["tools"]]
+    assert names[:3] == ["open_page", "page_fields", "fill_page"]
+    agent = run.message.agent
+    if agent and agent.steps and agent.steps[0].status == "failed":
+        pytest.skip("Playwright's Chromium isn't installed")
+    assert agent and [(s.tool, s.status) for s in agent.steps] == [
+        ("open_page", "done"),
+        ("page_fields", "done"),
+        ("fill_page", "done"),
+    ]
+    assert app.state.browser.page.url.endswith("/form.html")
+
+
+async def test_only_an_address_the_user_typed_opens(
+    site_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],
+    server: str,  # noqa: F811
+) -> None:
+    app, client, _ = site_app
+    await turn_on(client, server)
+    run = await finish(
+        app, await ask(client, f"#agent:openwrong Fill out this form {server}/form.html")
+    )
+    agent = run.message.agent
+    assert agent and [(s.tool, s.status, s.result) for s in agent.steps] == [
+        ("open_page", "failed", "Not the user's address"),
+    ]
+    assert app.state.browser.running is False
+
+
+async def test_a_form_aether_cant_open_gets_the_right_answer(
+    site_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],
+    server: str,  # noqa: F811
+) -> None:
+    app, client, runtime = site_app
+    await finish(app, await ask(client, "Fill out this form https://forms.example.gov/apply"))
+    system = model_calls(runtime)[-1]["messages"][0]["content"]
+    assert "Websites is turned off right now." in system
+    await turn_on(client, server)
+    await finish(app, await ask(client, "Fill out this form https://forms.example.gov/apply"))
+    system = model_calls(runtime)[-1]["messages"][0]["content"]
+    assert "forms.example.gov isn't on the user's list." in system
+    await finish(app, await ask(client, "Summarize https://forms.example.gov/news for me"))
+    assert "Settings › Websites" not in model_calls(runtime)[-1]["messages"][0]["content"]

@@ -96,6 +96,12 @@ export function stepCopy(step: AgentStep) {
         return `Couldn't read the fields of ${step.detail}${result}`;
       return `Read the fields of ${step.detail}${result}`;
     case "page":
+      if (step.tool === "open_page") {
+        if (step.status === "running")
+          return "Opening the page in Aether's browser…";
+        if (step.status !== "done") return `Couldn't open the page${result}`;
+        return `Opened ${step.detail} in Aether's browser`;
+      }
       if (step.tool === "fill_page") {
         if (step.status === "running") return "Drafting values for the page…";
         if (step.status !== "done")

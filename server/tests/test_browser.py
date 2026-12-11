@@ -304,3 +304,62 @@ async def test_labels_read_as_people_read_them(browser: Browser, server: str) ->
     assert all(t.ok for t in typed)
     page = browser.page
     assert page is not None and await page.input_value("input[name=start]") == "09:30"
+
+
+async def test_a_form_drawn_with_aria_widgets_reads_and_fills(
+    browser: Browser, server: str
+) -> None:
+    """Like Google Forms: questions in list items, radios, checkboxes and lists drawn with ARIA."""
+    await browser.open(server + "/gform.html")
+    read = await browser.read()
+    assert [(f.label, f.kind, f.aria) for f in read.fields] == [
+        ("Your name", "text", False),
+        ("Plot size", "radio", True),
+        ("Tools you need · Spade", "checkbox", True),
+        ("Tools you need · Rake", "checkbox", True),
+        ("Day", "select", True),
+        ("Start time · Hour", "text", False),
+        ("Start time · Minute", "text", False),
+        ("Anything else?", "textarea", False),
+    ]
+    assert read.fields[0].required
+    assert read.fields[1].option_labels == ["Small", "Large"]
+    assert read.fields[4].option_labels == ["Choose", "Monday", "Saturday"]
+    actions = {a.name: a.blocked for a in read.actions}
+    assert actions["Next"] is None and actions["Clear form"] and actions["Submit"]
+    typed = await browser.type_values(
+        read.fingerprint,
+        [
+            (1, "Avery Stone"),
+            (2, "Large"),
+            (3, "yes"),
+            (4, "no"),
+            (5, "Saturday"),
+            (6, "09"),
+            (7, "30"),
+            (8, "Near the shed"),
+        ],
+    )
+    assert [t.ok for t in typed] == [True] * 8, [(t.label, t.problem) for t in typed]
+    page = browser.page
+    assert page is not None
+    state = await page.evaluate(
+        """() => ({
+          size: document.querySelector('[role=radio][aria-checked=true]')?.dataset.value,
+          tools: [...document.querySelectorAll('[role=checkbox][aria-checked=true]')]
+            .map(e => e.getAttribute('aria-label')),
+          day: document.querySelector('#day [aria-selected=true]').dataset.value,
+          hour: document.getElementById('hour').value,
+          title: document.title,
+        })"""
+    )
+    assert state == {
+        "size": "Large",
+        "tools": ["Spade"],
+        "day": "Saturday",
+        "hour": "09",
+        "title": "Garden co-op sign-up",
+    }
+    again = await browser.read()  # Reading what was typed back: the page shows it.
+    assert again.field(2) is not None and again.field(2).value == "Large"  # type: ignore[union-attr]
+    assert again.field(5) is not None and again.field(5).value == "Saturday"  # type: ignore[union-attr]

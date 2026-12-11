@@ -29,7 +29,8 @@ FINAL = re.compile(
     r"\b(submit\w*|send|pay\w*|purchase|buy|order|check\s*out|checkout|e-?file|file|filing"
     r"|transmit|sign\w*|authori[sz]e|approve|confirm\w*|agree\w*|accept\w*|delete\w*|remove"
     r"|cancel\w*|close\s+account|unsubscribe|transfer|withdraw|deposit|book|reserve"
-    r"|apply\s+now|finish\w*|complete\w*|place|donate|enroll|register|log\s*out|sign\s*out)\b",
+    r"|apply\s+now|finish\w*|complete\w*|place|donate|enroll|register|log\s*out|sign\s*out"
+    r"|clear\w*|reset|start\s+over|discard)\b",
     re.I,
 )
 

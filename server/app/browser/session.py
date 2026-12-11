@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import re
 import sys
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -24,7 +25,7 @@ from . import page as page_module
 from . import rules, sites
 
 if TYPE_CHECKING:
-    from playwright.async_api import BrowserContext, Page, Playwright, Request, Route
+    from playwright.async_api import BrowserContext, Locator, Page, Playwright, Request, Route
 
 log = logging.getLogger(__name__)
 
@@ -355,14 +356,25 @@ class Browser:
             )
             if index is None:
                 raise AppError("bad_choice", "not one of its choices", 422)
-            await page.locator(f'[data-aether="{item.option_ids[index]}"]').check(force=True)
+            choice = page.locator(f'[data-aether="{item.option_ids[index]}"]')
+            if item.aria:
+                if await choice.get_attribute("aria-checked") != "true":
+                    await choice.click()
+            else:
+                await choice.check(force=True)
             return
         target = page.locator(f'[data-aether="{item.id}"]')
         if await target.count() != 1:
             raise AppError("missing", "the field moved", 409)
         if item.kind == "checkbox":
             yes = value.strip().casefold() in ("yes", "true", "on", "checked", "1", "x")
-            await target.set_checked(yes, force=True)
+            if item.aria:
+                if (await target.get_attribute("aria-checked") == "true") != yes:
+                    await target.click()
+            else:
+                await target.set_checked(yes, force=True)
+        elif item.kind == "select" and item.aria:
+            await self.choose(page, target, item, value)
         elif item.kind == "select":
             match = next(
                 (
@@ -379,6 +391,26 @@ class Browser:
             if item.max_length and len(value) > item.max_length:
                 raise AppError("too_long", f"longer than {item.max_length} characters", 422)
             await target.fill(value)
+
+    async def choose(
+        self, page: Page, target: Locator, item: page_module.Field, value: str
+    ) -> None:
+        """A list the site draws itself (role=listbox): open it, then pick the option."""
+        label = next(
+            (
+                shown or option
+                for option, shown in zip(item.options, item.option_labels, strict=False)
+                if value.casefold() in (option.casefold(), shown.casefold())
+            ),
+            None,
+        )
+        if label is None:
+            raise AppError("bad_choice", "not one of its choices", 422)
+        await target.click()
+        exact = re.compile(rf"^\s*{re.escape(label)}\s*$")
+        option = page.locator("[role=option]").filter(has_text=exact).filter(visible=True)
+        await option.first.click(timeout=5_000)
+        await page.wait_for_timeout(300)  # The list closes and the page records the choice.
 
     async def press(
         self, fingerprint: str, action_id: str, name: str

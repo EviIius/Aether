@@ -52,6 +52,7 @@ class Field:
     option_ids: list[str] = field(default_factory=list)  # Radio group: each button's id.
     max_length: int | None = None
     sensitive: str | None = None  # Why Jake types it himself.
+    aria: bool = False  # Drawn by the site (role=radio, listbox…), not a native field.
 
 
 @dataclass
@@ -103,6 +104,18 @@ def plain(text: Any) -> str:
     return re.sub(r"[\s:*]+$", "", str(text or "")).strip()
 
 
+def labelled(item: dict[str, Any]) -> str:
+    """A field's label, with its question in front when the label alone says little
+    ("Hour" under "Delivery time")."""
+    label = plain(item.get("label") or item.get("name") or item.get("placeholder"))
+    question = plain(item.get("question"))
+    if not label:
+        return question
+    if question and len(label.split()) <= 2 and question.casefold() not in label.casefold():
+        return f"{question} · {label}"
+    return label
+
+
 def kind_of(raw: dict[str, Any]) -> str:
     if raw["tag"] == "select":
         return "select"
@@ -134,10 +147,13 @@ def parse(url: str, raw: dict[str, Any], site_list: list[sites.Site]) -> PageRea
                     id=item["id"],
                     number=len(fields) + 1,
                     kind="radio",
-                    label=plain(item.get("group") or item.get("name") or choice),
+                    label=plain(item.get("group") or item.get("question"))
+                    or ("" if item.get("tag") == "aria" else plain(item.get("name")))
+                    or choice,
                     section=str(item.get("section") or ""),
                     help=str(item.get("help") or ""),
                     required=bool(item.get("required")),
+                    aria=item.get("tag") == "aria",
                 )
                 radios[key] = group
                 fields.append(group)
@@ -161,7 +177,7 @@ def parse(url: str, raw: dict[str, Any], site_list: list[sites.Site]) -> PageRea
                 id=item["id"],
                 number=len(fields) + 1,
                 kind=kind,
-                label=plain(item.get("label") or item.get("name") or item.get("placeholder")),
+                label=labelled(item),
                 section=str(item.get("section") or ""),
                 help=str(item.get("help") or ""),
                 required=bool(item.get("required")),
@@ -170,6 +186,7 @@ def parse(url: str, raw: dict[str, Any], site_list: list[sites.Site]) -> PageRea
                 option_labels=labels,
                 max_length=item.get("max_length"),
                 sensitive=why,
+                aria=item.get("tag") == "aria",
             )
         )
     actions: list[Action] = []

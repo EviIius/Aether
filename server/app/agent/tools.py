@@ -182,6 +182,14 @@ class PageValueArgs(Arguments):
     )
 
 
+class OpenPageArgs(Arguments):
+    address: str = Field(
+        min_length=8,
+        max_length=2048,
+        description="The web address exactly as the user typed it in their message.",
+    )
+
+
 class FillPageArgs(Arguments):
     values: list[PageValueArgs] = Field(min_length=1, max_length=300)
 
@@ -883,6 +891,35 @@ def page_kind(kind: str) -> str:
     )
 
 
+async def open_page(agent: AgentRun, args: OpenPageArgs) -> Outcome:
+    """Open an address the user typed, on a site they listed, in Aether's browser."""
+    browser = agent.agent.browser
+    if browser is None:
+        return Outcome(PAGE_CLOSED, "failed", "Not set up")
+    asked = await agent.store.one(
+        "SELECT content FROM messages WHERE id=?", (agent.run.message.parent_id,)
+    )
+    typed = str(asked["content"]) if asked else ""
+    address = args.address.strip()
+    if address not in typed:
+        return Outcome(
+            "Aether opens only an address the user typed in their own message.",
+            "refused",
+            "Not the user's address",
+        )
+    try:
+        await browser.open(address)
+    except AppError as exc:
+        return Outcome(f"Couldn't open the page: {exc.message}", "failed", "Couldn't open")
+    agent.page = None
+    site = sites_module.host_of(address)
+    return Outcome(
+        f"Opened the page on {site} in Aether's browser. Read its fields with page_fields next.",
+        detail=site,
+        label=site,
+    )
+
+
 async def page_fields(agent: AgentRun, args: NoArgs) -> Outcome:
     """The open page's fields, numbered, with labels, sections and choices."""
     browser = agent.agent.browser
@@ -1143,6 +1180,18 @@ TOOLS: dict[str, Tool] = {
             lambda args: args.file or "the form",
         ),
         Tool(
+            "open_page",
+            "read",
+            "page",
+            "Opened the page",
+            "Open a web address the user typed in their message, on a site they listed for "
+            "Aether's browser, so its form can be read and filled. Use it before page_fields "
+            "when the user gives an address.",
+            OpenPageArgs,
+            open_page,
+            lambda args: sites_module.host_of(args.address) or "the page",
+        ),
+        Tool(
             "page_fields",
             "read",
             "page",
@@ -1204,7 +1253,7 @@ WEB_TOOLS = ["web_search", "read_page", "calculate", "current_time"]
 # The order tools are offered in; a web-only set keeps P1's exact order and payload.
 TRANSCRIPT_TOOLS = ["list_recordings", "search_transcripts", "read_transcript"]
 FORM_TOOLS = ["form_fields", "fill_form"]
-PAGE_TOOLS = ["page_fields", "fill_page"]
+PAGE_TOOLS = ["open_page", "page_fields", "fill_page"]
 ORDER = [
     "web_search",
     "read_page",

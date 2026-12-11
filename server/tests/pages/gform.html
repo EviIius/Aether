@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head><title>Garden co-op sign-up</title>
+<style>
+  .popup { display: none; border: 1px solid #999; }
+  .popup.open { display: block; }
+  [role=listbox] > [role=option] { display: none; }
+  [role=listbox] > [role=option][aria-selected=true] { display: block; }
+  [role=listbox] { min-height: 24px; border: 1px solid #ccc; padding: 4px; }
+  [role=radio], [role=checkbox], [role=button] { display: inline-block; padding: 4px; margin: 2px; border: 1px solid #ccc; }
+</style>
+</head>
+<body>
+<div role="heading" aria-level="1">Garden co-op sign-up</div>
+<div role="list">
+  <div role="listitem">
+    <div role="heading" aria-level="3" id="q1">Your name <span aria-label="Required question">*</span></div>
+    <input type="text" aria-labelledby="q1" aria-required="true">
+  </div>
+  <div role="listitem">
+    <div role="heading" aria-level="3" id="q2">Plot size</div>
+    <div role="radiogroup" aria-labelledby="q2">
+      <div role="radio" aria-label="Small" data-value="Small" aria-checked="false" tabindex="0">Small</div>
+      <div role="radio" aria-label="Large" data-value="Large" aria-checked="false" tabindex="0">Large</div>
+    </div>
+  </div>
+  <div role="listitem">
+    <div role="heading" aria-level="3" id="q3">Tools you need</div>
+    <div role="list">
+      <div role="checkbox" aria-label="Spade" aria-checked="false" tabindex="0">Spade</div>
+      <div role="checkbox" aria-label="Rake" aria-checked="false" tabindex="0">Rake</div>
+    </div>
+  </div>
+  <div role="listitem">
+    <div role="heading" aria-level="3" id="q4">Day</div>
+    <div role="listbox" aria-labelledby="q4" tabindex="0" id="day">
+      <div role="option" data-value="" aria-selected="true">Choose</div>
+      <div role="option" data-value="Monday" aria-selected="false">Monday</div>
+      <div role="option" data-value="Saturday" aria-selected="false">Saturday</div>
+    </div>
+    <div class="popup" role="presentation" id="daypop">
+      <div role="option" data-value="Monday">Monday</div>
+      <div role="option" data-value="Saturday">Saturday</div>
+    </div>
+  </div>
+  <div role="listitem">
+    <div role="heading" aria-level="3" id="q5">Start time</div>
+    <input type="text" aria-label="Hour" maxlength="2" id="hour">
+    <input type="text" aria-label="Minute" maxlength="2" id="minute">
+  </div>
+  <div role="listitem">
+    <div role="heading" aria-level="3" id="q6">Anything else?</div>
+    <textarea aria-labelledby="q6" id="notes"></textarea>
+  </div>
+</div>
+<div role="button" tabindex="0" onclick="document.title='next'">Next</div>
+<div role="button" tabindex="0" onclick="document.querySelectorAll('input,textarea').forEach(e=>e.value='')">Clear form</div>
+<div role="button" tabindex="0" onclick="document.title='submitted'">Submit</div>
+<script>
+  for (const r of document.querySelectorAll("[role=radio]"))
+    r.addEventListener("click", () => {
+      r.parentElement.querySelectorAll("[role=radio]").forEach((x) => x.setAttribute("aria-checked", "false"));
+      r.setAttribute("aria-checked", "true");
+    });
+  for (const c of document.querySelectorAll("[role=checkbox]"))
+    c.addEventListener("click", () => c.setAttribute("aria-checked", c.getAttribute("aria-checked") === "true" ? "false" : "true"));
+  const day = document.getElementById("day"), pop = document.getElementById("daypop");
+  day.addEventListener("click", () => pop.classList.add("open"));
+  for (const o of pop.querySelectorAll("[role=option]"))
+    o.addEventListener("click", () => {
+      day.querySelectorAll("[role=option]").forEach((x) => x.setAttribute("aria-selected", x.dataset.value === o.dataset.value ? "true" : "false"));
+      pop.classList.remove("open");
+    });
+</script>
+</body>
+</html>

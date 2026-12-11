@@ -44,6 +44,7 @@ def agent_script(
     if mode == "loop":
         return call("web_search", {"query": f"synthetic loop {done}"}), ""
     if done == 0:
+        url = next(iter(re.findall(r"https?://\S+", question)), "")
         first: dict[str, list[dict[str, Any]]] = {
             "research": call("web_search", {"query": question.strip()[:120] or "synthetic"}),
             "preamble": call("web_search", {"query": "synthetic finals"}),
@@ -75,6 +76,8 @@ def agent_script(
             "formweb": call("form_fields", {}),
             "page": call("page_fields", {}),
             "pageweb": call("page_fields", {}),
+            "open": call("open_page", {"address": url}),
+            "openwrong": call("open_page", {"address": url.replace("form.html", "help.html")}),
         }
         if mode in first:
             return first[mode], "Let me check." if mode == "preamble" else ""
@@ -106,6 +109,12 @@ def agent_script(
             value, source = entry if isinstance(entry, tuple) else (entry, "the user's message")
             values.append({"field": int(n), "value": value, "source": source})
         return call("fill_form", {"values": values or [{"field": 999, "value": "x"}]}), ""
+    if mode == "open" and done == 1:
+        return call("page_fields", {}), ""
+    if mode == "open" and done == 2:
+        mode, done = "page", 1  # Then draft as the page mode does.
+    if mode == "openwrong":
+        return [], "Synthetic answer: that address wasn't the one you typed."
     if mode == "page" and done == 1:
         # Draft the fields page_fields numbered, including two the host must refuse.
         numbers = {

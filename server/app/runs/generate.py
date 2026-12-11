@@ -11,6 +11,8 @@ from typing import TYPE_CHECKING, Any
 
 from .. import memory
 from ..agent.loop import Slot, Step
+from ..browser import hint as browser_hint
+from ..browser import sites as browser_sites
 from ..db import chats, messages, settings
 from ..errors import AppError
 from ..office import intent, owners, template, terms
@@ -273,6 +275,18 @@ async def generate(
                 if "notes" in found:
                     notes = True
                     context.messages[0].content += await names_and_terms(manager, conn, source)
+            values = await settings.get(manager.store)
+            typed = str(asked["content"]) if asked else ""
+            if run.message.kind == "text" and context.messages[0].role == "system":
+                from ..library.privacy import local
+
+                # Asked to fill a page Aether can't open: say what to change, not "I can't".
+                context.messages[0].content += browser_hint.hint(
+                    typed,
+                    bool(values["browser.enabled"]),
+                    browser_sites.parse(values["browser.sites"]),
+                    await local(manager.store, model.connection_id),
+                )
             request = ChatRequest(
                 model.model_id,
                 context.messages,
@@ -281,7 +295,6 @@ async def generate(
                 params.get("reasoning"),
             )
             chat = await chats.chat(manager.store, run.message.chat_id)
-            values = await settings.get(manager.store)
             tools = (
                 manager.agent.offer(
                     model,
@@ -297,13 +310,7 @@ async def generate(
                         )
                     )
                     and await memory.usable(manager.store, values, model.connection_id),
-                    await manager.agent.page_ready(
-                        model,
-                        values,
-                        next(
-                            (m.content for m in reversed(context.messages) if m.role == "user"), ""
-                        ),
-                    ),
+                    await manager.agent.page_ready(model, values, typed),
                 )
                 if manager.agent
                 else []
