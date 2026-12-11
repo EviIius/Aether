@@ -528,3 +528,47 @@ async def test_the_window_follows_the_setting_on_the_next_open(
     assert await browser.wants_headless() is False
     choice["window"] = False
     assert await browser.wants_headless() is True
+
+
+async def test_the_model_sees_the_page_with_secret_fields_covered(
+    browser: Browser, server: str
+) -> None:
+    from io import BytesIO
+
+    from PIL import Image
+
+    look = await browser.look()
+    assert look.title == "Garden plot application" and look.top == 0
+    assert "Garden plot application" in look.text and "hunter2" not in look.text
+    page = browser.page
+    assert page is not None
+    box = await page.locator("#pw").bounding_box()
+    assert box is not None
+    picture = Image.open(BytesIO(look.picture)).convert("RGB")
+    assert picture.size == (1280, 900)
+    pixel = picture.getpixel((int(box["x"] + box["width"] / 2), int(box["y"] + box["height"] / 2)))
+    assert isinstance(pixel, tuple)
+    assert all(abs(int(c) - 0x8A) < 24 for c in pixel)  # Covered, not dots or text.
+    await browser.open(server + "/signin.html")
+    down = await browser.scroll_for("down")
+    assert down.top > 0 and down.height > down.view
+    bottom = await browser.scroll_for("bottom")
+    assert bottom.top + bottom.view >= bottom.height - 2
+    back = await browser.scroll_for("up", field=1)  # A field by number wins over direction.
+    assert back.top < bottom.top
+    with pytest.raises(AppError):
+        await browser.scroll_for("down", field=99)
+
+
+async def test_the_app_hears_when_a_page_loads_and_when_aether_works_on_it(
+    browser: Browser, server: str
+) -> None:
+    events: list[dict[str, Any]] = browser.events  # type: ignore[attr-defined]
+    events.clear()
+    await browser.open(server + "/help.html")
+    whys = [e["why"] for e in events]
+    assert "loading" in whys and "loaded" in whys and whys.index("loading") < whys.index("loaded")
+    assert browser.state()["loading"] is False
+    async with browser.working("Looking at the page"):
+        assert browser.state()["agent"] == "Looking at the page"
+    assert browser.state()["agent"] == ""

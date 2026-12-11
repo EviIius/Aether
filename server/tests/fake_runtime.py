@@ -78,6 +78,7 @@ def agent_script(
             "pageweb": call("page_fields", {}),
             "open": call("open_page", {"address": url}),
             "openwrong": call("open_page", {"address": url.replace("form.html", "help.html")}),
+            "look": call("look_at_page", {}),
         }
         if mode in first:
             return first[mode], "Let me check." if mode == "preamble" else ""
@@ -136,6 +137,14 @@ def agent_script(
             if label in numbers
         ]
         return call("fill_page", {"values": values or [{"field": 999, "value": "x"}]}), ""
+    if mode == "look" and done == 1:
+        return call("scroll_page", {"direction": "bottom"}), ""
+    if mode == "look" and done == 2:
+        return call("scroll_page", {"field": 1}), ""
+    if mode == "look" and done == 3:
+        return call("web_search", {"query": "synthetic plot rules"}), ""
+    if mode == "look":
+        return [], "Synthetic answer: I looked at the page and scrolled through it."
     if mode == "pageweb" and done == 1:
         return call("web_search", {"query": "synthetic plot rules"}), ""
     if mode in ("page", "pageweb"):

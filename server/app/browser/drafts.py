@@ -99,7 +99,8 @@ async def type_draft(
         raise AppError("nothing_to_type", "Keep at least one value to type.", 422)
     started = monotonic()
     try:
-        typed = await browser.type_values(draft.fingerprint, wanted)
+        async with browser.working("Typing your values"):
+            typed = await browser.type_values(draft.fingerprint, wanted)
     except AppError as exc:
         await activity.record_browser(
             store, "type_into_page", draft.title or draft.url, "failed", exc.message, None

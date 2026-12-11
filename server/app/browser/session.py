@@ -16,7 +16,8 @@ import logging
 import os
 import re
 import sys
-from collections.abc import AsyncGenerator, Awaitable, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -108,6 +109,19 @@ def error(code: str, detail: str = "") -> AppError:
 
 
 @dataclass
+class Look:
+    """What the model sees of the page: a picture of the visible part (secret fields
+    covered), where that part is, and the words on it."""
+
+    picture: bytes
+    top: int
+    height: int
+    view: int
+    text: str
+    title: str
+
+
+@dataclass
 class Typed:
     number: int
     label: str
@@ -145,6 +159,8 @@ class Browser:
         self.notice: str = ""  # A dialog dismissed, a window closed, a file picker refused.
         self.moved = asyncio.Event()  # Set when the main frame navigates.
         self.opening = False  # Aether is opening its own window, not the page a new one.
+        self.agent = ""  # What the model is doing with the page now, for the app to show.
+        self.loading = False  # The page is loading a new address.
         # The live view: the newest picture of the page, while anyone is watching.
         self.cast: CDPSession | None = None
         self.cast_size: tuple[int, int, float] | None = None
@@ -235,6 +251,7 @@ class Browser:
             lambda _chooser: self.note("The page asked for a file; Aether doesn't upload files."),
         )
         page.on("framenavigated", lambda frame: self.on_navigated(frame))
+        page.on("load", lambda _page: self.loaded())
         page.on("close", lambda _page: self.on_closed())
 
     def on_closed(self) -> None:
@@ -260,6 +277,22 @@ class Browser:
             self.moved.set()
             self.changed("navigated")
 
+    def loaded(self) -> None:
+        if self.loading:
+            self.loading = False
+            self.changed("loaded")
+
+    @asynccontextmanager
+    async def working(self, label: str) -> AsyncIterator[None]:
+        """The model is using the page: the app shows it (a label and a glow) until done."""
+        self.agent = label
+        self.changed("agent")
+        try:
+            yield
+        finally:
+            self.agent = ""
+            self.changed("agent")
+
     def note(self, text: str) -> None:
         self.notice = text
         self.changed("notice")
@@ -273,6 +306,8 @@ class Browser:
             "running": self.running,
             "window": self.running and not self.headless,
             "url": sites.shown(url) if url not in ("about:blank", "") else "",
+            "loading": self.running and self.loading,
+            "agent": self.agent if self.running else "",
             "blocked": self.blocked,
             "notice": self.notice,
         }
@@ -287,10 +322,14 @@ class Browser:
             if not sites.allowed(request.url, await self.sites_now()):
                 self.blocked = sites.host_of(request.url) or request.url[:80]
                 log.info("browser: blocked a navigation to %s", self.blocked)
+                self.loading = False
                 self.changed("blocked")
                 await route.abort("blockedbyclient")
                 return
             self.blocked = ""
+            if not self.loading:
+                self.loading = True
+                self.changed("loading")
         elif sites.host_of(request.url) in LOOPBACK and not sites.allowed(
             request.url, await self.sites_now()
         ):
@@ -392,6 +431,62 @@ class Browser:
         read = page_module.parse(page.url, raw, listed)
         self.last_read = read
         return read
+
+    async def look_now(self, page: Page) -> Look:
+        """A picture of the visible part, with secret fields covered, for the model."""
+        read = await self.read_now()
+        covered = [page.locator(f'[data-aether="{f.id}"]') for f in read.fields if f.sensitive]
+        covered.append(page.locator("input[type=password]"))
+        picture: bytes = await page.screenshot(
+            type="jpeg",
+            quality=70,
+            scale="css",
+            mask=covered,
+            mask_color="#8a8a8a",
+            caret="hide",
+            timeout=15_000,
+        )
+        seen = await page.evaluate(page_module.VIEW)
+        return Look(
+            picture,
+            int(seen.get("top") or 0),
+            int(seen.get("height") or 0),
+            int(seen.get("view") or 0),
+            str(seen.get("text") or ""),
+            read.title,
+        )
+
+    async def look(self) -> Look:
+        async def work() -> Look:
+            page = self.require()
+            await self.check_site(page.url)
+            return await self.look_now(page)
+
+        result: Look = await self.step(work)
+        return result
+
+    async def scroll_for(self, direction: str, field: int | None = None) -> Look:
+        """The model's scroll: a screen up or down, the top or bottom, or a field by its
+        number from the last read; then a look."""
+
+        async def work() -> Look:
+            page = self.require()
+            await self.check_site(page.url)
+            if field is not None:
+                read = self.last_read or await self.read_now()
+                item = read.field(field)
+                if item is None:
+                    raise AppError("missing", "There's no field with that number on the page.", 404)
+                await page.locator(f'[data-aether="{item.id}"]').first.evaluate(
+                    "(el) => el.scrollIntoView({ block: 'center', behavior: 'instant' })"
+                )
+            else:
+                await page.evaluate(page_module.MOVE, direction)
+            await asyncio.sleep(0.2)  # Let lazy parts of the page draw.
+            return await self.look_now(page)
+
+        result: Look = await self.step(work)
+        return result
 
     async def read(self) -> page_module.PageRead:
         result: page_module.PageRead = await self.step(self.read_now)

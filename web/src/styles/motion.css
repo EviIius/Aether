@@ -518,9 +518,73 @@ article[data-fresh="true"] {
 ::view-transition-new(root) {
   animation: opacity-in var(--dur-med) var(--ease-out) both;
 }
-[data-slot="side-panel"],
-[data-slot="browser-panel"] {
+[data-slot="side-panel"] {
   animation: side-panel-in var(--dur-med) var(--ease-out);
+}
+/* Aether's browser opens beside the chat: the panel widens (the chat makes room) while
+   its contents slide in; closing reverses it. */
+[data-slot="browser-panel"][data-state="open"] {
+  animation: browser-panel-open var(--dur-slow) var(--ease-out);
+}
+[data-slot="browser-panel"][data-state="open"] > .browser-panel-inner {
+  animation: browser-panel-content var(--dur-slow) var(--ease-out);
+}
+[data-slot="browser-panel"][data-state="closed"] {
+  animation: browser-panel-close var(--dur-med) var(--ease-in) forwards;
+}
+@keyframes browser-panel-open {
+  from {
+    width: 0;
+    opacity: 0;
+  }
+  to {
+    width: var(--browser-panel-w);
+    opacity: 1;
+  }
+}
+@keyframes browser-panel-close {
+  from {
+    width: var(--browser-panel-w);
+    opacity: 1;
+  }
+  to {
+    width: 0;
+    opacity: 0;
+  }
+}
+@keyframes browser-panel-content {
+  from {
+    opacity: 0;
+    transform: translateX(32px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+/* While Aether looks at, scrolls or reads the page: a soft glow that breathes. */
+[data-slot="browser-live"][data-working]::after {
+  animation: browser-working 1.6s var(--ease) infinite;
+}
+@keyframes browser-working {
+  50% {
+    opacity: 0.45;
+  }
+}
+[data-slot="browser-agent"] {
+  animation: workbench-reveal var(--dur-med) var(--ease-out) both;
+}
+/* A new address loading: a sliver runs along under the address. */
+[data-slot="browser-loading"]::before {
+  animation: browser-loading 1.1s var(--ease) infinite;
+}
+@keyframes browser-loading {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
 }
 @keyframes side-panel-in {
   from {

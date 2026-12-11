@@ -92,6 +92,24 @@ const LiveSettingsPane = lazy(() =>
 const DropOverlay = lazy(() => import("@/components/chat/DropOverlay"));
 const BrowserSheet = lazy(() => import("@/components/browser/BrowserSheet"));
 const BrowserPanel = lazy(() => import("@/components/browser/BrowserPanel"));
+
+/** True while `open`, and for `ms` after it turns false (none with reduced motion), so a
+ * surface can animate out before it unmounts. */
+function useLeaving(open: boolean, ms: number) {
+  const [shown, setShown] = useState(open);
+  useEffect(() => {
+    if (open) {
+      setShown(true);
+      return;
+    }
+    const still =
+      document.documentElement.dataset.reduceMotion === "always" ||
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const timer = window.setTimeout(() => setShown(false), still ? 0 : ms);
+    return () => window.clearTimeout(timer);
+  }, [open, ms]);
+  return shown || open;
+}
 const PhotoEditingHost = lazy(
   () => import("@/components/chat/PhotoEditingHost"),
 );
@@ -120,6 +138,8 @@ export function LiveAppShell() {
   const query = useQueryClient();
   const sendState = useSendState(chatId);
   const { busy, pending, sendError } = sendState;
+  // The browser panel stays a moment after closing, to play its way out.
+  const browserPanel = useLeaving(ui.browser, 220);
   const desktop = useMediaQuery("(min-width:1024px)"),
     wide = useMediaQuery("(min-width:1280px)"),
     phone = useMediaQuery("(max-width:639px)");
@@ -1233,9 +1253,9 @@ export function LiveAppShell() {
             </RoutineRuns.Provider>
           )}
         </main>
-        {ui.browser && desktop && (
+        {browserPanel && desktop && (
           <Suspense fallback={null}>
-            <BrowserPanel />
+            <BrowserPanel closing={!ui.browser} />
           </Suspense>
         )}
         <Panels

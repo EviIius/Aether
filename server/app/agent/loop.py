@@ -48,6 +48,7 @@ from .tools import (
     NUMBER,
     ORDER,
     PAGE_TOOLS,
+    SEEING_TOOLS,
     TOOLS,
     TRANSCRIPT_TOOLS,
     WEB_TOOLS,
@@ -142,10 +143,12 @@ class Agent:
         except AppError:
             return []
         listed = browser_sites.parse(values["browser.sites"])
+        sees = bool(model.vision)
+        offered = [n for n in PAGE_TOOLS if sees or n not in SEEING_TOOLS]
         if any(browser_sites.allowed(u, listed) for u in browser_hint.addresses(question)):
-            return list(PAGE_TOOLS)
+            return offered
         if self.browser.running:
-            return [name for name in PAGE_TOOLS if name != "open_page"]
+            return [name for name in offered if name != "open_page"]
         return []
 
     async def transcripts_ready(self, model: ModelInfo, values: dict[str, Any]) -> bool:
@@ -321,6 +324,7 @@ class AgentRun:
         self.transcript_read = False
         # Once a form is read, this answer's web tools close: its contents stay on the Mac.
         self.form_read = False
+        self.pictures: list[bytes] = []  # From the last tool, for its result message.
         self.form_fields: dict[str, list[Any]] = {}
         self.page: PageRead | None = None  # The last read of the browser's page.
         self.private = private_text(self)
@@ -527,7 +531,11 @@ class AgentRun:
                             text = await self.skip(call, "Skipped: the user asked for the answer.")
                         else:
                             text = await self.execute(call, deadline, left)
-                        loop.messages.append(ProviderMessage("tool", text, tool_name=call.name))
+                        # A picture of the page goes with its tool result (a model that sees).
+                        pictures, self.pictures = self.pictures, []
+                        loop.messages.append(
+                            ProviderMessage("tool", text, pictures, tool_name=call.name)
+                        )
                 finally:
                     await self.slot.acquire()
                 closing = True
@@ -715,6 +723,7 @@ class AgentRun:
             outcome = await self.race(tool.run(self, args), deadline)
         if outcome.label:
             step.detail = summary = outcome.label[:200]
+        self.pictures = list(outcome.images)
         await self.end(step, outcome, tool.tier, summary, clock)
         return self.wrap(call.name, outcome, left)
 

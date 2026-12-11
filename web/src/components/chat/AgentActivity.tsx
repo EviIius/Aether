@@ -103,6 +103,16 @@ export function stepCopy(step: AgentStep) {
         if (step.status !== "done") return `Couldn't open the page${result}`;
         return `Opened ${step.detail} in Aether's browser`;
       }
+      if (step.tool === "look_at_page") {
+        if (step.status === "running") return "Looking at the page…";
+        if (step.status !== "done") return `Couldn't see the page${result}`;
+        return `Looked at ${step.detail}`;
+      }
+      if (step.tool === "scroll_page") {
+        if (step.status === "running") return "Scrolling the page…";
+        if (step.status !== "done") return `Couldn't scroll the page${result}`;
+        return `Scrolled through ${step.detail}`;
+      }
       if (step.tool === "fill_page") {
         if (step.status === "running") return "Drafting values for the page…";
         if (step.status !== "done")
@@ -289,7 +299,9 @@ export function AgentActivity({
     steps.some(
       (s) =>
         s.status === "running" &&
-        (s.tool === "open_page" || s.tool === "page_fields"),
+        ["open_page", "page_fields", "look_at_page", "scroll_page"].includes(
+          s.tool ?? "",
+        ),
     );
   useEffect(() => {
     if (onPage && !shown.has(message.id)) {

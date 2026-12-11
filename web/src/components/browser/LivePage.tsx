@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { CornerDownLeft, Delete, Keyboard, Lock } from "lucide-react";
+import { CornerDownLeft, Delete, Keyboard, Lock, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -42,12 +42,15 @@ export function LivePage({
   fallback,
   preview,
   fill = false,
+  working = "",
   onTap,
   onScroll,
 }: {
   title: string;
   /** Fill the space it's given (beside the chat) instead of a height of its own. */
   fill?: boolean;
+  /** What Aether is doing with the page now ("Looking at the page"), shown over it. */
+  working?: string;
   /** A still picture while the live one isn't coming. */
   fallback: string;
   /** Only for /design: a picture instead of the live stream. */
@@ -293,6 +296,7 @@ export function LivePage({
       data-slot="browser-live"
       data-live={shown ? "yes" : "no"}
       data-fill={fill ? "yes" : undefined}
+      data-working={working ? "yes" : undefined}
       data-width={shown?.width}
       data-height={shown?.height}
       data-vaul-no-drag
@@ -363,6 +367,17 @@ export function LivePage({
       )}
       {!shown && !preview && (
         <span className="browser-live-badge">Still picture</span>
+      )}
+      {working && (
+        <span
+          className="browser-agent"
+          data-slot="browser-agent"
+          role="status"
+          key={working}
+        >
+          <Sparkles aria-hidden />
+          <span className="truncate">Aether · {working}</span>
+        </span>
       )}
     </div>
   );

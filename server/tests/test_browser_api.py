@@ -110,6 +110,8 @@ async def test_the_site_list_is_checked_when_saved(
         "running": False,
         "window": False,
         "url": "",
+        "loading": False,
+        "agent": "",
         "blocked": "",
         "notice": "",
         "sites": [],
@@ -444,3 +446,52 @@ async def test_a_form_aether_cant_open_gets_the_right_answer(
     assert "forms.example.gov isn't on the user's list." in system
     await finish(app, await ask(client, "Summarize https://forms.example.gov/news for me"))
     assert "Settings › Websites" not in model_calls(runtime)[-1]["messages"][0]["content"]
+
+
+async def test_the_model_sees_and_scrolls_the_page_and_secrets_stay_covered(
+    site_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],
+    server: str,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app, client, runtime = site_app
+    monkeypatch.setattr("app.agent.loop.SEEING_TOOLS", [])  # The fake model doesn't see.
+    await turn_on(client, server)
+    await open_form(client, server)
+    states: list[dict[str, Any]] = []
+    app.state.browser.on_change = states.append
+    run = await finish(app, await ask(client, "#agent:look What does this page ask for?"))
+    agent = run.message.agent
+    assert agent and [(s.tool, s.status) for s in agent.steps] == [
+        ("look_at_page", "done"),
+        ("scroll_page", "done"),
+        ("scroll_page", "done"),
+        ("web_search", "failed"),  # Seeing the page closed the web for this answer.
+    ]
+    calls = model_calls(runtime)
+    names = [t["function"]["name"] for t in calls[0]["tools"]]
+    assert "look_at_page" in names and "scroll_page" in names
+    sent = [m for m in calls[-1]["messages"] if m.get("role") == "tool"]
+    looks = [m for m in sent if m.get("images")]
+    assert len(looks) == 3
+    assert "Garden plot application" in looks[0]["content"]
+    assert "Words on screen:" in looks[0]["content"] and "hunter2" not in looks[0]["content"]
+    assert "the bottom of the page" in looks[1]["content"] or "fits" in looks[1]["content"]
+    page = app.state.browser.page
+    assert await page.evaluate("window.scrollY") >= 0
+    labels = [s.get("agent") for s in states if s.get("why") == "agent"]
+    assert "Looking at the page" in labels and "Scrolling to the bottom" in labels
+    assert app.state.browser.state()["agent"] == ""
+    activity = (await client.get("/api/activity")).json()["items"]
+    assert {"look_at_page", "scroll_page"} <= {i["tool"] for i in activity}
+
+
+async def test_seeing_tools_need_a_model_that_sees(
+    site_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],
+    server: str,  # noqa: F811
+) -> None:
+    app, client, runtime = site_app
+    await turn_on(client, server)
+    await open_form(client, server)
+    await finish(app, await ask(client, "#agent:page Fill this page."))
+    names = [t["function"]["name"] for t in model_calls(runtime)[0]["tools"]]
+    assert "page_fields" in names and "look_at_page" not in names

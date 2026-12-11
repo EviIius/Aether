@@ -1667,18 +1667,77 @@ nav[aria-label="Workspace"] a[aria-current="page"] {
 .browser-panel {
   position: relative;
   flex-shrink: 0;
-  min-width: 360px;
   max-width: 72vw;
+  display: flex;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--surface);
+  border-left: 1px solid var(--line);
+}
+.browser-panel-inner {
+  width: var(--browser-panel-w);
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background: var(--surface);
-  border-left: 1px solid var(--line);
+}
+.browser-live[data-working]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow:
+    inset 0 0 0 2px var(--brand),
+    inset 0 0 28px color-mix(in srgb, var(--brand) 30%, transparent);
+}
+.browser-agent {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 24px);
+  padding: 5px 12px 5px 10px;
+  translate: -50% 0;
+  border-radius: 999px;
+  background: var(--brand-fill);
+  color: var(--on-brand-fill);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.18);
+  pointer-events: none;
+}
+.browser-agent svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.browser-loading {
+  position: relative;
+  height: 2px;
+  margin-top: -2px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--brand) 18%, transparent);
+}
+.browser-loading::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 40%;
+  border-radius: inherit;
+  background: var(--brand);
 }
 .browser-panel-edge {
   position: absolute;
   inset-block: 0;
-  left: -4px;
+  left: 0;
   width: 8px;
   z-index: 3;
   cursor: col-resize;

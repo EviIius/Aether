@@ -37,6 +37,9 @@ SCRIPT = script("read.js")
 POINT = script("point.js")
 FOCUS = script("focus.js")
 SCROLL = script("scroll.js")
+# Runs in the page for the model: what's in view, and its own scroll.
+VIEW = script("view.js")
+MOVE = script("move.js")
 # Runs in the page after a press that loaded nothing: the fields still missing or wrong.
 INVALID = script("invalid.js")
 

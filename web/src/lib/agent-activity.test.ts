@@ -184,6 +184,16 @@ describe("agent step copy", () => {
     expect(
       activityLine({ ...item, tool: "fill_page", summary: "Garden sign-up" }),
     ).toBe("Drafted values for Garden sign-up");
+    expect(
+      activityLine({
+        ...item,
+        tool: "look_at_page",
+        summary: "Garden sign-up",
+      }),
+    ).toBe("Looked at Garden sign-up");
+    expect(
+      activityLine({ ...item, tool: "scroll_page", summary: "Garden sign-up" }),
+    ).toBe("Scrolled through Garden sign-up");
   });
 });
 

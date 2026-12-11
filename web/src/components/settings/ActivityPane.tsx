@@ -7,6 +7,7 @@ import {
   ClipboardPen,
   Clock,
   CloudSun,
+  Eye,
   FileAudio,
   FileText,
   Globe,
@@ -38,6 +39,8 @@ const ICONS: Record<string, typeof Globe> = {
   fill_form: ClipboardPen,
   open_page: PanelsTopLeft,
   page_fields: ClipboardPen,
+  look_at_page: Eye,
+  scroll_page: Eye,
   fill_page: ClipboardPen,
   type_into_page: Keyboard,
   press: MousePointerClick,
@@ -89,6 +92,14 @@ export function activityLine(item: ActivityItem) {
       return item.status === "done"
         ? `Read the fields of ${item.summary}`
         : `Couldn't read the page: ${item.summary}`;
+    case "look_at_page":
+      return item.status === "done"
+        ? `Looked at ${item.summary}`
+        : `Couldn't see the page: ${item.summary}`;
+    case "scroll_page":
+      return item.status === "done"
+        ? `Scrolled through ${item.summary}`
+        : `Couldn't scroll the page: ${item.summary}`;
     case "fill_page":
       return item.status === "done"
         ? `Drafted values for ${item.summary}`

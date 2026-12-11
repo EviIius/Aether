@@ -28,7 +28,12 @@ function remembered() {
  * chat stays on the left, the page lives on the right. Drag the edge (or use the arrow
  * keys on it) to make it wider or narrower; the width is remembered. On a phone or a
  * narrow window the browser opens as a sheet instead (BrowserSheet). */
-export default function BrowserPanel() {
+export default function BrowserPanel({
+  closing = false,
+}: {
+  /** Playing its way out: the app unmounts it when the animation ends. */
+  closing?: boolean;
+}) {
   const set = useUI((ui) => ui.set);
   const [width, setWidth] = useState(remembered);
   const drag = useRef<{ id: number } | null>(null);
@@ -55,8 +60,11 @@ export default function BrowserPanel() {
     <aside
       className="browser-panel"
       data-slot="browser-panel"
+      data-state={closing ? "closed" : "open"}
       aria-label="Aether's browser"
-      style={{ width }}
+      aria-hidden={closing || undefined}
+      inert={closing || undefined}
+      style={{ width, ["--browser-panel-w" as string]: `${width}px` }}
     >
       <div
         role="separator"
@@ -93,17 +101,19 @@ export default function BrowserPanel() {
           event.preventDefault();
         }}
       />
-      <header className="browser-panel-head">
-        <h2 className="text-sm font-medium">Aether's browser</h2>
-        <IconButton
-          label="Close the browser panel"
-          onClick={() => set({ browser: false })}
-        >
-          <X />
-        </IconButton>
-      </header>
-      <div className="min-h-0 flex-1">
-        <BrowserBody layout="panel" />
+      <div className="browser-panel-inner">
+        <header className="browser-panel-head">
+          <h2 className="text-sm font-medium">Aether's browser</h2>
+          <IconButton
+            label="Close the browser panel"
+            onClick={() => set({ browser: false })}
+          >
+            <X />
+          </IconButton>
+        </header>
+        <div className="min-h-0 flex-1">
+          <BrowserBody layout="panel" />
+        </div>
       </div>
     </aside>
   );

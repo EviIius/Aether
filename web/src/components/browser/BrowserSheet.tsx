@@ -265,6 +265,14 @@ export function BrowserBody({
             <Lock aria-hidden className="size-3.5 shrink-0" />
             <span className="min-w-0 truncate">{where(state.url)}</span>
           </p>
+          {state.loading && (
+            <div
+              className="browser-loading"
+              data-slot="browser-loading"
+              role="progressbar"
+              aria-label="Loading the page"
+            />
+          )}
           <div className="flex items-center gap-1">
             <IconButton
               label="Back"
@@ -318,6 +326,7 @@ export function BrowserBody({
               fallback={`/api/browser/picture?v=${version}`}
               preview={preview?.picture}
               fill={panel}
+              working={state.agent ?? ""}
               onTap={(x, y) => void input("/browser/tap", { x, y })}
               onScroll={(x, y, dy) =>
                 api<BrowserInput>("/browser/scroll", { x, y, dy })

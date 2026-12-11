@@ -92,6 +92,8 @@ const off: BrowserState = {
   enabled: false,
   running: false,
   window: false,
+  loading: false,
+  agent: "",
   url: "",
   blocked: "",
   notice: "",
@@ -224,12 +226,18 @@ export function WebsitesPreview() {
         <BrowserBody preview={{ state: open, page, picture }} />,
       )}
       {card(
-        "Beside the chat (a computer) · the page fills the panel, its buttons fold",
+        "Beside the chat (a computer) · loading, and Aether looking at the page",
         <div className="h-[560px] overflow-hidden rounded-md border border-line">
           <BrowserBody
             layout="panel"
             preview={{
-              state: { ...open, blocked: "", notice: "" },
+              state: {
+                ...open,
+                blocked: "",
+                notice: "",
+                loading: true,
+                agent: "Looking at the page",
+              },
               page: { ...page, actions: page.actions.slice(0, 2) },
               picture,
               focus: { label: "Full name", secret: false, send: "Continue" },

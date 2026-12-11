@@ -2482,6 +2482,16 @@ export interface components {
              */
             url: string;
             /**
+             * Loading
+             * @default false
+             */
+            loading: boolean;
+            /**
+             * Agent
+             * @default
+             */
+            agent: string;
+            /**
              * Blocked
              * @default
              */

@@ -1258,6 +1258,8 @@ class BrowserState(BaseModel):
     running: bool
     window: bool = False  # Also shown in a window on the Mac (Settings › Websites).
     url: str = ""
+    loading: bool = False  # A new address is loading.
+    agent: str = ""  # What the model is doing with the page now ("Looking at the page").
     blocked: str = ""  # The last host a navigation was refused for.
     notice: str = ""  # A dialog cancelled, a window closed, a press that didn't move on.
     sites: list[BrowserSite] = Field(default_factory=list)

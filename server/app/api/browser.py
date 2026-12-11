@@ -91,6 +91,8 @@ async def state(request: Request) -> BrowserState:
         running=now["running"],
         window=now["window"],
         url=now["url"],
+        loading=now["loading"],
+        agent=now["agent"],
         blocked=now["blocked"],
         notice=now["notice"],
         sites=[
