@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
+  ChevronRight,
   Globe,
   Link2,
   Lock,
@@ -26,6 +27,11 @@ import {
   DrawerTitle,
 } from "@/components/ui/drawer";
 import { Loading } from "@/components/ui/loading";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import {
   api,
@@ -108,7 +114,10 @@ export default function BrowserSheet() {
 
 export function BrowserBody({
   preview,
+  layout = "sheet",
 }: {
+  /** Beside the chat (a computer): the page fills the height, the button list folds. */
+  layout?: "sheet" | "panel";
   /** Only for /design: a state and page instead of asking the server. */
   preview?: {
     state: BrowserState;
@@ -216,10 +225,40 @@ export function BrowserBody({
       </div>
     );
 
+  const panel = layout === "panel";
+  const lists = view && (
+    <div className="space-y-4">
+      <Actions
+        title="Buttons on this page"
+        actions={(view.actions ?? []).filter((a) => a.kind === "button")}
+        view={view}
+        busy={busy}
+        act={act}
+        onAsk={setAsk}
+      />
+      <Actions
+        title="Links"
+        actions={(view.actions ?? []).filter((a) => a.kind === "link")}
+        view={view}
+        busy={busy}
+        act={act}
+        onAsk={setAsk}
+        icon
+      />
+      <p className="text-xs text-fg-3">
+        To fill this page, ask in a chat (“fill this page from my W-2”). You
+        review every value before it's typed.
+      </p>
+    </div>
+  );
   const buttons = (view?.actions ?? []).filter((a) => a.kind === "button");
   const links = (view?.actions ?? []).filter((a) => a.kind === "link");
   return (
-    <div className="space-y-4 p-5" data-slot="browser-body">
+    <div
+      className={panel ? "browser-body" : "space-y-4 p-5"}
+      data-slot="browser-body"
+      data-layout={layout}
+    >
       {showing ? (
         <div className="space-y-2">
           <p className="browser-address" title={state.url}>
@@ -273,15 +312,18 @@ export function BrowserBody({
             onType={typeText}
             onKey={(key) => void input("/browser/key", { key })}
           />
-          <LivePage
-            title={view?.title || where(state.url)}
-            fallback={`/api/browser/picture?v=${version}`}
-            preview={preview?.picture}
-            onTap={(x, y) => void input("/browser/tap", { x, y })}
-            onScroll={(x, y, dy) =>
-              api<BrowserInput>("/browser/scroll", { x, y, dy })
-            }
-          />
+          <div className={panel ? "browser-body-page" : undefined}>
+            <LivePage
+              title={view?.title || where(state.url)}
+              fallback={`/api/browser/picture?v=${version}`}
+              preview={preview?.picture}
+              fill={panel}
+              onTap={(x, y) => void input("/browser/tap", { x, y })}
+              onScroll={(x, y, dy) =>
+                api<BrowserInput>("/browser/scroll", { x, y, dy })
+              }
+            />
+          </div>
           {view && (view.sensitive ?? []).length > 0 && (
             <p className="browser-notice">
               <Lock aria-hidden />
@@ -300,30 +342,18 @@ export function BrowserBody({
             </p>
           ) : !view ? (
             <Loading label="Reading the page…" rows={2} />
+          ) : panel ? (
+            <Collapsible className="browser-body-list">
+              <CollapsibleTrigger className="browser-body-list-trigger">
+                <ChevronRight aria-hidden className="size-4" />
+                Buttons and links on this page ({buttons.length + links.length})
+              </CollapsibleTrigger>
+              <CollapsibleContent className="browser-body-list-content">
+                {lists}
+              </CollapsibleContent>
+            </Collapsible>
           ) : (
-            <>
-              <Actions
-                title="Buttons on this page"
-                actions={buttons}
-                view={view}
-                busy={busy}
-                act={act}
-                onAsk={setAsk}
-              />
-              <Actions
-                title="Links"
-                actions={links}
-                view={view}
-                busy={busy}
-                act={act}
-                onAsk={setAsk}
-                icon
-              />
-              <p className="text-xs text-fg-3">
-                To fill this page, ask in a chat (“fill this page from my W-2”).
-                You review every value before it's typed.
-              </p>
-            </>
+            lists
           )}
         </>
       ) : (

@@ -42,7 +42,8 @@
 ## Where Jake is
 
 - **No window by default (10 Dec, Jake: "the browser in actual Aether is the primary").** The browser runs without a window (the full Chromium in its own headless mode) and is seen only in the browser sheet. *Also show the browser in a window on the Mac* in Settings › Websites brings back the window ("Google Chrome for Testing", Playwright's build of Chromium) for a site that won't sign in without one; there he can type and click directly, and the allowlist still applies. While the sheet is open somewhere, the page is laid out at the sheet's size.
-- **Anywhere (phone or computer):** the browser sheet shows the page live, the address, Back, Reload, a typing bar, and the page's buttons and links. He taps the page to press or to choose a field, swipes to scroll, and types into the bar (Type sends the text; Next field, Backspace and Enter are keys). A password field turns the bar into a hidden password box.
+- **Beside the chat on a computer (10 Dec, Jake: "like Claude, the right side panel shows up as the browser").** At 1024 px and wider the browser is a resizable panel on the right of the chat; it comes up by itself while the model opens or reads a page and when he types a draft in, so he watches Aether work next to the conversation. Phones get a drawer.
+- **Anywhere (phone or computer):** the browser panel or sheet shows the page live, the address, Back, Reload, a typing bar, and the page's buttons and links. He taps the page to press or to choose a field, swipes to scroll, and types into the bar (Type sends the text; Next field, Backspace and Enter are keys). A password field turns the bar into a hidden password box.
 
 ## Not in this checkpoint
 

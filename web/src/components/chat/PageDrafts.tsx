@@ -12,6 +12,7 @@ import {
   type PageDraftField,
 } from "@/lib/api";
 import { useUI } from "@/stores/ui";
+import { revealBrowser } from "@/lib/browser";
 
 /** Whether this answer drafted values for the page in Aether's browser. */
 export function draftedPage(steps: AgentStep[]) {
@@ -199,14 +200,15 @@ function Draft({ draft, messageId }: { draft: PageDraft; messageId: string }) {
         <Button
           disabled={busy || kept.length === 0}
           onClick={() =>
-            act(() =>
-              api(`/browser/drafts/${draft.id}/type`, {
+            act(() => {
+              revealBrowser(); // Watch the values go in, beside the chat.
+              return api(`/browser/drafts/${draft.id}/type`, {
                 values: kept.map((f) => ({
                   number: f.number,
                   value: rows[key(f)]!.value,
                 })),
-              }),
-            )
+              });
+            })
           }
         >
           Type into page

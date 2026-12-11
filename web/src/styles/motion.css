@@ -518,7 +518,8 @@ article[data-fresh="true"] {
 ::view-transition-new(root) {
   animation: opacity-in var(--dur-med) var(--ease-out) both;
 }
-[data-slot="side-panel"] {
+[data-slot="side-panel"],
+[data-slot="browser-panel"] {
   animation: side-panel-in var(--dur-med) var(--ease-out);
 }
 @keyframes side-panel-in {

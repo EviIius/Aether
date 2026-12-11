@@ -30,6 +30,7 @@ import type {
 import { MemoryApproval, suggestions } from "./MemoryApproval";
 import { FormDrafts, drafted } from "./FormDrafts";
 import { PageDrafts, draftedPage } from "./PageDrafts";
+import { revealBrowser } from "@/lib/browser";
 import { Favicon } from "./CitationPill";
 
 export function host(value: string) {
@@ -253,6 +254,9 @@ export function liveLabel(steps: AgentStep[]) {
   return "Working…";
 }
 
+/** Answers that already brought the browser up once; closing it keeps it closed. */
+const shown = new Set<string>();
+
 export function AgentActivity({
   message,
   sources,
@@ -279,6 +283,20 @@ export function AgentActivity({
   const [open, setOpen] = useState(live);
   const [asked, setAsked] = useState(false);
   useEffect(() => setOpen(live), [live]);
+  // While the model opens or reads a page, show it beside the chat (on a computer).
+  const onPage =
+    streaming &&
+    steps.some(
+      (s) =>
+        s.status === "running" &&
+        (s.tool === "open_page" || s.tool === "page_fields"),
+    );
+  useEffect(() => {
+    if (onPage && !shown.has(message.id)) {
+      shown.add(message.id);
+      revealBrowser();
+    }
+  }, [onPage, message.id]);
   const domains = Array.from(
     new Set([
       ...steps

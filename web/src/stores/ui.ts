@@ -29,7 +29,7 @@ type UI = {
   panel: boolean;
   settings: boolean;
   settingsPane: string;
-  /** The sheet showing Aether's own browser (P4.1). */
+  /** Aether's own browser (P4.1): beside the chat on a computer, a sheet on a phone. */
   browser: boolean;
   command: boolean;
   choosePreset: boolean;
@@ -74,7 +74,9 @@ export const useUI = create<UI>((set) => ({
     }
     set({
       ...(patch.sidebar ? { panel: false } : {}),
-      ...(patch.panel ? { sidebar: false } : {}),
+      // One thing on the right at a time: chat controls or Aether's browser.
+      ...(patch.panel ? { sidebar: false, browser: false } : {}),
+      ...(patch.browser ? { panel: false } : {}),
       ...(patch.settings || patch.command
         ? { sidebar: false, panel: false }
         : {}),

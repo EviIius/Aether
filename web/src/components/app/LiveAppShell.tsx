@@ -32,7 +32,12 @@ import {
   useInfiniteQuery,
   keepPreviousData,
 } from "@tanstack/react-query";
-import { ArrowDown, PanelLeftOpen, SlidersHorizontal } from "lucide-react";
+import {
+  AppWindow,
+  ArrowDown,
+  PanelLeftOpen,
+  SlidersHorizontal,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { CommandPalette } from "./CommandPalette";
@@ -86,6 +91,7 @@ const LiveSettingsPane = lazy(() =>
 );
 const DropOverlay = lazy(() => import("@/components/chat/DropOverlay"));
 const BrowserSheet = lazy(() => import("@/components/browser/BrowserSheet"));
+const BrowserPanel = lazy(() => import("@/components/browser/BrowserPanel"));
 const PhotoEditingHost = lazy(
   () => import("@/components/chat/PhotoEditingHost"),
 );
@@ -1062,6 +1068,15 @@ export function LiveAppShell() {
                 />
               )}
               {routineUI.chip(detail.data?.chat.id)}
+              {bootstrap.data?.settings["browser.enabled"] === true && (
+                <IconButton
+                  label="Aether's browser"
+                  aria-pressed={ui.browser}
+                  onClick={() => ui.set({ browser: !ui.browser })}
+                >
+                  <AppWindow />
+                </IconButton>
+              )}
               <IconButton
                 label="Chat controls"
                 className="relative"
@@ -1218,6 +1233,11 @@ export function LiveAppShell() {
             </RoutineRuns.Provider>
           )}
         </main>
+        {ui.browser && desktop && (
+          <Suspense fallback={null}>
+            <BrowserPanel />
+          </Suspense>
+        )}
         <Panels
           ui={ui}
           wide={wide}
@@ -1242,7 +1262,7 @@ export function LiveAppShell() {
             </Suspense>
           )}
         />
-        {ui.browser && (
+        {ui.browser && !desktop && (
           <Suspense fallback={null}>
             <BrowserSheet />
           </Suspense>

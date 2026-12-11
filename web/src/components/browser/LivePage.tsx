@@ -41,10 +41,13 @@ export function LivePage({
   title,
   fallback,
   preview,
+  fill = false,
   onTap,
   onScroll,
 }: {
   title: string;
+  /** Fill the space it's given (beside the chat) instead of a height of its own. */
+  fill?: boolean;
   /** A still picture while the live one isn't coming. */
   fallback: string;
   /** Only for /design: a picture instead of the live stream. */
@@ -97,13 +100,16 @@ export function LivePage({
     const measure = () => {
       const width = Math.round(element.clientWidth);
       if (width < 50) return;
-      const height = Math.round(
-        Math.min(window.innerHeight * (width < 600 ? 0.58 : 0.66), 1400),
-      );
+      const height = fill
+        ? Math.round(element.clientHeight)
+        : Math.round(
+            Math.min(window.innerHeight * (width < 600 ? 0.58 : 0.66), 1400),
+          );
+      if (height < 50) return;
       setBox((old) =>
         old &&
         Math.abs(old.width - width) < 8 &&
-        Math.abs(old.height - height) < 40
+        Math.abs(old.height - height) < (fill ? 8 : 40)
           ? old
           : { width, height },
       );
@@ -118,7 +124,7 @@ export function LivePage({
       observer.disconnect();
       window.clearTimeout(timer);
     };
-  }, [preview]);
+  }, [preview, fill]);
 
   useEffect(() => {
     if (preview || !box) return;
@@ -160,9 +166,7 @@ export function LivePage({
       image.style.transform = "";
       return;
     }
-    const shift =
-      ((state.shown - state.want) * image.clientWidth) /
-      Math.max(shown.width, 1);
+    const shift = (state.shown - state.want) * fit(shown).k;
     image.style.transform =
       Math.abs(shift) < 0.5 ? "" : `translateY(${shift.toFixed(1)}px)`;
   };
@@ -177,13 +181,24 @@ export function LivePage({
     place();
   });
 
+  /** How the picture sits in the box: shown whole, from the top left, `k` screen pixels
+   * to a page pixel. */
+  const fit = (size: { width: number; height: number }) => {
+    const rect = holder.current?.getBoundingClientRect();
+    if (!rect) return { rect: null, k: 1 };
+    const k = fill
+      ? Math.min(
+          rect.width / Math.max(size.width, 1),
+          rect.height / Math.max(size.height, 1),
+        )
+      : rect.width / Math.max(size.width, 1);
+    return { rect, k: k || 1 };
+  };
   const toPage = (clientX: number, clientY: number) => {
-    const image = picture.current;
     const size = shown ?? { width: 1280, height: 900 };
-    if (!image) return { x: 0, y: 0, scale: 1, left: 0, top: 0 };
-    const rect =
-      holder.current?.getBoundingClientRect() ?? image.getBoundingClientRect();
-    const scale = size.width / Math.max(rect.width, 1);
+    const { rect, k } = fit(size);
+    if (!rect) return { x: 0, y: 0, scale: 1, left: 0, top: 0 };
+    const scale = 1 / k;
     return {
       x: Math.max(0, Math.min(size.width, (clientX - rect.left) * scale)),
       y: Math.max(0, Math.min(size.height, (clientY - rect.top) * scale)),
@@ -277,6 +292,7 @@ export function LivePage({
       className="browser-live"
       data-slot="browser-live"
       data-live={shown ? "yes" : "no"}
+      data-fill={fill ? "yes" : undefined}
       data-width={shown?.width}
       data-height={shown?.height}
       data-vaul-no-drag

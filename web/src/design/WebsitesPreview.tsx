@@ -224,6 +224,20 @@ export function WebsitesPreview() {
         <BrowserBody preview={{ state: open, page, picture }} />,
       )}
       {card(
+        "Beside the chat (a computer) · the page fills the panel, its buttons fold",
+        <div className="h-[560px] overflow-hidden rounded-md border border-line">
+          <BrowserBody
+            layout="panel"
+            preview={{
+              state: { ...open, blocked: "", notice: "" },
+              page: { ...page, actions: page.actions.slice(0, 2) },
+              picture,
+              focus: { label: "Full name", secret: false, send: "Continue" },
+            }}
+          />
+        </div>,
+      )}
+      {card(
         "Browser sheet · typing into a password field",
         <BrowserBody
           preview={{

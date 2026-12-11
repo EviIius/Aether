@@ -43,13 +43,24 @@ test("Jake lists a site, the model drafts the page, and only his taps type and p
   ).toBeEnabled();
   await settings.getByRole("button", { name: "Open 127.0.0.1" }).click();
 
-  const sheet = page.getByRole("dialog", { name: "Aether's browser" });
+  const sheet = page.getByRole("complementary", { name: "Aether's browser" });
   await expect(sheet).toBeVisible();
   await expect(
     sheet.getByRole("img", { name: /The page, live/ }),
   ).toBeVisible();
+  // Beside the chat on a computer: the page fills the panel, its buttons fold below.
+  await sheet
+    .getByRole("button", { name: /Buttons and links on this page/ })
+    .click();
   const buttons = sheet.getByRole("region", { name: "Buttons on this page" });
   await expect(buttons.getByRole("button", { name: "Continue" })).toBeVisible();
+  const edge = sheet.getByRole("separator", {
+    name: "Resize the browser panel",
+  });
+  const before = Number(await edge.getAttribute("aria-valuenow"));
+  await edge.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(edge).toHaveAttribute("aria-valuenow", String(before + 24));
   await buttons.getByRole("button", { name: "Submit application" }).click();
   const ask = page.getByRole("alertdialog", {
     name: "Press “Submit application”?",
@@ -106,8 +117,16 @@ test("Jake lists a site, the model drafts the page, and only his taps type and p
     "Drafted values for the page",
   );
 
+  // Typing brought the browser up beside the chat; the chat stays usable next to it.
+  await expect(sheet).toBeVisible();
+  await expect(page.locator(".composer textarea")).toBeVisible();
+  await page.getByRole("button", { name: "Aether's browser" }).click();
+  await expect(sheet).toBeHidden();
   await typed.getByRole("button", { name: "Show the page" }).click();
   await expect(sheet).toBeVisible();
+  await sheet
+    .getByRole("button", { name: /Buttons and links on this page/ })
+    .click();
   await sheet
     .getByRole("region", { name: "Buttons on this page" })
     .getByRole("button", { name: "Continue" })
@@ -138,13 +157,13 @@ test("Jake signs in and sends from the live view, and his password goes nowhere 
       "browser.sites": [{ host: "127.0.0.1", start }],
     },
   });
-  await page.setViewportSize({ width: 1280, height: 1000 });
+  await page.setViewportSize({ width: 1280, height: 1200 });
   await page.goto("/");
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   const settings = page.getByRole("dialog", { name: "Settings" });
   await settings.getByRole("button", { name: "Websites", exact: true }).click();
   await settings.getByRole("button", { name: "Open 127.0.0.1" }).click();
-  const sheet = page.getByRole("dialog", { name: "Aether's browser" });
+  const sheet = page.getByRole("complementary", { name: "Aether's browser" });
   const live = sheet.locator('[data-slot="browser-live"][data-live="yes"]');
   await expect(live).toBeVisible();
 
