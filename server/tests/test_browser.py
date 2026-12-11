@@ -6,6 +6,7 @@ Skipped where Playwright's Chromium isn't installed (`uv run playwright install 
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import threading
 from collections.abc import AsyncIterator, Iterator
@@ -490,3 +491,16 @@ async def test_a_swipe_scrolls_the_page(browser: Browser, server: str) -> None:
     assert page is not None
     await browser.scroll(100, 100, 600)
     await page.wait_for_function("window.scrollY > 0")
+
+
+async def test_the_profile_never_offers_to_save_a_password(
+    browser: Browser, tmp_path: Path
+) -> None:
+    prefs = json.loads((tmp_path / "profile" / "Default" / "Preferences").read_text())
+    assert prefs["credentials_enable_service"] is False
+    assert prefs["profile"]["password_manager_enabled"] is False
+    assert prefs["autofill"]["profile_enabled"] is False
+    await browser.close()
+    await browser.start()  # Chromium rewrites the file; the settings stay.
+    prefs = json.loads((tmp_path / "profile" / "Default" / "Preferences").read_text())
+    assert prefs["credentials_enable_service"] is False

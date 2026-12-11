@@ -11,6 +11,7 @@ one tab, dialogs cancelled, a time limit on every action, one action at a time.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
 import re
@@ -69,6 +70,36 @@ ERRORS = {
     "browser_timeout": ("The page took too long.", 504),
     "press_refused": ("Aether can't press that one.", 403),
 }
+
+
+# The browser profile keeps sign-in cookies, never what was typed: Chromium's offer to
+# save passwords and its autofill of addresses and cards are switched off before launch.
+NO_SAVING: dict[str, Any] = {
+    "credentials_enable_service": False,
+    "credentials_enable_autosignin": False,
+    "profile": {"password_manager_enabled": False},
+    "autofill": {"enabled": False, "profile_enabled": False, "credit_card_enabled": False},
+}
+
+
+def no_saving(profile: Path) -> None:
+    """Merge NO_SAVING into the profile's Chromium preferences (Default/Preferences)."""
+    path = profile / "Default" / "Preferences"
+    try:
+        prefs = json.loads(path.read_text()) if path.is_file() else {}
+    except (OSError, ValueError):
+        prefs = {}
+    if not isinstance(prefs, dict):
+        prefs = {}
+    for key, value in NO_SAVING.items():
+        if isinstance(value, dict):
+            found = prefs.get(key)
+            section: dict[str, Any] = found if isinstance(found, dict) else {}
+            prefs[key] = {**section, **value}
+        else:
+            prefs[key] = value
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(prefs))
 
 
 def error(code: str, detail: str = "") -> AppError:
@@ -144,6 +175,7 @@ class Browser:
 
         self.profile.mkdir(parents=True, exist_ok=True)
         os.chmod(self.profile, 0o700)
+        no_saving(self.profile)
         self.playwright = await async_playwright().start()
         self.context = await self.playwright.chromium.launch_persistent_context(
             str(self.profile),
@@ -151,7 +183,10 @@ class Browser:
             accept_downloads=False,
             service_workers="block",
             viewport=VIEWPORT,  # type: ignore[arg-type]
-            args=["--disable-features=Translate", "--no-default-browser-check"],
+            args=[
+                "--disable-features=Translate,AutofillServerCommunication",
+                "--no-default-browser-check",
+            ],
         )
         self.context.set_default_timeout(SETTLE_MS)
         await self.context.route("**/*", self.guard)
