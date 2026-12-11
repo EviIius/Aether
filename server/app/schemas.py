@@ -1268,6 +1268,7 @@ class PageAction(BaseModel):
     name: str
     host: str = ""
     blocked: str | None = None
+    final: bool = False  # Finishes something: the app asks before pressing it.
 
 
 class PageView(BaseModel):
@@ -1290,6 +1291,51 @@ class BrowserPress(Input):
     fingerprint: str = Field(min_length=1, max_length=64)
     action_id: str = Field(min_length=1, max_length=20)
     name: str = Field(max_length=200)
+    confirmed: bool = False  # The user said yes to pressing a button that finishes something.
+
+
+class BrowserTap(Input):
+    """A tap on the live view, in the page's own pixels. `confirm` repeats the name of a
+    button that finishes something, once the user said yes to it."""
+
+    x: float = Field(ge=0, le=10_000)
+    y: float = Field(ge=0, le=10_000)
+    confirm: str = Field(default="", max_length=200)
+
+
+class BrowserScroll(Input):
+    x: float = Field(ge=0, le=10_000)
+    y: float = Field(ge=0, le=10_000)
+    dy: float = Field(ge=-20_000, le=20_000)
+
+
+class BrowserText(Input):
+    """What the user typed, for the field that has the keyboard. Never stored or logged."""
+
+    text: str = Field(min_length=1, max_length=2000)
+
+
+class BrowserKey(Input):
+    key: str = Field(min_length=1, max_length=20)
+    confirm: str = Field(default="", max_length=200)
+
+
+class BrowserFocus(BaseModel):
+    """The field that has the keyboard on the page."""
+
+    label: str
+    secret: bool = False  # A password or other secret: the app hides what's typed.
+    send: str = ""  # The button Enter would press there.
+
+
+class BrowserInput(BaseModel):
+    """What came of a tap, a key or typing in the live view."""
+
+    done: bool
+    confirm: str = ""  # Not pressed: this button finishes something; ask first.
+    pressed: str = ""
+    note: str = ""
+    focus: BrowserFocus | None = None
 
 
 class FormValue(Input):

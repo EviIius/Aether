@@ -15,8 +15,9 @@ import logging
 import os
 import re
 import sys
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -25,7 +26,15 @@ from . import page as page_module
 from . import rules, sites
 
 if TYPE_CHECKING:
-    from playwright.async_api import BrowserContext, Locator, Page, Playwright, Request, Route
+    from playwright.async_api import (
+        BrowserContext,
+        CDPSession,
+        Locator,
+        Page,
+        Playwright,
+        Request,
+        Route,
+    )
 
 log = logging.getLogger(__name__)
 
@@ -35,6 +44,20 @@ LOOPBACK = {"localhost", "127.0.0.1", "::1", "0.0.0.0"}
 ACTION_SECONDS = 120
 WAIT_SECONDS = 20
 VIEWPORT = {"width": 1280, "height": 900}
+LIVE_MIN = (320, 320)  # The live view lays the page out for the app's own box, in these
+LIVE_MAX = (1600, 1400)  # bounds, so a phone gets a site's phone layout, crisp and 1:1.
+LIVE_FPS = 6  # At most this many pictures a second reach the app; the newest wins.
+KEYS = {
+    "Enter",
+    "Backspace",
+    "Tab",
+    "Escape",
+    "ArrowUp",
+    "ArrowDown",
+    "ArrowLeft",
+    "ArrowRight",
+    "Delete",
+}
 
 ERRORS = {
     "browser_off": ("Turn on Websites in Settings and list a site first.", 409),
@@ -86,6 +109,14 @@ class Browser:
         self.notice: str = ""  # A dialog dismissed, a window closed, a file picker refused.
         self.moved = asyncio.Event()  # Set when the main frame navigates.
         self.opening = False  # Aether is opening its own window, not the page a new one.
+        # The live view: the newest picture of the page, while anyone is watching.
+        self.cast: CDPSession | None = None
+        self.cast_size: tuple[int, int] | None = None
+        self.viewers = 0
+        self.frame = ""  # Base64 JPEG, in memory only.
+        self.frame_size = (0, 0)
+        self.frame_seq = 0
+        self.frame_ready = asyncio.Condition()
 
     # Lifecycle
 
@@ -140,6 +171,8 @@ class Browser:
     async def close(self) -> None:
         context, playwright = self.context, self.playwright
         self.context = self.page = self.playwright = None
+        self.cast = None
+        self.cast_size = None
         self.last_read = None
         try:
             if context is not None:
@@ -156,7 +189,12 @@ class Browser:
             lambda _chooser: self.note("The page asked for a file; Aether doesn't upload files."),
         )
         page.on("framenavigated", lambda frame: self.on_navigated(frame))
-        page.on("close", lambda _page: self.changed("closed"))
+        page.on("close", lambda _page: self.on_closed())
+
+    def on_closed(self) -> None:
+        self.cast = None  # The live view follows the next window.
+        self.cast_size = None
+        self.changed("closed")
 
     async def on_dialog(self, dialog: Any) -> None:
         self.note(f"The page showed a message and Aether chose Cancel: {str(dialog.message)[:160]}")
@@ -187,7 +225,7 @@ class Browser:
         url = self.page.url if self.running and self.page is not None else ""
         return {
             "running": self.running,
-            "url": url if url not in ("about:blank", "") else "",
+            "url": sites.shown(url) if url not in ("about:blank", "") else "",
             "blocked": self.blocked,
             "notice": self.notice,
         }
@@ -216,8 +254,9 @@ class Browser:
 
     # Steps. Each holds the lock and has a time limit.
 
-    async def step(self, work: Callable[[], Awaitable[Any]]) -> Any:
-        """One step at a time: a second waits its turn, briefly."""
+    async def step(self, work: Callable[[], Awaitable[Any]], quiet: bool = False) -> Any:
+        """One step at a time: a second waits its turn, briefly. A quiet step (the user's own
+        typing) logs only the kind of error, never its message, which could hold the text."""
         try:
             await asyncio.wait_for(self.lock.acquire(), WAIT_SECONDS)
         except TimeoutError:
@@ -230,7 +269,7 @@ class Browser:
             except AppError:
                 raise
             except Exception as exc:  # noqa: BLE001 - Playwright errors become one plain message.
-                log.warning("browser step failed: %s", type(exc).__name__, exc_info=True)
+                log.warning("browser step failed: %s", type(exc).__name__, exc_info=not quiet)
                 if "Timeout" in type(exc).__name__:
                     raise error("browser_timeout") from None
                 raise error("browser_failed") from None
@@ -413,7 +452,7 @@ class Browser:
         await page.wait_for_timeout(300)  # The list closes and the page records the choice.
 
     async def press(
-        self, fingerprint: str, action_id: str, name: str
+        self, fingerprint: str, action_id: str, name: str, confirmed: bool = False
     ) -> page_module.PageRead | None:
         """Jake tapped this button or link: press it, if it's allowed, the page is unchanged
         and it still has the name he saw."""
@@ -426,7 +465,7 @@ class Browser:
             action = next((a for a in read.actions if a.id == action_id), None)
             if action is None or action.name != name:
                 raise error("page_changed")
-            if action.blocked:
+            if action.blocked and not (action.final and confirmed):
                 raise error("press_refused", action.blocked[0].upper() + action.blocked[1:] + ".")
             self.moved.clear()
             await page.locator(f'[data-aether="{action.id}"]').click()
@@ -444,4 +483,228 @@ class Browser:
                 return None  # The press led off the list; the blocked host is in state().
 
         result: page_module.PageRead | None = await self.step(work)
+        return result
+
+    # The live view and the user's own input. None of this reaches the model: pictures go
+    # only to the app, and what the user types is neither stored nor logged.
+
+    async def live(self, width: int, height: int) -> AsyncGenerator[dict[str, Any] | None, None]:
+        """Pictures of the page as it changes, for as long as the app watches: the newest
+        each time, at most LIVE_FPS a second. None now and then while nothing changes, so
+        the stream stays open. Follows a reopened window."""
+        self.viewers += 1
+        try:
+            await self.step(partial(self.cast_start, width, height))
+            seen, idle = 0, 0.0
+            while True:
+                async with self.frame_ready:
+                    try:
+                        await asyncio.wait_for(
+                            self.frame_ready.wait_for(partial(self.newer, seen)), 2
+                        )
+                    except TimeoutError:
+                        frame = None
+                    else:
+                        seen = self.frame_seq
+                        width, height = self.frame_size
+                        frame = {"data": self.frame, "width": width, "height": height}
+                if frame is not None:
+                    idle = 0.0
+                    yield frame
+                    await asyncio.sleep(1 / LIVE_FPS)
+                    continue
+                idle += 2
+                if self.cast is None and self.running:
+                    try:
+                        await self.step(partial(self.cast_start, width, height))
+                    except AppError:
+                        pass
+                if idle >= 14:
+                    idle = 0.0
+                    yield None
+        finally:
+            self.viewers -= 1
+            if self.viewers <= 0:
+                self.viewers = 0
+                await self.cast_stop()
+                await self.desktop_size()
+
+    async def desktop_size(self) -> None:
+        """Back to the desktop layout once nobody watches from a phone."""
+        page = self.page
+        if page is None or page.is_closed() or page.viewport_size == VIEWPORT:
+            return
+        try:
+            await page.set_viewport_size(VIEWPORT)  # type: ignore[arg-type]
+        except Exception:  # noqa: BLE001 - the window may be closing.
+            pass
+
+    def newer(self, seen: int) -> bool:
+        return self.frame_seq > seen
+
+    async def cast_start(self, width: int, height: int) -> None:
+        page = self.require()
+        if not await self.sites_now():
+            raise error("browser_off")
+        size = {
+            "width": max(LIVE_MIN[0], min(LIVE_MAX[0], int(width))),
+            "height": max(LIVE_MIN[1], min(LIVE_MAX[1], int(height))),
+        }
+        if self.cast is not None and self.cast_size == (size["width"], size["height"]):
+            if self.frame:  # A new viewer gets the newest picture at once.
+                async with self.frame_ready:
+                    self.frame_seq += 1
+                    self.frame_ready.notify_all()
+            return
+        await self.cast_stop()
+        if page.viewport_size != size:
+            await page.set_viewport_size(size)  # type: ignore[arg-type]
+        assert self.context is not None
+        cast = await self.context.new_cdp_session(page)
+        cast.on(
+            "Page.screencastFrame",
+            lambda params: asyncio.ensure_future(self.on_frame(cast, params)),
+        )
+        await cast.send(
+            "Page.startScreencast",
+            {
+                "format": "jpeg",
+                "quality": 60,
+                "maxWidth": size["width"] * 2,
+                "maxHeight": size["height"] * 2,
+            },
+        )
+        self.cast, self.cast_size = cast, (size["width"], size["height"])
+
+    async def cast_stop(self) -> None:
+        cast, self.cast, self.cast_size = self.cast, None, None
+        self.frame = ""
+        if cast is None:
+            return
+        try:
+            await cast.send("Page.stopScreencast")
+            await cast.detach()
+        except Exception:  # noqa: BLE001 - the page may already be gone.
+            pass
+
+    async def on_frame(self, cast: CDPSession, params: dict[str, Any]) -> None:
+        try:
+            await cast.send("Page.screencastFrameAck", {"sessionId": params["sessionId"]})
+        except Exception:  # noqa: BLE001 - a stopped cast can't be acknowledged.
+            return
+        if cast is not self.cast:
+            return
+        meta = params.get("metadata") or {}
+        async with self.frame_ready:
+            self.frame = str(params.get("data") or "")
+            self.frame_size = (
+                int(meta.get("deviceWidth") or 0),
+                int(meta.get("deviceHeight") or 0),
+            )
+            self.frame_seq += 1
+            self.frame_ready.notify_all()
+
+    async def focus_now(self, page: Page) -> dict[str, Any] | None:
+        """The field that has the keyboard: its label, whether it holds a secret, and the
+        button Enter would press there."""
+        found = await page.evaluate(page_module.FOCUS)
+        if not found:
+            return None
+        words = " ".join(str(found.get(k) or "") for k in ("label", "name", "id"))
+        secret = rules.sensitive(
+            "text", str(found.get("type") or ""), str(found.get("autocomplete") or ""), words
+        )
+        return {
+            "label": page_module.plain(found.get("label")) or "this field",
+            "secret": secret is not None,
+            "send": str(found.get("send") or ""),
+        }
+
+    async def tap(self, x: float, y: float, confirm: str) -> dict[str, Any]:
+        """The user tapped the live view at (x, y), in the page's own pixels. A button or link
+        that finishes something is pressed only once they confirm it by its name."""
+
+        async def work() -> dict[str, Any]:
+            page = self.require()
+            await self.check_site(page.url)
+            hit = await page.evaluate(page_module.POINT, [x, y])
+            name = str(hit.get("name") or "")
+            pressing = hit.get("kind") in ("button", "link")
+            if pressing and rules.finishes(name) and confirm != name:
+                return {"done": False, "confirm": name}
+            self.moved.clear()
+            await page.mouse.click(x, y)
+            if pressing:
+                try:
+                    await asyncio.wait_for(self.moved.wait(), PRESS_NAVIGATES_SECONDS)
+                except TimeoutError:
+                    pass
+                await self.settle(page)
+            return {
+                "done": True,
+                "pressed": name if pressing else "",
+                "confirmed": pressing and confirm == name and bool(name),
+                "focus": await self.focus_now(page) if self.running else None,
+            }
+
+        result: dict[str, Any] = await self.step(work)
+        return result
+
+    async def scroll(self, x: float, y: float, dy: float) -> dict[str, Any]:
+        async def work() -> dict[str, Any]:
+            page = self.require()
+            await self.check_site(page.url)
+            await page.mouse.move(x, y)
+            await page.mouse.wheel(0, dy)
+            return {"done": True}
+
+        result: dict[str, Any] = await self.step(work)
+        return result
+
+    async def type_text(self, text: str) -> dict[str, Any]:
+        """Type what the user wrote into the field that has the keyboard. The text is not
+        kept, logged or returned."""
+
+        async def work() -> dict[str, Any]:
+            page = self.require()
+            await self.check_site(page.url)
+            focus = await self.focus_now(page)
+            if focus is None:
+                return {"done": False, "note": "Tap a field on the page first."}
+            await page.keyboard.type(text)
+            return {"done": True, "focus": focus}
+
+        result: dict[str, Any] = await self.step(work, quiet=True)
+        return result
+
+    async def key(self, key: str, confirm: str) -> dict[str, Any]:
+        """One key from the app's keys. Enter in a form presses its button, so Enter is
+        confirmed like that button when it finishes something (or sends a form without one)."""
+        if key not in KEYS:
+            raise AppError("bad_key", "That key isn't one Aether sends.", 422)
+
+        async def work() -> dict[str, Any]:
+            page = self.require()
+            await self.check_site(page.url)
+            focus = await self.focus_now(page)
+            send = str(focus["send"]) if focus else ""
+            if key == "Enter" and send and (rules.finishes(send) or send == "the form"):
+                if confirm != send:
+                    return {"done": False, "confirm": send}
+            self.moved.clear()
+            await page.keyboard.press(key)
+            if key == "Enter":
+                try:
+                    await asyncio.wait_for(self.moved.wait(), PRESS_NAVIGATES_SECONDS)
+                except TimeoutError:
+                    pass
+                await self.settle(page)
+            return {
+                "done": True,
+                "pressed": f"Enter ({send})" if key == "Enter" and send else "",
+                "confirmed": bool(send) and confirm == send,
+                "focus": await self.focus_now(page) if self.running else None,
+            }
+
+        result: dict[str, Any] = await self.step(work)
         return result

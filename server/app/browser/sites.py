@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 HOST = re.compile(
     r"(\*\.)?[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*"
@@ -90,3 +90,25 @@ def host_of(url: str) -> str:
         return (urlsplit(url).hostname or "").lower()
     except ValueError:
         return ""
+
+
+# Query parameters that may carry a secret, as a badly made form's GET puts them in the
+# address. Their values never leave the browser: not to the app, the model or a draft.
+SECRET_KEY = re.compile(
+    r"pass|pwd|pin\b|otp|code|token|secret|ssn|card|cvv|cvc|account|acct|routing|session"
+    r"|auth|key|sig",
+    re.I,
+)
+
+
+def shown(url: str) -> str:
+    """The address as Aether shows and stores it: secret-looking query values hidden."""
+    try:
+        parts = urlsplit(url)
+        pairs = parse_qsl(parts.query, keep_blank_values=True)
+    except ValueError:
+        return url.split("?")[0]
+    if not any(SECRET_KEY.search(k) for k, _ in pairs):
+        return url
+    hidden = [(k, "hidden" if SECRET_KEY.search(k) else v) for k, v in pairs]
+    return urlunsplit(parts._replace(query=urlencode(hidden)))

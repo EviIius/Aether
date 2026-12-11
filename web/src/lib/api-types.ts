@@ -1560,6 +1560,103 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/browser/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Live
+         * @description The page as it changes, as pictures, while the app shows the live view. The page is
+         *     laid out for the app's box (width × height, clamped). Pictures go only to the app and
+         *     are kept in memory only.
+         */
+        get: operations["live_api_browser_live_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/browser/tap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tap
+         * @description The user tapped the live view. A button that finishes something comes back as
+         *     `confirm` with its name; pressing it takes a second tap with that name.
+         */
+        post: operations["tap_api_browser_tap_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/browser/scroll": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Scroll */
+        post: operations["scroll_api_browser_scroll_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/browser/type": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Type Text
+         * @description What the user typed in the live view, into the field that has the keyboard.
+         */
+        post: operations["type_text_api_browser_type_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/browser/key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Key */
+        post: operations["key_api_browser_key_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/browser/drafts": {
         parameters: {
             query?: never;
@@ -2271,6 +2368,58 @@ export interface components {
                 [key: string]: boolean;
             };
         };
+        /**
+         * BrowserFocus
+         * @description The field that has the keyboard on the page.
+         */
+        BrowserFocus: {
+            /** Label */
+            label: string;
+            /**
+             * Secret
+             * @default false
+             */
+            secret: boolean;
+            /**
+             * Send
+             * @default
+             */
+            send: string;
+        };
+        /**
+         * BrowserInput
+         * @description What came of a tap, a key or typing in the live view.
+         */
+        BrowserInput: {
+            /** Done */
+            done: boolean;
+            /**
+             * Confirm
+             * @default
+             */
+            confirm: string;
+            /**
+             * Pressed
+             * @default
+             */
+            pressed: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            focus?: components["schemas"]["BrowserFocus"] | null;
+        };
+        /** BrowserKey */
+        BrowserKey: {
+            /** Key */
+            key: string;
+            /**
+             * Confirm
+             * @default
+             */
+            confirm: string;
+        };
         /** BrowserOpen */
         BrowserOpen: {
             /** Url */
@@ -2284,6 +2433,20 @@ export interface components {
             action_id: string;
             /** Name */
             name: string;
+            /**
+             * Confirmed
+             * @default false
+             */
+            confirmed: boolean;
+        };
+        /** BrowserScroll */
+        BrowserScroll: {
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** Dy */
+            dy: number;
         };
         /** BrowserSite */
         BrowserSite: {
@@ -2318,6 +2481,30 @@ export interface components {
             notice: string;
             /** Sites */
             sites?: components["schemas"]["BrowserSite"][];
+        };
+        /**
+         * BrowserTap
+         * @description A tap on the live view, in the page's own pixels. `confirm` repeats the name of a
+         *     button that finishes something, once the user said yes to it.
+         */
+        BrowserTap: {
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /**
+             * Confirm
+             * @default
+             */
+            confirm: string;
+        };
+        /**
+         * BrowserText
+         * @description What the user typed, for the field that has the keyboard. Never stored or logged.
+         */
+        BrowserText: {
+            /** Text */
+            text: string;
         };
         /** Chat */
         Chat: {
@@ -3586,6 +3773,11 @@ export interface components {
             host: string;
             /** Blocked */
             blocked?: string | null;
+            /**
+             * Final
+             * @default false
+             */
+            final: boolean;
         };
         /**
          * PageDraft
@@ -7650,6 +7842,170 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PageView"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    live_api_browser_live_get: {
+        parameters: {
+            query?: {
+                width?: number;
+                height?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    tap_api_browser_tap_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrowserTap"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserInput"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    scroll_api_browser_scroll_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrowserScroll"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserInput"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    type_text_api_browser_type_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrowserText"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserInput"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    key_api_browser_key_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrowserKey"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserInput"];
                 };
             };
             /** @description Validation Error */

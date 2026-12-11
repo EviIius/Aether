@@ -110,8 +110,8 @@ function Draft({ draft, messageId }: { draft: PageDraft; messageId: string }) {
   const secrets = sensitive.length > 0 && (
     <p className="form-draft-note">
       <Lock aria-hidden className="mr-1 inline size-3.5" />
-      Type these yourself at the Mac: {sensitive.map((s) => s.label).join(", ")}
-      .
+      Type these yourself in Aether's browser:{" "}
+      {sensitive.map((s) => s.label).join(", ")}.
     </p>
   );
 

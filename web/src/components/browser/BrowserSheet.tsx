@@ -29,11 +29,20 @@ import { Loading } from "@/components/ui/loading";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import {
   api,
+  type BrowserFocus,
+  type BrowserInput,
   type BrowserState,
   type PageAction,
   type PageView,
 } from "@/lib/api";
 import { useUI } from "@/stores/ui";
+import {
+  ConfirmPress,
+  LivePage,
+  TypeBar,
+  type Ask,
+  type Frame,
+} from "./LivePage";
 
 /** Aether's browser as the app knows it; kept fresh by the sheet's event stream. */
 export function useBrowserState(enabled = true) {
@@ -54,9 +63,9 @@ function where(url: string) {
   }
 }
 
-/** The sheet where Jake follows and moves through a site from anywhere: a picture of the
- * page, Back and Reload, and the page's own buttons and links. Aether presses only the one
- * he taps, and never one that finishes something (the server refuses those too). */
+/** The sheet where Jake uses a site from anywhere: the page live, to tap, swipe and type
+ * into (passwords included: passed to the page and forgotten), Back and Reload, and the
+ * page's own buttons and links. A button that finishes something waits for his yes. */
 export default function BrowserSheet() {
   const open = useUI((ui) => ui.browser);
   const set = useUI((ui) => ui.set);
@@ -64,7 +73,7 @@ export default function BrowserSheet() {
   const close = () => set({ browser: false });
   const title = "Aether's browser";
   const description =
-    "A separate browser on your Mac. It goes only to sites on your list, and you press every button.";
+    "A separate browser on your Mac, for sites on your list. You tap and type; Aether asks before a button that sends, signs or pays.";
   return phone ? (
     <Drawer open={open} onOpenChange={(value) => set({ browser: value })}>
       <DrawerContent className="max-h-[92dvh] overflow-hidden">
@@ -86,7 +95,7 @@ export default function BrowserSheet() {
     </Drawer>
   ) : (
     <Sheet open={open} onOpenChange={(value) => set({ browser: value })}>
-      <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
+      <SheetContent className="w-full overflow-y-auto sm:max-w-2xl">
         <div className="px-5 pt-5 pr-12">
           <SheetTitle>{title}</SheetTitle>
           <SheetDescription>{description}</SheetDescription>
@@ -101,12 +110,26 @@ export function BrowserBody({
   preview,
 }: {
   /** Only for /design: a state and page instead of asking the server. */
-  preview?: { state: BrowserState; page?: PageView; picture?: string };
+  preview?: {
+    state: BrowserState;
+    page?: PageView;
+    picture?: Frame;
+    focus?: BrowserFocus;
+    ask?: string;
+  };
 }) {
   const query = useQueryClient();
   const live = useBrowserState(!preview);
   const [version, setVersion] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [focus, setFocus] = useState<BrowserFocus | null>(
+    preview?.focus ?? null,
+  );
+  const [ask, setAsk] = useState<Ask | null>(
+    preview?.ask
+      ? { name: preview.ask, how: "tap", press: async () => undefined }
+      : null,
+  );
   useEffect(() => {
     if (preview) return;
     const source = new EventSource("/api/browser/events");
@@ -145,6 +168,32 @@ export function BrowserBody({
     }
   };
 
+  /** A tap or key on the page. One that would press a button that finishes something
+   * comes back unpressed, by name; it's sent again with that name once Jake says yes. */
+  const input = (
+    path: "/browser/tap" | "/browser/key",
+    body: Record<string, unknown>,
+  ): Promise<void> =>
+    act(async () => {
+      const result = await api<BrowserInput>(path, body);
+      if (result.confirm) {
+        const name = result.confirm;
+        setAsk({
+          name,
+          how: path === "/browser/tap" ? "tap" : "key",
+          press: () => input(path, { ...body, confirm: name }),
+        });
+      }
+      if (result.note) toast(result.note);
+      if (result.done) setFocus(result.focus ?? null);
+    });
+  const typeText = (text: string) =>
+    void act(async () => {
+      const result = await api<BrowserInput>("/browser/type", { text });
+      if (result.note) toast(result.note);
+      if (result.focus) setFocus(result.focus);
+    });
+
   if (!state) return <Loading label="Checking Aether's browser…" />;
   const sites = state.sites ?? [];
   if (!state.enabled || !sites.length)
@@ -152,7 +201,7 @@ export function BrowserBody({
       <div className="space-y-3 p-5 text-sm text-fg-2">
         <p>
           Turn on Websites in Settings and list the sites Aether may use. You
-          sign in to each one yourself, once, at the Mac.
+          sign in to each one yourself, once, at the Mac or here.
         </p>
         <Button
           variant="outline"
@@ -218,17 +267,28 @@ export function BrowserBody({
       )}
       {showing ? (
         <>
-          <figure className="browser-picture">
-            <img
-              src={preview?.picture ?? `/api/browser/picture?v=${version}`}
-              alt={`The page as it looks now: ${view?.title || where(state.url)}`}
-            />
-          </figure>
+          <TypeBar
+            focus={focus}
+            busy={busy}
+            onType={typeText}
+            onKey={(key) => void input("/browser/key", { key })}
+          />
+          <LivePage
+            title={view?.title || where(state.url)}
+            fallback={`/api/browser/picture?v=${version}`}
+            preview={preview?.picture}
+            onTap={(x, y) => void input("/browser/tap", { x, y })}
+            onScroll={(x, y, dy) => api("/browser/scroll", { x, y, dy })}
+          />
           {view && (view.sensitive ?? []).length > 0 && (
             <p className="browser-notice">
               <Lock aria-hidden />
-              Type these yourself at the Mac:{" "}
-              {(view.sensitive ?? []).map((s) => s.label).join(", ")}.
+              <span>
+                Type these yourself:{" "}
+                {(view.sensitive ?? []).map((s) => s.label).join(", ")}. Tap the
+                field on the page, then type above. It goes straight to the
+                page; Aether doesn't keep it or show it to a model.
+              </span>
             </p>
           )}
           {page.isError && !preview ? (
@@ -246,6 +306,7 @@ export function BrowserBody({
                 view={view}
                 busy={busy}
                 act={act}
+                onAsk={setAsk}
               />
               <Actions
                 title="Links"
@@ -253,6 +314,7 @@ export function BrowserBody({
                 view={view}
                 busy={busy}
                 act={act}
+                onAsk={setAsk}
                 icon
               />
               <p className="text-xs text-fg-3">
@@ -288,11 +350,14 @@ export function BrowserBody({
             ))}
           </div>
           <p className="text-xs text-fg-3">
-            The browser opens on the Mac. Sign in there (or over Screen
-            Sharing); Aether keeps the session and never sees your password.
+            The browser opens on the Mac. Sign in there, or here once the page
+            is open: tap a field and type. What you type goes straight to the
+            page; Aether doesn't save it or show it to a model, and keeps the
+            sign-in for next time.
           </p>
         </section>
       )}
+      <ConfirmPress ask={ask} onClose={() => setAsk(null)} />
     </div>
   );
 }
@@ -303,6 +368,7 @@ function Actions({
   view,
   busy,
   act,
+  onAsk,
   icon = false,
 }: {
   title: string;
@@ -310,11 +376,21 @@ function Actions({
   view: PageView;
   busy: boolean;
   act: (work: () => Promise<unknown>) => Promise<void>;
+  onAsk: (ask: Ask) => void;
   icon?: boolean;
 }) {
   if (!actions.length) return null;
-  const allowed = actions.filter((a) => !a.blocked);
-  const held = actions.filter((a) => a.blocked);
+  const allowed = actions.filter((a) => !a.blocked || a.final);
+  const held = actions.filter((a) => a.blocked && !a.final);
+  const press = (action: PageAction, confirmed = false) =>
+    act(() =>
+      api("/browser/press", {
+        fingerprint: view.fingerprint,
+        action_id: action.id,
+        name: action.name,
+        confirmed,
+      }),
+    );
   return (
     <section className="space-y-2" aria-label={title}>
       <h3 className="font-medium">{title}</h3>
@@ -326,14 +402,15 @@ function Actions({
               variant="outline"
               size="sm"
               disabled={busy}
+              data-final={action.final ? "yes" : undefined}
               onClick={() =>
-                void act(() =>
-                  api("/browser/press", {
-                    fingerprint: view.fingerprint,
-                    action_id: action.id,
-                    name: action.name,
-                  }),
-                )
+                action.final
+                  ? onAsk({
+                      name: action.name,
+                      how: "button",
+                      press: () => press(action, true),
+                    })
+                  : void press(action)
               }
             >
               {icon && <Link2 aria-hidden />}
@@ -343,10 +420,7 @@ function Actions({
         </div>
       )}
       {held.length > 0 && (
-        <ul
-          className="browser-held"
-          aria-label={`${title} for you to press at the Mac`}
-        >
+        <ul className="browser-held" aria-label={`${title} Aether can't press`}>
           {held.slice(0, 20).map((action) => (
             <li key={action.id}>
               <span className="font-medium">{action.name || "Unnamed"}</span>

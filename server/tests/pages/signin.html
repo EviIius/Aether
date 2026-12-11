@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head><title>Garden co-op sign in</title>
+<style>
+  body { font: 16px sans-serif; margin: 0; padding: 16px; }
+  input, button, .pay { display: block; margin: 8px 0 16px; padding: 8px; width: 240px; }
+  .pay { cursor: pointer; background: #dde; }
+  .tall { height: 1600px; }
+</style></head>
+<body>
+<h1>Sign in to the garden co-op</h1>
+<form id="signin" action="step2.html" method="get">
+  <label for="user">Username</label><input id="user" name="user" autocomplete="username">
+  <label for="pass">Password</label><input id="pass" name="pass" type="password" autocomplete="current-password">
+  <button id="go">Sign in</button>
+</form>
+<form id="note" onsubmit="document.title='sent'; return false">
+  <label for="message">Message to the office</label><input id="message" name="message">
+  <button id="send">Send message</button>
+</form>
+<form id="find" onsubmit="document.title='searched'; return false">
+  <label for="q">Search plots</label><input id="q" name="q">
+</form>
+<div class="pay" id="pay" onclick="document.title='paid'">Pay now</div>
+<p id="plain">Plots are assigned in spring.</p>
+<div class="tall"></div>
+</body>
+</html>

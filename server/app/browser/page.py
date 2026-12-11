@@ -33,6 +33,9 @@ def script(name: str) -> str:
 SCRIPT = script("read.js")
 
 
+# Runs in the page: what a tap at a point would press, and the field that has the keyboard.
+POINT = script("point.js")
+FOCUS = script("focus.js")
 # Runs in the page after a press that loaded nothing: the fields still missing or wrong.
 INVALID = script("invalid.js")
 
@@ -61,8 +64,9 @@ class Action:
     kind: str  # button or link
     name: str
     host: str = ""  # Where a link goes.
-    blocked: str | None = None  # Why it can't be pressed from Aether.
+    blocked: str | None = None  # Why it isn't pressed from the page's list without more.
     submits: bool = False  # A button that sends its form.
+    final: bool = False  # Finishes something: pressed only after the user confirms.
 
 
 @dataclass
@@ -203,11 +207,17 @@ def parse(url: str, raw: dict[str, Any], site_list: list[sites.Site]) -> PageRea
                 blocked = f"it goes to {host or 'another site'}, which isn't on your list"
         actions.append(
             Action(
-                item["id"], str(item.get("kind")), name, host, blocked, bool(item.get("submits"))
+                item["id"],
+                str(item.get("kind")),
+                name,
+                host,
+                blocked,
+                bool(item.get("submits")),
+                final=bool(name.strip()) and rules.finishes(name) is not None,
             )
         )
     return PageRead(
-        url=url,
+        url=sites.shown(url),
         title=str(raw.get("title") or raw.get("heading") or sites.host_of(url)),
         fields=fields,
         actions=actions,

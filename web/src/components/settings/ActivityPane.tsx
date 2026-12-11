@@ -10,8 +10,11 @@ import {
   FileAudio,
   FileText,
   Globe,
+  Keyboard,
   ListMusic,
+  MousePointerClick,
   OctagonAlert,
+  PanelsTopLeft,
   TextSearch,
   Wrench,
 } from "lucide-react";
@@ -33,6 +36,12 @@ const ICONS: Record<string, typeof Globe> = {
   weather: CloudSun,
   form_fields: ClipboardPen,
   fill_form: ClipboardPen,
+  open_page: PanelsTopLeft,
+  page_fields: ClipboardPen,
+  fill_page: ClipboardPen,
+  type_into_page: Keyboard,
+  press: MousePointerClick,
+  tap: MousePointerClick,
 };
 
 const STATUS: Record<ActivityItem["status"], string> = {
@@ -72,6 +81,29 @@ export function activityLine(item: ActivityItem) {
       return item.status === "done"
         ? `Drafted values for ${item.summary}`
         : `Couldn't draft values for ${item.summary}`;
+    case "open_page":
+      return item.status === "done"
+        ? `Opened ${item.summary} in Aether's browser`
+        : `Couldn't open a page: ${item.summary}`;
+    case "page_fields":
+      return item.status === "done"
+        ? `Read the fields of ${item.summary}`
+        : `Couldn't read the page: ${item.summary}`;
+    case "fill_page":
+      return item.status === "done"
+        ? `Drafted values for ${item.summary}`
+        : `Couldn't draft values: ${item.summary}`;
+    case "type_into_page":
+      return item.status === "done"
+        ? `Typed your values into ${item.summary}`
+        : `Couldn't type everything into ${item.summary}`;
+    case "press":
+    case "tap":
+      return item.status === "done"
+        ? `You pressed “${item.summary}”`
+        : item.status === "refused"
+          ? `Didn't press “${item.summary}”`
+          : `Couldn't press “${item.summary}”`;
     case "weather":
       return item.status === "done"
         ? `Checked the weather in ${item.summary}`
@@ -123,7 +155,10 @@ export function ActivityList({
                 {when(item.created_at)}
                 {" · "}
                 {STATUS[item.status]}
-                {item.detail && item.status !== "done"
+                {item.detail &&
+                (item.status !== "done" ||
+                  item.tool === "press" ||
+                  item.tool === "tap")
                   ? ` · ${item.detail}`
                   : ""}
                 {item.ms != null ? ` · ${(item.ms / 1000).toFixed(1)} s` : ""}

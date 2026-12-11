@@ -153,6 +153,38 @@ describe("agent step copy", () => {
       activityLine({ ...item, tool: "invalid", summary: "delete_files" }),
     ).toBe("Invalid tool call: delete_files");
   });
+
+  it("says what happened in Aether's browser", () => {
+    const item = {
+      id: "2",
+      created_at: "2026-12-10T12:00:00+00:00",
+      tool: "tap",
+      tier: "act" as const,
+      summary: "Submit",
+      status: "done" as const,
+      client: "Aether's browser",
+    };
+    expect(activityLine(item)).toBe("You pressed “Submit”");
+    expect(activityLine({ ...item, tool: "press", status: "refused" })).toBe(
+      "Didn't press “Submit”",
+    );
+    expect(
+      activityLine({
+        ...item,
+        tool: "type_into_page",
+        summary: "Garden sign-up",
+      }),
+    ).toBe("Typed your values into Garden sign-up");
+    expect(
+      activityLine({ ...item, tool: "open_page", summary: "httpbin.org" }),
+    ).toBe("Opened httpbin.org in Aether's browser");
+    expect(
+      activityLine({ ...item, tool: "page_fields", summary: "Garden sign-up" }),
+    ).toBe("Read the fields of Garden sign-up");
+    expect(
+      activityLine({ ...item, tool: "fill_page", summary: "Garden sign-up" }),
+    ).toBe("Drafted values for Garden sign-up");
+  });
 });
 
 describe("the Library tool", () => {

@@ -170,12 +170,14 @@ export function WebsitesPane({
         <h3 className="font-medium">What Aether never does</h3>
         <ul className="list-disc space-y-1 pl-5 text-sm text-fg-2">
           <li>
-            Press a button that finishes something: submit, pay, file, sign,
-            agree, delete. You press those at the Mac.
+            Press a button that finishes something (submit, pay, file, sign,
+            agree, delete) without asking you first, even when you tap it.
           </li>
           <li>
-            Type passwords, codes, full Social Security numbers, or bank and
-            card numbers. You type those at the Mac.
+            Let the model see or draft passwords, codes, full Social Security
+            numbers, or bank and card numbers. You type those yourself, at the
+            Mac or in the browser sheet; what you type goes to the page and
+            isn't saved.
           </li>
           <li>
             Open a site that isn't on your list, download or upload files, or
@@ -187,10 +189,10 @@ export function WebsitesPane({
           </li>
         </ul>
         <p className="text-xs text-fg-3">
-          Sign in to a site yourself in the browser window on the Mac (or over
-          Screen Sharing). The session is kept in Aether's browser, and Aether
-          never sees your password. Every page read, value typed and button
-          pressed is listed in Activity.
+          Sign in to a site yourself, in the browser window on the Mac or in the
+          browser sheet from anywhere. The session is kept in Aether's browser;
+          your password goes to the page and nowhere else. Every page read,
+          value typed from a draft and button pressed is listed in Activity.
         </p>
       </section>
     </div>

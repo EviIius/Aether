@@ -239,6 +239,89 @@ async def test_the_user_presses_continue_and_never_submit(
     assert picture.headers["cache-control"] == "no-store"
 
 
+async def test_a_final_button_presses_once_the_user_confirms(
+    site_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],
+    server: str,  # noqa: F811
+) -> None:
+    app, client, _ = site_app
+    await turn_on(client, server)
+    await open_form(client, server)
+    view = (await client.get("/api/browser/page")).json()
+    submit = next(a for a in view["actions"] if a["name"] == "Submit application")
+    assert submit["final"] and "asks you first" in submit["blocked"]
+    body = {"fingerprint": view["fingerprint"], "action_id": submit["id"], "name": submit["name"]}
+    pressed = await client.post("/api/browser/press", json={**body, "confirmed": True})
+    assert pressed.status_code == 200, pressed.text
+    assert await app.state.browser.page.title() == "submitted"
+    log = (await client.get("/api/activity")).json()["items"]
+    assert (log[0]["tool"], log[0]["summary"], log[0]["detail"]) == (
+        "press",
+        "Submit application",
+        "You confirmed it first.",
+    )
+
+
+async def test_the_user_signs_in_through_the_live_view_and_nothing_keeps_it(
+    site_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],
+    server: str,  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    app, client, _ = site_app
+    await turn_on(client, server)
+    await open_form(client, server)
+    await client.post("/api/browser/open", json={"url": server + "/signin.html"})
+    page = app.state.browser.page
+    secret = "violet-trellis-8841"
+
+    async def middle(selector: str) -> dict[str, float]:
+        box = await page.locator(selector).bounding_box()
+        return {"x": box["x"] + box["width"] / 2, "y": box["y"] + box["height"] / 2}
+
+    early = await client.post("/api/browser/type", json={"text": "x"})
+    assert early.json() == {
+        "done": False,
+        "confirm": "",
+        "pressed": "",
+        "note": "Tap a field on the page first.",
+        "focus": None,
+    }
+    tapped = (await client.post("/api/browser/tap", json=await middle("#pass"))).json()
+    assert tapped["focus"] == {"label": "Password", "secret": True, "send": "Sign in"}
+    typed = await client.post("/api/browser/type", json={"text": secret})
+    assert typed.status_code == 200 and secret not in typed.text
+    assert await page.input_value("#pass") == secret
+    asked = (await client.post("/api/browser/tap", json=await middle("#send"))).json()
+    assert asked["done"] is False and asked["confirm"] == "Send message"
+    sent = await client.post(
+        "/api/browser/tap", json={**(await middle("#send")), "confirm": "Send message"}
+    )
+    assert sent.json()["pressed"] == "Send message"
+    bad = await client.post("/api/browser/key", json={"key": "Meta"})
+    assert bad.status_code == 422
+    scrolled = await client.post("/api/browser/scroll", json={"x": 50, "y": 50, "dy": 400})
+    assert scrolled.json()["done"]
+    log = (await client.get("/api/activity")).json()["items"]
+    assert [(i["tool"], i["summary"], i["detail"]) for i in log[:1]] == [
+        ("tap", "Send message", "You confirmed it first.")
+    ]
+    assert all(i["tool"] != "type" for i in log)
+    for path in tmp_path.rglob("*"):  # The database, its journal, logs: nowhere on disk.
+        if path.is_file() and "browser" not in path.parts:
+            assert secret.encode() not in path.read_bytes(), path
+
+
+async def test_the_live_view_needs_an_open_browser(
+    site_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],
+    server: str,  # noqa: F811
+) -> None:
+    _, client, _ = site_app
+    await turn_on(client, server)
+    closed = await client.get("/api/browser/live?width=400&height=600")
+    assert closed.status_code == 409 and closed.json()["error"]["code"] == "browser_not_running"
+    tap = await client.post("/api/browser/tap", json={"x": 1, "y": 1})
+    assert tap.status_code == 409
+
+
 async def test_reading_a_page_closes_the_web_for_that_answer(
     site_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],
     server: str,  # noqa: F811

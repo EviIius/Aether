@@ -1,13 +1,17 @@
 """Aether's browser, driven by the user's taps (P4.1). See docs/next/website-forms/DESIGN.md.
 
 Every route here is something the user did in the app: open a listed site, go back, reload,
-press a button or link they tapped, type the values they approved. No agent run, routine
-or connected app can reach these; the model only has `page_fields` and `fill_page`.
+press a button or link they tapped, type the values they approved, and, in the live view,
+tap, scroll and type on the page themselves. No agent run, routine or connected app can
+reach these; the model only has `open_page`, `page_fields` and `fill_page`. What the user
+types in the live view is passed to the page and forgotten: never stored, logged or shown
+to a model.
 """
 
 from __future__ import annotations
 
 import asyncio
+import json
 from collections.abc import AsyncIterator
 from time import monotonic
 from typing import Any
@@ -22,10 +26,16 @@ from ..db import activity, settings
 from ..db.core import Store
 from ..errors import AppError
 from ..schemas import (
+    BrowserFocus,
+    BrowserInput,
+    BrowserKey,
     BrowserOpen,
     BrowserPress,
+    BrowserScroll,
     BrowserSite,
     BrowserState,
+    BrowserTap,
+    BrowserText,
     PageAction,
     PageDraft,
     PageSensitive,
@@ -95,7 +105,14 @@ def view(read: PageRead) -> PageView:
             if f.sensitive
         ],
         actions=[
-            PageAction(id=a.id, kind=a.kind, name=a.name, host=a.host, blocked=a.blocked)  # type: ignore[arg-type]
+            PageAction(
+                id=a.id,
+                kind=a.kind,  # type: ignore[arg-type]
+                name=a.name,
+                host=a.host,
+                blocked=a.blocked,
+                final=a.final,
+            )
             for a in read.actions
         ],
         frames=len(read.frames),
@@ -167,7 +184,9 @@ async def press(body: BrowserPress, request: Request) -> PageView | None:
     started = monotonic()
     store = request.app.state.store
     try:
-        read = await browser(request).press(body.fingerprint, body.action_id, body.name)
+        read = await browser(request).press(
+            body.fingerprint, body.action_id, body.name, body.confirmed
+        )
     except AppError as exc:
         await activity.record_browser(
             store,
@@ -179,9 +198,96 @@ async def press(body: BrowserPress, request: Request) -> PageView | None:
         )
         raise
     await activity.record_browser(
-        store, "press", body.name, "done", None, (monotonic() - started) * 1000
+        store,
+        "press",
+        body.name,
+        "done",
+        "You confirmed it first." if body.confirmed else None,
+        (monotonic() - started) * 1000,
     )
     return view(read) if read else None
+
+
+def answer(result: dict[str, Any]) -> BrowserInput:
+    focus = result.get("focus")
+    return BrowserInput(
+        done=bool(result.get("done")),
+        confirm=str(result.get("confirm") or ""),
+        pressed=str(result.get("pressed") or ""),
+        note=str(result.get("note") or ""),
+        focus=BrowserFocus(**focus) if focus else None,
+    )
+
+
+async def pressed(request: Request, result: dict[str, Any], started: float) -> None:
+    """A tap or Enter that pressed a button or link goes in Activity, by the button's name.
+    Taps elsewhere, scrolling and typing don't."""
+    if result.get("pressed"):
+        await activity.record_browser(
+            request.app.state.store,
+            "tap",
+            str(result["pressed"]),
+            "done",
+            "You confirmed it first." if result.get("confirmed") else None,
+            (monotonic() - started) * 1000,
+        )
+
+
+@router.get("/live")
+async def live(
+    request: Request,
+    width: int = Query(default=1280, ge=1, le=10_000),
+    height: int = Query(default=900, ge=1, le=10_000),
+) -> EventSourceResponse:
+    """The page as it changes, as pictures, while the app shows the live view. The page is
+    laid out for the app's box (width × height, clamped). Pictures go only to the app and
+    are kept in memory only."""
+    found = browser(request)
+    found.require()
+    if not await found.sites_now():
+        raise AppError("browser_off", "Turn on Websites in Settings and list a site first.", 409)
+
+    async def stream() -> AsyncIterator[dict[str, str]]:
+        async for frame in found.live(width, height):
+            if await request.is_disconnected():
+                break
+            if frame is None:
+                yield {"event": "browser.idle", "data": "{}"}
+                continue
+            yield {"event": "browser.frame", "data": json.dumps(frame)}
+
+    return EventSourceResponse(
+        stream(), ping=15, headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"}
+    )
+
+
+@router.post("/tap")
+async def tap(body: BrowserTap, request: Request) -> BrowserInput:
+    """The user tapped the live view. A button that finishes something comes back as
+    `confirm` with its name; pressing it takes a second tap with that name."""
+    started = monotonic()
+    result = await browser(request).tap(body.x, body.y, body.confirm)
+    await pressed(request, result, started)
+    return answer(result)
+
+
+@router.post("/scroll")
+async def scroll(body: BrowserScroll, request: Request) -> BrowserInput:
+    return answer(await browser(request).scroll(body.x, body.y, body.dy))
+
+
+@router.post("/type")
+async def type_text(body: BrowserText, request: Request) -> BrowserInput:
+    """What the user typed in the live view, into the field that has the keyboard."""
+    return answer(await browser(request).type_text(body.text))
+
+
+@router.post("/key")
+async def key(body: BrowserKey, request: Request) -> BrowserInput:
+    started = monotonic()
+    result = await browser(request).key(body.key, body.confirm)
+    await pressed(request, result, started)
+    return answer(result)
 
 
 @router.get("/drafts")

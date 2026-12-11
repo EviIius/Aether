@@ -5,6 +5,8 @@ Skipped where Playwright's Chromium isn't installed (`uv run playwright install 
 
 from __future__ import annotations
 
+import asyncio
+import logging
 import threading
 from collections.abc import AsyncIterator, Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -99,7 +101,7 @@ async def test_a_page_reads_as_fields_and_actions(browser: Browser) -> None:
     assert password.sensitive == "a password field" and password.value == ""  # Never read back.
     actions = {a.name: a for a in read.actions}
     assert actions["Continue"].blocked is None and actions["Help with plots"].blocked is None
-    assert "press it yourself" in str(actions["Submit application"].blocked)
+    assert "Aether asks you first" in str(actions["Submit application"].blocked)
     assert "isn't on your list" in str(actions["Partner site"].blocked)
     assert actions["Email the office"].blocked
     assert any(a.blocked == "it has no name Aether can read" for a in read.actions)
@@ -152,14 +154,22 @@ async def test_a_changed_page_stops_typing_and_pressing(browser: Browser) -> Non
     assert await page.title() == "Garden plot application"
 
 
-async def test_jake_can_press_continue_but_never_submit(browser: Browser) -> None:
+async def test_jake_can_press_continue_and_submit_only_once_he_confirms(browser: Browser) -> None:
     read = await browser.read()
     submit = next(a for a in read.actions if a.name == "Submit application")
+    assert submit.final and submit.blocked
     with pytest.raises(AppError) as refused:
         await browser.press(read.fingerprint, submit.id, submit.name)
     assert refused.value.code == "press_refused"
     page = browser.page
     assert page is not None and await page.title() == "Garden plot application"
+    unnamed = next(a for a in read.actions if not a.name)
+    assert unnamed.blocked and not unnamed.final
+    with pytest.raises(AppError):  # Confirming can't press a button with no name.
+        await browser.press(read.fingerprint, unnamed.id, unnamed.name, confirmed=True)
+    await browser.press(read.fingerprint, submit.id, submit.name, confirmed=True)
+    assert await page.title() == "submitted"
+    await page.evaluate("document.title = 'Garden plot application'")
     go = next(a for a in read.actions if a.name == "Continue")
     stay = await browser.press(read.fingerprint, go.id, go.name)
     assert stay is not None and stay.title == "Garden plot application"
@@ -272,7 +282,11 @@ def test_sensitive_fields(words: str, kind: str, secret: bool) -> None:
         ("Pay now", False),
         ("E-file my return", False),
         ("I agree", False),
-        ("Sign in", False),
+        ("Sign in", True),
+        ("Log in", True),
+        ("Sign", False),
+        ("Sign up", False),
+        ("Sign in and pay", False),
         ("Delete", False),
         ("Place order", False),
         ("", False),
@@ -280,6 +294,14 @@ def test_sensitive_fields(words: str, kind: str, secret: bool) -> None:
 )
 def test_final_buttons(name: str, allowed: bool) -> None:
     assert (rules.final(name) is None) is allowed
+
+
+def test_addresses_hide_secret_looking_values() -> None:
+    assert sites.shown("https://a.example.org/p?user=avery&pass=x1&next=/home") == (
+        "https://a.example.org/p?user=avery&pass=hidden&next=%2Fhome"
+    )
+    assert sites.shown("https://a.example.org/p?q=plots") == "https://a.example.org/p?q=plots"
+    assert "abc" not in sites.shown("https://a.example.org/cb?code=abc&state=1")
 
 
 def test_secret_values() -> None:
@@ -363,3 +385,108 @@ async def test_a_form_drawn_with_aria_widgets_reads_and_fills(
     again = await browser.read()  # Reading what was typed back: the page shows it.
     assert again.field(2) is not None and again.field(2).value == "Large"  # type: ignore[union-attr]
     assert again.field(5) is not None and again.field(5).value == "Saturday"  # type: ignore[union-attr]
+
+
+async def middle(browser: Browser, selector: str) -> tuple[float, float]:
+    page = browser.page
+    assert page is not None
+    box = await page.locator(selector).bounding_box()
+    assert box is not None
+    return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+
+async def test_the_live_view_follows_the_page_and_lets_go(browser: Browser, server: str) -> None:
+    await browser.open(server + "/signin.html")
+    frames = browser.live(400, 640)
+    first = await asyncio.wait_for(anext(frames), 10)
+    assert first is not None and first["data"] and (first["width"], first["height"]) == (400, 640)
+    page = browser.page
+    assert page is not None and page.viewport_size == {"width": 400, "height": 640}
+    await page.evaluate("document.body.style.background = 'rgb(200, 230, 200)'")
+    second = await asyncio.wait_for(anext(frames), 10)
+    assert second is not None and second["data"] != first["data"]
+    await frames.aclose()
+    assert browser.cast is None and browser.frame == ""  # Nothing kept once nobody watches.
+    assert page.viewport_size == {"width": 1280, "height": 900}
+
+
+async def test_jake_types_his_own_sign_in_and_nothing_keeps_it(
+    browser: Browser, server: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    await browser.open(server + "/signin.html")
+    assert (await browser.type_text("early"))["done"] is False  # No field has the keyboard.
+    x, y = await middle(browser, "#user")
+    tapped = await browser.tap(x, y, "")
+    assert tapped["done"] and tapped["focus"] == {
+        "label": "Username",
+        "secret": False,
+        "send": "Sign in",
+    }
+    assert (await browser.type_text("avery"))["focus"]["label"] == "Username"
+    moved = await browser.key("Tab", "")
+    assert moved["focus"] == {"label": "Password", "secret": True, "send": "Sign in"}
+    await browser.type_text("correct horse 42")
+    page = browser.page
+    assert page is not None
+    assert await page.input_value("#user") == "avery"
+    assert await page.input_value("#pass") == "correct horse 42"
+    read = await browser.read()  # What the model would see: the password is blanked.
+    assert by_label(read, "Password").value == "" and by_label(read, "Password").sensitive
+    signed = await browser.key("Enter", "")  # Signing in finishes nothing: no confirm.
+    assert signed["done"] and signed["pressed"] == "Enter (Sign in)"
+    assert (await page.title()) == "Step 2"
+    kept = " ".join(r.getMessage() for r in caplog.records) + repr(browser.events)  # type: ignore[attr-defined]
+    assert "correct horse" not in kept and "hidden" in kept  # The page put it in its address.
+    assert "correct" not in browser.state()["url"] and "user=avery" in browser.state()["url"]
+    assert "correct" not in (await browser.read()).url
+    with pytest.raises(AppError) as bad:
+        await browser.key("F12", "")
+    assert bad.value.code == "bad_key"
+
+
+async def test_a_tap_on_a_final_button_waits_for_his_yes(browser: Browser, server: str) -> None:
+    await browser.open(server + "/signin.html")
+    page = browser.page
+    assert page is not None
+    x, y = await middle(browser, "#send")
+    asked = await browser.tap(x, y, "")
+    assert asked == {"done": False, "confirm": "Send message"}
+    assert await page.title() == "Garden co-op sign in"
+    assert (await browser.tap(x, y, "Something else"))["confirm"] == "Send message"
+    sent = await browser.tap(x, y, "Send message")
+    assert sent["done"] and sent["pressed"] == "Send message" and sent["confirmed"]
+    assert await page.title() == "sent"
+    x, y = await middle(browser, "#pay")  # A div that acts as a button asks too.
+    assert (await browser.tap(x, y, ""))["confirm"] == "Pay now"
+    assert await page.title() == "sent"
+    assert (await browser.tap(x, y, "Pay now"))["done"] and await page.title() == "paid"
+    x, y = await middle(browser, "#plain")  # Plain text isn't a button.
+    plain = await browser.tap(x, y, "")
+    assert plain["done"] and plain["pressed"] == "" and plain["focus"] is None
+
+
+async def test_enter_asks_when_it_would_send_a_form(browser: Browser, server: str) -> None:
+    await browser.open(server + "/signin.html")
+    page = browser.page
+    assert page is not None
+    await browser.tap(*await middle(browser, "#message"), "")
+    await browser.type_text("Hello")
+    asked = await browser.key("Enter", "")
+    assert asked == {"done": False, "confirm": "Send message"}
+    assert await page.title() == "Garden co-op sign in"
+    assert (await browser.key("Enter", "Send message"))["confirmed"]
+    assert await page.title() == "sent"
+    await browser.tap(*await middle(browser, "#q"), "")  # A form with no button at all.
+    assert (await browser.key("Enter", ""))["confirm"] == "the form"
+    await browser.key("Enter", "the form")
+    assert await page.title() == "searched"
+    await browser.key("Backspace", "")  # Other keys go straight through.
+
+
+async def test_a_swipe_scrolls_the_page(browser: Browser, server: str) -> None:
+    await browser.open(server + "/signin.html")
+    page = browser.page
+    assert page is not None
+    await browser.scroll(100, 100, 600)
+    await page.wait_for_function("window.scrollY > 0")

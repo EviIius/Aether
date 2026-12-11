@@ -46,18 +46,19 @@ test("Jake lists a site, the model drafts the page, and only his taps type and p
   const sheet = page.getByRole("dialog", { name: "Aether's browser" });
   await expect(sheet).toBeVisible();
   await expect(
-    sheet.getByRole("img", { name: /The page as it looks now/ }),
+    sheet.getByRole("img", { name: /The page, live/ }),
   ).toBeVisible();
   const buttons = sheet.getByRole("region", { name: "Buttons on this page" });
   await expect(buttons.getByRole("button", { name: "Continue" })).toBeVisible();
-  await expect(buttons).toContainText(
-    '"Submit" finishes something: press it yourself at the Mac',
-  );
-  await expect(
-    buttons.getByRole("button", { name: "Submit application" }),
-  ).toHaveCount(0);
+  await buttons.getByRole("button", { name: "Submit application" }).click();
+  const ask = page.getByRole("alertdialog", {
+    name: "Press “Submit application”?",
+  });
+  await expect(ask).toBeVisible();
+  await ask.getByRole("button", { name: "Don't press" }).click();
+  await expect(ask).toBeHidden();
   await expect(sheet).toContainText(
-    "Type these yourself at the Mac: Social Security number, Password.",
+    "Type these yourself: Social Security number, Password.",
   );
   await page.keyboard.press("Escape");
 
@@ -85,7 +86,7 @@ test("Jake lists a site, the model drafts the page, and only his taps type and p
   await expect(card).toBeVisible();
   await expect(card).toContainText("you press the page's buttons yourself");
   await expect(card).toContainText(
-    "Type these yourself at the Mac: Social Security number, Password.",
+    "Type these yourself in Aether's browser: Social Security number, Password.",
   );
   await expect(card.getByLabel("Full name", { exact: true })).toHaveValue(
     "Avery Stone",
@@ -112,9 +113,7 @@ test("Jake lists a site, the model drafts the page, and only his taps type and p
     .getByRole("button", { name: "Continue" })
     .click();
   await expect(sheet).toContainText("127.0.0.1/pages/step2.html");
-  await expect(sheet).toContainText(
-    "Type these yourself at the Mac: Card number.",
-  );
+  await expect(sheet).toContainText("Type these yourself: Card number.");
 
   const log = await (await request.get("/api/activity")).json();
   const mine = log.items.filter(
@@ -124,6 +123,82 @@ test("Jake lists a site, the model drafts the page, and only his taps type and p
     "press",
     "type_into_page",
   ]);
+});
+
+test("Jake signs in and sends from the live view, and his password goes nowhere else", async ({
+  page,
+  browser,
+  request,
+}) => {
+  const start = "http://127.0.0.1:18080/pages/signin.html";
+  const secret = "violet-trellis-8841";
+  await request.patch("/api/settings", {
+    data: {
+      "browser.enabled": true,
+      "browser.sites": [{ host: "127.0.0.1", start }],
+    },
+  });
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await settings.getByRole("button", { name: "Websites", exact: true }).click();
+  await settings.getByRole("button", { name: "Open 127.0.0.1" }).click();
+  const sheet = page.getByRole("dialog", { name: "Aether's browser" });
+  const live = sheet.locator('[data-slot="browser-live"][data-live="yes"]');
+  await expect(live).toBeVisible();
+
+  // Where the fields are: the same page laid out in a window of the live view's size.
+  const width = Number(await live.getAttribute("data-width"));
+  const height = Number(await live.getAttribute("data-height"));
+  const twin = await browser.newPage({ viewport: { width, height } });
+  await twin.goto(start);
+  const middle = async (selector: string) => {
+    const box = (await twin.locator(selector).boundingBox())!;
+    const rect = (await live.boundingBox())!;
+    return {
+      x: rect.x + ((box.x + box.width / 2) * rect.width) / width,
+      y: rect.y + ((box.y + box.height / 2) * rect.width) / width,
+    };
+  };
+  const tap = async (selector: string) => {
+    const at = await middle(selector);
+    await page.mouse.click(at.x, at.y);
+  };
+
+  await tap("#user");
+  await expect(sheet).toContainText("Typing into Username");
+  const field = sheet.locator("#browser-type");
+  await field.fill("avery");
+  await sheet.getByRole("button", { name: "Type", exact: true }).click();
+  await expect(field).toHaveValue("");
+  await sheet.getByRole("button", { name: "Next field" }).click();
+  await expect(sheet).toContainText(
+    "Typing into Password · hidden, never saved or shown to a model",
+  );
+  await expect(field).toHaveAttribute("type", "password");
+  await field.fill(secret);
+  await field.press("Enter");
+  await expect(field).toHaveValue("");
+
+  await tap("#send");
+  const ask = page.getByRole("alertdialog", { name: "Press “Send message”?" });
+  await expect(ask).toBeVisible();
+  await ask.getByRole("button", { name: "Press Send message" }).click();
+  await expect(
+    sheet.getByRole("img", { name: /The page, live: sent/ }),
+  ).toBeVisible();
+  await twin.close();
+
+  const log = await (await request.get("/api/activity")).json();
+  expect(JSON.stringify(log)).not.toContain(secret);
+  expect(log.items[0]).toMatchObject({
+    tool: "tap",
+    summary: "Send message",
+    detail: "You confirmed it first.",
+    client: "Aether's browser",
+  });
+  await expect(page.locator("body")).not.toContainText(secret);
 });
 
 for (const width of [390, 1280])

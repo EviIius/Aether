@@ -1119,6 +1119,21 @@ html[data-theme-reveal="circle"]::view-transition-new(root) {
   animation: small-pop var(--dur-fast) var(--ease-pop);
 }
 
+/* Where a tap landed on the live page (the ring is removed after 400 ms). */
+[data-slot="browser-tap"] {
+  animation: browser-tap var(--dur-med) var(--ease) forwards;
+}
+@keyframes browser-tap {
+  from {
+    opacity: 0.9;
+    transform: scale(0.5);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.4);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

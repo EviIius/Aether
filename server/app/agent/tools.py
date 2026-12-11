@@ -1065,7 +1065,9 @@ async def fill_page(agent: AgentRun, args: FillPageArgs) -> Outcome:
     )
     if secret:
         text += (
-            " Fields for them to type at the Mac: " + ", ".join(s.label for s in secret[:10]) + "."
+            " Fields for them to type themselves in Aether's browser: "
+            + ", ".join(s.label for s in secret[:10])
+            + "."
         )
     flagged = [f for f in draft.fields if f.check]
     if flagged:

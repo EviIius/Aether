@@ -121,20 +121,28 @@ const page: PageView = {
     },
   ],
   actions: [
-    { id: "a1", kind: "button", name: "Continue", host: "" },
-    { id: "a2", kind: "button", name: "Save and come back later", host: "" },
+    { id: "a1", kind: "button", name: "Continue", host: "", final: false },
+    {
+      id: "a2",
+      kind: "button",
+      name: "Save and come back later",
+      host: "",
+      final: false,
+    },
     {
       id: "a3",
       kind: "button",
       name: "Submit application",
       host: "",
-      blocked: '"Submit" finishes something: press it yourself at the Mac',
+      blocked: '"Submit" finishes something: Aether asks you first',
+      final: true,
     },
     {
       id: "a4",
       kind: "link",
       name: "Help with plots",
       host: "plots.example.org",
+      final: false,
     },
     {
       id: "a5",
@@ -142,16 +150,21 @@ const page: PageView = {
       name: "Partner site",
       host: "partner.example.net",
       blocked: "it goes to partner.example.net, which isn't on your list",
+      final: false,
     },
   ],
 };
 
 // A plain invented page, drawn here so the preview needs no server.
-const picture =
-  "data:image/svg+xml;utf8," +
-  encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 900"><rect width="1280" height="900" fill="#fafaf7"/><text x="80" y="120" font-family="sans-serif" font-size="44" fill="#222">Garden plot application</text><text x="80" y="200" font-family="sans-serif" font-size="26" fill="#555">About you</text><rect x="80" y="230" width="520" height="56" rx="8" fill="#fff" stroke="#ccc"/><rect x="80" y="320" width="520" height="56" rx="8" fill="#fff" stroke="#ccc"/><rect x="80" y="760" width="200" height="64" rx="10" fill="#2a5bd7"/><text x="122" y="802" font-family="sans-serif" font-size="26" fill="#fff">Continue</text></svg>`,
-  );
+const picture = {
+  width: 1280,
+  height: 900,
+  src:
+    "data:image/svg+xml;utf8," +
+    encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 900"><rect width="1280" height="900" fill="#fafaf7"/><text x="80" y="120" font-family="sans-serif" font-size="44" fill="#222">Garden plot application</text><text x="80" y="200" font-family="sans-serif" font-size="26" fill="#555">About you</text><rect x="80" y="230" width="520" height="56" rx="8" fill="#fff" stroke="#ccc"/><rect x="80" y="320" width="520" height="56" rx="8" fill="#fff" stroke="#ccc"/><rect x="80" y="760" width="200" height="64" rx="10" fill="#2a5bd7"/><text x="122" y="802" font-family="sans-serif" font-size="26" fill="#fff">Continue</text></svg>`,
+    ),
+};
 
 export function WebsitesPreview() {
   const card = (title: string, body: React.ReactNode) => (
@@ -206,8 +219,19 @@ export function WebsitesPreview() {
         <BrowserBody preview={{ state: closed }} />,
       )}
       {card(
-        "Browser sheet · a page, a blocked sign-in host and a notice",
+        "Browser sheet · live page, a blocked sign-in host and a notice",
         <BrowserBody preview={{ state: open, page, picture }} />,
+      )}
+      {card(
+        "Browser sheet · typing into a password field",
+        <BrowserBody
+          preview={{
+            state: { ...open, blocked: "", notice: "" },
+            page: { ...page, actions: [] },
+            picture,
+            focus: { label: "Password", secret: true, send: "Sign in" },
+          }}
+        />,
       )}
       {card(
         "Settings › Websites · on, two sites",

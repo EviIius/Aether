@@ -1638,20 +1638,73 @@ nav[aria-label="Workspace"] a[aria-current="page"] {
   height: 15px;
   margin-top: 1px;
 }
-.browser-picture {
-  margin: 0;
+.browser-live {
+  position: relative;
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--surface-2);
-  aspect-ratio: 1280 / 900;
+  /* The page takes the finger: swipes scroll it, not the sheet. */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  cursor: pointer;
 }
-.browser-picture img {
+.browser-live img {
   display: block;
   width: 100%;
-  height: 100%;
+  height: auto;
+  min-height: 120px;
+  pointer-events: none;
+}
+.browser-live[data-live="no"] img {
+  aspect-ratio: 1280 / 900;
   object-fit: cover;
   object-position: top;
+}
+.browser-tap {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  border: 2px solid var(--brand);
+  border-radius: 50%;
+  opacity: 0.6;
+  pointer-events: none;
+}
+.browser-live-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 18px;
+}
+.browser-type {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: grid;
+  gap: 6px;
+  padding: 6px 0 8px;
+}
+.browser-type-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--text-2);
+}
+.browser-type-label svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
 }
 .browser-actions {
   display: flex;

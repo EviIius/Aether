@@ -1,9 +1,10 @@
 """What Aether may never type or press on a website, decided in code.
 
 Sensitive fields (passwords, one-time codes, full SSNs, bank and card numbers) are for Jake
-to type at the Mac: they are never drafted, typed, logged or shown back. Buttons whose names
-say they finish something (submit, pay, file, sign, agree, delete…) can't be pressed from
-Aether even when he taps them; he presses those himself.
+to type himself, at the Mac or through the live view: the model never drafts them, Aether
+never fills them from a draft, and they are never logged or shown back. Buttons whose names
+say they finish something (submit, pay, file, sign, agree, delete…) are pressed only after
+he confirms, whether he taps them in the live view or in the page's list.
 """
 
 from __future__ import annotations
@@ -68,11 +69,22 @@ def sensitive(kind: str, input_type: str, autocomplete: str, words: str) -> str 
     return None
 
 
+# Signing in finishes nothing; "Sign" alone (a document) and "Sign up" still ask.
+SIGN_IN = re.compile(r"^\s*(sign|log)\s*(in|on)\b", re.I)
+
+
+def finishes(name: str) -> str | None:
+    """The word in a button's name that says it finishes something (submit, pay…), or None."""
+    found = FINAL.search(SIGN_IN.sub("", name, count=1))
+    return found.group(0) if found else None
+
+
 def final(name: str) -> str | None:
-    """Why a button or link can't be pressed from Aether, or None."""
+    """Why a button or link isn't pressed from the page's list without more, or None. A
+    button that finishes something needs the user's confirmation; the model never presses."""
     if not name.strip():
         return "it has no name Aether can read"
-    found = FINAL.search(name)
-    if found:
-        return f'"{found.group(0)}" finishes something: press it yourself at the Mac'
+    word = finishes(name)
+    if word:
+        return f'"{word}" finishes something: Aether asks you first'
     return None
