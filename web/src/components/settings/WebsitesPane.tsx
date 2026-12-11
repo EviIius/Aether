@@ -31,13 +31,17 @@ export function siteFor(address: string, everySubdomain: boolean) {
 export function WebsitesPane({
   enabled,
   sites,
+  showWindow,
   onEnabledChange,
   onSitesChange,
+  onShowWindowChange,
 }: {
   enabled: boolean;
   sites: BrowserSite[];
+  showWindow: boolean;
   onEnabledChange: (value: boolean) => void;
   onSitesChange: (sites: BrowserSite[]) => Promise<boolean>;
+  onShowWindowChange: (value: boolean) => void;
 }) {
   const [address, setAddress] = useState("");
   const [wide, setWide] = useState(false);
@@ -68,10 +72,10 @@ export function WebsitesPane({
   return (
     <div className="space-y-6">
       <p className="text-sm text-fg-2">
-        Aether can fill in forms on websites you list, in its own browser on
-        your Mac (not your everyday Chrome). It reads a page's fields, drafts
-        values with their sources, and types only what you approve. You press
-        every button yourself.
+        Aether can fill in forms on websites you list, in its own browser
+        (running on your Mac, not your everyday Chrome; you see it here). It
+        reads a page's fields, drafts values with their sources, and types only
+        what you approve. You press every button yourself.
       </p>
       <label className="flex min-h-11 items-start gap-3 text-sm">
         <Switch
@@ -83,6 +87,22 @@ export function WebsitesPane({
           Let Aether fill forms on these sites
           <small className="block text-xs text-fg-3">
             Off: the browser doesn't open, and the model can't read pages.
+          </small>
+        </span>
+      </label>
+      <label className="flex min-h-11 items-start gap-3 text-sm">
+        <Switch
+          className="mt-1"
+          checked={showWindow}
+          disabled={!enabled}
+          onCheckedChange={onShowWindowChange}
+        />
+        <span>
+          Also show the browser in a window on the Mac
+          <small className="block text-xs text-fg-3">
+            Off: you see and use it here in Aether (Show the page), from any
+            device. On: it also opens as “Google Chrome for Testing” on the Mac,
+            for a site that won't sign you in without a window.
           </small>
         </span>
       </label>

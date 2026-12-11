@@ -49,7 +49,13 @@ import {
   searchTrouble,
 } from "@/lib/search-status";
 import { Textarea } from "@/components/ui/textarea";
-import { api, type Bootstrap, type BrowserSite, type Model } from "@/lib/api";
+import {
+  api,
+  type Bootstrap,
+  type BrowserSite,
+  type BrowserState,
+  type Model,
+} from "@/lib/api";
 import type { components } from "@/lib/api-types";
 import { Loading } from "@/components/ui/loading";
 
@@ -988,6 +994,25 @@ export function LiveSettingsPane({
         sites={(bootstrap?.settings["browser.sites"] as BrowserSite[]) ?? []}
         onSitesChange={(value) =>
           update("/settings", { "browser.sites": value }, "PATCH")
+        }
+        showWindow={bootstrap?.settings["browser.show_window"] === true}
+        onShowWindowChange={(value) =>
+          void (async () => {
+            if (
+              !(await update(
+                "/settings",
+                { "browser.show_window": value },
+                "PATCH",
+              ))
+            )
+              return;
+            // An open browser starts again the new way, on the same page.
+            const now = await api<BrowserState>("/browser/state").catch(
+              () => null,
+            );
+            if (now?.running && now.url)
+              await api("/browser/open", { url: now.url }).catch(() => null);
+          })()
         }
       />
     );

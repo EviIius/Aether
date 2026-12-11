@@ -401,6 +401,7 @@ async def test_the_live_view_follows_the_page_and_lets_go(browser: Browser, serv
     frames = browser.live(400, 640)
     first = await asyncio.wait_for(anext(frames), 10)
     assert first is not None and first["data"] and (first["width"], first["height"]) == (400, 640)
+    assert first["scroll"] == 0
     page = browser.page
     assert page is not None and page.viewport_size == {"width": 400, "height": 640}
     await page.evaluate("document.body.style.background = 'rgb(200, 230, 200)'")
@@ -489,8 +490,11 @@ async def test_a_swipe_scrolls_the_page(browser: Browser, server: str) -> None:
     await browser.open(server + "/signin.html")
     page = browser.page
     assert page is not None
-    await browser.scroll(100, 100, 600)
-    await page.wait_for_function("window.scrollY > 0")
+    moved = await browser.scroll(100, 100, 600)
+    assert moved["done"] and moved["scroll"] == 600 and not moved["inner"]
+    assert await page.evaluate("window.scrollY") == 600
+    back = await browser.scroll(100, 100, -10_000)  # Stops at the top.
+    assert back["scroll"] == 0
 
 
 async def test_the_profile_never_offers_to_save_a_password(
@@ -504,3 +508,23 @@ async def test_the_profile_never_offers_to_save_a_password(
     await browser.start()  # Chromium rewrites the file; the settings stay.
     prefs = json.loads((tmp_path / "profile" / "Default" / "Preferences").read_text())
     assert prefs["credentials_enable_service"] is False
+
+
+async def test_the_window_follows_the_setting_on_the_next_open(
+    browser: Browser, server: str
+) -> None:
+    first = browser.context
+    assert browser.headless and browser.state()["window"] is False
+    browser.headless = False  # As if it had started with a window before Jake turned it off.
+    await browser.open(server + "/signin.html")
+    assert browser.context is not first and browser.headless  # Started again, no window.
+    assert browser.page is not None and browser.page.url.endswith("/signin.html")
+    choice = {"window": True}
+
+    async def window() -> bool:
+        return choice["window"]
+
+    browser.forced, browser.window_now = None, window
+    assert await browser.wants_headless() is False
+    choice["window"] = False
+    assert await browser.wants_headless() is True

@@ -47,7 +47,7 @@ WAIT_SECONDS = 20
 VIEWPORT = {"width": 1280, "height": 900}
 LIVE_MIN = (320, 320)  # The live view lays the page out for the app's own box, in these
 LIVE_MAX = (1600, 1400)  # bounds, so a phone gets a site's phone layout, crisp and 1:1.
-LIVE_FPS = 6  # At most this many pictures a second reach the app; the newest wins.
+LIVE_FPS = 12  # At most this many pictures a second reach the app; the newest wins.
 KEYS = {
     "Enter",
     "Backspace",
@@ -126,10 +126,15 @@ class Browser:
         sites_now: Callable[[], Awaitable[list[sites.Site]]],
         headless: bool | None = None,
         on_change: Callable[[dict[str, Any]], None] | None = None,
+        window_now: Callable[[], Awaitable[bool]] | None = None,
     ) -> None:
         self.profile = profile
         self.sites_now = sites_now
-        self.headless = (sys.platform != "darwin") if headless is None else headless
+        # Forced one way (tests, or Linux with no screen); otherwise Jake's choice in
+        # Settings › Websites: no window (seen only in Aether) unless he turns it on.
+        self.forced = True if headless is None and sys.platform != "darwin" else headless
+        self.window_now = window_now
+        self.headless = True if self.forced is None else self.forced
         self.on_change = on_change or (lambda _event: None)
         self.lock = asyncio.Lock()
         self.playwright: Playwright | None = None
@@ -142,10 +147,11 @@ class Browser:
         self.opening = False  # Aether is opening its own window, not the page a new one.
         # The live view: the newest picture of the page, while anyone is watching.
         self.cast: CDPSession | None = None
-        self.cast_size: tuple[int, int] | None = None
+        self.cast_size: tuple[int, int, float] | None = None
         self.viewers = 0
         self.frame = ""  # Base64 JPEG, in memory only.
         self.frame_size = (0, 0)
+        self.frame_scroll = 0.0  # The page's scroll position in that picture.
         self.frame_seq = 0
         self.frame_ready = asyncio.Condition()
 
@@ -173,6 +179,7 @@ class Browser:
                 await self.close()
         from playwright.async_api import async_playwright
 
+        self.headless = await self.wants_headless()
         self.profile.mkdir(parents=True, exist_ok=True)
         os.chmod(self.profile, 0o700)
         no_saving(self.profile)
@@ -180,6 +187,10 @@ class Browser:
         self.context = await self.playwright.chromium.launch_persistent_context(
             str(self.profile),
             headless=self.headless,
+            # Jake's browser is the full Chromium with or without its window (Chrome's own
+            # headless mode), so a page behaves the same either way and the profile is
+            # shared. Tests keep the small headless shell, which makes no calls of its own.
+            channel="chromium" if self.forced is None else None,
             accept_downloads=False,
             service_workers="block",
             viewport=VIEWPORT,  # type: ignore[arg-type]
@@ -260,6 +271,7 @@ class Browser:
         url = self.page.url if self.running and self.page is not None else ""
         return {
             "running": self.running,
+            "window": self.running and not self.headless,
             "url": sites.shown(url) if url not in ("about:blank", "") else "",
             "blocked": self.blocked,
             "notice": self.notice,
@@ -319,11 +331,19 @@ class Browser:
             raise error("site_not_listed")
         return listed
 
+    async def wants_headless(self) -> bool:
+        if self.forced is not None:
+            return self.forced
+        return not (await self.window_now() if self.window_now else False)
+
     async def open(self, url: str) -> dict[str, Any]:
-        """Jake's tap: open an address on a listed site."""
+        """Jake's tap: open an address on a listed site. When he switched the Mac window on
+        or off since the browser started, it starts again that way (same profile)."""
         await self.check_site(url)
 
         async def work() -> dict[str, Any]:
+            if self.running and await self.wants_headless() != self.headless:
+                await self.close()
             page = await self.start()
             self.notice = ""
             await page.goto(url, wait_until="domcontentloaded")
@@ -523,13 +543,15 @@ class Browser:
     # The live view and the user's own input. None of this reaches the model: pictures go
     # only to the app, and what the user types is neither stored nor logged.
 
-    async def live(self, width: int, height: int) -> AsyncGenerator[dict[str, Any] | None, None]:
+    async def live(
+        self, width: int, height: int, scale: float = 2
+    ) -> AsyncGenerator[dict[str, Any] | None, None]:
         """Pictures of the page as it changes, for as long as the app watches: the newest
         each time, at most LIVE_FPS a second. None now and then while nothing changes, so
         the stream stays open. Follows a reopened window."""
         self.viewers += 1
         try:
-            await self.step(partial(self.cast_start, width, height))
+            await self.step(partial(self.cast_start, width, height, scale))
             seen, idle = 0, 0.0
             while True:
                 async with self.frame_ready:
@@ -542,7 +564,12 @@ class Browser:
                     else:
                         seen = self.frame_seq
                         width, height = self.frame_size
-                        frame = {"data": self.frame, "width": width, "height": height}
+                        frame = {
+                            "data": self.frame,
+                            "width": width,
+                            "height": height,
+                            "scroll": self.frame_scroll,
+                        }
                 if frame is not None:
                     idle = 0.0
                     yield frame
@@ -551,7 +578,7 @@ class Browser:
                 idle += 2
                 if self.cast is None and self.running:
                     try:
-                        await self.step(partial(self.cast_start, width, height))
+                        await self.step(partial(self.cast_start, width, height, scale))
                     except AppError:
                         pass
                 if idle >= 14:
@@ -577,7 +604,7 @@ class Browser:
     def newer(self, seen: int) -> bool:
         return self.frame_seq > seen
 
-    async def cast_start(self, width: int, height: int) -> None:
+    async def cast_start(self, width: int, height: int, scale: float = 2) -> None:
         page = self.require()
         if not await self.sites_now():
             raise error("browser_off")
@@ -585,7 +612,8 @@ class Browser:
             "width": max(LIVE_MIN[0], min(LIVE_MAX[0], int(width))),
             "height": max(LIVE_MIN[1], min(LIVE_MAX[1], int(height))),
         }
-        if self.cast is not None and self.cast_size == (size["width"], size["height"]):
+        scale = max(1.0, min(2.0, scale))
+        if self.cast is not None and self.cast_size == (size["width"], size["height"], scale):
             if self.frame:  # A new viewer gets the newest picture at once.
                 async with self.frame_ready:
                     self.frame_seq += 1
@@ -604,12 +632,12 @@ class Browser:
             "Page.startScreencast",
             {
                 "format": "jpeg",
-                "quality": 60,
-                "maxWidth": size["width"] * 2,
-                "maxHeight": size["height"] * 2,
+                "quality": 55,
+                "maxWidth": round(size["width"] * scale),
+                "maxHeight": round(size["height"] * scale),
             },
         )
-        self.cast, self.cast_size = cast, (size["width"], size["height"])
+        self.cast, self.cast_size = cast, (size["width"], size["height"], scale)
 
     async def cast_stop(self) -> None:
         cast, self.cast, self.cast_size = self.cast, None, None
@@ -636,6 +664,7 @@ class Browser:
                 int(meta.get("deviceWidth") or 0),
                 int(meta.get("deviceHeight") or 0),
             )
+            self.frame_scroll = float(meta.get("scrollOffsetY") or 0)
             self.frame_seq += 1
             self.frame_ready.notify_all()
 
@@ -686,15 +715,15 @@ class Browser:
         return result
 
     async def scroll(self, x: float, y: float, dy: float) -> dict[str, Any]:
-        async def work() -> dict[str, Any]:
-            page = self.require()
-            await self.check_site(page.url)
-            await page.mouse.move(x, y)
-            await page.mouse.wheel(0, dy)
-            return {"done": True}
-
-        result: dict[str, Any] = await self.step(work)
-        return result
+        """Scroll at once, outside the one-step-at-a-time line: a swipe shouldn't wait for
+        a page read. Returns the page's scroll position for the live view to line up."""
+        page = self.require()
+        await self.check_site(page.url)
+        try:
+            moved = await asyncio.wait_for(page.evaluate(page_module.SCROLL, [x, y, dy]), 5)
+        except Exception:  # noqa: BLE001 - a page mid-navigation scrolls next time.
+            return {"done": False}
+        return {"done": True, "scroll": moved.get("scroll"), "inner": bool(moved.get("inner"))}
 
     async def type_text(self, text: str) -> dict[str, Any]:
         """Type what the user wrote into the field that has the keyboard. The text is not

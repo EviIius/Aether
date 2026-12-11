@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CornerDownLeft, Delete, Keyboard, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,10 +11,15 @@ import {
   AlertDialogFooter,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import type { BrowserFocus } from "@/lib/api";
+import type { BrowserFocus, BrowserInput } from "@/lib/api";
 
-/** A picture of the page, sized for this box. */
-export type Frame = { src: string; width: number; height: number };
+/** A picture of the page, sized for this box, and where the page was scrolled in it. */
+export type Frame = {
+  src: string;
+  width: number;
+  height: number;
+  scroll?: number;
+};
 
 /** A button that finishes something, waiting for Jake's yes. */
 export type Ask = {
@@ -29,7 +34,9 @@ function clip(text: string, size = 60) {
 
 /** The page in Aether's browser, live: the server lays it out for this box and streams a
  * picture whenever it changes. A tap presses or focuses what's under the finger; a swipe
- * (or the wheel) scrolls. Pictures stay in memory; nothing here reaches a model. */
+ * (or the wheel) scrolls. Scrolling moves the picture at once and lines it up with the
+ * page when the next picture arrives, so it feels local. Pictures stay in memory; nothing
+ * here reaches a model. */
 export function LivePage({
   title,
   fallback,
@@ -43,7 +50,7 @@ export function LivePage({
   /** Only for /design: a picture instead of the live stream. */
   preview?: Frame;
   onTap: (x: number, y: number) => void;
-  onScroll: (x: number, y: number, dy: number) => Promise<unknown>;
+  onScroll: (x: number, y: number, dy: number) => Promise<BrowserInput>;
 }) {
   const holder = useRef<HTMLDivElement>(null);
   const picture = useRef<HTMLImageElement>(null);
@@ -59,15 +66,28 @@ export function LivePage({
     x: number;
     y: number;
     lastY: number;
+    lastT: number;
+    speed: number;
     moved: boolean;
     id: number;
+    touch: boolean;
   } | null>(null);
   const pending = useRef({ dy: 0, x: 0, y: 0, timer: 0, busy: false });
+  // Where the page is in the picture shown, where it's heading, and when Jake last
+  // scrolled. `inner`: the page scrolls a box of its own, so the picture can't move ahead.
+  const view = useRef({ shown: 0, want: 0, active: 0, inner: false });
+  const fling = useRef(0);
+  const shown = still || !frame ? null : frame;
+
   useEffect(() => {
     if (!ring) return;
     const timer = window.setTimeout(() => setRing(null), 400);
     return () => window.clearTimeout(timer);
   }, [ring]);
+
+  useEffect(() => {
+    view.current.inner = false; // A new page: try moving ahead again.
+  }, [title]);
 
   useEffect(() => {
     if (preview) return;
@@ -103,14 +123,18 @@ export function LivePage({
   useEffect(() => {
     if (preview || !box) return;
     let got = false;
+    const scale =
+      Math.round(Math.min(2, Math.max(1, window.devicePixelRatio || 1)) * 4) /
+      4;
     const source = new EventSource(
-      `/api/browser/live?width=${box.width}&height=${box.height}`,
+      `/api/browser/live?width=${box.width}&height=${box.height}&scale=${scale}`,
     );
     source.addEventListener("browser.frame", (event) => {
       const data = JSON.parse((event as MessageEvent).data) as {
         data: string;
         width: number;
         height: number;
+        scroll?: number;
       };
       got = true;
       setStill(false);
@@ -118,6 +142,7 @@ export function LivePage({
         src: "data:image/jpeg;base64," + data.data,
         width: data.width || box.width,
         height: data.height || box.height,
+        scroll: data.scroll ?? 0,
       });
     });
     source.onerror = () => {
@@ -126,24 +151,38 @@ export function LivePage({
     return () => source.close();
   }, [box, preview]);
 
-  useEffect(() => {
-    // The wheel scrolls the page, not the sheet: a native listener can stop the sheet.
-    const element = holder.current;
-    if (!element) return;
-    const wheel = (event: WheelEvent) => {
-      event.preventDefault();
-      scrollBy(event.clientX, event.clientY, event.deltaY);
-    };
-    element.addEventListener("wheel", wheel, { passive: false });
-    return () => element.removeEventListener("wheel", wheel);
+  /** Move the picture by how far the page is heading beyond where the picture shows it. */
+  const place = () => {
+    const image = picture.current;
+    if (!image) return;
+    const state = view.current;
+    if (!shown || state.inner) {
+      image.style.transform = "";
+      return;
+    }
+    const shift =
+      ((state.shown - state.want) * image.clientWidth) /
+      Math.max(shown.width, 1);
+    image.style.transform =
+      Math.abs(shift) < 0.5 ? "" : `translateY(${shift.toFixed(1)}px)`;
+  };
+
+  useLayoutEffect(() => {
+    // A new picture: it shows the page where it now is. Once Jake stops scrolling, trust it.
+    const state = view.current;
+    state.shown = shown?.scroll ?? 0;
+    const wait = pending.current;
+    if (Date.now() - state.active > 700 && !wait.busy && !wait.dy)
+      state.want = state.shown;
+    place();
   });
 
-  const shown = still || !frame ? null : frame;
   const toPage = (clientX: number, clientY: number) => {
     const image = picture.current;
     const size = shown ?? { width: 1280, height: 900 };
     if (!image) return { x: 0, y: 0, scale: 1, left: 0, top: 0 };
-    const rect = image.getBoundingClientRect();
+    const rect =
+      holder.current?.getBoundingClientRect() ?? image.getBoundingClientRect();
     const scale = size.width / Math.max(rect.width, 1);
     return {
       x: Math.max(0, Math.min(size.width, (clientX - rect.left) * scale)),
@@ -160,6 +199,15 @@ export function LivePage({
     wait.dy = 0;
     wait.busy = true;
     void onScroll(Math.round(wait.x), Math.round(wait.y), dy)
+      .then((result) => {
+        const state = view.current;
+        if (result.inner) {
+          state.inner = true;
+          state.want = state.shown;
+        } else if (typeof result.scroll === "number")
+          state.want = Math.max(0, result.scroll + wait.dy);
+        place();
+      })
       .catch(() => undefined)
       .finally(() => {
         wait.busy = false;
@@ -172,15 +220,55 @@ export function LivePage({
     wait.timer = window.setTimeout(() => {
       wait.timer = 0;
       flush();
-    }, 120);
+    }, 60);
   };
   const scrollBy = (clientX: number, clientY: number, dy: number) => {
+    if (!dy) return;
     const at = toPage(clientX, clientY);
     const wait = pending.current;
+    const state = view.current;
     wait.x = at.x;
     wait.y = at.y;
     wait.dy += dy * at.scale;
+    state.active = Date.now();
+    if (!state.inner) state.want = Math.max(0, state.want + dy * at.scale);
+    place();
     schedule();
+  };
+  const scroller = useRef(scrollBy);
+  scroller.current = scrollBy;
+
+  useEffect(() => {
+    // The wheel scrolls the page, not the sheet: a native listener can stop the sheet.
+    const element = holder.current;
+    if (!element) return;
+    const wheel = (event: WheelEvent) => {
+      event.preventDefault();
+      const lines =
+        event.deltaMode === 1 ? 40 : event.deltaMode === 2 ? 800 : 1;
+      scroller.current(event.clientX, event.clientY, event.deltaY * lines);
+    };
+    element.addEventListener("wheel", wheel, { passive: false });
+    return () => element.removeEventListener("wheel", wheel);
+  }, []);
+
+  useEffect(() => () => cancelAnimationFrame(fling.current), []);
+
+  /** A flick keeps the page moving for a moment, slowing down, as a phone's own does. */
+  const coast = (clientX: number, clientY: number, speed: number) => {
+    cancelAnimationFrame(fling.current);
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    let last = performance.now();
+    let velocity = speed;
+    const step = (now: number) => {
+      const dt = Math.min(48, now - last);
+      last = now;
+      scroller.current(clientX, clientY, velocity * dt);
+      velocity *= Math.pow(0.95, dt / 16);
+      if (Math.abs(velocity) > 0.03)
+        fling.current = requestAnimationFrame(step);
+    };
+    fling.current = requestAnimationFrame(step);
   };
 
   return (
@@ -194,13 +282,17 @@ export function LivePage({
       data-vaul-no-drag
       onPointerDown={(event) => {
         if (event.button !== 0) return;
+        cancelAnimationFrame(fling.current);
         event.currentTarget.setPointerCapture?.(event.pointerId);
         press.current = {
           x: event.clientX,
           y: event.clientY,
           lastY: event.clientY,
+          lastT: performance.now(),
+          speed: 0,
           moved: false,
           id: event.pointerId,
+          touch: event.pointerType === "touch",
         };
       }}
       onPointerMove={(event) => {
@@ -212,14 +304,24 @@ export function LivePage({
         )
           down.moved = true;
         if (down.moved) {
-          scrollBy(event.clientX, event.clientY, down.lastY - event.clientY);
+          const now = performance.now();
+          const dy = down.lastY - event.clientY;
+          down.speed =
+            0.7 * (dy / Math.max(now - down.lastT, 1)) + 0.3 * down.speed;
+          down.lastT = now;
+          scrollBy(event.clientX, event.clientY, dy);
           down.lastY = event.clientY;
         }
       }}
       onPointerUp={(event) => {
         const down = press.current;
         press.current = null;
-        if (!down || down.moved || down.id !== event.pointerId) return;
+        if (!down || down.id !== event.pointerId) return;
+        if (down.moved) {
+          if (down.touch && Math.abs(down.speed) > 0.3)
+            coast(event.clientX, event.clientY, down.speed);
+          return;
+        }
         const at = toPage(event.clientX, event.clientY);
         setRing({ x: at.left, y: at.top, n: Date.now() });
         onTap(Math.round(at.x), Math.round(at.y));

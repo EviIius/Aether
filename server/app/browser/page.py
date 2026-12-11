@@ -36,6 +36,7 @@ SCRIPT = script("read.js")
 # Runs in the page: what a tap at a point would press, and the field that has the keyboard.
 POINT = script("point.js")
 FOCUS = script("focus.js")
+SCROLL = script("scroll.js")
 # Runs in the page after a press that loaded nothing: the fields still missing or wrong.
 INVALID = script("invalid.js")
 

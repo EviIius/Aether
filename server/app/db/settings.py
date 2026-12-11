@@ -38,6 +38,8 @@ DEFAULTS: dict[str, Any] = {
     "notes.terms": "",
     "browser.enabled": False,
     "browser.sites": [],
+    # Off: Aether's browser runs without a window and is seen in Aether (Show the page).
+    "browser.show_window": False,
     "web.max_sources": 6,
     "web.embedding": None,
     "library.embedding": None,
@@ -135,6 +137,7 @@ async def patch(store: Store, values: dict[str, Any]) -> None:
         "transcription.keep_audio",
         "library.requires_local",
         "browser.enabled",
+        "browser.show_window",
     ):
         if key in values and not isinstance(values[key], bool):
             raise ValueError("Expected a boolean setting")

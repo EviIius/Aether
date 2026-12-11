@@ -181,6 +181,37 @@ test("Jake signs in and sends from the live view, and his password goes nowhere 
   await field.press("Enter");
   await expect(field).toHaveValue("");
 
+  // The wheel over the page scrolls Aether's page (and the picture moves at once).
+  const rect = (await live.boundingBox())!;
+  await page.mouse.move(rect.x + 40, rect.y + 40);
+  await page.mouse.wheel(0, 300);
+  await expect
+    .poll(
+      async () =>
+        (
+          await (
+            await request.post("/api/browser/scroll", {
+              data: { x: 10, y: 10, dy: 0 },
+            })
+          ).json()
+        ).scroll,
+    )
+    .toBeGreaterThan(0);
+  await page.mouse.wheel(0, -2000);
+  await expect
+    .poll(
+      async () =>
+        (
+          await (
+            await request.post("/api/browser/scroll", {
+              data: { x: 10, y: 10, dy: 0 },
+            })
+          ).json()
+        ).scroll,
+    )
+    .toBe(0);
+  await expect(live.locator("img")).not.toHaveAttribute("style", /translateY/);
+
   await tap("#send");
   const ask = page.getByRole("alertdialog", { name: "Press “Send message”?" });
   await expect(ask).toBeVisible();

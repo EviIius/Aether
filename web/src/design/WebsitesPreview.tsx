@@ -91,6 +91,7 @@ const draft = (patch: Partial<PageDraft> = {}): PageDraft => ({
 const off: BrowserState = {
   enabled: false,
   running: false,
+  window: false,
   url: "",
   blocked: "",
   notice: "",
@@ -238,6 +239,8 @@ export function WebsitesPreview() {
         <WebsitesPane
           enabled
           sites={sites}
+          showWindow={false}
+          onShowWindowChange={() => {}}
           onEnabledChange={() => {}}
           onSitesChange={async () => true}
         />,
@@ -247,6 +250,8 @@ export function WebsitesPreview() {
         <WebsitesPane
           enabled={false}
           sites={[]}
+          showWindow={false}
+          onShowWindowChange={() => {}}
           onEnabledChange={() => {}}
           onSitesChange={async () => true}
         />,

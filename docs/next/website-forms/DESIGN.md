@@ -41,7 +41,7 @@
 
 ## Where Jake is
 
-- **At the Mac:** the browser is a normal visible Chromium window. He can type and click in it directly; the allowlist still applies to navigation. While the sheet is open somewhere, the window's page is laid out at the sheet's size.
+- **No window by default (10 Dec, Jake: "the browser in actual Aether is the primary").** The browser runs without a window (the full Chromium in its own headless mode) and is seen only in the browser sheet. *Also show the browser in a window on the Mac* in Settings › Websites brings back the window ("Google Chrome for Testing", Playwright's build of Chromium) for a site that won't sign in without one; there he can type and click directly, and the allowlist still applies. While the sheet is open somewhere, the page is laid out at the sheet's size.
 - **Anywhere (phone or computer):** the browser sheet shows the page live, the address, Back, Reload, a typing bar, and the page's buttons and links. He taps the page to press or to choose a field, swipes to scroll, and types into the bar (Type sends the text; Next field, Backspace and Enter are keys). A password field turns the bar into a hidden password box.
 
 ## Not in this checkpoint

@@ -73,7 +73,7 @@ export default function BrowserSheet() {
   const close = () => set({ browser: false });
   const title = "Aether's browser";
   const description =
-    "A separate browser on your Mac, for sites on your list. You tap and type; Aether asks before a button that sends, signs or pays.";
+    "Aether's own browser, running on your Mac, for sites on your list. You tap and type; Aether asks before a button that sends, signs or pays.";
   return phone ? (
     <Drawer open={open} onOpenChange={(value) => set({ browser: value })}>
       <DrawerContent className="max-h-[92dvh] overflow-hidden">
@@ -278,7 +278,9 @@ export function BrowserBody({
             fallback={`/api/browser/picture?v=${version}`}
             preview={preview?.picture}
             onTap={(x, y) => void input("/browser/tap", { x, y })}
-            onScroll={(x, y, dy) => api("/browser/scroll", { x, y, dy })}
+            onScroll={(x, y, dy) =>
+              api<BrowserInput>("/browser/scroll", { x, y, dy })
+            }
           />
           {view && (view.sensitive ?? []).length > 0 && (
             <p className="browser-notice">
@@ -350,10 +352,11 @@ export function BrowserBody({
             ))}
           </div>
           <p className="text-xs text-fg-3">
-            The browser opens on the Mac. Sign in there, or here once the page
-            is open: tap a field and type. What you type goes straight to the
-            page; Aether doesn't save it or show it to a model, and keeps the
-            sign-in for next time.
+            The page opens here (and in a window on the Mac only if you turned
+            that on in Settings › Websites). Sign in here once it's open: tap a
+            field and type. What you type goes straight to the page; Aether
+            doesn't save it or show it to a model, and keeps the sign-in for
+            next time.
           </p>
         </section>
       )}

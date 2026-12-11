@@ -137,6 +137,7 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
                 lambda: browser_api.listed(app.state.store),
                 headless=config.browser_headless,
                 on_change=app.state.browser_changes.publish,
+                window_now=lambda: browser_api.window(app.state.store),
             )
             app.state.runs.agent.browser = app.state.browser
             try:

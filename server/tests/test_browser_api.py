@@ -101,10 +101,14 @@ async def test_the_site_list_is_checked_when_saved(
         json={"browser.sites": [{"host": "*.gov", "start": "https://example.gov/"}]},
     )
     assert bad.status_code == 422 and "too wide" in bad.text
+    flag = await client.patch("/api/settings", json={"browser.show_window": "yes"})
+    assert flag.status_code == 422
+    assert (await client.patch("/api/settings", json={"browser.show_window": True})).is_success
     state = (await client.get("/api/browser/state")).json()
     assert state == {
         "enabled": False,
         "running": False,
+        "window": False,
         "url": "",
         "blocked": "",
         "notice": "",
@@ -284,6 +288,8 @@ async def test_the_user_signs_in_through_the_live_view_and_nothing_keeps_it(
         "pressed": "",
         "note": "Tap a field on the page first.",
         "focus": None,
+        "scroll": None,
+        "inner": False,
     }
     tapped = (await client.post("/api/browser/tap", json=await middle("#pass"))).json()
     assert tapped["focus"] == {"label": "Password", "secret": True, "send": "Sign in"}
@@ -299,7 +305,7 @@ async def test_the_user_signs_in_through_the_live_view_and_nothing_keeps_it(
     bad = await client.post("/api/browser/key", json={"key": "Meta"})
     assert bad.status_code == 422
     scrolled = await client.post("/api/browser/scroll", json={"x": 50, "y": 50, "dy": 400})
-    assert scrolled.json()["done"]
+    assert scrolled.json()["done"] and scrolled.json()["scroll"] == 400
     log = (await client.get("/api/activity")).json()["items"]
     assert [(i["tool"], i["summary"], i["detail"]) for i in log[:1]] == [
         ("tap", "Send message", "You confirmed it first.")

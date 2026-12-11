@@ -78,12 +78,18 @@ async def listed(store: Store) -> list[sites.Site]:
     return sites.parse(values["browser.sites"]) if values["browser.enabled"] else []
 
 
+async def window(store: Store) -> bool:
+    """Whether Jake wants Aether's browser in a window on the Mac too."""
+    return bool((await settings.get(store))["browser.show_window"])
+
+
 async def state(request: Request) -> BrowserState:
     values = await settings.get(request.app.state.store)
     now = browser(request).state()
     return BrowserState(
         enabled=bool(values["browser.enabled"]),
         running=now["running"],
+        window=now["window"],
         url=now["url"],
         blocked=now["blocked"],
         notice=now["notice"],
@@ -210,8 +216,11 @@ async def press(body: BrowserPress, request: Request) -> PageView | None:
 
 def answer(result: dict[str, Any]) -> BrowserInput:
     focus = result.get("focus")
+    scrolled = result.get("scroll")
     return BrowserInput(
         done=bool(result.get("done")),
+        scroll=float(scrolled) if isinstance(scrolled, (int, float)) else None,
+        inner=bool(result.get("inner")),
         confirm=str(result.get("confirm") or ""),
         pressed=str(result.get("pressed") or ""),
         note=str(result.get("note") or ""),
@@ -238,17 +247,18 @@ async def live(
     request: Request,
     width: int = Query(default=1280, ge=1, le=10_000),
     height: int = Query(default=900, ge=1, le=10_000),
+    scale: float = Query(default=2, ge=0.5, le=4),
 ) -> EventSourceResponse:
     """The page as it changes, as pictures, while the app shows the live view. The page is
-    laid out for the app's box (width × height, clamped). Pictures go only to the app and
-    are kept in memory only."""
+    laid out for the app's box (width × height, clamped) and pictured at `scale` (the
+    screen's pixel ratio, 1–2). Pictures go only to the app and are kept in memory only."""
     found = browser(request)
     found.require()
     if not await found.sites_now():
         raise AppError("browser_off", "Turn on Websites in Settings and list a site first.", 409)
 
     async def stream() -> AsyncIterator[dict[str, str]]:
-        async for frame in found.live(width, height):
+        async for frame in found.live(width, height, scale):
             if await request.is_disconnected():
                 break
             if frame is None:

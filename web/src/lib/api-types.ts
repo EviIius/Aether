@@ -1570,8 +1570,8 @@ export interface paths {
         /**
          * Live
          * @description The page as it changes, as pictures, while the app shows the live view. The page is
-         *     laid out for the app's box (width × height, clamped). Pictures go only to the app and
-         *     are kept in memory only.
+         *     laid out for the app's box (width × height, clamped) and pictured at `scale` (the
+         *     screen's pixel ratio, 1–2). Pictures go only to the app and are kept in memory only.
          */
         get: operations["live_api_browser_live_get"];
         put?: never;
@@ -2388,11 +2388,18 @@ export interface components {
         };
         /**
          * BrowserInput
-         * @description What came of a tap, a key or typing in the live view.
+         * @description What came of a tap, a key, a scroll or typing in the live view.
          */
         BrowserInput: {
             /** Done */
             done: boolean;
+            /** Scroll */
+            scroll?: number | null;
+            /**
+             * Inner
+             * @default false
+             */
+            inner: boolean;
             /**
              * Confirm
              * @default
@@ -2464,6 +2471,11 @@ export interface components {
             enabled: boolean;
             /** Running */
             running: boolean;
+            /**
+             * Window
+             * @default false
+             */
+            window: boolean;
             /**
              * Url
              * @default
@@ -7860,6 +7872,7 @@ export interface operations {
             query?: {
                 width?: number;
                 height?: number;
+                scale?: number;
             };
             header?: never;
             path?: never;

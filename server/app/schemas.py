@@ -1256,6 +1256,7 @@ class BrowserState(BaseModel):
 
     enabled: bool
     running: bool
+    window: bool = False  # Also shown in a window on the Mac (Settings › Websites).
     url: str = ""
     blocked: str = ""  # The last host a navigation was refused for.
     notice: str = ""  # A dialog cancelled, a window closed, a press that didn't move on.
@@ -1329,9 +1330,11 @@ class BrowserFocus(BaseModel):
 
 
 class BrowserInput(BaseModel):
-    """What came of a tap, a key or typing in the live view."""
+    """What came of a tap, a key, a scroll or typing in the live view."""
 
     done: bool
+    scroll: float | None = None  # After a scroll: the page's scroll position.
+    inner: bool = False  # After a scroll: a box inside the page scrolled, not the page.
     confirm: str = ""  # Not pressed: this button finishes something; ask first.
     pressed: str = ""
     note: str = ""
