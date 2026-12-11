@@ -11,15 +11,15 @@ dependencies = [
     "pydantic-settings",
     "aiosqlite",
     "python-multipart",
-    "trafilatura==2.2.0",
-    "pypdf>=6.19.0",
-    "ddgs>=9.16.0",
+    "trafilatura==2.4.0",
+    "pypdf>=7.3.0",
+    "ddgs>=9.16.1",
     "sqlite-vec==0.1.9",
     "pywebpush>=2.5.0",
     "pyobjc-framework-vision>=13.1 ; sys_platform == 'darwin'",
     "pyobjc-framework-quartz>=13.1 ; sys_platform == 'darwin'",
     "matplotlib>=3.11,<4",
-    "playwright~=1.63.0",
+    "playwright~=1.65.3",
 ]
 
 [dependency-groups]
