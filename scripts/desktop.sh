@@ -1,6 +1,7 @@
 #!/bin/sh
 # Build Aether for Mac (desktop/): Aether in its own window, with a real browser beside the
-# chat. Installs ~/Applications/Aether.app, signed for this Mac only (ad hoc).
+# chat. Installs /Applications/Aether.app (or ~/Applications when that isn't writable),
+# signed for this Mac only (ad hoc), and opens it.
 #
 #     make desktop
 #
@@ -16,8 +17,20 @@ fi
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 DESK="$ROOT/desktop"
-APP="${AETHER_APP:-$HOME/Applications/Aether.app}"
 ID="local.aether.desktop"
+# Node and npm may be among the build tools on this Mac rather than on the PATH.
+. "$ROOT/scripts/tool-env.sh"
+if ! command -v npm >/dev/null 2>&1; then
+  echo "npm isn't on this Mac's PATH. Run make setup first, then make desktop again." >&2
+  exit 1
+fi
+if [ -n "${AETHER_APP:-}" ]; then
+  APP="$AETHER_APP"
+elif [ -w /Applications ]; then
+  APP="/Applications/Aether.app"
+else
+  APP="$HOME/Applications/Aether.app"
+fi
 
 cd "$DESK"
 npm ci --no-audit --no-fund
@@ -28,7 +41,7 @@ npm run check
 STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
 BUILT="$STAGE/Aether.app"
-cp -R node_modules/electron/dist/Electron.app "$BUILT"
+ditto node_modules/electron/dist/Electron.app "$BUILT"
 RES="$BUILT/Contents/Resources"
 rm -f "$RES/default_app.asar"
 mkdir "$RES/app"
@@ -42,6 +55,12 @@ set_key() {
 set_key CFBundleName Aether
 set_key CFBundleDisplayName Aether
 set_key CFBundleIdentifier "$ID"
+# Electron's helpers (renderer, GPU, plugin) get ids under the app's, as packaged apps do.
+for helper in "$BUILT"/Contents/Frameworks/*Helper*.app; do
+  [ -d "$helper" ] || continue
+  kind=$(basename "$helper" .app | sed -n 's/.*(\(.*\))$/\1/p')
+  /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $ID.helper${kind:+.$kind}" "$helper/Contents/Info.plist"
+done
 
 # The icon, at every size the Mac asks for.
 ICONS="$STAGE/Aether.iconset"
@@ -65,5 +84,5 @@ mkdir -p "$(dirname "$APP")"
 rm -rf "$APP"
 mv "$BUILT" "$APP"
 
-echo "Built $APP"
-echo "Open it with: open \"$APP\""
+echo "Built $APP. Opening it now."
+open "$APP"

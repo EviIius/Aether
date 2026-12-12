@@ -23,7 +23,7 @@ Jake decides scope. Coding agents (Claude, Codex) build. Ask Jake before you:
 | `make e2e` | Full browser suite (before a deploy) |
 | `make eval-web` / `make eval-library` | Search and Library evals (when models, prompts or tools change) |
 | `make deploy` | Build, back up the database, install, restart, health check |
-| `make desktop` | Build Aether for Mac (`desktop/`, Electron) into `~/Applications/Aether.app`: Aether's window, with the real browser beside the chat |
+| `make desktop` | Build Aether for Mac (`desktop/`, Electron) into `/Applications/Aether.app` and opens it: Aether's window, with the real browser beside the chat |
 | `make connect-claude` | Let Claude's desktop app read transcripts through `/mcp` (`ARGS=--remove` undoes it) |
 
 ## Non-negotiables
