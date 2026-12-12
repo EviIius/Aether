@@ -37,19 +37,12 @@ import { useMediaQuery } from "@/hooks/useMediaQuery";
 import {
   api,
   type BrowserFocus,
-  type BrowserInput,
   type BrowserState,
   type PageAction,
   type PageView,
 } from "@/lib/api";
 import { useUI } from "@/stores/ui";
-import {
-  ConfirmPress,
-  LivePage,
-  TypeBar,
-  type Ask,
-  type Frame,
-} from "./LivePage";
+import { ConfirmPress, LivePage, type Ask, type Frame } from "./LivePage";
 import { NativePage } from "./NativePage";
 import { aetherApp } from "@/lib/desktop";
 
@@ -139,9 +132,6 @@ export function BrowserBody({
   const live = useBrowserState(!preview);
   const [version, setVersion] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [focus, setFocus] = useState<BrowserFocus | null>(
-    preview?.focus ?? null,
-  );
   const [ask, setAsk] = useState<Ask | null>(
     preview?.ask
       ? { name: preview.ask, how: "tap", press: async () => undefined }
@@ -185,32 +175,6 @@ export function BrowserBody({
     }
   };
 
-  /** A tap or key on the page. One that would press a button that finishes something
-   * comes back unpressed, by name; it's sent again with that name once Jake says yes. */
-  const input = (
-    path: "/browser/tap" | "/browser/key",
-    body: Record<string, unknown>,
-  ): Promise<void> =>
-    act(async () => {
-      const result = await api<BrowserInput>(path, body);
-      if (result.confirm) {
-        const name = result.confirm;
-        setAsk({
-          name,
-          how: path === "/browser/tap" ? "tap" : "key",
-          press: () => input(path, { ...body, confirm: name }),
-        });
-      }
-      if (result.note) toast(result.note);
-      if (result.done) setFocus(result.focus ?? null);
-    });
-  const typeText = (text: string) =>
-    void act(async () => {
-      const result = await api<BrowserInput>("/browser/type", { text });
-      if (result.note) toast(result.note);
-      if (result.focus) setFocus(result.focus);
-    });
-
   if (!state) return <Loading label="Checking Aether's browser…" />;
   const sites = state.sites ?? [];
   if (!state.enabled || !sites.length)
@@ -235,7 +199,9 @@ export function BrowserBody({
 
   const panel = layout === "panel";
   // In the Aether app on the Mac, the page is the app's own browser view, drawn natively.
-  const native = panel && (preview ? !!preview.native : !!aetherApp);
+  const native =
+    panel &&
+    (preview ? !!preview.native : state.mode === "desktop" && !!aetherApp);
   // Elsewhere (the phone, a browser tab), the browser needs the Mac app open.
   const appClosed = state.mode === "desktop" && !state.app && !aetherApp;
   const lists = view && (
@@ -357,12 +323,6 @@ export function BrowserBody({
         </>
       ) : showing ? (
         <>
-          <TypeBar
-            focus={focus}
-            busy={busy}
-            onType={typeText}
-            onKey={(key) => void input("/browser/key", { key })}
-          />
           <div className={panel ? "browser-body-page" : undefined}>
             <LivePage
               title={view?.title || where(state.url)}
@@ -370,10 +330,9 @@ export function BrowserBody({
               preview={preview?.picture}
               fill={panel}
               working={state.agent ?? ""}
-              onTap={(x, y) => void input("/browser/tap", { x, y })}
-              onScroll={(x, y, dy) =>
-                api<BrowserInput>("/browser/scroll", { x, y, dy })
-              }
+              previewFocus={preview?.focus}
+              onAsk={setAsk}
+              onPressed={() => setVersion((value) => value + 1)}
             />
           </div>
           {view && (view.sensitive ?? []).length > 0 && (
@@ -382,8 +341,8 @@ export function BrowserBody({
               <span>
                 Type these yourself:{" "}
                 {(view.sensitive ?? []).map((s) => s.label).join(", ")}. Tap the
-                field on the page, then type above. It goes straight to the
-                page; Aether doesn't keep it or show it to a model.
+                field on the page and type. It goes straight to the page; Aether
+                doesn't keep it or show it to a model.
               </span>
             </p>
           )}

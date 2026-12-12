@@ -1651,6 +1651,58 @@ nav[aria-label="Workspace"] a[aria-current="page"] {
   -webkit-touch-callout: none;
   cursor: pointer;
 }
+.browser-live canvas {
+  display: block;
+  max-width: none;
+  pointer-events: none;
+}
+.browser-live canvas[data-on="no"] {
+  display: none;
+}
+/* Catches the keyboard for the page: invisible, at the tap, a phone keyboard's anchor. */
+.browser-keys {
+  position: absolute;
+  width: 2px;
+  height: 1.25em;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  color: transparent;
+  background: transparent;
+  caret-color: transparent;
+  font-size: 16px;
+  pointer-events: none;
+}
+/* Under the page: which field the keyboard types into, and the keys a phone lacks. */
+.browser-focus {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 36px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.browser-focus-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.browser-focus-label svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.browser-focus[data-secret] .browser-focus-label svg {
+  color: var(--brand);
+}
+.browser-focus-keys {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
 .browser-live img {
   display: block;
   width: 100%;
@@ -1773,9 +1825,12 @@ nav[aria-label="Workspace"] a[aria-current="page"] {
   flex: 1 1 0;
   min-height: 240px;
   display: flex;
+  flex-direction: column;
 }
-.browser-body-page > .browser-live {
-  flex: 1;
+.browser-body-page > .browser-live,
+.browser-body-page > .browser-native {
+  flex: 1 1 0;
+  min-height: 0;
 }
 /* In the Aether app on the Mac: the page is the app's real browser view, laid exactly
    over this box (inside its border). A still picture stands in while it steps aside. */
@@ -1841,11 +1896,7 @@ nav[aria-label="Workspace"] a[aria-current="page"] {
   object-fit: contain;
   object-position: left top;
 }
-.browser-body[data-layout="panel"] .browser-type {
-  position: static;
-  padding: 0;
-  background: transparent;
-}
+
 .browser-body-list-trigger {
   display: flex;
   align-items: center;
@@ -1884,28 +1935,7 @@ nav[aria-label="Workspace"] a[aria-current="page"] {
   font-size: 12px;
   line-height: 18px;
 }
-.browser-type {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  display: grid;
-  gap: 6px;
-  padding: 6px 0 8px;
-}
-.browser-type-label {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  font-size: 13px;
-  line-height: 18px;
-  color: var(--text-2);
-}
-.browser-type-label svg {
-  flex: none;
-  width: 14px;
-  height: 14px;
-  margin-top: 2px;
-}
+
 .browser-actions {
   display: flex;
   flex-wrap: wrap;

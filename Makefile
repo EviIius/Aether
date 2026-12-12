@@ -43,7 +43,7 @@ eval-library:
 	. scripts/tool-env.sh; uv run --directory server python evals/library/run_eval.py $(if $(RETRIEVAL_ONLY),--retrieval-only,) $(if $(FAKE_EMBEDDING),--fake-embedding,) $(if $(MODEL),--model $(MODEL),)
 deploy:
 	./scripts/deploy.sh --apply $(DEPLOY_ARGS)
-# Build Aether for Mac (/Applications/Aether.app) and open it: Aether's window with its own browser.
+# Optional: build Aether for Mac (/Applications/Aether.app) and open it, Aether in its own window.
 desktop:
 	. scripts/tool-env.sh; ./scripts/desktop.sh
 # Let Claude's desktop app read Aether's transcripts (ARGS=--remove to undo). Run after deploy.

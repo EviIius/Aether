@@ -185,20 +185,22 @@ test("Jake signs in and sends from the live view, and his password goes nowhere 
     await page.mouse.click(at.x, at.y);
   };
 
+  // Tap a field, then type: the keys go straight to the field on the page.
+  const keys = sheet.locator('[data-slot="browser-keys"]');
   await tap("#user");
   await expect(sheet).toContainText("Typing into Username");
-  const field = sheet.locator("#browser-type");
-  await field.fill("avery");
-  await sheet.getByRole("button", { name: "Type", exact: true }).click();
-  await expect(field).toHaveValue("");
-  await sheet.getByRole("button", { name: "Next field" }).click();
+  await expect(keys).toBeFocused();
+  await page.keyboard.type("avery");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type("y");
+  await page.keyboard.press("Tab");
   await expect(sheet).toContainText(
     "Typing into Password · hidden, never saved or shown to a model",
   );
-  await expect(field).toHaveAttribute("type", "password");
-  await field.fill(secret);
-  await field.press("Enter");
-  await expect(field).toHaveValue("");
+  await expect(keys).toHaveAttribute("type", "password");
+  await page.keyboard.type(secret);
+  // The keys box never holds what was typed: one space, reset after every key.
+  await expect(keys).toHaveValue(" ");
 
   // The wheel over the page scrolls Aether's page (and the picture moves at once).
   const rect = (await live.boundingBox())!;
@@ -229,29 +231,47 @@ test("Jake signs in and sends from the live view, and his password goes nowhere 
         ).scroll,
     )
     .toBe(0);
-  await expect(live.locator("img")).not.toHaveAttribute("style", /translateY/);
+  await expect(live.locator("canvas")).not.toHaveAttribute(
+    "style",
+    /translateY/,
+  );
 
-  await tap("#send");
+  // Enter in a field whose form would send: asked first, like tapping Send.
+  await tap("#message");
+  await expect(sheet).toContainText("Typing into Message to the office");
+  await page.keyboard.type("Plot 12 needs water");
+  await page.keyboard.press("Enter");
   const ask = page.getByRole("alertdialog", { name: "Press “Send message”?" });
   await expect(ask).toBeVisible();
+  await expect(ask).toContainText("Enter presses “Send message” on this page.");
   await ask.getByRole("button", { name: "Press Send message" }).click();
   await expect(
     sheet.getByRole("img", { name: /The page, live: sent/ }),
   ).toBeVisible();
+
+  // Signing in shows what was typed went to the page: the name as typed (Backspace
+  // included), the password hidden in the address.
+  await tap("#go");
+  await expect
+    .poll(
+      async () => (await (await request.get("/api/browser/state")).json()).url,
+    )
+    .toContain("step2.html?user=avery&pass=hidden");
   await twin.close();
 
   const log = await (await request.get("/api/activity")).json();
   expect(JSON.stringify(log)).not.toContain(secret);
-  expect(log.items[0]).toMatchObject({
+  expect(JSON.stringify(log)).not.toContain("Plot 12 needs water");
+  expect(log.items[1]).toMatchObject({
     tool: "tap",
-    summary: "Send message",
+    summary: "Enter (Send message)",
     detail: "You confirmed it first.",
     client: "Aether's browser",
   });
   await expect(page.locator("body")).not.toContainText(secret);
 });
 
-test("In the Aether app on the Mac, the panel holds the app's own browser view", async ({
+test("In the Aether app on the Mac, the browser is the same live page as anywhere else", async ({
   page,
   request,
 }) => {
@@ -262,7 +282,7 @@ test("In the Aether app on the Mac, the panel holds the app's own browser view",
       "browser.sites": [{ host: "127.0.0.1", start }],
     },
   });
-  // The app's bridge, recording where Aether asks it to draw the browser.
+  // The app's bridge, recording any request to draw a browser view of its own.
   await page.addInitScript(() => {
     const places: unknown[] = [];
     Object.assign(window, {
@@ -279,49 +299,15 @@ test("In the Aether app on the Mac, the panel holds the app's own browser view",
   await page.getByRole("button", { name: "Aether's browser" }).first().click();
   const panel = page.getByRole("complementary", { name: "Aether's browser" });
   await panel.getByRole("button", { name: "Open 127.0.0.1" }).click();
-  const box = panel.getByRole("region", {
-    name: /The page in Aether's browser/,
-  });
-  await expect(box).toBeVisible();
-  // No streamed picture or type bar: the real page goes over this box.
-  await expect(panel.locator('[data-slot="browser-live"]')).toHaveCount(0);
-  await expect(panel.locator("#browser-type")).toHaveCount(0);
-  const last = () =>
-    page.evaluate(() => {
-      const places = (window as unknown as { places: unknown[] }).places;
-      return places[places.length - 1] as {
-        x: number;
-        y: number;
-        width: number;
-        height: number;
-        radius: number;
-      } | null;
-    });
-  await expect
-    .poll(async () => (await last())?.width ?? 0)
-    .toBeGreaterThan(200);
-  const rect = (await box.boundingBox())!;
-  const placed = (await last())!;
-  expect(Math.abs(placed.x - rect.x)).toBeLessThan(3);
-  expect(Math.abs(placed.y - rect.y)).toBeLessThan(3);
-  expect(Math.abs(placed.width - rect.width)).toBeLessThan(3);
-  expect(placed.radius).toBeGreaterThanOrEqual(0);
-
-  // Settings opens over the page: the view steps aside and a still stands in.
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await expect.poll(last).toBeNull();
-  // (Settings is modal, so the panel is hidden from the accessibility tree meanwhile.)
+  // Aether's own browser, as every device sees it: no view of the app's laid over it.
   await expect(
-    page.locator('[data-slot="browser-native"][data-away="yes"] img'),
-  ).toHaveAttribute("src", /\/api\/browser\/picture/);
-  await page.keyboard.press("Escape");
-  await expect
-    .poll(async () => (await last())?.width ?? 0)
-    .toBeGreaterThan(200);
-
-  // Closing the panel tucks the view away at once.
-  await panel.getByRole("button", { name: "Close the browser panel" }).click();
-  await expect.poll(last).toBeNull();
+    panel.locator('[data-slot="browser-live"][data-live="yes"]'),
+  ).toBeVisible();
+  await expect(panel.locator('[data-slot="browser-native"]')).toHaveCount(0);
+  const placed = await page.evaluate(
+    () => (window as unknown as { places: unknown[] }).places,
+  );
+  expect(placed.filter((rect) => rect !== null)).toEqual([]);
 });
 
 for (const width of [390, 1280])

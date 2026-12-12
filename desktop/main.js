@@ -1,6 +1,8 @@
-// Aether for Mac: Aether in its own window, with a real browser beside the chat.
+// Aether for Mac: Aether in its own window. Optional: Aether's browser is Aether's own on
+// the server by default, seen the same way here as in any browser (Jake, 11 Dec).
 //
-// The chat is Aether's own page (from the server on this Mac). Aether's browser is a
+// Opt-in (settings.json "browser": true, with the server's WORKBENCH_BROWSER_DESKTOP set):
+// the chat is Aether's own page (from the server on this Mac), and Aether's browser is a
 // native browser view (Electron's WebContentsView, the same kind Claude's desktop app
 // uses) that the chat places over its side panel, so clicking, typing, scrolling and
 // selecting are the real thing. The server drives that same view for the model over the
@@ -38,11 +40,15 @@ function setting(key) {
 
 const AETHER = new URL(process.env.AETHER_URL || setting("url") || "http://127.0.0.1:8787/");
 const ANNOUNCE = path.join(HOME, "aether-desktop.json");
+// The app's own browser view, only when asked for: without it, no DevTools port is open.
+const BROWSER = process.env.AETHER_BROWSER === "1" || setting("browser") === true;
 
-// The DevTools protocol on this Mac only, on a port Chromium picks; the server reads it
-// from aether-desktop.json. Pages on the web can't use it (Chromium refuses their origins).
-app.commandLine.appendSwitch("remote-debugging-port", process.env.AETHER_DEVTOOLS_PORT || "0");
-app.commandLine.appendSwitch("remote-debugging-address", "127.0.0.1");
+if (BROWSER) {
+  // The DevTools protocol on this Mac only, on a port Chromium picks; the server reads it
+  // from aether-desktop.json. Pages on the web can't use it (Chromium refuses their origins).
+  app.commandLine.appendSwitch("remote-debugging-port", process.env.AETHER_DEVTOOLS_PORT || "0");
+  app.commandLine.appendSwitch("remote-debugging-address", "127.0.0.1");
+}
 // Keep drawing behind other windows, so Aether's looks and the phone's view keep working.
 app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
 app.commandLine.appendSwitch("disable-renderer-backgrounding");
@@ -183,7 +189,7 @@ function createWindow() {
       spellcheck: process.platform === "darwin",
     },
   });
-  win.contentView.addChildView(view);
+  if (view) win.contentView.addChildView(view);
   win.contentView.addChildView(ui);
   layout();
   park();
@@ -361,9 +367,9 @@ app.whenReady().then(() => {
     session.fromPartition("persist:aether-browser").setSpellCheckerEnabled(false);
   }
   menu();
-  createBrowser();
+  if (BROWSER) createBrowser();
   createWindow();
-  announce();
+  if (BROWSER) announce();
   app.on("activate", reveal);
 });
 

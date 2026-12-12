@@ -18,7 +18,7 @@ import os
 import re
 import sys
 from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -49,11 +49,13 @@ WAIT_SECONDS = 20
 VIEWPORT = {"width": 1280, "height": 900}
 LIVE_MIN = (320, 320)  # The live view lays the page out for the app's own box, in these
 LIVE_MAX = (1600, 1400)  # bounds, so a phone gets a site's phone layout, crisp and 1:1.
-LIVE_FPS = 12  # At most this many pictures a second reach the app; the newest wins.
+LIVE_FPS = 12  # At most this many pictures a second over Server-Sent Events; the newest wins.
+SOCKET_FPS = 30  # Over the live connection (a WebSocket), which sends raw JPEG bytes.
 KEYS = {
     "Enter",
     "Backspace",
     "Tab",
+    "Shift+Tab",
     "Escape",
     "ArrowUp",
     "ArrowDown",
@@ -830,10 +832,10 @@ class Browser:
     # only to the app, and what the user types is neither stored nor logged.
 
     async def live(
-        self, width: int, height: int, scale: float = 2
+        self, width: int, height: int, scale: float = 2, fps: float = LIVE_FPS
     ) -> AsyncGenerator[dict[str, Any] | None, None]:
         """Pictures of the page as it changes, for as long as the app watches: the newest
-        each time, at most LIVE_FPS a second. None now and then while nothing changes, so
+        each time, at most `fps` a second. None now and then while nothing changes, so
         the stream stays open. Follows a reopened window."""
         self.viewers += 1
         try:
@@ -859,7 +861,7 @@ class Browser:
                 if frame is not None:
                     idle = 0.0
                     yield frame
-                    await asyncio.sleep(1 / LIVE_FPS)
+                    await asyncio.sleep(1 / fps)
                     continue
                 idle += 2
                 if self.cast is None and self.running:
@@ -874,8 +876,16 @@ class Browser:
             self.viewers -= 1
             if self.viewers <= 0:
                 self.viewers = 0
-                await self.cast_stop()
-                await self.desktop_size()
+                # In line with cast_start: a viewer that took over meanwhile (the app
+                # reconnecting at a new size) keeps its picture and its layout.
+                with suppress(AppError):
+                    await self.step(self.unwatched)
+
+    async def unwatched(self) -> None:
+        if self.viewers > 0:
+            return
+        await self.cast_stop()
+        await self.desktop_size()
 
     async def desktop_size(self) -> None:
         """Back to the desktop layout once nobody watches from a phone."""
@@ -1014,6 +1024,18 @@ class Browser:
             return {"done": False}
         return {"done": True, "scroll": moved.get("scroll"), "inner": bool(moved.get("inner"))}
 
+    async def hover(self, x: float, y: float) -> None:
+        """The pointer moved over the live view (a mouse, not a finger): move it on the page
+        too, so menus and hover states show. Skipped while a step runs; nothing is pressed."""
+        page = self.page
+        if page is None or page.is_closed() or self.lock.locked():
+            return
+        try:
+            await self.check_site(page.url)
+            await asyncio.wait_for(page.mouse.move(x, y), 2)
+        except Exception:  # noqa: BLE001 - a move that misses doesn't matter.
+            pass
+
     async def type_text(self, text: str) -> dict[str, Any]:
         """Type what the user wrote into the field that has the keyboard. The text is not
         kept, logged or returned."""
@@ -1024,7 +1046,10 @@ class Browser:
             focus = await self.focus_now(page)
             if focus is None:
                 return {"done": False, "note": "Tap a field on the page first."}
-            await page.keyboard.type(text)
+            if len(text) > 24:
+                await page.keyboard.insert_text(text)  # A paste: one event, not a key each.
+            else:
+                await page.keyboard.type(text)
             return {"done": True, "focus": focus}
 
         result: dict[str, Any] = await self.step(work, quiet=True)

@@ -1,13 +1,14 @@
 #!/bin/sh
-# Build Aether for Mac (desktop/): Aether in its own window, with a real browser beside the
-# chat. Installs /Applications/Aether.app (or ~/Applications when that isn't writable),
-# signed for this Mac only (ad hoc), and opens it.
+# Build Aether for Mac (desktop/), optional: Aether in a window of its own. Installs
+# /Applications/Aether.app (or ~/Applications when that isn't writable), signed for this
+# Mac only (ad hoc), and opens it.
 #
 #     make desktop
 #
-# The app opens the Aether already running on this Mac (http://127.0.0.1:8787). Keep it
-# open (closing the window keeps it running in the Dock) so Aether can use its browser,
-# also from the phone. To open it at login: System Settings › General › Login Items.
+# The app opens the Aether already running on this Mac (http://127.0.0.1:8787). Its
+# browser panel is the same live view as in any browser. Opt-in, a native browser view
+# in the app: "browser": true in ~/Library/Application Support/Aether Desktop/settings.json
+# and WORKBENCH_BROWSER_DESKTOP on the server (docs/SPEC.md §F16).
 set -eu
 
 if [ "$(uname)" != Darwin ]; then

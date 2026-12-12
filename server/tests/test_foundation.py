@@ -42,6 +42,14 @@ async def test_health_spa_cache_and_security(tmp_path: Path) -> None:
         health = await client.get("/api/health")
         assert health.status_code == 200 and health.json()["ok"]
         assert "script-src 'self'" in health.headers["content-security-policy"]
+        # The live view's WebSocket, on this host only.
+        assert (
+            "connect-src 'self' ws://localhost wss://localhost"
+            in health.headers["content-security-policy"]
+        )
+        odd = await client.get("/api/health", headers={"host": "evil.example; script-src *"})
+        assert odd.status_code == 403
+        assert "evil" not in odd.headers["content-security-policy"]
         assert health.headers["x-frame-options"] == "DENY"
         for path in ("/", "/c/fixture", "/design", "/index.html"):
             response = await client.get(path)

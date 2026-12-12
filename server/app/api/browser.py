@@ -11,17 +11,21 @@ to a model.
 from __future__ import annotations
 
 import asyncio
+import base64
+import contextlib
 import json
+from collections import deque
 from collections.abc import AsyncIterator
 from time import monotonic
 from typing import Any
 
-from fastapi import APIRouter, Query, Request, Response
+from fastapi import APIRouter, Query, Request, Response, WebSocket, WebSocketDisconnect
+from pydantic import ValidationError
 from sse_starlette import EventSourceResponse
 
 from ..browser import drafts, sites
 from ..browser.page import PageRead
-from ..browser.session import Browser
+from ..browser.session import SOCKET_FPS, Browser
 from ..db import activity, settings
 from ..db.core import Store
 from ..errors import AppError
@@ -233,11 +237,15 @@ def answer(result: dict[str, Any]) -> BrowserInput:
 
 
 async def pressed(request: Request, result: dict[str, Any], started: float) -> None:
+    await logged(request.app.state.store, result, started)
+
+
+async def logged(store: Store, result: dict[str, Any], started: float) -> None:
     """A tap or Enter that pressed a button or link goes in Activity, by the button's name.
-    Taps elsewhere, scrolling and typing don't."""
+    Taps elsewhere, scrolling, pointer moves and typing don't."""
     if result.get("pressed"):
         await activity.record_browser(
-            request.app.state.store,
+            store,
             "tap",
             str(result["pressed"]),
             "done",
@@ -273,6 +281,146 @@ async def live(
     return EventSourceResponse(
         stream(), ping=15, headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"}
     )
+
+
+def fields(message: dict[str, Any]) -> dict[str, Any]:
+    """A live-connection message without its kind and id, for the request models."""
+    return {key: value for key, value in message.items() if key not in ("t", "id")}
+
+
+@router.websocket("/socket")
+async def socket(
+    link: WebSocket,
+    width: int = Query(default=1280, ge=1, le=10_000),
+    height: int = Query(default=900, ge=1, le=10_000),
+    scale: float = Query(default=2, ge=0.5, le=4),
+) -> None:
+    """The live view over one connection: pictures of the page as it changes (binary: a
+    2-byte length, a JSON header {width, height, scroll}, then the JPEG), up to SOCKET_FPS a
+    second, and the user's input the other way, as JSON: tap, scroll, move, type and key,
+    each with an `id` the answer carries back (`{"t": "reply", "id", ...BrowserInput}`).
+    The same steps, checks, confirmations and Activity entries as the routes below; what's
+    typed is passed to the page and forgotten. The security middleware has already
+    checked the host, the origin and the Tailscale user."""
+    found: Browser = link.app.state.browser
+    store: Store = link.app.state.store
+    await link.accept()
+    try:
+        found.require()
+        if not await found.sites_now():
+            raise AppError(
+                "browser_off", "Turn on Websites in Settings and list a site first.", 409
+            )
+    except AppError as exc:
+        await link.send_json({"t": "error", "code": exc.code, "message": exc.message})
+        await link.close(code=4409)
+        return
+
+    async def pictures() -> None:
+        try:
+            async for frame in found.live(width, height, scale, fps=SOCKET_FPS):
+                if frame is None:
+                    continue
+                header = json.dumps(
+                    {"width": frame["width"], "height": frame["height"], "scroll": frame["scroll"]}
+                ).encode()
+                await link.send_bytes(
+                    len(header).to_bytes(2, "big") + header + base64.b64decode(frame["data"])
+                )
+        except AppError as exc:  # The browser closed, or Websites was turned off.
+            with contextlib.suppress(Exception):
+                await link.send_json({"t": "error", "code": exc.code, "message": exc.message})
+                await link.close(code=4409)
+
+    inbox: deque[dict[str, Any]] = deque()
+    arrived = asyncio.Event()
+    busy: set[asyncio.Task[None]] = set()
+
+    async def reply(ident: Any, result: dict[str, Any] | AppError) -> None:
+        if isinstance(result, AppError):
+            body: dict[str, Any] = {"error": {"code": result.code, "message": result.message}}
+        else:
+            body = answer(result).model_dump()
+        with contextlib.suppress(Exception):  # The app may have gone meanwhile.
+            await link.send_json({"t": "reply", "id": ident, **body})
+
+    async def scrolled(message: dict[str, Any]) -> None:
+        try:
+            body = BrowserScroll.model_validate(fields(message))
+            await reply(message.get("id"), await found.scroll(body.x, body.y, body.dy))
+        except AppError as exc:
+            await reply(message.get("id"), exc)
+        except ValidationError:
+            await reply(message.get("id"), AppError("bad_input", "That input isn't valid.", 422))
+
+    async def steps() -> None:
+        """Taps, typing and keys, one after another in the order sent. Typing that piles up
+        while a step runs goes to the page as one piece."""
+        while True:
+            while not inbox:
+                arrived.clear()
+                await arrived.wait()
+            message = inbox.popleft()
+            kind = message.get("t")
+            ident = message.get("id")
+            started = monotonic()
+            try:
+                if kind == "tap":
+                    tapped = BrowserTap.model_validate(fields(message))
+                    result = await found.tap(tapped.x, tapped.y, tapped.confirm)
+                    await logged(store, result, started)
+                    await reply(ident, result)
+                elif kind == "key":
+                    pressed_key = BrowserKey.model_validate(fields(message))
+                    result = await found.key(pressed_key.key, pressed_key.confirm)
+                    await logged(store, result, started)
+                    await reply(ident, result)
+                elif kind == "type":
+                    text = BrowserText.model_validate(fields(message)).text
+                    idents = [ident]
+                    while inbox and inbox[0].get("t") == "type":
+                        more = str(inbox[0].get("text") or "")
+                        if len(text) + len(more) > 2000:
+                            break
+                        text += more
+                        idents.append(inbox.popleft().get("id"))
+                    result = await found.type_text(text)
+                    for each in idents:
+                        await reply(each, result)
+            except AppError as exc:
+                await reply(ident, exc)
+            except ValidationError:
+                await reply(ident, AppError("bad_input", "That input isn't valid.", 422))
+
+    sender = asyncio.create_task(pictures())
+    worker = asyncio.create_task(steps())
+    try:
+        while True:
+            message = await link.receive_json()
+            if not isinstance(message, dict):
+                continue
+            kind = message.get("t")
+            if kind == "move":
+                # Mouse moves: the newest only, and never queued behind a step.
+                with contextlib.suppress(TypeError, ValueError):
+                    x, y = float(message.get("x", -1)), float(message.get("y", -1))
+                    if 0 <= x <= 10_000 and 0 <= y <= 10_000:
+                        await found.hover(x, y)
+            elif kind == "scroll":
+                task = asyncio.create_task(scrolled(message))
+                busy.add(task)
+                task.add_done_callback(busy.discard)
+            elif kind in ("tap", "key", "type"):
+                inbox.append(message)
+                arrived.set()
+    except (WebSocketDisconnect, RuntimeError, ValueError):
+        pass  # Gone, or sent something that isn't JSON.
+    finally:
+        for task in (sender, worker, *busy):
+            task.cancel()
+        for task in (sender, worker, *busy):
+            with contextlib.suppress(BaseException):
+                await task
 
 
 @router.post("/tap")
