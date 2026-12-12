@@ -112,7 +112,7 @@ export default function BrowserPanel({
           </IconButton>
         </header>
         <div className="min-h-0 flex-1">
-          <BrowserBody layout="panel" />
+          <BrowserBody layout="panel" closing={closing} />
         </div>
       </div>
     </aside>

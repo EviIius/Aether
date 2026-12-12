@@ -1,6 +1,7 @@
 """Deployment settings; product settings belong in SQLite."""
 
 import json
+import sys
 from pathlib import Path
 
 from pydantic import AliasChoices, Field
@@ -32,6 +33,14 @@ class Settings(BaseSettings):
     image_home: Path | None = None
     # Aether's browser shows a window on the Mac; tests and Linux run it headless.
     browser_headless: bool | None = None
+    # Where the Aether app on the Mac says how to reach its browser (it writes this file
+    # while it runs). Set on the Mac by default: Aether's browser lives in that app. Empty
+    # (or not on a Mac) means Aether starts a Chromium of its own instead.
+    browser_desktop: Path | None = (
+        Path.home() / "Library/Application Support/Aether Desktop/aether-desktop.json"
+        if sys.platform == "darwin"
+        else None
+    )
 
     @property
     def hosts(self) -> set[str]:

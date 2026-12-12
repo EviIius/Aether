@@ -95,6 +95,8 @@ async def state(request: Request) -> BrowserState:
         agent=now["agent"],
         blocked=now["blocked"],
         notice=now["notice"],
+        mode=now["mode"],
+        app=now["app"],
         sites=[
             BrowserSite(host=s.host, start=s.start) for s in sites.parse(values["browser.sites"])
         ],

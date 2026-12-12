@@ -11,6 +11,7 @@ one tab, dialogs cancelled, a time limit on every action, one action at a time.
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import logging
 import os
@@ -70,6 +71,10 @@ ERRORS = {
     "browser_failed": ("The browser couldn't do that.", 502),
     "browser_timeout": ("The page took too long.", 504),
     "press_refused": ("Aether can't press that one.", 403),
+    "browser_app_closed": (
+        "Aether's browser lives in the Aether app on your Mac. Open the app there first.",
+        409,
+    ),
 }
 
 
@@ -141,8 +146,15 @@ class Browser:
         headless: bool | None = None,
         on_change: Callable[[dict[str, Any]], None] | None = None,
         window_now: Callable[[], Awaitable[bool]] | None = None,
+        desktop: Path | None = None,
     ) -> None:
         self.profile = profile
+        # Where the Aether app on the Mac says how to reach its browser. With it, Aether's
+        # browser is the app's own browser view (Jake sees and uses it natively); without
+        # it (tests, Linux), Aether starts a Chromium of its own.
+        self.desktop = desktop
+        self.cdp: Any = None  # The connection to the app's browser, in desktop mode.
+        self.chat: Page | None = None  # The app's chat page, which can picture the view.
         self.sites_now = sites_now
         # Forced one way (tests, or Linux with no screen); otherwise Jake's choice in
         # Settings › Websites: no window (seen only in Aether) unless he turns it on.
@@ -174,10 +186,19 @@ class Browser:
     # Lifecycle
 
     @property
-    def running(self) -> bool:
+    def connected(self) -> bool:
         return self.page is not None and not self.page.is_closed()
 
+    @property
+    def running(self) -> bool:
+        """A page is open (in desktop mode, the app's browser has an address)."""
+        if not self.connected or self.page is None:
+            return False
+        return not self.desktop or self.page.url not in ("", "about:blank")
+
     async def start(self) -> Page:
+        if self.desktop:
+            return await self.attach()
         if self.running:
             assert self.page is not None
             return self.page
@@ -230,7 +251,114 @@ class Browser:
         self.changed("started")
         return self.page
 
+    # The Aether app on the Mac (desktop mode)
+
+    async def attach(self) -> Page:
+        """Connect to the browser view in the Aether app on the Mac, over the DevTools
+        protocol on the port the app wrote down (this Mac only)."""
+        if self.connected and self.cdp is not None and self.cdp.is_connected():
+            assert self.page is not None
+            return self.page
+        await self.detach()
+        assert self.desktop is not None
+        try:
+            port = int(json.loads(self.desktop.read_text())["port"])
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            raise error("browser_app_closed") from exc
+        from playwright.async_api import async_playwright
+
+        self.playwright = await async_playwright().start()
+        try:
+            self.cdp = await self.playwright.chromium.connect_over_cdp(
+                f"http://127.0.0.1:{port}", timeout=5_000
+            )
+            page = await self.find_view()
+        except Exception as exc:  # noqa: BLE001 - the app quit, or isn't Aether's.
+            log.info("browser: the Aether app didn't answer (%s)", type(exc).__name__)
+            await self.detach()
+            raise error("browser_app_closed") from exc
+        self.cdp.on("disconnected", lambda _browser: self.on_disconnected())
+        self.context = page.context
+        self.page = page
+        self.watch(page)
+        self.changed("started")
+        return page
+
+    async def find_view(self) -> Page:
+        """The app's browser view: its one page without Aether's bridge (the chat has it)."""
+        view: Page | None = None
+        for context in self.cdp.contexts:
+            for page in context.pages:
+                if page.url.startswith(("devtools:", "chrome:")):
+                    continue
+                try:
+                    kind = await asyncio.wait_for(page.evaluate("typeof window.aetherDesktop"), 3)
+                except Exception:  # noqa: BLE001 - a page mid-load answers next time.
+                    continue
+                if kind == "undefined" and view is None:
+                    view = page
+                elif kind == "object":
+                    self.chat = page
+        if view is None:
+            raise RuntimeError("no browser view")
+        return view
+
+    async def detach(self) -> None:
+        """Let go of the app's browser without closing it."""
+        playwright = self.playwright
+        was = self.running
+        self.cdp = self.context = self.page = self.playwright = None
+        self.chat = None
+        self.cast = None
+        self.cast_size = None
+        self.last_read = None
+        if playwright is not None:
+            try:
+                await playwright.stop()
+            except Exception:  # noqa: BLE001 - already gone.
+                pass
+        if was:
+            self.changed("closed")
+
+    def on_disconnected(self) -> None:
+        self.cdp = self.context = self.page = self.chat = None
+        self.cast = None
+        self.last_read = None
+        self.changed("closed")
+
+    async def keep_attached(self) -> None:
+        """While the server runs: notice the Aether app opening (and closing) on the Mac."""
+        while self.desktop:
+            if not self.connected and self.desktop.exists():
+                try:
+                    await self.attach()
+                except AppError:
+                    pass
+            await asyncio.sleep(3)
+
+    async def mark_pass(self, page: Page) -> None:
+        """Before Aether presses something for Jake (he confirmed in Aether), tell the
+        app's page guard not to ask him again at the Mac."""
+        if self.desktop:
+            try:
+                await page.evaluate(
+                    "document.documentElement.setAttribute('data-aether-pass', String(Date.now()))"
+                )
+            except Exception:  # noqa: BLE001 - a page mid-navigation needs no mark.
+                pass
+
     async def close(self) -> None:
+        if self.desktop:
+            # "Close browser" empties the app's browser; the app itself stays open.
+            page = self.page
+            if page is not None and not page.is_closed():
+                try:
+                    await page.goto("about:blank", timeout=5_000)
+                except Exception:  # noqa: BLE001 - it's emptied or gone either way.
+                    pass
+            self.last_read = None
+            self.changed("closed")
+            return
         context, playwright = self.context, self.playwright
         self.context = self.page = self.playwright = None
         self.cast = None
@@ -245,7 +373,13 @@ class Browser:
         self.changed("closed")
 
     def watch(self, page: Page) -> None:
-        page.on("dialog", lambda dialog: asyncio.ensure_future(self.on_dialog(dialog)))
+        if self.desktop:
+            # In the app Jake answers a page's questions himself, in the app's own sheet.
+            page.on("dialog", lambda _dialog: self.note("The page is asking something at the Mac."))
+            page.on("request", lambda request: self.on_request(request))
+            page.on("requestfailed", lambda request: self.on_failed(request))
+        else:
+            page.on("dialog", lambda dialog: asyncio.ensure_future(self.on_dialog(dialog)))
         page.on(
             "filechooser",
             lambda _chooser: self.note("The page asked for a file; Aether doesn't upload files."),
@@ -277,6 +411,33 @@ class Browser:
             self.moved.set()
             self.changed("navigated")
 
+    def top_navigation(self, request: Any) -> bool:
+        try:
+            return bool(
+                request.is_navigation_request()
+                and self.page is not None
+                and request.frame == self.page.main_frame
+            )
+        except Exception:  # noqa: BLE001 - a request without a frame isn't one.
+            return False
+
+    def on_request(self, request: Any) -> None:
+        if self.top_navigation(request) and not self.loading:
+            self.blocked = ""
+            self.loading = True
+            self.changed("loading")
+
+    def on_failed(self, request: Any) -> None:
+        """The app refused a page off Jake's list (it blocks it before it's sent)."""
+        if not self.top_navigation(request):
+            return
+        self.loading = False
+        if "BLOCKED_BY_CLIENT" in str(request.failure or "").upper():
+            self.blocked = sites.host_of(request.url) or request.url[:80]
+            self.changed("blocked")
+        else:
+            self.changed("loaded")
+
     def loaded(self) -> None:
         if self.loading:
             self.loading = False
@@ -304,7 +465,9 @@ class Browser:
         url = self.page.url if self.running and self.page is not None else ""
         return {
             "running": self.running,
-            "window": self.running and not self.headless,
+            "mode": "desktop" if self.desktop else "launch",
+            "app": self.connected if self.desktop else True,
+            "window": self.running and not self.headless and not self.desktop,
             "url": sites.shown(url) if url not in ("about:blank", "") else "",
             "loading": self.running and self.loading,
             "agent": self.agent if self.running else "",
@@ -381,7 +544,7 @@ class Browser:
         await self.check_site(url)
 
         async def work() -> dict[str, Any]:
-            if self.running and await self.wants_headless() != self.headless:
+            if not self.desktop and self.running and await self.wants_headless() != self.headless:
                 await self.close()
             page = await self.start()
             self.notice = ""
@@ -435,17 +598,13 @@ class Browser:
     async def look_now(self, page: Page) -> Look:
         """A picture of the visible part, with secret fields covered, for the model."""
         read = await self.read_now()
-        covered = [page.locator(f'[data-aether="{f.id}"]') for f in read.fields if f.sensitive]
-        covered.append(page.locator("input[type=password]"))
-        picture: bytes = await page.screenshot(
-            type="jpeg",
-            quality=70,
-            scale="css",
-            mask=covered,
-            mask_color="#8a8a8a",
-            caret="hide",
-            timeout=15_000,
-        )
+        covered = [f'[data-aether="{f.id}"]' for f in read.fields if f.sensitive]
+        covered.append("input[type=password]")
+        await page.evaluate(page_module.COVER, covered)
+        try:
+            picture = await self.capture(page, 70)
+        finally:
+            await page.evaluate(page_module.COVER, [])
         seen = await page.evaluate(page_module.VIEW)
         return Look(
             picture,
@@ -492,12 +651,43 @@ class Browser:
         result: page_module.PageRead = await self.step(self.read_now)
         return result
 
+    async def capture(self, page: Page, quality: int) -> bytes:
+        """A picture of what's on screen. In the Aether app, the app takes it (its view
+        may be tucked out of sight under the chat, where Chromium's own picture would wait
+        for a frame that never comes); otherwise straight from Chromium."""
+        if self.desktop and self.chat is not None and not self.chat.is_closed():
+            try:
+                found = await asyncio.wait_for(
+                    self.chat.evaluate(
+                        "q => window.aetherDesktop && window.aetherDesktop.capture"
+                        " ? window.aetherDesktop.capture(q) : null",
+                        quality,
+                    ),
+                    15,
+                )
+            except Exception:  # noqa: BLE001 - an older app: Chromium's picture below.
+                found = None
+            if isinstance(found, str) and found.startswith("data:image/jpeg;base64,"):
+                return base64.b64decode(found.split(",", 1)[1])
+        assert self.context is not None
+        session = await self.context.new_cdp_session(page)
+        try:
+            shot = await asyncio.wait_for(
+                session.send("Page.captureScreenshot", {"format": "jpeg", "quality": quality}),
+                15,
+            )
+        finally:
+            try:
+                await session.detach()
+            except Exception:  # noqa: BLE001 - the page may have gone.
+                pass
+        return base64.b64decode(shot["data"])
+
     async def picture(self) -> bytes:
         async def work() -> bytes:
             page = self.require()
             await self.check_site(page.url)
-            data: bytes = await page.screenshot(type="jpeg", quality=70)
-            return data
+            return await self.capture(page, 70)
 
         result: bytes = await self.step(work)
         return result
@@ -618,6 +808,7 @@ class Browser:
             if action.blocked and not (action.final and confirmed):
                 raise error("press_refused", action.blocked[0].upper() + action.blocked[1:] + ".")
             self.moved.clear()
+            await self.mark_pass(page)
             await page.locator(f'[data-aether="{action.id}"]').click()
             try:  # A press that loads a new page does so within a moment.
                 await asyncio.wait_for(self.moved.wait(), PRESS_NAVIGATES_SECONDS)
@@ -689,7 +880,7 @@ class Browser:
     async def desktop_size(self) -> None:
         """Back to the desktop layout once nobody watches from a phone."""
         page = self.page
-        if page is None or page.is_closed() or page.viewport_size == VIEWPORT:
+        if self.desktop or page is None or page.is_closed() or page.viewport_size == VIEWPORT:
             return
         try:
             await page.set_viewport_size(VIEWPORT)  # type: ignore[arg-type]
@@ -715,7 +906,8 @@ class Browser:
                     self.frame_ready.notify_all()
             return
         await self.cast_stop()
-        if page.viewport_size != size:
+        if not self.desktop and page.viewport_size != size:
+            # (In the app the page keeps the size of its view on the Mac.)
             await page.set_viewport_size(size)  # type: ignore[arg-type]
         assert self.context is not None
         cast = await self.context.new_cdp_session(page)
@@ -792,6 +984,8 @@ class Browser:
             if pressing and rules.finishes(name) and confirm != name:
                 return {"done": False, "confirm": name}
             self.moved.clear()
+            if pressing:
+                await self.mark_pass(page)
             await page.mouse.click(x, y)
             if pressing:
                 try:
@@ -851,6 +1045,8 @@ class Browser:
                 if confirm != send:
                     return {"done": False, "confirm": send}
             self.moved.clear()
+            if key == "Enter":
+                await self.mark_pass(page)
             await page.keyboard.press(key)
             if key == "Enter":
                 try:

@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   ChevronRight,
+  Sparkles,
   Globe,
   Link2,
   Lock,
@@ -49,6 +50,8 @@ import {
   type Ask,
   type Frame,
 } from "./LivePage";
+import { NativePage } from "./NativePage";
+import { aetherApp } from "@/lib/desktop";
 
 /** Aether's browser as the app knows it; kept fresh by the sheet's event stream. */
 export function useBrowserState(enabled = true) {
@@ -115,7 +118,10 @@ export default function BrowserSheet() {
 export function BrowserBody({
   preview,
   layout = "sheet",
+  closing = false,
 }: {
+  /** The panel is closing (the Mac app tucks its browser view away at once). */
+  closing?: boolean;
   /** Beside the chat (a computer): the page fills the height, the button list folds. */
   layout?: "sheet" | "panel";
   /** Only for /design: a state and page instead of asking the server. */
@@ -125,6 +131,8 @@ export function BrowserBody({
     picture?: Frame;
     focus?: BrowserFocus;
     ask?: string;
+    /** Show it as the Mac app does: the page is the app's own browser view. */
+    native?: boolean;
   };
 }) {
   const query = useQueryClient();
@@ -226,6 +234,10 @@ export function BrowserBody({
     );
 
   const panel = layout === "panel";
+  // In the Aether app on the Mac, the page is the app's own browser view, drawn natively.
+  const native = panel && (preview ? !!preview.native : !!aetherApp);
+  // Elsewhere (the phone, a browser tab), the browser needs the Mac app open.
+  const appClosed = state.mode === "desktop" && !state.app && !aetherApp;
   const lists = view && (
     <div className="space-y-4">
       <Actions
@@ -312,7 +324,38 @@ export function BrowserBody({
           {state.notice}
         </p>
       )}
-      {showing ? (
+      {showing && native ? (
+        <>
+          {/* One steady line above the page, so the page never jumps when Aether starts. */}
+          <div className="browser-status" data-slot="browser-status">
+            {state.agent ? (
+              <p
+                className="browser-agent-line"
+                role="status"
+                data-slot="browser-agent"
+              >
+                <Sparkles aria-hidden />
+                <span className="truncate">Aether · {state.agent}</span>
+              </p>
+            ) : (
+              <p className="truncate text-xs text-fg-3">
+                Click, type and scroll as usual. Aether asks before a button
+                that sends, signs or pays.
+              </p>
+            )}
+          </div>
+          <div className="browser-body-page">
+            <NativePage
+              title={view?.title || where(state.url)}
+              picture={
+                preview?.picture?.src ?? `/api/browser/picture?v=${version}`
+              }
+              working={state.agent ?? ""}
+              off={closing}
+            />
+          </div>
+        </>
+      ) : showing ? (
         <>
           <TypeBar
             focus={focus}
@@ -365,6 +408,15 @@ export function BrowserBody({
             lists
           )}
         </>
+      ) : appClosed ? (
+        <section className="space-y-2" data-slot="browser-app-closed">
+          <h3 className="font-medium">Open Aether on your Mac</h3>
+          <p className="text-sm text-fg-2">
+            Aether's browser lives in the Aether app on your Mac, so your
+            sign-ins stay in one place. Open the app there (it can stay open in
+            the background, window closed), and the browser works here too.
+          </p>
+        </section>
       ) : (
         <section className="space-y-2">
           <h3 className="font-medium">Open a site</h3>
@@ -391,11 +443,9 @@ export function BrowserBody({
             ))}
           </div>
           <p className="text-xs text-fg-3">
-            The page opens here (and in a window on the Mac only if you turned
-            that on in Settings › Websites). Sign in here once it's open: tap a
-            field and type. What you type goes straight to the page; Aether
-            doesn't save it or show it to a model, and keeps the sign-in for
-            next time.
+            {aetherApp
+              ? "The page opens right here, in a real browser: click, type and sign in as you would anywhere. Aether keeps the sign-in for next time and never saves what you type."
+              : "The page opens here. Sign in once it's open: tap a field and type. What you type goes straight to the page; Aether doesn't save it or show it to a model, and keeps the sign-in for next time."}
           </p>
         </section>
       )}

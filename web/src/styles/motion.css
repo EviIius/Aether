@@ -563,7 +563,8 @@ article[data-fresh="true"] {
   }
 }
 /* While Aether looks at, scrolls or reads the page: a soft glow that breathes. */
-[data-slot="browser-live"][data-working]::after {
+[data-slot="browser-live"][data-working]::after,
+[data-slot="browser-native"][data-working]::after {
   animation: browser-working 1.6s var(--ease) infinite;
 }
 @keyframes browser-working {

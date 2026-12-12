@@ -1,0 +1,15 @@
+{
+  "name": "aether-desktop",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Aether for Mac: Aether in its own window, with a real browser beside the chat.",
+  "main": "main.js",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "check": "node --check main.js && node --check preload.js && node --check browser-preload.js && node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "electron": "45.7.0"
+  }
+}

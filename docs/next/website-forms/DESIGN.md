@@ -26,6 +26,8 @@
 | Pop-ups and dialogs | New windows, `confirm()` before submitting | One tab: new windows are closed. `alert`, `confirm` and `prompt` dialogs are dismissed (Cancel), and Jake is told. |
 | Stuck or slow pages | A page that never settles | Every browser action has a time limit (30 seconds to settle, 2 minutes in all) and one action runs at a time. |
 | Someone else's taps | Another app, a routine, a connected client | The live view's routes (`/api/browser/live`, `tap`, `scroll`, `type`, `key`) are app routes like `press`: no agent run, routine or MCP client has a tool for them. |
+| A program on the Mac driving the browser (Aether for Mac) | Malware attaching to the app's DevTools port while it runs | The port is on 127.0.0.1 only, chosen at random each launch, and written only to a `0600` file in the app's folder, removed on quit. Anything already running as Jake on the Mac could still find it; that's the trade for a real browser Aether can read (Playwright's own browser used a private pipe). The browser profile holds sign-in cookies, never typed passwords (Electron keeps no password store or autofill). |
+| A click Jake didn't mean to finish something (Aether for Mac) | Clicking Submit in the real page by habit | The app's preload script holds a trusted click on a button whose name finishes something (the server's own words, kept equal by a test), and a form sent without a button, and asks in a Mac sheet first; the server's own confirmed presses carry a mark good for 5 seconds so they aren't asked twice. Page scripts can't fake a trusted click, and the yes re-sends the click as real input. |
 
 ## Rules enforced in code
 
@@ -45,6 +47,15 @@
 - **No window by default (10 Dec, Jake: "the browser in actual Aether is the primary").** The browser runs without a window (the full Chromium in its own headless mode) and is seen only in the browser sheet. *Also show the browser in a window on the Mac* in Settings › Websites brings back the window ("Google Chrome for Testing", Playwright's build of Chromium) for a site that won't sign in without one; there he can type and click directly, and the allowlist still applies. While the sheet is open somewhere, the page is laid out at the sheet's size.
 - **Beside the chat on a computer (10 Dec, Jake: "like Claude, the right side panel shows up as the browser").** At 1024 px and wider the browser is a resizable panel on the right of the chat; it comes up by itself while the model opens or reads a page and when he types a draft in, so he watches Aether work next to the conversation. Phones get a drawer.
 - **Anywhere (phone or computer):** the browser panel or sheet shows the page live, the address, Back, Reload, a typing bar, and the page's buttons and links. He taps the page to press or to choose a field, swipes to scroll, and types into the bar (Type sends the text; Next field, Backspace and Enter are keys). A password field turns the bar into a hidden password box.
+
+## Aether for Mac (11 December 2026)
+
+Jake: the streamed page "doesn't feel like a browser… it feels like I'm clicking on a virtualization". Claude's desktop app shows its browser as a real browser pane in the app; ChatGPT's Atlas runs Chromium beside its app. Jake chose an Aether app for the Mac with a real browser (Electron, approved as a new dependency), and that **the browser lives only in that app**: one browser and one set of sign-ins; from the phone it works while the app is open on the Mac.
+
+- **The page is a real view.** The app (`desktop/`) holds Aether's chat and a browser view. The chat page tells the app where the panel's page box is; the app lays the view exactly there, so pointer, keyboard, scrolling, selection, copy and paste, and sign-in are native. Aether's own overlays step it aside (a still picture stands in).
+- **One page for everyone.** The server connects to the app over the DevTools protocol and drives that same view for reading, drafts, the model's look and scroll, and the phone's live view; pictures come from the app's `capturePage`, which works while the view is out of sight. The model's look still masks secret fields first.
+- **The same guards, enforced twice.** The app refuses navigations off the list, requests to the Mac's own services, permissions, downloads, pop-ups and webviews before they're sent, and asks before Submit-like buttons; the server still checks the site before every step and keeps its own confirmation for presses from the list and the phone.
+- **The app closed.** Opening a page answers "Aether's browser lives in the Aether app on your Mac. Open the app there first." Closing the window hides it (the app keeps running in the Dock); Cmd+Q quits.
 
 ## Not in this checkpoint
 

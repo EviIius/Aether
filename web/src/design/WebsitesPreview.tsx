@@ -97,6 +97,8 @@ const off: BrowserState = {
   url: "",
   blocked: "",
   notice: "",
+  mode: "launch",
+  app: true,
   sites: [],
 };
 
@@ -246,6 +248,32 @@ export function WebsitesPreview() {
         </div>,
       )}
       {card(
+        "In the Aether app on the Mac · the page is a real browser view (a still stands in here)",
+        <div className="h-[560px] overflow-hidden rounded-md border border-line">
+          <BrowserBody
+            layout="panel"
+            preview={{
+              state: {
+                ...open,
+                mode: "desktop",
+                blocked: "",
+                notice: "",
+                agent: "Looking at the page",
+              },
+              page,
+              picture,
+              native: true,
+            }}
+          />
+        </div>,
+      )}
+      {card(
+        "On the phone · the Aether app on the Mac is closed",
+        <BrowserBody
+          preview={{ state: { ...closed, mode: "desktop", app: false } }}
+        />,
+      )}
+      {card(
         "Browser sheet · typing into a password field",
         <BrowserBody
           preview={{
@@ -262,6 +290,18 @@ export function WebsitesPreview() {
           enabled
           sites={sites}
           showWindow={false}
+          onShowWindowChange={() => {}}
+          onEnabledChange={() => {}}
+          onSitesChange={async () => true}
+        />,
+      )}
+      {card(
+        "Settings › Websites · the browser lives in the Aether app on the Mac",
+        <WebsitesPane
+          enabled
+          sites={sites}
+          showWindow={false}
+          desktop
           onShowWindowChange={() => {}}
           onEnabledChange={() => {}}
           onSitesChange={async () => true}

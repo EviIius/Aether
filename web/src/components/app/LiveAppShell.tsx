@@ -83,6 +83,7 @@ import { useAppEntrance } from "@/hooks/useAppEntrance";
 import { useLibraryIndex } from "@/hooks/useLibraryIndex";
 import type { Scope } from "@/components/chat/LibraryControl";
 import { Loading } from "@/components/ui/loading";
+import { aetherApp } from "@/lib/desktop";
 const FolderDialog = lazy(() => import("./FolderDialog"));
 const LiveSettingsPane = lazy(() =>
   import("@/components/settings/LiveSettings").then((module) => ({
@@ -1253,7 +1254,7 @@ export function LiveAppShell() {
             </RoutineRuns.Provider>
           )}
         </main>
-        {browserPanel && desktop && (
+        {browserPanel && (desktop || aetherApp) && (
           <Suspense fallback={null}>
             <BrowserPanel closing={!ui.browser} />
           </Suspense>
@@ -1282,7 +1283,7 @@ export function LiveAppShell() {
             </Suspense>
           )}
         />
-        {ui.browser && !desktop && (
+        {ui.browser && !desktop && !aetherApp && (
           <Suspense fallback={null}>
             <BrowserSheet />
           </Suspense>

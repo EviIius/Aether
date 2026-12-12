@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- Aether's mark on the Mac's icon grid: an 824px tile with a soft shadow. -->
+  <defs>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#000" flood-opacity="0.28"/>
+    </filter>
+  </defs>
+  <g filter="url(#shadow)">
+    <rect x="100" y="100" width="824" height="824" rx="185" fill="#2f5bea"/>
+  </g>
+  <g transform="translate(100 100) scale(1.609375)" color="#faf9f6">
+    <path d="M152 372 256 136l104 236" fill="none" stroke="currentColor" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="256" cy="322" r="26" fill="currentColor"/>
+  </g>
+</svg>

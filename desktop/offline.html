@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+    <title>Aether</title>
+    <style>
+      :root { color-scheme: light dark; font: 15px/1.5 -apple-system, system-ui, sans-serif; }
+      body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: Canvas; color: CanvasText; }
+      main { max-width: 26rem; padding: 2rem; text-align: center; }
+      h1 { font-size: 1.25rem; font-weight: 600; margin: 0 0 0.5rem; }
+      p { margin: 0 0 1.25rem; opacity: 0.75; }
+      button { font: inherit; padding: 0.55rem 1.1rem; border-radius: 0.6rem; border: 1px solid color-mix(in srgb, CanvasText 25%, transparent); background: Canvas; color: CanvasText; cursor: pointer; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Aether isn't answering</h1>
+      <p id="where">Is the Aether server running on this Mac? This window tries again every few seconds.</p>
+      <button id="retry" type="button">Try again</button>
+    </main>
+    <script>
+      const url = new URLSearchParams(location.search).get("url") || "http://127.0.0.1:8787/";
+      const retry = () => location.replace(url);
+      document.getElementById("retry").addEventListener("click", retry);
+      setTimeout(retry, 5000);
+    </script>
+  </body>
+</html>

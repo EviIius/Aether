@@ -35,10 +35,13 @@ export function WebsitesPane({
   onEnabledChange,
   onSitesChange,
   onShowWindowChange,
+  desktop = false,
 }: {
   enabled: boolean;
   sites: BrowserSite[];
   showWindow: boolean;
+  /** The browser is the Aether app's own view on the Mac (no separate window to show). */
+  desktop?: boolean;
   onEnabledChange: (value: boolean) => void;
   onSitesChange: (sites: BrowserSite[]) => Promise<boolean>;
   onShowWindowChange: (value: boolean) => void;
@@ -90,22 +93,29 @@ export function WebsitesPane({
           </small>
         </span>
       </label>
-      <label className="flex min-h-11 items-start gap-3 text-sm">
-        <Switch
-          className="mt-1"
-          checked={showWindow}
-          disabled={!enabled}
-          onCheckedChange={onShowWindowChange}
-        />
-        <span>
-          Also show the browser in a window on the Mac
-          <small className="block text-xs text-fg-3">
-            Off: you see and use it here in Aether (Show the page), from any
-            device. On: it also opens as “Google Chrome for Testing” on the Mac,
-            for a site that won't sign you in without a window.
-          </small>
-        </span>
-      </label>
+      {desktop ? (
+        <p className="text-xs text-fg-3">
+          The browser lives in the Aether app on your Mac: one browser, one set
+          of sign-ins. From your phone it works while the app is open there.
+        </p>
+      ) : (
+        <label className="flex min-h-11 items-start gap-3 text-sm">
+          <Switch
+            className="mt-1"
+            checked={showWindow}
+            disabled={!enabled}
+            onCheckedChange={onShowWindowChange}
+          />
+          <span>
+            Also show the browser in a window on the Mac
+            <small className="block text-xs text-fg-3">
+              Off: you see and use it here in Aether (Show the page), from any
+              device. On: it also opens as “Google Chrome for Testing” on the
+              Mac, for a site that won't sign you in without a window.
+            </small>
+          </span>
+        </label>
+      )}
 
       <section className="space-y-2">
         <h3 className="font-medium">Your sites</h3>

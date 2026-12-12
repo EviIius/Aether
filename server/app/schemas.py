@@ -1262,6 +1262,9 @@ class BrowserState(BaseModel):
     agent: str = ""  # What the model is doing with the page now ("Looking at the page").
     blocked: str = ""  # The last host a navigation was refused for.
     notice: str = ""  # A dialog cancelled, a window closed, a press that didn't move on.
+    # "desktop": the browser is the Aether app's own view on the Mac; "launch": Aether starts one.
+    mode: Literal["desktop", "launch"] = "launch"
+    app: bool = True  # In desktop mode, whether the Aether app is open on the Mac now.
     sites: list[BrowserSite] = Field(default_factory=list)
 
 

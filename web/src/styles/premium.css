@@ -1777,6 +1777,61 @@ nav[aria-label="Workspace"] a[aria-current="page"] {
 .browser-body-page > .browser-live {
   flex: 1;
 }
+/* In the Aether app on the Mac: the page is the app's real browser view, laid exactly
+   over this box (inside its border). A still picture stands in while it steps aside. */
+.browser-native {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: #fff;
+}
+.browser-native img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: left top;
+  border-radius: inherit;
+  pointer-events: none;
+  user-select: none;
+}
+/* Aether at work on the page: the ring sits outside the box, around the native view. */
+.browser-native[data-working]::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow:
+    0 0 0 2px var(--brand),
+    0 0 24px color-mix(in srgb, var(--brand) 40%, transparent);
+}
+.browser-status {
+  display: flex;
+  align-items: center;
+  min-height: 26px;
+}
+.browser-agent-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 5px 12px 5px 10px;
+  border-radius: 999px;
+  background: var(--brand-fill);
+  color: var(--on-brand-fill);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.browser-agent-line svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
 .browser-live[data-fill="yes"] {
   height: 100%;
 }

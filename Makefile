@@ -1,5 +1,5 @@
 SHELL := /bin/sh
-.PHONY: setup dev dev-server fake-runtime api-types build check e2e e2e-smoke fmt record-fixtures eval-web eval-library deploy connect-claude searxng
+.PHONY: setup dev dev-server fake-runtime api-types build check e2e e2e-smoke fmt record-fixtures eval-web eval-library deploy desktop connect-claude searxng
 setup:
 	./scripts/setup.sh
 dev:
@@ -24,6 +24,7 @@ check:
 	. scripts/tool-env.sh; uv run --directory server python ../scripts/check_motion.py
 	. scripts/tool-env.sh; uv run --directory server python ../scripts/privacy_audit.py
 	. scripts/tool-env.sh; npm run check --prefix web
+	. scripts/tool-env.sh; npm run check --prefix desktop
 	. scripts/tool-env.sh; npm run build --prefix web
 e2e: build
 	. scripts/tool-env.sh; npm run e2e --prefix web
@@ -42,6 +43,9 @@ eval-library:
 	. scripts/tool-env.sh; uv run --directory server python evals/library/run_eval.py $(if $(RETRIEVAL_ONLY),--retrieval-only,) $(if $(FAKE_EMBEDDING),--fake-embedding,) $(if $(MODEL),--model $(MODEL),)
 deploy:
 	./scripts/deploy.sh --apply $(DEPLOY_ARGS)
+# Build Aether for Mac (~/Applications/Aether.app): Aether's window with its own browser.
+desktop:
+	./scripts/desktop.sh
 # Let Claude's desktop app read Aether's transcripts (ARGS=--remove to undo). Run after deploy.
 connect-claude:
 	. scripts/tool-env.sh; uv run --directory server python ../scripts/connect_claude.py $(ARGS)

@@ -2501,6 +2501,17 @@ export interface components {
              * @default
              */
             notice: string;
+            /**
+             * Mode
+             * @default launch
+             * @enum {string}
+             */
+            mode: "desktop" | "launch";
+            /**
+             * App
+             * @default true
+             */
+            app: boolean;
             /** Sites */
             sites?: components["schemas"]["BrowserSite"][];
         };

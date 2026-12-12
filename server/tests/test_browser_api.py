@@ -48,7 +48,9 @@ async def site_app(
         )
 
     monkeypatch.setattr(Ollama, "__init__", init)
-    app = create_app(Settings(data_dir=tmp_path, dev=True, browser_headless=True))
+    app = create_app(
+        Settings(data_dir=tmp_path, dev=True, browser_headless=True, browser_desktop=None)
+    )
     async with (
         app.router.lifespan_context(app),
         httpx.AsyncClient(
@@ -114,6 +116,8 @@ async def test_the_site_list_is_checked_when_saved(
         "agent": "",
         "blocked": "",
         "notice": "",
+        "mode": "launch",
+        "app": True,
         "sites": [],
     }
 
@@ -495,3 +499,39 @@ async def test_seeing_tools_need_a_model_that_sees(
     await finish(app, await ask(client, "#agent:page Fill this page."))
     names = [t["function"]["name"] for t in model_calls(runtime)[0]["tools"]]
     assert "page_fields" in names and "look_at_page" not in names
+
+
+async def test_on_the_mac_the_browser_waits_for_the_app(
+    tmp_path: Path,
+    server: str,  # noqa: F811
+) -> None:
+    """With Aether for Mac set up but closed, the app says so and opens nothing."""
+    app = create_app(
+        Settings(
+            data_dir=tmp_path,
+            dev=True,
+            browser_headless=True,
+            browser_desktop=tmp_path / "aether-desktop.json",
+        )
+    )
+    start = f"{server}/form.html"
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://localhost"
+        ) as client,
+    ):
+        await client.patch(
+            "/api/settings",
+            json={
+                "browser.enabled": True,
+                "browser.sites": [{"host": "127.0.0.1", "start": start}],
+            },
+        )
+        state = (await client.get("/api/browser/state")).json()
+        assert state["mode"] == "desktop" and state["app"] is False
+        opened = await client.post("/api/browser/open", json={"url": start})
+        assert opened.status_code == 409
+        assert opened.json()["error"]["code"] == "browser_app_closed"
+        assert "Aether app on your Mac" in opened.json()["error"]["message"]
+        assert not (await client.get("/api/browser/state")).json()["running"]

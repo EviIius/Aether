@@ -986,7 +986,7 @@ export function LiveSettingsPane({
     );
   if (pane === "Websites")
     return (
-      <WebsitesPane
+      <LiveWebsitesPane
         enabled={bootstrap?.settings["browser.enabled"] === true}
         onEnabledChange={(value) =>
           void update("/settings", { "browser.enabled": value }, "PATCH")
@@ -1160,4 +1160,16 @@ export function DataPane({ preview = false }: { preview?: boolean }) {
       </AlertDialog>
     </div>
   );
+}
+
+/** Settings › Websites, knowing whether the browser lives in the Aether app on the Mac. */
+function LiveWebsitesPane(
+  props: Omit<React.ComponentProps<typeof WebsitesPane>, "desktop">,
+) {
+  const { data } = useQuery({
+    queryKey: ["browser-state"],
+    queryFn: () => api<BrowserState>("/browser/state"),
+    staleTime: 60_000,
+  });
+  return <WebsitesPane {...props} desktop={data?.mode === "desktop"} />;
 }

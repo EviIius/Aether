@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import os
 import re
@@ -138,12 +139,18 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
                 headless=config.browser_headless,
                 on_change=app.state.browser_changes.publish,
                 window_now=lambda: browser_api.window(app.state.store),
+                desktop=config.browser_desktop,
             )
             app.state.runs.agent.browser = app.state.browser
+            app_watch = asyncio.create_task(app.state.browser.keep_attached())
             try:
                 yield
             finally:
-                await app.state.browser.close()
+                app_watch.cancel()
+                if config.browser_desktop:
+                    await app.state.browser.detach()
+                else:
+                    await app.state.browser.close()
                 await app.state.sites.close()
                 await app.state.notes.close()
                 await app.state.images.close()

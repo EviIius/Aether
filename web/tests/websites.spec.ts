@@ -251,6 +251,79 @@ test("Jake signs in and sends from the live view, and his password goes nowhere 
   await expect(page.locator("body")).not.toContainText(secret);
 });
 
+test("In the Aether app on the Mac, the panel holds the app's own browser view", async ({
+  page,
+  request,
+}) => {
+  const start = "http://127.0.0.1:18080/pages/form.html";
+  await request.patch("/api/settings", {
+    data: {
+      "browser.enabled": true,
+      "browser.sites": [{ host: "127.0.0.1", start }],
+    },
+  });
+  // The app's bridge, recording where Aether asks it to draw the browser.
+  await page.addInitScript(() => {
+    const places: unknown[] = [];
+    Object.assign(window, {
+      places,
+      aetherDesktop: {
+        version: 1,
+        place: (rect: unknown) => places.push(rect),
+        focus: () => {},
+      },
+    });
+  });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Aether's browser" }).first().click();
+  const panel = page.getByRole("complementary", { name: "Aether's browser" });
+  await panel.getByRole("button", { name: "Open 127.0.0.1" }).click();
+  const box = panel.getByRole("region", {
+    name: /The page in Aether's browser/,
+  });
+  await expect(box).toBeVisible();
+  // No streamed picture or type bar: the real page goes over this box.
+  await expect(panel.locator('[data-slot="browser-live"]')).toHaveCount(0);
+  await expect(panel.locator("#browser-type")).toHaveCount(0);
+  const last = () =>
+    page.evaluate(() => {
+      const places = (window as unknown as { places: unknown[] }).places;
+      return places[places.length - 1] as {
+        x: number;
+        y: number;
+        width: number;
+        height: number;
+        radius: number;
+      } | null;
+    });
+  await expect
+    .poll(async () => (await last())?.width ?? 0)
+    .toBeGreaterThan(200);
+  const rect = (await box.boundingBox())!;
+  const placed = (await last())!;
+  expect(Math.abs(placed.x - rect.x)).toBeLessThan(3);
+  expect(Math.abs(placed.y - rect.y)).toBeLessThan(3);
+  expect(Math.abs(placed.width - rect.width)).toBeLessThan(3);
+  expect(placed.radius).toBeGreaterThanOrEqual(0);
+
+  // Settings opens over the page: the view steps aside and a still stands in.
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await expect.poll(last).toBeNull();
+  // (Settings is modal, so the panel is hidden from the accessibility tree meanwhile.)
+  await expect(
+    page.locator('[data-slot="browser-native"][data-away="yes"] img'),
+  ).toHaveAttribute("src", /\/api\/browser\/picture/);
+  await page.keyboard.press("Escape");
+  await expect
+    .poll(async () => (await last())?.width ?? 0)
+    .toBeGreaterThan(200);
+
+  // Closing the panel tucks the view away at once.
+  await panel.getByRole("button", { name: "Close the browser panel" }).click();
+  await expect.poll(last).toBeNull();
+});
+
 for (const width of [390, 1280])
   for (const theme of ["light", "dark"])
     test(`website form states on /design are accessible at ${width} ${theme}`, async ({

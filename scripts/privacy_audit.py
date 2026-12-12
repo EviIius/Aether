@@ -23,7 +23,14 @@ AUDIO = {
     ".mov", ".mp4", ".oga", ".opus", ".ogg", ".wma",
 }
 IMAGES = {".png", ".jpg", ".jpeg", ".heic", ".heif", ".webp", ".gif"}
-IMAGE_HOMES = ("web/public/", "docs/images/", "server/tests/fixtures/", "web/tests/fixtures/")
+# desktop/icon.png is Aether for Mac's icon, drawn from web/public/icons/mark.svg.
+IMAGE_HOMES = (
+    "web/public/",
+    "docs/images/",
+    "server/tests/fixtures/",
+    "web/tests/fixtures/",
+    "desktop/icon.png",
+)
 PRIVATE_PATHS = ("artifacts/", "server/evals/web/fixtures/")
 KEY = re.compile(
     r"(?<![A-Za-z0-9_])(?:"
