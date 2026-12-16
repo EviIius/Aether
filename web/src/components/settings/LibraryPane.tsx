@@ -5,6 +5,8 @@ import { LibrarySites } from "./LibrarySites";
 import { api, ApiError, type Model } from "@/lib/api";
 import type { components } from "@/lib/api-types";
 import { failureCopy } from "@/lib/errors";
+import { fileRef, openFile, readable } from "@/lib/files";
+import { useUI } from "@/stores/ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -75,13 +77,12 @@ export function LibraryView({
   const act = async (url: string, body?: unknown, method?: string) => {
     if (await mutate(url, body, method)) setDialog(null);
   };
+  // Open the file itself in the reader (Settings closes so it has the room); a file the
+  // reader can't show opens as the text Aether read from it.
   const open = (document: Document) => {
-    if (document.mime_type === "application/pdf") {
-      window.open(
-        `/api/library/documents/${document.id}/file`,
-        "_blank",
-        "noopener,noreferrer",
-      );
+    if (readable(document.filename)) {
+      useUI.getState().set({ settings: false });
+      openFile(fileRef.library(document.id), document.filename);
       return;
     }
     setDialog({ kind: "text", document });
@@ -380,9 +381,16 @@ export function LibraryView({
                   <DropdownMenuItem
                     className="min-h-11"
                     onSelect={() => void open(d)}
-                    disabled={!d.chunk_count}
+                    disabled={!readable(d.filename) && !d.chunk_count}
                   >
                     Open
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    className="min-h-11"
+                    onSelect={() => setDialog({ kind: "text", document: d })}
+                    disabled={!d.chunk_count}
+                  >
+                    What Aether read
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     className="min-h-11"

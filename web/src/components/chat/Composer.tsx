@@ -8,6 +8,8 @@ import { useTextDraft } from "@/hooks/useTextDraft";
 import type { AttachmentLocal } from "@/hooks/useUploads";
 import { contextBudget } from "@/lib/context-budget";
 import { LibraryControl } from "./LibraryControl";
+import { DictateButton, MeetingRecorder } from "./Dictation";
+import { canRecord } from "@/lib/dictation";
 import { type AudioUpload } from "./AudioChip";
 import {
   lazy,
@@ -248,6 +250,12 @@ export function Composer({
     requestAnimationFrame(() => textarea.current?.focus());
   };
   const fileInput = useRef<HTMLInputElement>(null);
+  const [meeting, setMeeting] = useState(false);
+  const dictate = (next: string | ((current: string) => string)) => {
+    revision.current++;
+    if (draftKey) editDraft(draftKey);
+    setValue(next);
+  };
   const textarea = useRef<HTMLTextAreaElement>(null);
   const hasFiles = files.length > 0 || uploads.length > 0;
   const [showTray, setShowTray] = useState(hasFiles);
@@ -558,6 +566,15 @@ export function Composer({
             </IconButton>
           </div>
         )}
+        {meeting && onAttach && (
+          <MeetingRecorder
+            onDone={(file) => onAttach([file])}
+            onClose={() => {
+              setMeeting(false);
+              textarea.current?.focus();
+            }}
+          />
+        )}
         {!pictureMode && (showTray || hasFiles) && (
           <Suspense
             fallback={
@@ -775,6 +792,15 @@ export function Composer({
                 model={model}
                 thinkValue={thinkValue}
                 onThinkChange={onThinkChange}
+                onRecord={
+                  onAttach && transcriptionReady && canRecord()
+                    ? () => {
+                        setToolsOpen(false);
+                        setMeeting(true);
+                      }
+                    : undefined
+                }
+                recording={meeting}
               />
               <ToolChips
                 web={web && !webBlocked}
@@ -963,6 +989,14 @@ export function Composer({
                   </TooltipContent>
                 </Tooltip>
               </>
+            )}
+            {!pictureMode && !editing && !imageMode && !running && (
+              <DictateButton
+                value={value}
+                onValue={dictate}
+                transcriptionReady={transcriptionReady}
+                disabled={disabled}
+              />
             )}
             <Tooltip>
               <TooltipTrigger asChild>

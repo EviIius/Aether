@@ -1,15 +1,76 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { defineConfig } from "vite";
 import { fakeAppURL } from "./test-runtime";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { fileURLToPath, URL } from "node:url";
 import { PALETTE_IDS, paletteIcons } from "./src/lib/palettes";
+/** pdf.js's fonts and its image decoders, served at /pdfjs/ (the file reader's PDFs). */
+const PDFJS = ["standard_fonts", "wasm"];
+function pdfjsAssets() {
+  const root = fileURLToPath(
+    new URL("./node_modules/pdfjs-dist/", import.meta.url),
+  );
+  return {
+    name: "aether-pdfjs-assets",
+    configureServer(server: {
+      middlewares: {
+        use: (
+          path: string,
+          handler: (
+            req: { url?: string },
+            res: {
+              setHeader: (k: string, v: string) => void;
+              end: (b: Buffer) => void;
+            },
+            next: () => void,
+          ) => void,
+        ) => void;
+      };
+    }) {
+      server.middlewares.use("/pdfjs", (req, res, next) => {
+        const [dir, file] = (req.url ?? "")
+          .split("?")[0]
+          .split("/")
+          .filter(Boolean);
+        if (!PDFJS.includes(dir) || !file || file.includes("..")) return next();
+        try {
+          res.setHeader(
+            "Content-Type",
+            file.endsWith(".js")
+              ? "text/javascript"
+              : "application/octet-stream",
+          );
+          res.end(readFileSync(`${root}${dir}/${file}`));
+        } catch {
+          next();
+        }
+      });
+    },
+    generateBundle(this: {
+      emitFile: (file: {
+        type: "asset";
+        fileName: string;
+        source: Buffer;
+      }) => void;
+    }) {
+      for (const dir of PDFJS)
+        for (const file of readdirSync(`${root}${dir}`))
+          this.emitFile({
+            type: "asset",
+            fileName: `pdfjs/${dir}/${file}`,
+            source: readFileSync(`${root}${dir}/${file}`),
+          });
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
+    pdfjsAssets(),
     {
       name: "workbench-pwa",
       apply: "build",

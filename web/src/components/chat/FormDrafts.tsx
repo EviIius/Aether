@@ -1,8 +1,15 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ClipboardPen, Download, TriangleAlert } from "lucide-react";
+import {
+  Check,
+  ClipboardPen,
+  Download,
+  FileText,
+  TriangleAlert,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { fileRef, openFile } from "@/lib/files";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -103,6 +110,16 @@ function Draft({ draft, messageId }: { draft: FormDraft; messageId: string }) {
               anywhere.
             </span>
           </span>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              openFile(fileRef.form(draft.id), `${draft.filename} (filled)`)
+            }
+          >
+            <FileText aria-hidden />
+            Open
+          </Button>
           <Button asChild variant="outline" size="sm">
             <a href={`/api/forms/drafts/${draft.id}/file`} download>
               <Download aria-hidden />

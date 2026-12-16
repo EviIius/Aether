@@ -95,21 +95,27 @@ class Forms:
         return int(result["filled"])
 
     def sweep(self, known: set[str]) -> None:
-        """Remove kept forms, filled copies and photo text whose attachment is gone."""
+        """Remove kept forms, filled copies, documents' originals and photo text whose
+        attachment is gone."""
         folder = self.data_dir / "attachments"
-        for path in [*folder.glob("*.pdf"), *folder.glob("*.ocr.txt")]:
+        for path in [
+            *folder.glob("*.pdf"),
+            *folder.glob("*.ocr.txt"),
+            *folder.glob("*.original.*"),
+        ]:
             if path.name.split(".", 1)[0] not in known:
                 path.unlink(missing_ok=True)
 
 
 def companions(data_dir: Path, attachment_id: str) -> list[Path]:
     """Files kept beside an attachment, for deleting with it: a form's original and filled
-    copies, and a photo's recognized text."""
+    copies, a document's original, and a photo's recognized text."""
     folder = data_dir / "attachments"
     return [
         folder / f"{attachment_id}.pdf",
         folder / f"{attachment_id}.ocr.txt",
         *folder.glob(f"{attachment_id}.filled-*.pdf"),
+        *folder.glob(f"{attachment_id}.original.*"),
     ]
 
 

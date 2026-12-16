@@ -349,7 +349,7 @@ class ChatList(BaseModel):
 
 
 class DocumentInfo(BaseModel):
-    source: Literal["pdf", "docx"]
+    source: Literal["pdf", "docx", "xlsx", "pptx"]
     pages: int | None
     chars: int
     token_estimate: int
@@ -1368,3 +1368,30 @@ class Memory(BaseModel):
     message_id: str | None = None
     created_at: str
     updated_at: str
+
+
+class FileInfo(BaseModel):
+    """A file open in Aether's reader: the original, or Jake's edited copy of it."""
+
+    ref: str
+    name: str
+    kind: Literal["word", "sheet", "slides", "pdf", "image", "text", "other"]
+    mime: str
+    bytes: int
+    version: str
+    edited: bool
+    updated_at: str | None = None
+    editable: bool
+    download: str
+
+
+class FileEdit(Input):
+    """Changes to a file in the reader, against the version that was opened. Word: `ops`
+    on paragraphs; spreadsheets: `edits` by cell; slides: `ops` on paragraphs in shapes;
+    text: the whole `text`."""
+
+    ref: str = Field(min_length=3, max_length=120)
+    version: str = Field(min_length=8, max_length=64)
+    ops: list[dict[str, Any]] = Field(default_factory=list, max_length=20_000)
+    edits: list[dict[str, Any]] = Field(default_factory=list, max_length=20_000)
+    text: str | None = Field(default=None, max_length=2_000_000)

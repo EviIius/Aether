@@ -1,5 +1,6 @@
 import { ArrowDownToLine, FileSpreadsheet, FileText } from "lucide-react";
 import type { Message } from "@/lib/api";
+import { fileRef, openFile } from "@/lib/files";
 
 type Kind = "docx" | "xlsx";
 
@@ -43,7 +44,8 @@ export function downloadUrl(message: Pick<Message, "id">, kind: Kind) {
   return `/api/messages/${message.id}/download?format=${kind}`;
 }
 
-/** Files the user asked for ("make this a Word doc"), made from the answer on download. */
+/** Files the user asked for ("make this a Word doc"), made from the answer: open one to read
+ * and edit it in Aether, or download it. */
 export function AnswerFiles({ message }: { message: Message }) {
   const files = message.files ?? [];
   if (
@@ -64,28 +66,40 @@ export function AnswerFiles({ message }: { message: Message }) {
       {files.map((kind) => {
         const { label, spoken, Icon } = KINDS[kind];
         return (
-          <a
-            key={kind}
-            className="answer-file"
-            data-kind={kind}
-            href={downloadUrl(message, kind)}
-            download
-            aria-label={`Download ${title || "this answer"} as ${spoken}`}
-          >
-            <span className="answer-file-icon" aria-hidden>
-              <Icon />
-            </span>
-            <span className="answer-file-text">
-              <span className="answer-file-name">{title || "This answer"}</span>
-              <span className="answer-file-meta">
-                {label} · .{kind}
+          <div key={kind} className="answer-file" data-kind={kind}>
+            <button
+              type="button"
+              className="answer-file-open"
+              aria-label={`Open ${title || "this answer"} as ${spoken}`}
+              onClick={() =>
+                openFile(
+                  fileRef.answer(message.id, kind),
+                  `${title || "Answer"}.${kind}`,
+                )
+              }
+            >
+              <span className="answer-file-icon" aria-hidden>
+                <Icon />
               </span>
-            </span>
-            <span className="answer-file-action" aria-hidden>
-              <ArrowDownToLine />
-              <span>Download</span>
-            </span>
-          </a>
+              <span className="answer-file-text">
+                <span className="answer-file-name">
+                  {title || "This answer"}
+                </span>
+                <span className="answer-file-meta">
+                  {label} · .{kind}
+                </span>
+              </span>
+            </button>
+            <a
+              className="answer-file-action"
+              href={downloadUrl(message, kind)}
+              download
+              aria-label={`Download ${title || "this answer"} as ${spoken}`}
+            >
+              <ArrowDownToLine aria-hidden />
+              <span aria-hidden>Download</span>
+            </a>
+          </div>
         );
       })}
     </div>

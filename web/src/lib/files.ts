@@ -1,0 +1,271 @@
+import { api, ApiError, type FileInfo } from "./api";
+import { useUI } from "@/stores/ui";
+
+/** A reader reference: which file, as the server knows it (server/app/files/service.py). */
+export const fileRef = {
+  attachment: (id: string) => `attachment:${id}`,
+  library: (id: string) => `library:${id}`,
+  answer: (id: string, kind: "docx" | "xlsx") => `answer:${id}:${kind}`,
+  form: (draftId: string) => `form:${draftId}`,
+};
+
+/** Whether the open file has changes not yet saved (the reader keeps this up to date). */
+export const readerState = { unsaved: false };
+
+function leave() {
+  if (!readerState.unsaved) return true;
+  if (!window.confirm("Close without saving your changes?")) return false;
+  readerState.unsaved = false;
+  return true;
+}
+
+/** Open a file in the reader: beside the chat on a computer, full screen on a phone. */
+export function openFile(ref: string, name: string) {
+  const open = useUI.getState().reader;
+  if (open?.ref === ref) return;
+  if (!leave()) return;
+  useUI.getState().set({ reader: { ref, name } });
+}
+
+/** Close the reader, asking first if there are unsaved changes. */
+export function closeReader() {
+  if (leave()) useUI.getState().set({ reader: null });
+}
+
+const READABLE = new Set([
+  ".docx",
+  ".xlsx",
+  ".csv",
+  ".tsv",
+  ".pptx",
+  ".pdf",
+  ".png",
+  ".jpg",
+  ".jpeg",
+  ".gif",
+  ".webp",
+  ".txt",
+  ".md",
+  ".json",
+  ".yaml",
+  ".yml",
+  ".html",
+  ".css",
+  ".js",
+  ".ts",
+  ".tsx",
+  ".py",
+  ".sql",
+  ".sh",
+  ".log",
+  ".xml",
+  ".toml",
+]);
+
+/** Whether the reader opens a file of this name. */
+export function readable(name: string) {
+  const dot = name.lastIndexOf(".");
+  return dot > 0 && READABLE.has(name.slice(dot).toLowerCase());
+}
+
+export type Look = {
+  b?: boolean;
+  i?: boolean;
+  u?: boolean;
+  s?: boolean;
+  color?: string;
+  size?: number;
+  font?: string;
+  hl?: string;
+  va?: "sup" | "sub" | "";
+};
+
+export type WordRun = Look & {
+  text?: string;
+  link?: string;
+  rid?: string;
+  anchor?: string;
+  image?: string;
+  width?: number;
+  height?: number;
+};
+
+export type WordParagraph = {
+  type: "p";
+  id: string;
+  heading: number;
+  align: string;
+  before: number;
+  after: number;
+  line: number;
+  left: number;
+  first: number;
+  marker: string;
+  level: number;
+  look: Look;
+  runs: WordRun[];
+  locked: boolean;
+};
+
+export type WordTable = {
+  type: "table";
+  widths: number[];
+  rows: {
+    header: boolean;
+    cells: {
+      span: number;
+      merged: boolean;
+      fill: string;
+      blocks: WordBlock[];
+    }[];
+  }[];
+};
+
+export type WordBlock = WordParagraph | WordTable;
+
+export type WordModel = {
+  kind: "word";
+  version: string;
+  file: FileInfo;
+  page: {
+    width: number;
+    height: number;
+    top: number;
+    right: number;
+    bottom: number;
+    left: number;
+  };
+  base: { font: string; size: number };
+  blocks: WordBlock[];
+};
+
+/** One cell: row, column (from 0), as shown, as typed, style index, kind. */
+export type Cell = [number, number, string, string, number, string];
+
+export type Sheet = {
+  index: number;
+  name: string;
+  hidden: boolean;
+  rows: number;
+  cols: number;
+  cells: Cell[];
+  widths: Record<string, number>;
+  heights: Record<string, number>;
+  merged: [number, number, number, number][];
+  frozen: [number, number];
+  truncated: boolean;
+};
+
+export type SheetModel = {
+  kind: "sheet";
+  version: string;
+  file: FileInfo;
+  styles: {
+    b?: boolean;
+    i?: boolean;
+    u?: boolean;
+    color?: string;
+    fill?: string;
+    align?: "left" | "center" | "right";
+    wrap?: boolean;
+    date?: boolean;
+  }[];
+  sheets: Sheet[];
+};
+
+export type SlideParagraph = {
+  id: string;
+  align: string;
+  level: number;
+  bullet: string;
+  size: number;
+  title: boolean;
+  runs: (Look & { text: string })[];
+  locked: boolean;
+};
+
+export type SlideShape = {
+  type: "text" | "picture" | "other";
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  rotate: number;
+  placeholder?: string;
+  fill?: string;
+  border?: string;
+  anchor?: "top" | "middle" | "bottom";
+  paragraphs?: SlideParagraph[];
+  image?: string;
+  label?: string;
+};
+
+export type SlidesModel = {
+  kind: "slides";
+  version: string;
+  file: FileInfo;
+  size: { width: number; height: number };
+  slides: {
+    index: number;
+    background: string;
+    shapes: SlideShape[];
+    notes: string;
+  }[];
+};
+
+export type TextModel = {
+  kind: "text";
+  version: string;
+  file: FileInfo;
+  text: string;
+};
+
+export type FileModel = WordModel | SheetModel | SlidesModel | TextModel;
+
+export type ParagraphOp =
+  | { op: "set"; id: string; runs: WordRun[] }
+  | {
+      op: "insert";
+      after?: string;
+      before?: string;
+      id: string;
+      runs: WordRun[];
+    }
+  | { op: "delete"; id: string };
+
+const q = (ref: string) => `ref=${encodeURIComponent(ref)}`;
+
+export const files = {
+  info: (ref: string) => api<FileInfo>(`/files/info?${q(ref)}`),
+  model: <T extends FileModel>(ref: string) => api<T>(`/files/model?${q(ref)}`),
+  edit: (
+    ref: string,
+    version: string,
+    change: { ops?: ParagraphOp[]; edits?: unknown[]; text?: string },
+  ) => api<FileInfo>("/files/edit", { ref, version, ...change }),
+  revert: (ref: string) =>
+    api<FileInfo>(`/files/edits?${q(ref)}`, undefined, "DELETE"),
+  content: (ref: string, version?: string) =>
+    `/api/files/content?${q(ref)}${version ? `&v=${version}` : ""}`,
+  picture: (ref: string, name: string) =>
+    `/api/files/picture?${q(ref)}&name=${encodeURIComponent(name)}`,
+  download: (ref: string) => `/api/files/download?${q(ref)}`,
+  /** A PDF or picture as saved in the reader. */
+  async put(ref: string, version: string, data: Blob | Uint8Array) {
+    const response = await fetch(
+      `/api/files/content?${q(ref)}&version=${encodeURIComponent(version)}`,
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/octet-stream" },
+        body: data as BodyInit,
+      },
+    );
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok)
+      throw new ApiError(
+        body?.error?.code ?? "save_failed",
+        body?.error?.message ?? "Couldn't save the file.",
+      );
+    return body as FileInfo;
+  },
+};

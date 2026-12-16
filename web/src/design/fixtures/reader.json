@@ -1,0 +1,759 @@
+{
+  "design:word": {
+    "info": {
+      "ref": "design:word",
+      "name": "Garden plot plan.docx",
+      "kind": "word",
+      "mime": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "bytes": 6000,
+      "version": "design",
+      "edited": false,
+      "updated_at": null,
+      "editable": true,
+      "download": "Garden plot plan.docx"
+    },
+    "model": {
+      "kind": "word",
+      "page": {
+        "width": 612.0,
+        "height": 792.0,
+        "top": 72.0,
+        "right": 72.0,
+        "bottom": 72.0,
+        "left": 72.0
+      },
+      "base": { "font": "Calibri", "size": 11.0 },
+      "blocks": [
+        {
+          "type": "p",
+          "id": "p0",
+          "heading": 1,
+          "align": "",
+          "before": 0.0,
+          "after": 3.0,
+          "line": 1.0,
+          "left": 0,
+          "first": 0,
+          "marker": "",
+          "level": 0,
+          "look": {
+            "b": true,
+            "color": "#1F3864",
+            "size": 22.0,
+            "font": "Calibri"
+          },
+          "runs": [
+            {
+              "text": "Garden plot plan",
+              "b": true,
+              "color": "#1F3864",
+              "size": 22.0,
+              "font": "Calibri"
+            }
+          ],
+          "locked": false
+        },
+        {
+          "type": "p",
+          "id": "p1",
+          "heading": 0,
+          "align": "",
+          "before": 0,
+          "after": 6.0,
+          "line": 1.1,
+          "left": 0,
+          "first": 0,
+          "marker": "",
+          "level": 0,
+          "look": { "size": 11.0, "font": "Calibri" },
+          "runs": [
+            { "text": "Intro with ", "size": 11.0, "font": "Calibri" },
+            {
+              "text": "bold words",
+              "b": true,
+              "size": 11.0,
+              "font": "Calibri"
+            },
+            { "text": ", ", "size": 11.0, "font": "Calibri" },
+            { "text": "italics", "i": true, "size": 11.0, "font": "Calibri" },
+            { "text": " and a ", "size": 11.0, "font": "Calibri" },
+            {
+              "text": "link",
+              "u": true,
+              "color": "#0563C1",
+              "size": 11.0,
+              "font": "Calibri",
+              "link": "https://example.org/plots",
+              "rid": "rIdL1"
+            },
+            { "text": ".", "size": 11.0, "font": "Calibri" }
+          ],
+          "locked": false
+        },
+        {
+          "type": "p",
+          "id": "p2",
+          "heading": 1,
+          "align": "",
+          "before": 16.0,
+          "after": 7.0,
+          "line": 1.08,
+          "left": 0,
+          "first": 0,
+          "marker": "",
+          "level": 0,
+          "look": {
+            "b": true,
+            "color": "#1F3864",
+            "size": 15.0,
+            "font": "Calibri"
+          },
+          "runs": [
+            {
+              "text": "Steps",
+              "b": true,
+              "color": "#1F3864",
+              "size": 15.0,
+              "font": "Calibri"
+            }
+          ],
+          "locked": false
+        },
+        {
+          "type": "p",
+          "id": "p3",
+          "heading": 0,
+          "align": "",
+          "before": 0,
+          "after": 3.0,
+          "line": 1.1,
+          "left": 36.0,
+          "first": 0,
+          "marker": "\u2022",
+          "level": 0,
+          "look": { "size": 11.0, "font": "Calibri" },
+          "runs": [{ "text": "First bullet", "size": 11.0, "font": "Calibri" }],
+          "locked": false
+        },
+        {
+          "type": "p",
+          "id": "p4",
+          "heading": 0,
+          "align": "",
+          "before": 0,
+          "after": 3.0,
+          "line": 1.1,
+          "left": 36.0,
+          "first": 0,
+          "marker": "\u2022",
+          "level": 0,
+          "look": { "size": 11.0, "font": "Calibri" },
+          "runs": [
+            { "text": "Second bullet", "size": 11.0, "font": "Calibri" }
+          ],
+          "locked": false
+        },
+        {
+          "type": "p",
+          "id": "p5",
+          "heading": 0,
+          "align": "",
+          "before": 0,
+          "after": 3.0,
+          "line": 1.1,
+          "left": 36.0,
+          "first": 0,
+          "marker": "\u25e6",
+          "level": 1,
+          "look": { "size": 11.0, "font": "Calibri" },
+          "runs": [{ "text": "Nested one", "size": 11.0, "font": "Calibri" }],
+          "locked": false
+        },
+        {
+          "type": "p",
+          "id": "p6",
+          "heading": 0,
+          "align": "",
+          "before": 0,
+          "after": 3.0,
+          "line": 1.1,
+          "left": 36.0,
+          "first": 0,
+          "marker": "1.",
+          "level": 0,
+          "look": { "size": 11.0, "font": "Calibri" },
+          "runs": [{ "text": "One", "size": 11.0, "font": "Calibri" }],
+          "locked": false
+        },
+        {
+          "type": "p",
+          "id": "p7",
+          "heading": 0,
+          "align": "",
+          "before": 0,
+          "after": 3.0,
+          "line": 1.1,
+          "left": 36.0,
+          "first": 0,
+          "marker": "2.",
+          "level": 0,
+          "look": { "size": 11.0, "font": "Calibri" },
+          "runs": [{ "text": "Two", "size": 11.0, "font": "Calibri" }],
+          "locked": false
+        },
+        {
+          "type": "table",
+          "widths": [133.7, 133.7, 200.6],
+          "rows": [
+            {
+              "cells": [
+                {
+                  "span": 1,
+                  "merged": false,
+                  "fill": "#1F3864",
+                  "blocks": [
+                    {
+                      "type": "p",
+                      "id": "p8",
+                      "heading": 0,
+                      "align": "",
+                      "before": 0.0,
+                      "after": 0.0,
+                      "line": 1.05,
+                      "left": 0,
+                      "first": 0,
+                      "marker": "",
+                      "level": 0,
+                      "look": { "size": 10.0, "font": "Calibri" },
+                      "runs": [
+                        {
+                          "text": "Plot",
+                          "b": true,
+                          "color": "#FFFFFF",
+                          "size": 10.0,
+                          "font": "Calibri"
+                        }
+                      ],
+                      "locked": false
+                    }
+                  ]
+                },
+                {
+                  "span": 1,
+                  "merged": false,
+                  "fill": "#1F3864",
+                  "blocks": [
+                    {
+                      "type": "p",
+                      "id": "p9",
+                      "heading": 0,
+                      "align": "",
+                      "before": 0.0,
+                      "after": 0.0,
+                      "line": 1.05,
+                      "left": 0,
+                      "first": 0,
+                      "marker": "",
+                      "level": 0,
+                      "look": { "size": 10.0, "font": "Calibri" },
+                      "runs": [
+                        {
+                          "text": "Size",
+                          "b": true,
+                          "color": "#FFFFFF",
+                          "size": 10.0,
+                          "font": "Calibri"
+                        }
+                      ],
+                      "locked": false
+                    }
+                  ]
+                },
+                {
+                  "span": 1,
+                  "merged": false,
+                  "fill": "#1F3864",
+                  "blocks": [
+                    {
+                      "type": "p",
+                      "id": "p10",
+                      "heading": 0,
+                      "align": "",
+                      "before": 0.0,
+                      "after": 0.0,
+                      "line": 1.05,
+                      "left": 0,
+                      "first": 0,
+                      "marker": "",
+                      "level": 0,
+                      "look": { "size": 10.0, "font": "Calibri" },
+                      "runs": [
+                        {
+                          "text": "Cost",
+                          "b": true,
+                          "color": "#FFFFFF",
+                          "size": 10.0,
+                          "font": "Calibri"
+                        }
+                      ],
+                      "locked": false
+                    }
+                  ]
+                }
+              ],
+              "header": true
+            },
+            {
+              "cells": [
+                {
+                  "span": 1,
+                  "merged": false,
+                  "fill": "",
+                  "blocks": [
+                    {
+                      "type": "p",
+                      "id": "p11",
+                      "heading": 0,
+                      "align": "",
+                      "before": 0.0,
+                      "after": 0.0,
+                      "line": 1.05,
+                      "left": 0,
+                      "first": 0,
+                      "marker": "",
+                      "level": 0,
+                      "look": { "size": 10.0, "font": "Calibri" },
+                      "runs": [
+                        { "text": "A1", "size": 10.0, "font": "Calibri" }
+                      ],
+                      "locked": false
+                    }
+                  ]
+                },
+                {
+                  "span": 1,
+                  "merged": false,
+                  "fill": "",
+                  "blocks": [
+                    {
+                      "type": "p",
+                      "id": "p12",
+                      "heading": 0,
+                      "align": "",
+                      "before": 0.0,
+                      "after": 0.0,
+                      "line": 1.05,
+                      "left": 0,
+                      "first": 0,
+                      "marker": "",
+                      "level": 0,
+                      "look": { "size": 10.0, "font": "Calibri" },
+                      "runs": [
+                        { "text": "10", "size": 10.0, "font": "Calibri" }
+                      ],
+                      "locked": false
+                    }
+                  ]
+                },
+                {
+                  "span": 1,
+                  "merged": false,
+                  "fill": "",
+                  "blocks": [
+                    {
+                      "type": "p",
+                      "id": "p13",
+                      "heading": 0,
+                      "align": "",
+                      "before": 0.0,
+                      "after": 0.0,
+                      "line": 1.05,
+                      "left": 0,
+                      "first": 0,
+                      "marker": "",
+                      "level": 0,
+                      "look": { "size": 10.0, "font": "Calibri" },
+                      "runs": [
+                        { "text": "$25.00", "size": 10.0, "font": "Calibri" }
+                      ],
+                      "locked": false
+                    }
+                  ]
+                }
+              ],
+              "header": false
+            },
+            {
+              "cells": [
+                {
+                  "span": 1,
+                  "merged": false,
+                  "fill": "",
+                  "blocks": [
+                    {
+                      "type": "p",
+                      "id": "p14",
+                      "heading": 0,
+                      "align": "",
+                      "before": 0.0,
+                      "after": 0.0,
+                      "line": 1.05,
+                      "left": 0,
+                      "first": 0,
+                      "marker": "",
+                      "level": 0,
+                      "look": { "size": 10.0, "font": "Calibri" },
+                      "runs": [
+                        { "text": "B2", "size": 10.0, "font": "Calibri" }
+                      ],
+                      "locked": false
+                    }
+                  ]
+                },
+                {
+                  "span": 1,
+                  "merged": false,
+                  "fill": "",
+                  "blocks": [
+                    {
+                      "type": "p",
+                      "id": "p15",
+                      "heading": 0,
+                      "align": "",
+                      "before": 0.0,
+                      "after": 0.0,
+                      "line": 1.05,
+                      "left": 0,
+                      "first": 0,
+                      "marker": "",
+                      "level": 0,
+                      "look": { "size": 10.0, "font": "Calibri" },
+                      "runs": [
+                        { "text": "20", "size": 10.0, "font": "Calibri" }
+                      ],
+                      "locked": false
+                    }
+                  ]
+                },
+                {
+                  "span": 1,
+                  "merged": false,
+                  "fill": "",
+                  "blocks": [
+                    {
+                      "type": "p",
+                      "id": "p16",
+                      "heading": 0,
+                      "align": "",
+                      "before": 0.0,
+                      "after": 0.0,
+                      "line": 1.05,
+                      "left": 0,
+                      "first": 0,
+                      "marker": "",
+                      "level": 0,
+                      "look": { "size": 10.0, "font": "Calibri" },
+                      "runs": [
+                        { "text": "$40.50", "size": 10.0, "font": "Calibri" }
+                      ],
+                      "locked": false
+                    }
+                  ]
+                }
+              ],
+              "header": false
+            }
+          ]
+        },
+        {
+          "type": "p",
+          "id": "p17",
+          "heading": 0,
+          "align": "",
+          "before": 0.0,
+          "after": 8.0,
+          "line": 1.1,
+          "left": 0,
+          "first": 0,
+          "marker": "",
+          "level": 0,
+          "look": { "size": 11.0, "font": "Calibri" },
+          "runs": [],
+          "locked": false
+        }
+      ],
+      "version": "design",
+      "file": {
+        "ref": "design:word",
+        "name": "Garden plot plan.docx",
+        "kind": "word",
+        "mime": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "bytes": 6000,
+        "version": "design",
+        "edited": false,
+        "updated_at": null,
+        "editable": true,
+        "download": "Garden plot plan.docx"
+      }
+    }
+  },
+  "design:sheet": {
+    "info": {
+      "ref": "design:sheet",
+      "name": "Garden budget.xlsx",
+      "kind": "sheet",
+      "mime": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "bytes": 6000,
+      "version": "design",
+      "edited": false,
+      "updated_at": null,
+      "editable": true,
+      "download": "Garden budget.xlsx"
+    },
+    "model": {
+      "kind": "sheet",
+      "styles": [
+        { "color": "#1F2328" },
+        { "b": true, "color": "#0F172A", "fill": "#F1F4F8" },
+        { "color": "#1F2328" },
+        { "color": "#1F2328" },
+        { "color": "#1F2328" },
+        { "color": "#1F2328" },
+        { "color": "#1F2328" },
+        { "color": "#1F2328" },
+        { "color": "#1F2328" },
+        { "color": "#1F2328", "date": true },
+        { "color": "#1F2328", "wrap": true }
+      ],
+      "sheets": [
+        {
+          "index": 0,
+          "name": "Steps",
+          "hidden": false,
+          "rows": 3,
+          "cols": 3,
+          "cells": [
+            [0, 0, "Plot", "Plot", 1, "s"],
+            [0, 1, "Size", "Size", 1, "s"],
+            [0, 2, "Cost", "Cost", 1, "s"],
+            [1, 0, "A1", "A1", 0, "s"],
+            [1, 1, "10", "10", 0, "n"],
+            [1, 2, "$25.00", "25", 4, "n"],
+            [2, 0, "B2", "B2", 0, "s"],
+            [2, 1, "20", "20", 0, "n"],
+            [2, 2, "$40.50", "40.5", 4, "n"]
+          ],
+          "widths": { "0": 61, "1": 61, "2": 65 },
+          "heights": {},
+          "merged": [],
+          "frozen": [1, 0],
+          "truncated": false
+        }
+      ],
+      "version": "design",
+      "file": {
+        "ref": "design:sheet",
+        "name": "Garden budget.xlsx",
+        "kind": "sheet",
+        "mime": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "bytes": 6000,
+        "version": "design",
+        "edited": false,
+        "updated_at": null,
+        "editable": true,
+        "download": "Garden budget.xlsx"
+      }
+    }
+  },
+  "design:slides": {
+    "info": {
+      "ref": "design:slides",
+      "name": "Garden co-op.pptx",
+      "kind": "slides",
+      "mime": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      "bytes": 6000,
+      "version": "design",
+      "edited": false,
+      "updated_at": null,
+      "editable": true,
+      "download": "Garden co-op.pptx"
+    },
+    "model": {
+      "kind": "slides",
+      "size": { "width": 960.0, "height": 540.0 },
+      "slides": [
+        {
+          "index": 0,
+          "background": "#FFFFFF",
+          "shapes": [
+            {
+              "type": "text",
+              "x": 66.0,
+              "y": 28.8,
+              "w": 828.0,
+              "h": 104.4,
+              "rotate": 0.0,
+              "placeholder": "title",
+              "fill": "",
+              "border": "",
+              "anchor": "top",
+              "paragraphs": [
+                {
+                  "id": "s0p0",
+                  "align": "left",
+                  "level": 0,
+                  "bullet": "",
+                  "size": 40,
+                  "title": true,
+                  "runs": [{ "text": "Garden co-op", "b": true }],
+                  "locked": false
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "x": 66.0,
+              "y": 143.8,
+              "w": 828.0,
+              "h": 342.6,
+              "rotate": 0.0,
+              "placeholder": "",
+              "fill": "",
+              "border": "",
+              "anchor": "top",
+              "paragraphs": [
+                {
+                  "id": "s0p1",
+                  "align": "left",
+                  "level": 0,
+                  "bullet": "",
+                  "size": 18.0,
+                  "title": false,
+                  "runs": [
+                    {
+                      "text": "Plots open in May",
+                      "size": 24.0,
+                      "color": "#2F5BEA"
+                    }
+                  ],
+                  "locked": false
+                },
+                {
+                  "id": "s0p2",
+                  "align": "left",
+                  "level": 0,
+                  "bullet": "",
+                  "size": 18.0,
+                  "title": false,
+                  "runs": [{ "text": "Water rota", "size": 24.0 }],
+                  "locked": false
+                },
+                {
+                  "id": "s0p3",
+                  "align": "left",
+                  "level": 0,
+                  "bullet": "",
+                  "size": 18.0,
+                  "title": false,
+                  "runs": [{ "text": "1" }],
+                  "locked": true
+                }
+              ]
+            }
+          ],
+          "notes": ""
+        },
+        {
+          "index": 1,
+          "background": "#FFFFFF",
+          "shapes": [
+            {
+              "type": "text",
+              "x": 66.0,
+              "y": 28.8,
+              "w": 828.0,
+              "h": 104.4,
+              "rotate": 0.0,
+              "placeholder": "title",
+              "fill": "",
+              "border": "",
+              "anchor": "top",
+              "paragraphs": [
+                {
+                  "id": "s1p0",
+                  "align": "left",
+                  "level": 0,
+                  "bullet": "",
+                  "size": 40,
+                  "title": true,
+                  "runs": [{ "text": "Budget", "b": true }],
+                  "locked": false
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "x": 66.0,
+              "y": 143.8,
+              "w": 828.0,
+              "h": 342.6,
+              "rotate": 0.0,
+              "placeholder": "",
+              "fill": "",
+              "border": "",
+              "anchor": "top",
+              "paragraphs": [
+                {
+                  "id": "s1p1",
+                  "align": "left",
+                  "level": 0,
+                  "bullet": "",
+                  "size": 18.0,
+                  "title": false,
+                  "runs": [
+                    { "text": "Seeds", "size": 24.0, "color": "#2F5BEA" }
+                  ],
+                  "locked": false
+                },
+                {
+                  "id": "s1p2",
+                  "align": "left",
+                  "level": 0,
+                  "bullet": "",
+                  "size": 18.0,
+                  "title": false,
+                  "runs": [{ "text": "Water rota", "size": 24.0 }],
+                  "locked": false
+                },
+                {
+                  "id": "s1p3",
+                  "align": "left",
+                  "level": 0,
+                  "bullet": "",
+                  "size": 18.0,
+                  "title": false,
+                  "runs": [{ "text": "1" }],
+                  "locked": true
+                }
+              ]
+            }
+          ],
+          "notes": ""
+        }
+      ],
+      "version": "design",
+      "file": {
+        "ref": "design:slides",
+        "name": "Garden co-op.pptx",
+        "kind": "slides",
+        "mime": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "bytes": 6000,
+        "version": "design",
+        "edited": false,
+        "updated_at": null,
+        "editable": true,
+        "download": "Garden co-op.pptx"
+      }
+    }
+  }
+}

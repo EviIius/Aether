@@ -93,6 +93,16 @@ const LiveSettingsPane = lazy(() =>
 const DropOverlay = lazy(() => import("@/components/chat/DropOverlay"));
 const BrowserSheet = lazy(() => import("@/components/browser/BrowserSheet"));
 const BrowserPanel = lazy(() => import("@/components/browser/BrowserPanel"));
+const ReaderPanel = lazy(() =>
+  import("@/components/reader/Reader").then((module) => ({
+    default: module.ReaderPanel,
+  })),
+);
+const ReaderSheet = lazy(() =>
+  import("@/components/reader/Reader").then((module) => ({
+    default: module.ReaderSheet,
+  })),
+);
 
 /** True while `open`, and for `ms` after it turns false (none with reduced motion), so a
  * surface can animate out before it unmounts. */
@@ -141,6 +151,7 @@ export function LiveAppShell() {
   const { busy, pending, sendError } = sendState;
   // The browser panel stays a moment after closing, to play its way out.
   const browserPanel = useLeaving(ui.browser, 220);
+  const readerPanel = useLeaving(!!ui.reader, 220);
   const desktop = useMediaQuery("(min-width:1024px)"),
     wide = useMediaQuery("(min-width:1280px)"),
     phone = useMediaQuery("(max-width:639px)");
@@ -1259,6 +1270,11 @@ export function LiveAppShell() {
             <BrowserPanel closing={!ui.browser} />
           </Suspense>
         )}
+        {readerPanel && (desktop || aetherApp) && (
+          <Suspense fallback={null}>
+            <ReaderPanel closing={!ui.reader} />
+          </Suspense>
+        )}
         <Panels
           ui={ui}
           wide={wide}
@@ -1286,6 +1302,11 @@ export function LiveAppShell() {
         {ui.browser && !desktop && !aetherApp && (
           <Suspense fallback={null}>
             <BrowserSheet />
+          </Suspense>
+        )}
+        {ui.reader && !desktop && !aetherApp && (
+          <Suspense fallback={null}>
+            <ReaderSheet />
           </Suspense>
         )}
         <CommandPalette

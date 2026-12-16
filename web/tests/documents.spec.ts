@@ -72,7 +72,7 @@ test("5B document picker, extracted review, Word table, send capture and edit no
   await expect(chips.first()).toContainText("2 pages");
   await expect(chips.last()).toContainText("Word document");
   await page
-    .getByRole("button", { name: "Review document two-pages.pdf" })
+    .getByRole("button", { name: "What Aether read from two-pages.pdf" })
     .click();
   await expect(
     page.getByRole("dialog", { name: "What the model received" }),
@@ -85,7 +85,7 @@ test("5B document picker, extracted review, Word table, send capture and edit no
   ).toBeEnabled();
   await page.getByRole("button", { name: "Close document" }).click();
   await page
-    .getByRole("button", { name: "Review document table.docx" })
+    .getByRole("button", { name: "What Aether read from table.docx" })
     .click();
   await expect(page.locator("pre")).toContainText("Lantern\tMeadow");
   await expect(page.locator("pre")).not.toContainText("Deleted");
@@ -301,7 +301,7 @@ test("5B 50 MB browser upload keeps server RSS growth below 20 MB", async ({
   try {
     await page.locator("input.composer-file-input").setInputFiles(path);
     await expect(
-      page.getByRole("button", { name: "Review document invented-large.pdf" }),
+      page.getByRole("button", { name: "Open invented-large.pdf" }),
     ).toBeVisible();
     const peak = Math.max(...samples, rss());
     const result = {

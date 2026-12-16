@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import mimetypes
 import os
 import re
 from collections.abc import AsyncIterator
@@ -19,6 +20,7 @@ from .api import (
     chats,
     connected_apps,
     connections,
+    files,
     folders,
     forms,
     image_references,
@@ -46,6 +48,7 @@ from .config import APP_NAME, VERSION, Settings
 from .db.core import Store, connect
 from .documents.service import Extractor
 from .errors import AppError, register_handlers
+from .files.service import Files
 from .forms.service import Forms
 from .images.jobs import Images
 from .images.uploads import ImageUploads
@@ -61,6 +64,10 @@ from .search.pipeline import Pipeline
 from .security import SecurityMiddleware
 from .transcribe.cleanup import Cleanups
 from .transcribe.jobs import TranscriptionManager
+
+# pdf.js's worker is a module script, which browsers load only as JavaScript; some systems'
+# MIME tables don't know `.mjs`.
+mimetypes.add_type("text/javascript", ".mjs")
 
 
 def create_app(settings: Settings | None = None, static_dir: Path | None = None) -> FastAPI:
@@ -112,6 +119,7 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
             app.state.runs.agent.library = app.state.library
             app.state.runs.agent.forms = app.state.forms
             app.state.library_search = LibraryPipeline(app.state.runs, app.state.library)
+            app.state.files = Files(app.state.store, config.data_dir, app.state.library.folder)
             app.state.runs.library_hook = app.state.library_search
             app.state.runs.library_finalize = app.state.library_search.finalize
             await app.state.runs.recover()
@@ -187,6 +195,7 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
     for router in (
         activity.router,
         attachments.router,
+        files.router,
         folders.router,
         images.router,
         image_references.router,

@@ -1,4 +1,8 @@
-"""Reproducible invented PDF and Word fixtures, using existing pypdf and stdlib only."""
+"""Reproducible invented PDF and Word fixtures, using existing pypdf and stdlib only.
+
+The garden Word, Excel and PowerPoint files the reader opens come from Aether's own writers
+and the deck the server tests build: run `python -m tests.fixtures.documents.generate` in
+server/."""
 
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
@@ -61,6 +65,19 @@ def main() -> None:
             info = ZipInfo(name, (2026, 1, 1, 0, 0, 0))
             info.compress_type = ZIP_DEFLATED
             archive.writestr(info, value)
+    office()
+
+
+def office() -> None:
+    from datetime import UTC, datetime
+
+    from app.office import docx, xlsx
+    from tests.test_files import NOTES, deck
+
+    moment = datetime(2026, 1, 1, tzinfo=UTC)
+    (ROOT / "garden.docx").write_bytes(docx.build(NOTES, "Garden plot plan", moment))
+    (ROOT / "garden.xlsx").write_bytes(xlsx.build(NOTES, "Garden", moment))
+    (ROOT / "garden.pptx").write_bytes(deck())
 
 
 if __name__ == "__main__":

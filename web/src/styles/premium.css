@@ -804,6 +804,21 @@ nav[aria-label="Workspace"] a[aria-current="page"] {
 .answer-file:hover {
   background: var(--hover-fill);
 }
+.answer-file-open {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+  align-self: stretch;
+  border-radius: 8px;
+  text-align: left;
+  color: inherit;
+}
+.answer-file-open:focus-visible {
+  outline: 2px solid var(--ring-select);
+  outline-offset: 2px;
+}
 .answer-file:active {
   transform: scale(0.99);
 }
@@ -863,7 +878,7 @@ nav[aria-label="Workspace"] a[aria-current="page"] {
     background-color var(--dur-fast) var(--ease),
     color var(--dur-fast) var(--ease);
 }
-.answer-file:hover .answer-file-action {
+.answer-file-action:hover {
   background: var(--press-fill);
   color: var(--text);
 }
@@ -1956,5 +1971,680 @@ nav[aria-label="Workspace"] a[aria-current="page"] {
   }
   .form-draft > .inset-row > .inset-row-text {
     flex-basis: 100%;
+  }
+}
+
+/* ===== The file reader (Word, Excel, PowerPoint, PDF, text, pictures) ===== */
+.reader {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--bg);
+}
+.reader-sheet .reader {
+  height: 100dvh;
+}
+.reader-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px 6px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.reader[data-layout="panel"] .reader-bar {
+  min-height: 52px;
+}
+.reader {
+  container-type: inline-size;
+}
+.reader-name {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 500;
+}
+/* A narrow reader (a phone, or a thin panel) keeps the buttons as icons. */
+@container (max-width: 560px) {
+  .reader-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+.reader-name > svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--brand);
+}
+.reader-status {
+  flex: none;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-3);
+}
+.reader-status[data-dirty] {
+  color: var(--warning);
+}
+.reader-page {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+}
+.reader-page > * {
+  flex: 1 1 0;
+  min-height: 0;
+}
+.reader-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  flex: none;
+  overflow-x: auto;
+}
+.reader-tools-gap {
+  flex: 1;
+}
+.reader-tools [aria-pressed="true"] {
+  background: var(--brand-fill);
+  color: var(--on-brand-fill);
+}
+
+/* Word: one editable page on a grey desk; on a phone the page reflows to the screen. */
+.word,
+.slides,
+.pdf,
+.sheet,
+.image-view {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.word-frame {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+  padding: 20px 16px 48px;
+  background: color-mix(in srgb, var(--surface-3) 70%, var(--bg));
+}
+.word-sheet {
+  margin: 0 auto;
+  background: #fff;
+  color: #1f1f1f;
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.08),
+    0 8px 28px rgb(0 0 0 / 0.08);
+  border-radius: 2px;
+}
+.word-frame[data-reflow] {
+  padding: 0;
+  background: #fff;
+}
+.word-frame[data-reflow] .word-sheet {
+  box-shadow: none;
+  padding: 16px 18px 64px;
+  min-height: 100%;
+}
+.word-page {
+  outline: none;
+  overflow-wrap: anywhere;
+  caret-color: var(--brand);
+}
+.word-page p {
+  margin: 0;
+  white-space: pre-wrap;
+  position: relative;
+}
+.word-page p[data-heading="1"] {
+  font-size: 1.6em;
+}
+.word-page p[data-heading="2"] {
+  font-size: 1.3em;
+}
+.word-page p[data-heading="3"] {
+  font-size: 1.15em;
+}
+.word-page p[data-marker] {
+  padding-left: calc(18pt + var(--level, 0) * 18pt) !important;
+  text-indent: 0 !important;
+}
+.word-page p[data-marker]::before {
+  content: attr(data-marker);
+  position: absolute;
+  left: calc(var(--level, 0) * 18pt);
+  width: 16pt;
+  text-align: left;
+}
+.word-page p[data-locked] {
+  cursor: default;
+  border-radius: 2px;
+}
+.word-page p[data-locked]:hover {
+  background: color-mix(in srgb, var(--brand) 6%, transparent);
+}
+.word-page a {
+  color: #1a56db;
+  text-decoration: underline;
+}
+.word-page img {
+  display: inline-block;
+  height: auto;
+  vertical-align: bottom;
+}
+.word-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 6pt 0;
+}
+.word-table td,
+.word-table th {
+  border: 1px solid #c8c8c8;
+  padding: 3pt 5pt;
+  vertical-align: top;
+  text-align: left;
+  font-weight: inherit;
+}
+.word-missing {
+  color: #888;
+  font-style: italic;
+}
+
+/* Excel: the grid, its headings and the formula bar. */
+.sheet-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  flex: none;
+}
+.sheet-where {
+  min-width: 52px;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--text-2);
+}
+.sheet-input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--line-input);
+  border-radius: 6px;
+  background: var(--bg);
+  font:
+    13px ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  color: var(--text);
+}
+.sheet-input:focus {
+  outline: 2px solid var(--brand);
+  outline-offset: -1px;
+}
+.sheet-note {
+  flex: none;
+  padding: 6px 12px;
+  font-size: 12px;
+  color: var(--text-2);
+  background: var(--surface-2);
+}
+.sheet-grid {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+  background: #fff;
+  color: #1f1f1f;
+  outline: none;
+  overscroll-behavior: contain;
+}
+.sheet-space {
+  position: relative;
+}
+.sheet-top {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+}
+.sheet-corner {
+  position: sticky;
+  left: 0;
+  z-index: 4;
+  flex: none;
+  background: #f3f3f3;
+  border-right: 1px solid #d6d6d6;
+  border-bottom: 1px solid #d6d6d6;
+}
+.sheet-heads,
+.sheet-cells,
+.sheet-numbers {
+  position: relative;
+}
+.sheet-heads {
+  height: 100%;
+  background: #f3f3f3;
+  border-bottom: 1px solid #d6d6d6;
+}
+.sheet-head,
+.sheet-number {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  color: #5f6368;
+  border-right: 1px solid #e1e1e1;
+  font-variant-numeric: tabular-nums;
+}
+.sheet-head {
+  top: 0;
+  height: 100%;
+}
+.sheet-head[data-on],
+.sheet-number[data-on] {
+  background: #e1e9ff;
+  color: #1f3fa8;
+  font-weight: 600;
+}
+.sheet-body {
+  display: flex;
+}
+.sheet-numbers {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  flex: none;
+  background: #f3f3f3;
+  border-right: 1px solid #d6d6d6;
+}
+.sheet-number {
+  left: 0;
+  width: 100%;
+  border-right: 0;
+  border-bottom: 1px solid #e1e1e1;
+}
+.sheet-cells {
+  flex: none;
+  background-image:
+    linear-gradient(#e6e6e6 1px, transparent 1px),
+    linear-gradient(90deg, #e6e6e6 1px, transparent 1px);
+  background-size:
+    100% 26px,
+    96px 100%;
+  cursor: cell;
+}
+.sheet-cell {
+  position: absolute;
+  padding: 0 6px;
+  font-size: 13px;
+  line-height: 26px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-right: 1px solid #e6e6e6;
+  border-bottom: 1px solid #e6e6e6;
+  background: #fff;
+}
+.sheet-cell[data-formula] {
+  color: #5f6368;
+}
+.sheet-cell[data-edited] {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 40%, transparent);
+}
+.sheet-selected {
+  position: absolute;
+  pointer-events: none;
+  outline: 2px solid var(--brand);
+  outline-offset: -1px;
+  z-index: 1;
+}
+.sheet-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 4px 8px;
+  flex: none;
+  overflow-x: auto;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+.sheet-tab {
+  padding: 4px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.sheet-tab[aria-selected="true"] {
+  background: var(--brand-fill);
+  color: var(--on-brand-fill);
+  font-weight: 600;
+}
+
+/* PowerPoint: the slides, one under another, scaled to the space. */
+.slides-frame {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px 12px 48px;
+  background: color-mix(in srgb, var(--surface-3) 70%, var(--bg));
+}
+.slide {
+  margin: 0 0 28px;
+}
+.slide-surface {
+  position: relative;
+  overflow: hidden;
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.1),
+    0 10px 30px rgb(0 0 0 / 0.1);
+  color: #1f2937;
+  font-family: Calibri, Carlito, "Segoe UI", system-ui, sans-serif;
+}
+.slide-caption {
+  margin-top: 8px;
+  font-size: 26px;
+  color: var(--text-3);
+}
+.slide-shape {
+  position: absolute;
+}
+.slide-shape img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.slide-other {
+  outline: 1px dashed #b5b5b5;
+}
+.slide-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+  padding: 5pt 7pt;
+  outline: none;
+  overflow-wrap: anywhere;
+  caret-color: var(--brand);
+}
+.slide-text[data-anchor="middle"] {
+  justify-content: center;
+}
+.slide-text[data-anchor="bottom"] {
+  justify-content: flex-end;
+}
+.slide-text[contenteditable="true"]:focus {
+  outline: 2px dashed color-mix(in srgb, var(--brand) 60%, transparent);
+}
+.slide-text p {
+  margin: 0;
+  white-space: pre-wrap;
+  position: relative;
+}
+.slide-text p[data-bullet] {
+  padding-left: 1.1em;
+}
+.slide-text p[data-bullet]::before {
+  content: attr(data-bullet);
+  position: absolute;
+  left: 0;
+}
+
+/* PDFs: pdf.js's pages on the desk. */
+.pdf-frame {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  background: color-mix(in srgb, var(--surface-3) 70%, var(--bg));
+}
+.pdf-stage {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+}
+.pdf-stage .pdfViewer .page {
+  border: 0;
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.1),
+    0 8px 26px rgb(0 0 0 / 0.1);
+  margin: 14px auto;
+}
+
+/* Text files and pictures. */
+.text-editor {
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  resize: none;
+  padding: 18px 20px 48px;
+  border: 0;
+  outline: none;
+  background: var(--bg);
+  color: var(--text);
+  font:
+    15px/1.6 var(--font-sans, system-ui),
+    sans-serif;
+}
+.text-editor[data-code] {
+  font:
+    13px/1.55 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  tab-size: 2;
+}
+.image-stage {
+  flex: 1 1 0;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  padding: 16px;
+  background: color-mix(in srgb, var(--surface-3) 70%, var(--bg));
+}
+.image-stage img {
+  max-width: 100%;
+  max-height: 100%;
+  transition: transform 0.25s var(--ease, ease);
+}
+
+/* ===== Dictation and meeting recording ===== */
+.composer-dictate-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.composer-dictate {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  color: var(--text-2);
+  isolation: isolate;
+}
+.composer-dictate svg {
+  width: 20px;
+  height: 20px;
+}
+.composer-dictate[data-state="live"],
+.composer-dictate[data-state="recording"] {
+  color: #fff;
+  background: var(--danger);
+}
+.composer-dictate[data-state="live"]:hover,
+.composer-dictate[data-state="recording"]:hover {
+  background: color-mix(in srgb, var(--danger) 88%, #000);
+}
+/* A ring that breathes with the voice (recording) or slowly (live words). */
+.composer-dictate[data-state="live"]::before,
+.composer-dictate[data-state="recording"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--danger) 30%, transparent);
+  transform: scale(calc(1 + var(--level, 0) * 0.45));
+  transition: transform 90ms linear;
+}
+.composer-dictate[data-state="live"]::before {
+  animation: dictate-breathe 1.6s var(--ease, ease) infinite;
+}
+.composer-dictate-stop {
+  width: 14px !important;
+  height: 14px !important;
+  fill: currentColor;
+}
+.composer-dictate-clock {
+  min-width: 34px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--danger);
+}
+@keyframes dictate-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.28);
+  }
+}
+
+.meeting-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-bottom: 10px;
+  padding: 8px 8px 8px 14px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--danger) 7%, var(--surface));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--danger) 22%, var(--line));
+  animation: meeting-in var(--dur-med, 220ms) var(--ease, ease) both;
+}
+.meeting-bar-dot {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--danger);
+  animation: meeting-dot 1.2s ease-in-out infinite;
+}
+.meeting-bar[data-state="paused"] .meeting-bar-dot,
+.meeting-bar[data-state="starting"] .meeting-bar-dot {
+  animation: none;
+  opacity: 0.45;
+}
+.meeting-bar-text {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 14px;
+  min-width: 0;
+}
+.meeting-bar-text b {
+  font-weight: 600;
+}
+.meeting-bar-wave {
+  display: flex;
+  flex: 1;
+  min-width: 60px;
+  height: 26px;
+  align-items: center;
+  gap: 2px;
+}
+.meeting-bar-wave i {
+  flex: 1;
+  height: 100%;
+  max-width: 4px;
+  border-radius: 2px;
+  background: var(--danger);
+  opacity: 0.75;
+  transform-origin: center;
+  transition: transform 90ms linear;
+}
+.meeting-bar[data-state="paused"] .meeting-bar-wave i {
+  opacity: 0.3;
+}
+.meeting-bar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+.meeting-bar-stop {
+  border-radius: 999px;
+  background: var(--danger);
+  color: #fff;
+}
+.meeting-bar-stop:hover {
+  background: color-mix(in srgb, var(--danger) 88%, #000);
+}
+.meeting-bar-stop svg {
+  width: 12px;
+  height: 12px;
+  fill: currentColor;
+}
+.meeting-bar-hint {
+  flex-basis: 100%;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.meeting-bar[data-state="problem"] .meeting-bar-text {
+  flex: 1;
+  font-size: 13px;
+}
+@keyframes meeting-dot {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+@keyframes meeting-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .composer-dictate::before,
+  .meeting-bar,
+  .meeting-bar-dot {
+    animation: none !important;
+  }
+}
+@media (max-width: 639px) {
+  .meeting-bar-wave {
+    order: 5;
+    flex-basis: 100%;
+    height: 20px;
+  }
+  .meeting-bar-hint {
+    order: 6;
+  }
+  .meeting-bar-stop {
+    min-height: 40px;
   }
 }

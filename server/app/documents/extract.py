@@ -1,4 +1,5 @@
-"""Text only: PDFs with page markers and Word paragraphs/tables in document order."""
+"""Text only: PDFs with page markers, Word paragraphs/tables in document order, workbooks
+sheet by sheet and decks slide by slide."""
 
 import time
 from dataclasses import dataclass
@@ -176,6 +177,58 @@ def photo(path: Path) -> Extracted:
     return Extracted(text, None, len(text))
 
 
+def workbook(path: Path) -> Extracted:
+    """A workbook's cells as the model reads them: each sheet, then its rows, the cells as
+    Excel shows them, separated by tabs (formulas as they were last worked out)."""
+    from ..files.sheet import Workbook
+
+    model = Workbook(path.read_bytes()).model()
+    parts: list[str] = []
+    count = 0
+    for sheet in model["sheets"]:
+        if sheet["hidden"]:
+            continue
+        count = bounded(parts, f"## Sheet: {sheet['name']}\n", count)
+        rows: dict[int, dict[int, str]] = {}
+        for r, c, shown, _typed, _style, _kind in sheet["cells"]:
+            if shown != "":
+                rows.setdefault(r, {})[c] = str(shown)
+        for r in sorted(rows):
+            width = max(rows[r]) + 1
+            line = "\t".join(rows[r].get(c, "") for c in range(width))
+            count = bounded(parts, line + "\n", count)
+        if sheet["truncated"]:
+            count = bounded(parts, "(More rows or columns than shown here.)\n", count)
+        count = bounded(parts, "\n", count)
+    text = "".join(parts).strip()
+    if not text:
+        raise error("document_no_text")
+    return Extracted(text, len(model["sheets"]), len(text))
+
+
+def deck(path: Path) -> Extracted:
+    """A deck's text: each slide's text boxes in order, then its speaker notes."""
+    from ..files.slides import Deck
+
+    model = Deck(path.read_bytes()).model()
+    parts: list[str] = []
+    count = 0
+    for slide in model["slides"]:
+        count = bounded(parts, f"--- Slide {slide['index'] + 1} ---\n", count)
+        for shape in slide["shapes"]:
+            for paragraph in shape.get("paragraphs", []):
+                line = "".join(run.get("text", "") for run in paragraph["runs"]).strip()
+                if line:
+                    count = bounded(parts, line + "\n", count)
+        if slide.get("notes"):
+            count = bounded(parts, f"Notes: {slide['notes']}\n", count)
+        count = bounded(parts, "\n", count)
+    text = "".join(parts).strip()
+    if not text:
+        raise error("document_no_text")
+    return Extracted(text, len(model["slides"]), len(text))
+
+
 def extract(path: Path, suffix: str) -> Extracted:
     try:
         if path.stat().st_size > UPLOAD_LIMIT:
@@ -184,6 +237,10 @@ def extract(path: Path, suffix: str) -> Extracted:
             return pdf(path)
         if suffix == ".docx":
             return word(path)
+        if suffix == ".xlsx":
+            return workbook(path)
+        if suffix == ".pptx":
+            return deck(path)
         if suffix in PHOTOS:
             return photo(path)
         raise error("document_unreadable")

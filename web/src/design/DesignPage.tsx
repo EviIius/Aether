@@ -9,6 +9,7 @@ import {
 import { HomeFeed } from "@/components/app/HomeFeed";
 import { notesSample } from "./notesSample";
 import { AnswerFiles } from "@/components/chat/AnswerFiles";
+import { DictationPreview, ReaderPreview } from "./ReaderPreview";
 import { RecordingReference } from "@/components/chat/RecordingReference";
 import { MeetingNotesGroup } from "@/components/settings/RoutinesPane";
 import { CleanupPreview } from "./CleanupPreview";
@@ -307,6 +308,8 @@ export function DesignPage() {
         </p>
       </section>
       <AgentPreview />
+      <ReaderPreview />
+      <DictationPreview />
       <section className="design-card mb-8" aria-label="Answer files">
         <h2 className="mb-2 text-lg font-medium">
           Files from answers · Word and Excel

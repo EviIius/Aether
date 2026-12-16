@@ -31,6 +31,8 @@ type UI = {
   settingsPane: string;
   /** Aether's own browser (P4.1): beside the chat on a computer, a sheet on a phone. */
   browser: boolean;
+  /** A file open in the reader: beside the chat on a computer, full screen on a phone. */
+  reader: { ref: string; name: string } | null;
   command: boolean;
   choosePreset: boolean;
   answerFont: "serif" | "sans";
@@ -50,6 +52,7 @@ export const useUI = create<UI>((set) => ({
   settings: false,
   settingsPane: "Appearance",
   browser: false,
+  reader: null,
   command: false,
   choosePreset: false,
   answerFont: "serif",
@@ -74,9 +77,10 @@ export const useUI = create<UI>((set) => ({
     }
     set({
       ...(patch.sidebar ? { panel: false } : {}),
-      // One thing on the right at a time: chat controls or Aether's browser.
-      ...(patch.panel ? { sidebar: false, browser: false } : {}),
-      ...(patch.browser ? { panel: false } : {}),
+      // One thing on the right at a time: chat controls, Aether's browser or a file.
+      ...(patch.panel ? { sidebar: false, browser: false, reader: null } : {}),
+      ...(patch.browser ? { panel: false, reader: null } : {}),
+      ...(patch.reader ? { panel: false, browser: false } : {}),
       ...(patch.settings || patch.command
         ? { sidebar: false, panel: false }
         : {}),

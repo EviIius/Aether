@@ -1,0 +1,618 @@
+"""Spreadsheets (.xlsx, .csv, .tsv) in Aether's file reader: read into a grid the app draws,
+and edited cell by cell, keeping the rest of the workbook as it was.
+
+A workbook's cells are shown as Excel shows them (shared strings, number and date formats,
+bold, colours, fills, alignment, column widths, merged cells, frozen panes). An edit is what
+Jake would type into Excel's formula bar: a number, a percentage, TRUE or FALSE, text, or a
+formula starting with "=". Formulas are written for Excel to work out when the file opens
+(Aether doesn't calculate them), so the workbook is marked to recalculate on open and its
+calculation chain is dropped (Excel rebuilds it). A cell whose formula is shared with other
+cells, or is an array formula, is left for Excel.
+"""
+
+from __future__ import annotations
+
+import csv
+import io
+import math
+import re
+from datetime import datetime, timedelta
+from typing import Any
+from xml.etree import ElementTree as ET
+
+from ..errors import AppError
+from .ooxml import Package, damaged, relationships, resolve, serialize
+
+S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+TYPES = "http://schemas.openxmlformats.org/package/2006/content-types"
+RELS = "http://schemas.openxmlformats.org/package/2006/relationships"
+OFFICE_DOCUMENT = (
+    "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument"
+)
+WORKSHEET = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet"
+SHARED = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings"
+STYLES = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles"
+CALC_CHAIN = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/calcChain"
+XML_SPACE = "{http://www.w3.org/XML/1998/namespace}space"
+MAX_ROWS = 5000  # Shown per sheet; the rest stays in the file, untouched.
+MAX_COLS = 200
+MAX_CELLS = 400_000  # Read from a whole workbook.
+DATE_FORMATS = {14, 15, 16, 17, 18, 19, 20, 21, 22, 45, 46, 47}
+BUILTIN = {
+    0: "General", 1: "0", 2: "0.00", 3: "#,##0", 4: "#,##0.00", 9: "0%", 10: "0.00%",
+    11: "0.00E+00", 14: "m/d/yyyy", 15: "d-mmm-yy", 16: "d-mmm", 17: "mmm-yy",
+    18: "h:mm AM/PM", 19: "h:mm:ss AM/PM", 20: "h:mm", 21: "h:mm:ss", 22: "m/d/yyyy h:mm",
+    37: "#,##0 ;(#,##0)", 38: "#,##0 ;[Red](#,##0)", 39: "#,##0.00;(#,##0.00)",
+    40: "#,##0.00;[Red](#,##0.00)", 45: "mm:ss", 46: "[h]:mm:ss", 47: "mmss.0", 49: "@",
+}  # fmt: skip
+NUMBER = re.compile(r"^[+-]?(\d{1,3}(,\d{3})+|\d+)?(\.\d+)?([eE][+-]?\d+)?$")
+CELL = re.compile(r"^([A-Z]{1,3})(\d{1,7})$")
+# Workbook children that come before calcPr (CT_Workbook's order).
+BEFORE_CALC = ("sheets", "functionGroups", "externalReferences", "definedNames")
+
+
+def q(tag: str, ns: str = S) -> str:
+    return f"{{{ns}}}{tag}"
+
+
+def letters(index: int) -> str:
+    """0 -> A, 25 -> Z, 26 -> AA."""
+    out = ""
+    index += 1
+    while index:
+        index, rest = divmod(index - 1, 26)
+        out = chr(65 + rest) + out
+    return out
+
+
+def position(ref: str) -> tuple[int, int]:
+    """'B3' -> (row 2, column 1), both from 0."""
+    match = CELL.match(ref.upper().replace("$", ""))
+    if not match:
+        raise AppError("bad_input", f"“{ref[:20]}” isn't a cell.", 422)
+    column = 0
+    for char in match.group(1):
+        column = column * 26 + ord(char) - 64
+    return int(match.group(2)) - 1, column - 1
+
+
+def parse_input(text: str) -> tuple[str, str]:
+    """What was typed, as Excel takes it: (kind, value) with kind formula, number, bool,
+    text or empty."""
+    stripped = text.strip()
+    if not stripped:
+        return "empty", ""
+    if stripped.startswith("=") and len(stripped) > 1:
+        return "formula", stripped[1:]
+    if stripped.upper() in ("TRUE", "FALSE"):
+        return "bool", "1" if stripped.upper() == "TRUE" else "0"
+    percent = stripped.endswith("%")
+    body = stripped[:-1].strip() if percent else stripped
+    money = body.lstrip("+-")
+    sign = "-" if body.startswith("-") else ""
+    if money.startswith("$"):
+        body = sign + money[1:]
+    if NUMBER.match(body) and any(ch.isdigit() for ch in body):
+        value = float(body.replace(",", ""))
+        if percent:
+            value /= 100
+        if math.isfinite(value):
+            return "number", repr(int(value)) if value.is_integer() and abs(value) < 1e15 else repr(
+                value
+            )
+    return "text", text
+
+
+def general(value: float) -> str:
+    if value.is_integer() and abs(value) < 1e11:
+        return str(int(value))
+    shown = f"{value:.10g}"
+    return shown if "e" not in shown else f"{value:.5E}"
+
+
+def serial_date(value: float, epoch1904: bool) -> datetime:
+    base = datetime(1904, 1, 1) if epoch1904 else datetime(1899, 12, 30)
+    return base + timedelta(days=value)
+
+
+def is_date_format(code: str) -> bool:
+    plain = re.sub(r'"[^"]*"|\\.|\[[^\]]*\]', "", code)
+    return bool(re.search(r"[dmyhs]", plain, re.I)) and not re.search(r"[0#?]", plain)
+
+
+def formatted(value: float, code: str, epoch1904: bool) -> str:
+    """A number as its format code shows it, for the formats people use: decimals,
+    thousands, percentages, currency signs, negatives in brackets, dates and times."""
+    sections = (code or "General").split(";")
+    section = sections[1] if value < 0 and len(sections) > 1 else sections[0]
+    shown = abs(value) if value < 0 and len(sections) > 1 else value
+    if section in ("General", "@", ""):
+        return general(value)
+    if is_date_format(section):
+        try:
+            moment = serial_date(value, epoch1904)
+        except (OverflowError, ValueError):
+            return general(value)
+        plain = re.sub(r'"[^"]*"|\\.|\[[^\]]*\]', "", section).lower()
+        date = f"{moment.month}/{moment.day}/{moment.year}"
+        if "mmm" in plain:
+            date = (
+                moment.strftime("%b ")
+                + (f"{moment.day}, " if "d" in plain else "")
+                + str(moment.year)
+            )
+        hour = moment.hour % 12 or 12
+        clock = (
+            f"{hour}:{moment.minute:02d} {'PM' if moment.hour >= 12 else 'AM'}"
+            if "am/pm" in plain
+            else f"{moment.hour}:{moment.minute:02d}"
+        )
+        has_date = bool(re.search(r"[dy]", plain))
+        has_time = bool(re.search(r"h|s|:mm", plain))
+        if has_date and has_time:
+            return f"{date} {clock}"
+        return clock if has_time else date
+    clean = re.sub(
+        r'"([^"]*)"|\\(.)|\[[^\]]*\]|_.|\*.', lambda m: m.group(1) or m.group(2) or "", section
+    )
+    percent = "%" in clean
+    amount = shown * 100 if percent else shown
+    match = re.search(r"\.([0#?]+)", clean)
+    decimals = len(match.group(1)) if match else 0
+    if "E+" in clean.upper():
+        return f"{amount:.{decimals}E}"
+    digits = re.search(r"[0#?][0#?,.]*", clean)
+    grouped = bool(digits and "," in digits.group(0).split(".")[0])
+    text = f"{amount:,.{decimals}f}" if grouped else f"{amount:.{decimals}f}"
+    if not digits:
+        return general(value)
+    before, after = clean[: digits.start()], clean[digits.end() :]
+    return f"{before}{text}{after}".strip()
+
+
+class Workbook:
+    """One .xlsx workbook, read for the reader and edited by cell."""
+
+    def __init__(self, data: bytes) -> None:
+        self.package = Package(data, "workbook")
+        self.part = ""
+        for kind, target, _ in relationships(self.package, "").values():
+            if kind == OFFICE_DOCUMENT:
+                self.part = target
+        if not self.part or not self.package.has(self.part):
+            raise damaged("workbook")
+        self.raw = self.package.read(self.part)
+        try:
+            self.root = ET.fromstring(self.raw)
+        except ET.ParseError:
+            raise damaged("workbook") from None
+        self.rels = relationships(self.package, self.part)
+        self.epoch1904 = False
+        props = self.root.find(q("workbookPr"))
+        if props is not None and props.get("date1904") in ("1", "true"):
+            self.epoch1904 = True
+        self.sheets: list[tuple[str, str, bool]] = []
+        sheets = self.root.find(q("sheets"))
+        for node in sheets if sheets is not None else []:
+            kind, target, external = self.rels.get(node.get(q("id", R)) or "", ("", "", True))
+            if kind == WORKSHEET and not external and self.package.has(target):
+                self.sheets.append(
+                    (
+                        node.get("name") or "Sheet",
+                        target,
+                        node.get("state") in ("hidden", "veryHidden"),
+                    )
+                )
+        if not self.sheets:
+            raise damaged("workbook")
+        self.strings = self.shared()
+        self.formats, self.styles = self.read_styles()
+
+    def shared(self) -> list[str]:
+        found = [t for k, t, e in self.rels.values() if k == SHARED and not e]
+        if not found or not self.package.has(found[0]):
+            return []
+        root = self.package.xml(found[0])
+        return [
+            "".join(node.text or "" for node in item.iter(q("t")) if not in_phonetic(item, node))
+            for item in root.findall(q("si"))
+        ]
+
+    def read_styles(self) -> tuple[list[str], list[dict[str, Any]]]:
+        found = [t for k, t, e in self.rels.values() if k == STYLES and not e]
+        if not found or not self.package.has(found[0]):
+            return [], []
+        root = self.package.xml(found[0])
+        custom = {
+            int(node.get("numFmtId") or 0): node.get("formatCode") or "General"
+            for node in root.findall(f"{q('numFmts')}/{q('numFmt')}")
+        }
+        fonts: list[dict[str, Any]] = []
+        for font in root.findall(f"{q('fonts')}/{q('font')}"):
+            color = font.find(q("color"))
+            bold, italic = font.find(q("b")), font.find(q("i"))
+            fonts.append(
+                {
+                    "b": bold is not None and bold.get("val") not in ("0", "false"),
+                    "i": italic is not None and italic.get("val") not in ("0", "false"),
+                    "u": font.find(q("u")) is not None,
+                    "color": argb(color.get("rgb")) if color is not None else "",
+                }
+            )
+        fills = []
+        for fill in root.findall(f"{q('fills')}/{q('fill')}"):
+            pattern = fill.find(q("patternFill"))
+            color = pattern.find(q("fgColor")) if pattern is not None else None
+            solid = pattern is not None and pattern.get("patternType") == "solid"
+            fills.append(argb(color.get("rgb")) if solid and color is not None else "")
+        formats: list[str] = []
+        styles: list[dict[str, Any]] = []
+        for xf in root.findall(f"{q('cellXfs')}/{q('xf')}"):
+            number = int(xf.get("numFmtId") or 0)
+            formats.append(custom.get(number) or BUILTIN.get(number, "General"))
+            font_id = int(xf.get("fontId") or 0)
+            looks: dict[str, Any] = fonts[font_id] if font_id < len(fonts) else {}
+            fill_id = int(xf.get("fillId") or 0)
+            align = xf.find(q("alignment"))
+            style: dict[str, Any] = {k: v for k, v in looks.items() if v}
+            if fill_id < len(fills) and fills[fill_id]:
+                style["fill"] = fills[fill_id]
+            if align is not None:
+                if align.get("horizontal") in ("center", "right", "left"):
+                    style["align"] = align.get("horizontal")
+                if align.get("wrapText") in ("1", "true"):
+                    style["wrap"] = True
+            if number in DATE_FORMATS or is_date_format(formats[-1]):
+                style["date"] = True
+            styles.append(style)
+        return formats, styles
+
+    def model(self) -> dict[str, Any]:
+        sheets = []
+        total = 0
+        for index, (name, part, hidden) in enumerate(self.sheets):
+            sheet = self.sheet_model(part, total)
+            total += len(sheet["cells"])
+            sheets.append({"index": index, "name": name, "hidden": hidden, **sheet})
+        return {"kind": "sheet", "styles": self.styles, "sheets": sheets}
+
+    def sheet_model(self, part: str, already: int) -> dict[str, Any]:
+        root = self.package.xml(part)
+        cells: list[list[Any]] = []
+        rows = cols = 0
+        truncated = False
+        widths: dict[int, float] = {}
+        heights: dict[int, float] = {}
+        for col in root.findall(f"{q('cols')}/{q('col')}"):
+            width = float(col.get("width") or 0)
+            hidden = col.get("hidden") in ("1", "true")
+            for index in range(
+                int(col.get("min") or 1) - 1, min(int(col.get("max") or 1), MAX_COLS)
+            ):
+                widths[index] = 0 if hidden else round(width * 7 + 5)
+        data = root.find(q("sheetData"))
+        for row in data if data is not None else []:
+            r = int(row.get("r") or 0) - 1 if row.get("r") else rows
+            if r >= MAX_ROWS:
+                truncated = True
+                break
+            if row.get("ht") and row.get("customHeight") in ("1", "true"):
+                heights[r] = round(float(row.get("ht") or 15) * 4 / 3)
+            if row.get("hidden") in ("1", "true"):
+                heights[r] = 0
+            column = -1
+            for cell in row.findall(q("c")):
+                ref = cell.get("r")
+                if ref:
+                    r_ref, column = position(ref)
+                else:
+                    column += 1
+                if column >= MAX_COLS:
+                    truncated = True
+                    continue
+                shown, typed, kind = self.cell(cell)
+                if shown == "" and typed == "" and cell.get("s") is None:
+                    continue
+                style = int(cell.get("s") or 0)
+                cells.append([r, column, shown, typed, style, kind])
+                rows, cols = max(rows, r + 1), max(cols, column + 1)
+                if already + len(cells) > MAX_CELLS:
+                    raise AppError(
+                        "file_too_large", "This workbook is too large to open here.", 413
+                    )
+        merged = []
+        for node in root.findall(f"{q('mergeCells')}/{q('mergeCell')}"):
+            ref = node.get("ref") or ""
+            if ":" in ref:
+                start, end = ref.split(":", 1)
+                (r1, c1), (r2, c2) = position(start), position(end)
+                merged.append([r1, c1, r2, c2])
+        frozen = [0, 0]
+        pane = root.find(f"{q('sheetViews')}/{q('sheetView')}/{q('pane')}")
+        if pane is not None and pane.get("state") in ("frozen", "frozenSplit"):
+            frozen = [int(float(pane.get("ySplit") or 0)), int(float(pane.get("xSplit") or 0))]
+        return {
+            "rows": rows,
+            "cols": cols,
+            "cells": cells,
+            "widths": {str(k): v for k, v in widths.items()},
+            "heights": {str(k): v for k, v in heights.items()},
+            "merged": merged,
+            "frozen": frozen,
+            "truncated": truncated,
+        }
+
+    def cell(self, cell: ET.Element) -> tuple[str, str, str]:
+        """(shown, as typed, kind) for one cell. Kinds: s text, n number, b TRUE/FALSE,
+        e error, f formula, shared (a shared or array formula, left for Excel)."""
+        kind = cell.get("t") or "n"
+        formula = cell.find(q("f"))
+        value = cell.find(q("v"))
+        raw = value.text if value is not None and value.text is not None else ""
+        style = int(cell.get("s") or 0)
+        dated = style < len(self.styles) and bool(self.styles[style].get("date"))
+        typed = ""
+        if kind == "s":
+            try:
+                shown = self.strings[int(raw)]
+            except (ValueError, IndexError):
+                shown = ""
+        elif kind == "inlineStr":
+            node = cell.find(q("is"))
+            shown = "".join(t.text or "" for t in node.iter(q("t"))) if node is not None else ""
+        elif kind == "b":
+            shown = "TRUE" if raw == "1" else "FALSE"
+        elif kind in ("str", "e"):
+            shown = raw
+        elif raw:
+            try:
+                number = float(raw)
+                code = self.formats[style] if style < len(self.formats) else "General"
+                shown = formatted(number, code, self.epoch1904)
+                typed = shown if dated else general(number)
+            except (ValueError, OverflowError):
+                shown = raw
+        else:
+            shown = ""
+        if formula is not None:
+            text = "=" + formula.text if formula.text else shown
+            if formula.get("t") in ("shared", "array"):
+                return shown, text, "shared"
+            return shown, text, "f"
+        simple = {"s": "s", "inlineStr": "s", "str": "s", "b": "b", "e": "e"}.get(kind, "n")
+        return shown, typed or shown, simple
+
+    # Editing
+
+    def apply(self, edits: list[dict[str, Any]]) -> bytes:
+        by_sheet: dict[int, list[tuple[int, int, str]]] = {}
+        for edit in edits[:20_000]:
+            index = int(edit.get("sheet") or 0)
+            if not 0 <= index < len(self.sheets):
+                raise AppError("bad_input", "That sheet isn't in this workbook.", 422)
+            r, c = position(str(edit.get("cell") or ""))
+            if r >= MAX_ROWS or c >= MAX_COLS:
+                raise AppError("bad_input", "That cell is beyond what Aether shows.", 422)
+            by_sheet.setdefault(index, []).append((r, c, str(edit.get("input") or "")[:32_767]))
+        for index, changes in by_sheet.items():
+            part = self.sheets[index][1]
+            raw = self.package.read(part)
+            try:
+                root = ET.fromstring(raw)
+            except ET.ParseError:
+                raise damaged("workbook") from None
+            for r, c, text in changes:
+                self.set(root, r, c, text)
+            self.dimension(root)
+            self.package.put(part, serialize(raw, root, default=S))
+        if by_sheet:
+            self.recalculate()
+        return self.package.save()
+
+    def set(self, root: ET.Element, r: int, c: int, text: str) -> None:
+        data = root.find(q("sheetData"))
+        if data is None:
+            data = ET.SubElement(root, q("sheetData"))
+        row = None
+        for index, node in enumerate(list(data)):
+            number = int(node.get("r") or 0)
+            if number == r + 1:
+                row = node
+                break
+            if number > r + 1:
+                row = ET.Element(q("row"), {"r": str(r + 1)})
+                data.insert(index, row)
+                break
+        if row is None:
+            row = ET.SubElement(data, q("row"), {"r": str(r + 1)})
+        ref = f"{letters(c)}{r + 1}"
+        cell = None
+        for index, node in enumerate(list(row)):
+            if node.tag != q("c"):
+                continue
+            _, other = position(node.get("r") or ref)
+            if other == c:
+                cell = node
+                break
+            if other > c:
+                cell = ET.Element(q("c"), {"r": ref})
+                row.insert(index, cell)
+                break
+        if cell is None:
+            cell = ET.SubElement(row, q("c"), {"r": ref})
+        formula = cell.find(q("f"))
+        if formula is not None and formula.get("t") in ("shared", "array"):
+            raise AppError(
+                "cell_locked",
+                f"{ref} holds a formula shared with other cells. Change it in Excel.",
+                422,
+            )
+        for child in list(cell):
+            if child.tag in (q("f"), q("v"), q("is")):
+                cell.remove(child)
+        cell.attrib.pop("t", None)
+        cell.attrib.pop("cm", None)
+        cell.attrib.pop("vm", None)
+        kind, value = parse_input(text)
+        if kind == "empty":
+            if cell.get("s") is None:
+                row.remove(cell)
+            return
+        if kind == "formula":
+            node = ET.SubElement(cell, q("f"))
+            node.text = value
+        elif kind == "number":
+            ET.SubElement(cell, q("v")).text = value
+        elif kind == "bool":
+            cell.set("t", "b")
+            ET.SubElement(cell, q("v")).text = value
+        else:
+            cell.set("t", "inlineStr")
+            holder = ET.SubElement(cell, q("is"))
+            node = ET.SubElement(holder, q("t"))
+            node.text = re.sub("[\x00-\x08\x0b\x0c\x0e-\x1f]", "", value)
+            if value != value.strip() or "\n" in value:
+                node.set(XML_SPACE, "preserve")
+
+    def dimension(self, root: ET.Element) -> None:
+        node = root.find(q("dimension"))
+        data = root.find(q("sheetData"))
+        if node is None or data is None:
+            return
+        rows = [int(r.get("r") or 0) for r in data if r.get("r")]
+        columns = [position(c.get("r") or "A1")[1] for r in data for c in r.findall(q("c"))]
+        if rows and columns:
+            node.set(
+                "ref",
+                f"A1:{letters(max(columns))}{max(rows)}" if max(rows) > 1 or max(columns) else "A1",
+            )
+
+    def recalculate(self) -> None:
+        """Excel works the formulas out again on open; its calculation chain is dropped."""
+        calc = self.root.find(q("calcPr"))
+        if calc is None:
+            calc = ET.Element(q("calcPr"))
+            children = list(self.root)
+            at = 0
+            for index, child in enumerate(children):
+                if child.tag.split("}")[-1] in BEFORE_CALC:
+                    at = index + 1
+            self.root.insert(at, calc)
+        calc.set("fullCalcOnLoad", "1")
+        chains = [(rid, t) for rid, (k, t, e) in self.rels.items() if k == CALC_CHAIN and not e]
+        if chains:
+            folder, _, name = self.part.rpartition("/")
+            rels_part = f"{folder}/_rels/{name}.rels"
+            raw = self.package.read(rels_part)
+            root = ET.fromstring(raw)
+            for item in list(root):
+                if item.get("Type") == CALC_CHAIN:
+                    root.remove(item)
+            self.package.put(rels_part, serialize(raw, root, default=RELS))
+            for _, target in chains:
+                self.package.remove(target)
+            raw_types = self.package.read("[Content_Types].xml")
+            types = ET.fromstring(raw_types)
+            for item in list(types):
+                if (item.get("PartName") or "").lstrip("/") in {t for _, t in chains}:
+                    types.remove(item)
+            self.package.put("[Content_Types].xml", serialize(raw_types, types, default=TYPES))
+        self.package.put(self.part, serialize(self.raw, self.root, default=S))
+
+
+def in_phonetic(item: ET.Element, node: ET.Element) -> bool:
+    """Japanese reading hints (rPh) aren't the cell's text."""
+    for phonetic in item.findall(q("rPh")):
+        if any(t is node for t in phonetic.iter(q("t"))):
+            return True
+    return False
+
+
+def argb(value: str | None) -> str:
+    if not value or len(value) not in (6, 8):
+        return ""
+    rgb = value[-6:]
+    return "" if rgb.upper() in ("000000",) and len(value) == 8 and value[:2] == "00" else f"#{rgb}"
+
+
+# CSV and TSV
+
+
+class Delimited:
+    """A .csv or .tsv file as one sheet of text cells."""
+
+    def __init__(self, data: bytes, suffix: str) -> None:
+        try:
+            self.text = data.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            self.text = data.decode("latin-1")
+        self.delimiter = "\t" if suffix == ".tsv" else ","
+        if suffix != ".tsv":
+            try:
+                self.delimiter = (
+                    csv.Sniffer().sniff(self.text[:65536], delimiters=",;\t|").delimiter
+                )
+            except csv.Error:
+                pass
+        self.newline = "\r\n" if "\r\n" in self.text[:65536] else "\n"
+        self.rows = [
+            list(row) for row in csv.reader(io.StringIO(self.text), delimiter=self.delimiter)
+        ]
+
+    def model(self) -> dict[str, Any]:
+        cells: list[list[Any]] = []
+        truncated = len(self.rows) > MAX_ROWS
+        cols = 0
+        for r, row in enumerate(self.rows[:MAX_ROWS]):
+            if len(row) > MAX_COLS:
+                truncated = True
+            for c, value in enumerate(row[:MAX_COLS]):
+                if value != "":
+                    cells.append(
+                        [r, c, value, value, 0, "n" if NUMBER.match(value.strip()) else "s"]
+                    )
+                    cols = max(cols, c + 1)
+        return {
+            "kind": "sheet",
+            "styles": [],
+            "sheets": [
+                {
+                    "index": 0,
+                    "name": "Sheet1",
+                    "hidden": False,
+                    "rows": min(len(self.rows), MAX_ROWS),
+                    "cols": cols,
+                    "cells": cells,
+                    "widths": {},
+                    "heights": {},
+                    "merged": [],
+                    "frozen": [0, 0],
+                    "truncated": truncated,
+                }
+            ],
+        }
+
+    def apply(self, edits: list[dict[str, Any]]) -> bytes:
+        for edit in edits[:20_000]:
+            if int(edit.get("sheet") or 0) != 0:
+                raise AppError("bad_input", "That sheet isn't in this file.", 422)
+            r, c = position(str(edit.get("cell") or ""))
+            if r >= MAX_ROWS or c >= MAX_COLS:
+                raise AppError("bad_input", "That cell is beyond what Aether shows.", 422)
+            while len(self.rows) <= r:
+                self.rows.append([])
+            row = self.rows[r]
+            while len(row) <= c:
+                row.append("")
+            row[c] = str(edit.get("input") or "")
+        out = io.StringIO()
+        writer = csv.writer(out, delimiter=self.delimiter, lineterminator=self.newline)
+        for row in self.rows:
+            while row and row[-1] == "":
+                row.pop()
+            writer.writerow(row)
+        return out.getvalue().encode("utf-8")
+
+
+__all__ = ["Delimited", "Workbook", "letters", "position", "parse_input", "formatted", "resolve"]

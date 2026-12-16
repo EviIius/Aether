@@ -76,6 +76,7 @@ export type PageDraftField = components["schemas"]["PageDraftField"];
 export type PageView = components["schemas"]["PageView"];
 export type PageAction = components["schemas"]["PageAction"];
 export type BrowserState = components["schemas"]["BrowserState"];
+export type FileInfo = components["schemas"]["FileInfo"];
 export type BrowserInput = components["schemas"]["BrowserInput"];
 export type BrowserFocus = components["schemas"]["BrowserFocus"];
 export type BrowserSite = components["schemas"]["BrowserSite"];

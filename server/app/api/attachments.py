@@ -58,7 +58,13 @@ TEXT = {
 }
 
 
-DOCUMENT = {".pdf", ".docx"}
+DOCUMENT = {".pdf", ".docx", ".xlsx", ".pptx"}
+DOCUMENT_TYPES = {
+    ".pdf": "application/pdf",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+}
 
 AUDIO_LIMIT = 4 * 1024**3
 EDIT_BODY_LIMIT = 40 * 1024**2 + 65536  # Original + optional bounded browser PNG.
@@ -171,7 +177,8 @@ async def upload(
     if not image and suffix not in TEXT:
         raise AppError(
             "unsupported_type",
-            "Choose an image, supported text file, PDF, Word document or recording.",
+            "Choose an image, a text file, a PDF, a Word, Excel or PowerPoint file, or a "
+            "recording.",
             422,
         )
     limit = 20 * 1024 * 1024 if image else 512 * 1024
@@ -266,11 +273,7 @@ async def upload_document(
             partial.chmod(0o600)
             destination.write(text)
         partial.replace(target)
-        mime = (
-            "application/pdf"
-            if suffix == ".pdf"
-            else ("application/vnd.openxmlformats-officedocument.wordprocessingml.document")
-        )
+        mime = DOCUMENT_TYPES[suffix]
         meta: dict[str, object] = {
             "source": suffix[1:],
             "pages": result.pages,
@@ -282,6 +285,11 @@ async def upload_document(
             # Keep a fillable form's original so the form filler can fill a copy of it.
             source.replace(folder / f"{identifier}.pdf")
             meta["form_fields"] = result.form_fields
+            meta["original"] = f"attachments/{identifier}.pdf"
+        else:
+            # The file itself, for the reader to open, change and download.
+            source.replace(folder / f"{identifier}.original{suffix}")
+            meta["original"] = f"attachments/{identifier}.original{suffix}"
         await request.app.state.store.execute(
             "INSERT INTO attachments(id,kind,filename,mime_type,bytes,path,created_at,meta_json) "
             "VALUES (?,'text',?,?,?,?,?,?)",
@@ -299,6 +307,7 @@ async def upload_document(
     except BaseException:
         target.unlink(missing_ok=True)
         (folder / f"{identifier}.pdf").unlink(missing_ok=True)
+        (folder / f"{identifier}.original{suffix}").unlink(missing_ok=True)
         await request.app.state.store.execute("DELETE FROM attachments WHERE id=?", (identifier,))
         raise
     finally:

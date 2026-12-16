@@ -56,7 +56,7 @@ def test_invalid_documents(fixture: str, code: str) -> None:
     assert caught.value.code == code and caught.value.message == ERRORS[code]
 
 
-async def test_upload_send_preserves_name_pages_table_and_only_text(
+async def test_upload_send_preserves_name_pages_table_text_and_file(
     chat_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],
 ) -> None:
     app, client, runtime = chat_app
@@ -78,10 +78,15 @@ async def test_upload_send_preserves_name_pages_table_and_only_text(
         assert download.text == content and download.headers["content-type"].startswith(
             "text/plain"
         )
-    paths = list((app.state.config.data_dir / "attachments").iterdir())
-    assert len(paths) == 2 and all(
-        p.suffix == ".txt" and p.stat().st_mode & 0o777 == 0o600 for p in paths
-    )
+    # The model reads the text; the file itself is kept beside it for the reader.
+    paths = sorted((app.state.config.data_dir / "attachments").iterdir())
+    assert sorted(p.name.split(".", 1)[1] for p in paths) == [
+        "original.docx",
+        "original.pdf",
+        "txt",
+        "txt",
+    ]
+    assert all(p.stat().st_mode & 0o777 == 0o600 for p in paths)
     chat = (
         await client.post(
             "/api/chats", json={"connection_id": app.state.test_connection, "model_id": "fake-chat"}
@@ -305,7 +310,7 @@ async def test_phase5a_rows_and_meta_nullable_survive_migration(tmp_path: Path) 
     async with aiosqlite.connect(target) as db:
         await migrate(db)
         version = await (await db.execute("PRAGMA user_version")).fetchone()
-        assert version and version[0] == 27
+        assert version and version[0] == 28
         assert all(
             row[0] is None
             for row in await (await db.execute("SELECT meta_json FROM attachments")).fetchall()

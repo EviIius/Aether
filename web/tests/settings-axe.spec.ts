@@ -11,6 +11,7 @@ const PANES = [
   "Web search",
   "Library",
   "Transcription",
+  "Dictation",
   "Memory",
   "Routines",
   "Websites",

@@ -1,4 +1,4 @@
-import { Brain, BookOpen, Globe, ImageIcon, Wrench } from "lucide-react";
+import { Brain, BookOpen, Globe, ImageIcon, Mic, Wrench } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -32,6 +32,8 @@ export function ToolsMenu({
   model,
   thinkValue,
   onThinkChange,
+  onRecord,
+  recording = false,
 }: {
   open: boolean;
   onOpenChange: (value: boolean) => void;
@@ -49,6 +51,9 @@ export function ToolsMenu({
   model?: Model;
   thinkValue?: string;
   onThinkChange?: (value: string | null) => void;
+  /** Record a meeting from this device's microphone (when it can, and the Mac transcribes). */
+  onRecord?: () => void;
+  recording?: boolean;
 }) {
   const levels = model?.reasoning?.options ?? [];
   // When the model names its default level, that level stands for "send nothing", so the
@@ -67,7 +72,8 @@ export function ToolsMenu({
             !library &&
             !images &&
             !model?.reasoning &&
-            !thinkValue
+            !thinkValue &&
+            !onRecord
           }
           className="composer-tools"
           aria-label="Tools"
@@ -156,6 +162,24 @@ export function ToolsMenu({
                   {!imageAvailable
                     ? (imageReason ?? "Connecting to the image service…")
                     : "Describe it and get pictures in the chat"}
+                </small>
+              </span>
+            </DropdownMenuItem>
+          )}
+          {onRecord && (
+            <DropdownMenuItem
+              disabled={recording}
+              className="composer-tool-row"
+              onSelect={onRecord}
+              aria-label="Record a meeting"
+            >
+              <Mic />
+              <span>
+                <b>Record a meeting</b>
+                <small>
+                  {recording
+                    ? "Recording now"
+                    : "Record here, then your Mac transcribes it"}
                 </small>
               </span>
             </DropdownMenuItem>

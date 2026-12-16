@@ -1,17 +1,28 @@
 import { FileBadge, FileName } from "./AttachmentTile";
 import { lazy, Suspense, useState } from "react";
-import { FileText, X } from "lucide-react";
+import { FileText, ScanText, X } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import type { Attachment, Model } from "@/lib/api";
+import { fileRef, files, openFile, readable } from "@/lib/files";
 import { contextBudget } from "@/lib/context-budget";
 import { IconButton } from "@/components/app/IconButton";
 const DocumentSheet = lazy(() => import("./DocumentSheet"));
 
 /** "12 pages · 3 scanned · fillable form · ≈4,200 tokens" */
-function summary(meta: Attachment["document"]): string {
+function summary(meta: Attachment["document"], name: string): string {
+  const suffix = name.slice(name.lastIndexOf(".")).toLowerCase();
+  const count = (one: string, many: string) =>
+    `${meta!.pages!.toLocaleString()} ${meta!.pages === 1 ? one : many}`;
   const parts = [
-    meta?.pages != null
-      ? `${meta.pages.toLocaleString()} ${meta.pages === 1 ? "page" : "pages"}`
-      : "Word document",
+    suffix === ".xlsx"
+      ? "Excel workbook"
+      : suffix === ".pptx"
+        ? meta?.pages != null
+          ? count("slide", "slides")
+          : "PowerPoint deck"
+        : meta?.pages != null
+          ? count("page", "pages")
+          : "Word document",
   ];
   if (meta?.recognized_pages)
     parts.push(`${meta.recognized_pages.toLocaleString()} scanned`);
@@ -36,7 +47,26 @@ export function DocumentChip({
   compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const client = useQueryClient();
   const meta = attachment.document;
+  const ref = fileRef.attachment(attachment.id);
+  const openable = !fixture && readable(attachment.filename);
+  // The file itself opens in the reader; a document attached before Aether kept originals
+  // (or a design-page sample) shows the text Aether read instead.
+  const show = async () => {
+    if (!openable) return setOpen(true);
+    try {
+      await client.fetchQuery({
+        queryKey: ["file-info", ref],
+        queryFn: () => files.info(ref),
+        retry: false,
+        staleTime: 0,
+      });
+      openFile(ref, attachment.filename);
+    } catch {
+      setOpen(true);
+    }
+  };
   const budget = contextBudget(model, reserve);
   const tooLarge = (meta?.token_estimate ?? 0) > budget.available;
   return (
@@ -63,8 +93,12 @@ export function DocumentChip({
               ? "attachment-audio-open"
               : "min-h-11 min-w-0 flex-1 text-left text-xs"
           }
-          aria-label={`Review document ${attachment.filename}`}
-          onClick={() => setOpen(true)}
+          aria-label={
+            openable
+              ? `Open ${attachment.filename}`
+              : `Review document ${attachment.filename}`
+          }
+          onClick={() => void show()}
         >
           {compact ? (
             <FileName name={attachment.filename} />
@@ -78,7 +112,7 @@ export function DocumentChip({
               compact ? "attachment-meta" : "block break-words text-fg-2"
             }
           >
-            {summary(meta)}
+            {summary(meta, attachment.filename)}
           </span>
           {!compact && tooLarge && (
             <span className="block break-words text-warning">
@@ -90,6 +124,16 @@ export function DocumentChip({
             </span>
           )}
         </button>
+        {openable && (
+          <IconButton
+            type="button"
+            className={compact ? "attachment-card-menu" : undefined}
+            label={`What Aether read from ${attachment.filename}`}
+            onClick={() => setOpen(true)}
+          >
+            <ScanText />
+          </IconButton>
+        )}
         {onRemove && (
           <IconButton
             type="button"

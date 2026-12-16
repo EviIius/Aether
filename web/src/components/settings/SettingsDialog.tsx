@@ -10,6 +10,7 @@ import {
 import {
   Activity,
   AudioLines,
+  Mic,
   Bell,
   BookOpen,
   Brain,
@@ -74,6 +75,7 @@ const ICONS: Record<string, LucideIcon> = {
   Search: Globe,
   Library: BookOpen,
   Transcription: AudioLines,
+  Dictation: Mic,
   Memory: Brain,
   Routines: Repeat,
   Websites: PanelsTopLeft,
@@ -106,12 +108,14 @@ export function SettingsDialog({
         "Search",
         "Library",
         "Transcription",
+        "Dictation",
         ...basePanes.slice(3),
       ]
     : [
         ...basePanes.slice(0, 3),
         "Library",
         "Transcription",
+        "Dictation",
         ...basePanes.slice(3),
       ];
   const ui = useUI();
