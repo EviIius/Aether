@@ -125,3 +125,23 @@ def test_engine_install_excludes_recordings_and_preserves_private_config(tmp_pat
     (source / "glossary.txt").write_text("source glossary changed later")
     module.install_engine(source, target)
     assert (target / "glossary.txt").read_text() == "installed glossary edited later"
+
+
+def test_deploy_installs_web_packages_only_when_the_lockfile_changed(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module = deployment()
+    (tmp_path / "web/node_modules").mkdir(parents=True)
+    lock = tmp_path / "web/package-lock.json"
+    lock.write_text('{"packages": {}}')
+    calls: list[list[str]] = []
+    monkeypatch.setattr(module, "ROOT", tmp_path)
+    monkeypatch.setattr(module, "run", lambda args, **_: calls.append(args))
+    module.web_packages()
+    module.web_packages()
+    assert calls == [["npm", "ci", "--prefix", "web", "--no-audit", "--no-fund"]]
+    # A new dependency (pdfjs-dist) changes the lockfile: the next deploy installs it.
+    lock.write_text('{"packages": {"node_modules/pdfjs-dist": {}}}')
+    module.web_packages()
+    assert len(calls) == 2

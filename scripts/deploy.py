@@ -21,6 +21,19 @@ BASE = Path.home() / ".local/share/workbench"
 TAILSCALE = Path("/Applications/Tailscale.app/Contents/MacOS/Tailscale")
 
 
+def web_packages() -> None:
+    """Install the web app's packages when its lockfile changed since the last install
+    (a new dependency, such as pdfjs-dist, would otherwise fail the build)."""
+    lock = ROOT / "web/package-lock.json"
+    stamp = ROOT / "web/node_modules/.aether-lock-sha256"
+    wanted = hashlib.sha256(lock.read_bytes()).hexdigest()
+    if stamp.exists() and stamp.read_text().strip() == wanted:
+        return
+    print("Installing the web app's packages (npm ci)…")
+    run(["npm", "ci", "--prefix", "web", "--no-audit", "--no-fund"], cwd=ROOT)
+    stamp.write_text(wanted + "\n")
+
+
 def run(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
     return subprocess.run(args, check=True, text=True, **kwargs)
 
@@ -242,6 +255,7 @@ def main() -> None:
     )
     if not args.apply:
         return
+    web_packages()
     run(["make", "build"], cwd=ROOT)
     backup_database(BASE / "data")
     logs = BASE / "logs"
