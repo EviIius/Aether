@@ -8,8 +8,14 @@ import { useTextDraft } from "@/hooks/useTextDraft";
 import type { AttachmentLocal } from "@/hooks/useUploads";
 import { contextBudget } from "@/lib/context-budget";
 import { LibraryControl } from "./LibraryControl";
-import { DictateButton, MeetingRecorder } from "./Dictation";
+import {
+  DictateButton,
+  MeetingRecorder,
+  UnfinishedRecordings,
+} from "./Dictation";
 import { canRecord } from "@/lib/dictation";
+import { chipLabel } from "@/lib/chat-presentation";
+import { forget as forgetRecording } from "@/lib/recording-store";
 import { type AudioUpload } from "./AudioChip";
 import {
   lazy,
@@ -251,6 +257,24 @@ export function Composer({
   };
   const fileInput = useRef<HTMLInputElement>(null);
   const [meeting, setMeeting] = useState(false);
+  // Meeting recordings kept in this browser until their upload shows up as an attachment.
+  const [kept, setKept] = useState<{ id: string; name: string }[]>([]);
+  useEffect(() => {
+    if (!kept.length) return;
+    const arrived = new Set(
+      files
+        .filter((file) => file.kind === "audio")
+        .map((file) => file.filename),
+    );
+    const done = kept.filter((item) => arrived.has(item.name));
+    if (!done.length) return;
+    for (const item of done) void forgetRecording(item.id);
+    setKept((old) => old.filter((item) => !arrived.has(item.name)));
+  }, [files, kept]);
+  const attachRecording = (file: File, keptId?: string) => {
+    if (keptId) setKept((old) => [...old, { id: keptId, name: file.name }]);
+    onAttach?.([file]);
+  };
   const dictate = (next: string | ((current: string) => string)) => {
     revision.current++;
     if (draftKey) editDraft(draftKey);
@@ -566,9 +590,12 @@ export function Composer({
             </IconButton>
           </div>
         )}
+        {onAttach && transcriptionReady && !pictureMode && (
+          <UnfinishedRecordings onAttach={attachRecording} />
+        )}
         {meeting && onAttach && (
           <MeetingRecorder
-            onDone={(file) => onAttach([file])}
+            onDone={attachRecording}
             onClose={() => {
               setMeeting(false);
               textarea.current?.focus();
@@ -1144,7 +1171,7 @@ export function Composer({
                   textarea.current?.focus();
                 }}
               >
-                <span className="max-w-52 truncate">{label}</span>
+                <span className="max-w-52 truncate">{chipLabel(label)}</span>
               </Button>
             ))}
           </div>

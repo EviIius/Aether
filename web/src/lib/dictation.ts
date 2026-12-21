@@ -1,4 +1,5 @@
 import { api } from "./api";
+import { Keeper } from "./recording-store";
 
 /** Speaking instead of typing, and recording meetings, from any browser.
  *
@@ -114,8 +115,11 @@ export class Recording {
   private pausedAt = 0;
   private pausedFor = 0;
   readonly format = recordingFormat();
+  /** Where the pieces are kept as they arrive, when the recording is worth keeping. */
+  keeper: Keeper | null = null;
 
-  async start() {
+  /** `keep` names a recording to keep in the browser while it runs (meetings). */
+  async start(keep?: string) {
     this.stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         echoCancellation: true,
@@ -127,8 +131,17 @@ export class Recording {
       this.stream,
       this.format.mime ? { mimeType: this.format.mime } : undefined,
     );
+    if (keep)
+      this.keeper = new Keeper(
+        keep,
+        (this.recorder.mimeType || this.format.mime || "audio/webm").split(
+          ";",
+        )[0]!,
+      );
     this.recorder.ondataavailable = (event) => {
-      if (event.data.size) this.chunks.push(event.data);
+      if (!event.data.size) return;
+      this.chunks.push(event.data);
+      this.keeper?.add(event.data, this.elapsed());
     };
     // Small pieces as it goes, so a long meeting doesn't wait on one huge buffer.
     this.recorder.start(4000);
@@ -223,6 +236,8 @@ export class Recording {
 
   /** Stop without keeping anything. */
   cancel() {
+    void this.keeper?.forget();
+    this.keeper = null;
     try {
       if (this.recorder && this.recorder.state !== "inactive")
         this.recorder.stop();

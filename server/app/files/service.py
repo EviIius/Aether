@@ -1,10 +1,11 @@
 """Which file a reader reference names, and Jake's edited copy of it.
 
 A reference is `attachment:<id>` (a file sent in a chat), `library:<id>` (a Library
-document), `answer:<message id>:docx|xlsx` (a file made from an answer) or `form:<draft id>`
-(a filled copy of a PDF form). The original is never changed: saving writes an edited copy
-under `<data>/files/`, which the reader opens and Download gives until Jake goes back to the
-original.
+document), `answer:<message id>:docx|xlsx` (a file made from an answer), `form:<draft id>`
+(a filled copy of a PDF form) or `doc:<id>` (a file in Aether's own Files). The originals of
+the first four are never changed: saving writes an edited copy under `<data>/files/`, which
+the reader opens and Download gives until Jake goes back to the original. A file in Files is
+his own and is saved in place (`<data>/files/docs/`).
 """
 
 from __future__ import annotations
@@ -28,8 +29,10 @@ from ..forms import service as forms
 from ..office import export
 
 REF = re.compile(
-    r"^(attachment|library|form):([A-Za-z0-9_-]{1,64})$|^answer:([A-Za-z0-9_-]{1,64}):(docx|xlsx)$"
+    r"^(attachment|library|form|doc):([A-Za-z0-9_-]{1,64})$"
+    r"|^answer:([A-Za-z0-9_-]{1,64}):(docx|xlsx)$"
 )
+READABLE = {"word", "sheet", "slides", "pdf", "image", "text"}
 WORD = {".docx"}
 SHEET = {".xlsx", ".csv", ".tsv"}
 SLIDES = {".pptx"}
@@ -105,6 +108,7 @@ class Opened:
     data: bytes
     edited: bool
     updated_at: str | None
+    owned: bool = False
 
     @property
     def kind(self) -> str:
@@ -124,6 +128,7 @@ class Opened:
             "editable": kind in ("word", "sheet", "slides", "pdf", "image")
             or (kind == "text" and len(self.data) <= TEXT_LIMIT),
             "download": edited_name(self.name) if self.edited else self.name,
+            "owned": self.owned,
         }
 
 
@@ -161,6 +166,10 @@ class Files:
                 return str(row["filename"]), str(row["mime_type"]), await read(path)
             path = self.data_dir / str(row["path"])
             return str(row["filename"]), str(row["mime_type"]), await read(path)
+        if source == "doc":
+            row = await self.doc_row(ident)
+            path = self.data_dir / str(row["path"])
+            return str(row["name"]), mime_of(str(row["name"])), await read(path)
         if source == "library":
             row = await self.store.one("SELECT * FROM library_documents WHERE id=?", (ident,))
             if not row or self.library_folder is None:
@@ -188,6 +197,11 @@ class Files:
 
     async def open(self, ref: str) -> Opened:
         """The file as Jake last saved it, else the original."""
+        if ref.startswith("doc:"):
+            doc = await self.doc_row(ref[4:])
+            name = str(doc["name"])
+            data = await read(self.data_dir / str(doc["path"]))
+            return Opened(ref, name, mime_of(name), data, False, str(doc["updated_at"]), True)
         name, mime, data = await self.original(ref)
         row = await self.store.one("SELECT * FROM file_edits WHERE ref=?", (ref,))
         if row:
@@ -199,6 +213,14 @@ class Files:
     async def save(self, opened: Opened, data: bytes) -> Opened:
         if len(data) > SAVE_LIMIT:
             raise AppError("file_too_large", "The edited file is too large to keep.", 413)
+        if opened.owned:
+            doc = await self.doc_row(opened.ref[4:])
+            await asyncio.to_thread(write, self.data_dir / str(doc["path"]), data)
+            moment = now()
+            await self.store.execute(
+                "UPDATE docs SET bytes=?, updated_at=? WHERE id=?", (len(data), moment, doc["id"])
+            )
+            return Opened(opened.ref, opened.name, opened.mime, data, False, moment, True)
         row = await self.store.one("SELECT * FROM file_edits WHERE ref=?", (opened.ref,))
         folder = self.folder / (row["path"].split("/")[1] if row else uid())
         relative = f"files/{folder.name}/{safe_name(opened.name)}"
@@ -222,6 +244,8 @@ class Files:
         return Opened(opened.ref, opened.name, opened.mime, data, True, moment)
 
     async def revert(self, ref: str) -> None:
+        if ref.startswith("doc:"):
+            return
         row = await self.store.one("SELECT * FROM file_edits WHERE ref=?", (ref,))
         if not row:
             return
@@ -232,6 +256,119 @@ class Files:
             path.parent.rmdir()
         except OSError:
             pass
+
+    # Files: Aether's own files
+
+    async def doc_row(self, ident: str) -> dict[str, Any]:
+        row = await self.store.one("SELECT * FROM docs WHERE id=?", (ident,))
+        if not row:
+            raise not_found()
+        return dict(row)
+
+    async def docs(self) -> list[dict[str, Any]]:
+        rows = await self.store.rows("SELECT * FROM docs ORDER BY updated_at DESC, id LIMIT 2000")
+        return [doc_json(dict(row)) for row in rows]
+
+    async def keep(self, name: str, data: bytes) -> dict[str, Any]:
+        """A new file in Files."""
+        name = safe_name(name)
+        kind = kind_of(name)
+        if kind not in READABLE:
+            raise AppError(
+                "unsupported_type",
+                "Files keeps Word, Excel, PowerPoint, PDF, picture and text files.",
+                422,
+            )
+        if len(data) > SAVE_LIMIT:
+            raise AppError("file_too_large", "Files can be up to 100 MB.", 413)
+        await asyncio.to_thread(check, kind, name, data)
+        ident = uid()
+        relative = f"files/docs/{ident}{suffix(name)}"
+        await asyncio.to_thread(write, self.data_dir / relative, data)
+        moment = now()
+        await self.store.execute(
+            "INSERT INTO docs(id, name, kind, path, bytes, created_at, updated_at)"
+            " VALUES (?,?,?,?,?,?,?)",
+            (ident, name, kind, relative, len(data), moment, moment),
+        )
+        return doc_json(await self.doc_row(ident))
+
+    async def create(self, kind: str, name: str) -> dict[str, Any]:
+        from .blank import BUILDERS
+
+        build, ext = BUILDERS[kind]
+        title = (
+            name.strip()
+            or {
+                "word": "Untitled document",
+                "sheet": "Untitled spreadsheet",
+                "slides": "Untitled presentation",
+            }[kind]
+        )
+        if suffix(title) != ext:
+            title += ext
+        data = await asyncio.to_thread(build, title[: -len(ext)])
+        return await self.keep(title, data)
+
+    async def copy(self, ref: str) -> dict[str, Any]:
+        opened = await self.open(ref)
+        return await self.keep(
+            edited_name(opened.name) if opened.edited else opened.name, opened.data
+        )
+
+    async def rename(self, ident: str, name: str) -> dict[str, Any]:
+        row = await self.doc_row(ident)
+        ext = suffix(str(row["name"]))
+        name = safe_name(name.strip())
+        if suffix(name) != ext:
+            name += ext
+        await self.store.execute(
+            "UPDATE docs SET name=?, updated_at=? WHERE id=?", (name, now(), ident)
+        )
+        return doc_json(await self.doc_row(ident))
+
+    async def delete(self, ident: str) -> None:
+        row = await self.doc_row(ident)
+        await self.store.execute("DELETE FROM docs WHERE id=?", (ident,))
+        await self.store.execute("DELETE FROM file_edits WHERE ref=?", (f"doc:{ident}",))
+        (self.data_dir / str(row["path"])).unlink(missing_ok=True)
+
+
+def doc_json(row: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "id": row["id"],
+        "ref": f"doc:{row['id']}",
+        "name": row["name"],
+        "kind": row["kind"],
+        "bytes": row["bytes"],
+        "created_at": row["created_at"],
+        "updated_at": row["updated_at"],
+    }
+
+
+def check(kind: str, name: str, data: bytes) -> None:
+    """A file going into Files must open as what its name says."""
+    if kind == "word":
+        from .word import Word
+
+        Word(data)
+    elif kind == "sheet" and suffix(name) == ".xlsx":
+        from .sheet import Workbook
+
+        Workbook(data)
+    elif kind == "slides":
+        from .slides import Deck
+
+        Deck(data)
+    elif kind == "pdf":
+        check_pdf(data)
+    elif kind == "image":
+        check_image(data, name)
+    elif kind in ("text", "sheet"):
+        try:
+            data.decode("utf-8")
+        except UnicodeDecodeError:
+            raise AppError("bad_input", "That text file isn't UTF-8.", 422) from None
 
 
 def safe_name(name: str) -> str:

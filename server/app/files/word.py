@@ -672,7 +672,9 @@ class Word:
         made: dict[str, ET.Element] = {}
 
         def find(ident: str) -> ET.Element:
-            node = made.get(ident) or self.paragraphs.get(ident)
+            node = made.get(ident)
+            if node is None:
+                node = self.paragraphs.get(ident)
             if node is None:
                 raise AppError("file_changed", "The document changed since it was opened.", 409)
             return node

@@ -12,6 +12,7 @@ cells, or is an array formula, is left for Excel.
 
 from __future__ import annotations
 
+import copy
 import csv
 import io
 import math
@@ -41,6 +42,8 @@ MAX_CELLS = 400_000  # Read from a whole workbook.
 DATE_FORMATS = {14, 15, 16, 17, 18, 19, 20, 21, 22, 45, 46, 47}
 BUILTIN = {
     0: "General", 1: "0", 2: "0.00", 3: "#,##0", 4: "#,##0.00", 9: "0%", 10: "0.00%",
+    5: '"$"#,##0_);("$"#,##0)', 6: '"$"#,##0_);[Red]("$"#,##0)',
+    7: '"$"#,##0.00_);("$"#,##0.00)', 8: '"$"#,##0.00_);[Red]("$"#,##0.00)',
     11: "0.00E+00", 14: "m/d/yyyy", 15: "d-mmm-yy", 16: "d-mmm", 17: "mmm-yy",
     18: "h:mm AM/PM", 19: "h:mm:ss AM/PM", 20: "h:mm", 21: "h:mm:ss", 22: "m/d/yyyy h:mm",
     37: "#,##0 ;(#,##0)", 38: "#,##0 ;[Red](#,##0)", 39: "#,##0.00;(#,##0.00)",
@@ -102,6 +105,17 @@ def parse_input(text: str) -> tuple[str, str]:
                 value
             )
     return "text", text
+
+
+def input_format(text: str) -> int | None:
+    """The number format Excel gives a General cell for what was typed: 25% is a
+    percentage (0%, or 0.00% with decimals), $1,200 or $12.50 is currency."""
+    stripped = text.strip()
+    if stripped.endswith("%"):
+        return 10 if "." in stripped else 9
+    if stripped.lstrip("+-").startswith("$"):
+        return 7 if "." in stripped else 5
+    return None
 
 
 def general(value: float) -> str:
@@ -406,9 +420,53 @@ class Workbook:
                 self.set(root, r, c, text)
             self.dimension(root)
             self.package.put(part, serialize(raw, root, default=S))
+        if self.formats_root is not None:
+            self.package.put(
+                self.styles_part, serialize(self.formats_raw, self.formats_root, default=S)
+            )
         if by_sheet:
             self.recalculate()
         return self.package.save()
+
+    formats_root: ET.Element | None = None
+    formats_raw = b""
+    styles_part = ""
+
+    def number_style(self, current: str | None, number: int) -> str | None:
+        """The style index for a General cell's style with this number format, made in
+        styles.xml if the workbook doesn't have it yet. None where the cell has a format."""
+        if self.formats_root is None:
+            found = [t for k, t, e in self.rels.values() if k == STYLES and not e]
+            if not found or not self.package.has(found[0]):
+                return None
+            self.styles_part = found[0]
+            self.formats_raw = self.package.read(found[0])
+            try:
+                self.formats_root = ET.fromstring(self.formats_raw)
+            except ET.ParseError:
+                return None
+        cell_xfs = self.formats_root.find(q("cellXfs"))
+        if cell_xfs is None:
+            return None
+        xfs = cell_xfs.findall(q("xf"))
+        base_index = int(current or 0)
+        if not xfs or base_index >= len(xfs):
+            return None
+        base = xfs[base_index]
+        if int(base.get("numFmtId") or 0) != 0:
+            return None
+        same = ("fontId", "fillId", "borderId", "xfId")
+        for index, xf in enumerate(xfs):
+            if int(xf.get("numFmtId") or 0) == number and all(
+                (xf.get(key) or "0") == (base.get(key) or "0") for key in same
+            ):
+                return str(index)
+        made = copy.deepcopy(base)
+        made.set("numFmtId", str(number))
+        made.set("applyNumberFormat", "1")
+        cell_xfs.append(made)
+        cell_xfs.set("count", str(len(xfs) + 1))
+        return str(len(xfs))
 
     def set(self, root: ET.Element, r: int, c: int, text: str) -> None:
         data = root.find(q("sheetData"))
@@ -464,6 +522,11 @@ class Workbook:
             node.text = value
         elif kind == "number":
             ET.SubElement(cell, q("v")).text = value
+            wanted = input_format(text)
+            if wanted is not None:
+                style = self.number_style(cell.get("s"), wanted)
+                if style is not None:
+                    cell.set("s", style)
         elif kind == "bool":
             cell.set("t", "b")
             ET.SubElement(cell, q("v")).text = value

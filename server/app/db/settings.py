@@ -96,6 +96,7 @@ async def patch(store: Store, values: dict[str, Any]) -> None:
         # TH1: keep in step with PALETTE_IDS and GREETING_MODES in the web app.
         "appearance.palette": (
             "cobalt",
+            "industrial",
             "lime",
             "paper",
             "ember",

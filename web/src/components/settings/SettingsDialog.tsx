@@ -191,7 +191,7 @@ export function SettingsDialog({
             aria-label={pane === "Search" ? "Web search" : pane}
             // Panes with nothing to focus still scroll from the keyboard.
             tabIndex={pane === "Shortcuts" || pane === "About" ? 0 : undefined}
-            className="settings-pane min-h-0 min-w-0 flex-1 space-y-5 overflow-y-auto pb-6"
+            className="settings-pane min-h-0 min-w-0 flex-1 space-y-5 overflow-y-auto pb-[max(24px,calc(env(safe-area-inset-bottom)+16px))]"
           >
             <h2 className="text-lg font-medium">
               {pane === "Search" ? "Web search" : pane}

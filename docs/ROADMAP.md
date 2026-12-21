@@ -81,10 +81,11 @@ The theme: robustness and reach, so Aether can replace the other tabs.
    - **Next:** reading pages inside frames, and a website eval set of invented forms (multi-page, sign-in redirects, radio groups, dates), run before any model or prompt change.
 2. **Files inside Aether (Jake, 11 and 16 December 2026: "a working Google Docs, Word, Excel, PowerPoint, Sheets, Slides, everything inside of Aether").**
    - **Done (16 December 2026):** the file reader. Word, Excel (and CSV), PowerPoint, PDF, pictures and text open beside the chat or full screen on a phone, from attachments (originals are now kept), the Library, filled forms and answers' files. Word pages and slides edit in place, cells edit like Excel, PDFs take highlights, text, drawings and form fields (pdf.js, approved 11 December), pictures turn; saving keeps an edited copy and the original is never changed. See SPEC §F17.
-   - **Next:** new blank documents, sheets and decks; a Files home that lists them; adding slides, rows and columns; and the model editing a file with Jake's OK (a write tool, so it's his call first).
+   - **Done (20 December 2026):** Files in the sidebar: blank documents, spreadsheets and presentations, uploads, and copies kept from the reader, saved in place; slides added, moved and deleted. See SPEC §F17.
+   - **Next:** rows and columns added and deleted (with formula references moved), and the model editing a file with Jake's OK (a write tool, so it's his call first).
 3. **Dictation and meeting recording (Jake, 16 December 2026, after trouble with his meeting recorders).**
    - **Done (16 December 2026):** the microphone beside Send (live words from the browser's speech service, or the Mac writes them), and Tools › Record a meeting on the phone or computer, transcribed on the Mac like any recording. The transcription engine is unchanged (rule 3); these are new ways to hand it audio. See SPEC §F18.
-   - **Next:** keeping a meeting recording safe on the phone if the page closes mid-meeting.
+   - **Done (20 December 2026):** a meeting recording the page closed on is kept in the browser and offered next time.
 4. **Projects.** Chats, collections, routines, memory and instructions grouped per project, each with its own defaults.
 5. **Across your meetings.** People, decisions and action items pulled out of transcripts into a timeline you can ask ("what did we decide about the vendor last month?"), with links back to the moment in the recording.
 6. **Deep research.** A longer mode that plans, delegates to sub-agents with their own budgets, and writes a cited report into the Library.

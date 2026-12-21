@@ -2,6 +2,18 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, type BackupStatus } from "@/lib/api";
 import { Button } from "@/components/ui/button";
+
+const KEPT = "aether-backup-status";
+
+function kept(): BackupStatus | undefined {
+  try {
+    const raw = localStorage.getItem(KEPT);
+    return raw ? (JSON.parse(raw) as BackupStatus) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function BackupPane({
   fixture,
 }: {
@@ -9,7 +21,17 @@ export function BackupPane({
 }) {
   const fetched = useQuery({
     queryKey: ["backup"],
-    queryFn: () => api<BackupStatus>("/backup"),
+    queryFn: async () => {
+      const status = await api<BackupStatus>("/backup");
+      try {
+        localStorage.setItem(KEPT, JSON.stringify(status));
+      } catch {
+        // A private window keeps nothing; the status still shows.
+      }
+      return status;
+    },
+    // The last status this device saw shows at once; the Mac's answer replaces it.
+    placeholderData: () => (fixture ? undefined : kept()),
     enabled: !fixture,
     retry: false,
   });

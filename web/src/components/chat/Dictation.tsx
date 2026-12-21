@@ -8,6 +8,12 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import {
+  forget,
+  recover,
+  unfinished,
+  type Unfinished,
+} from "@/lib/recording-store";
+import {
   canRecord,
   clock,
   join,
@@ -260,7 +266,8 @@ export function MeetingRecorder({
   onClose,
   preview,
 }: {
-  onDone: (file: File) => void;
+  /** The recording, and the id it's kept under in this browser until its upload is seen. */
+  onDone: (file: File, kept?: string) => void;
   onClose: () => void;
   /** /design only: show a state without the microphone. */
   preview?: "starting" | "recording" | "paused" | "problem";
@@ -285,7 +292,7 @@ export function MeetingRecorder({
     if (started.current || preview) return;
     started.current = true;
     const next = new Recording();
-    next.start().then(
+    next.start(recordingName("Meeting", next.format.ext)).then(
       () => setRecording(next),
       (failure: unknown) => {
         next.cancel();
@@ -327,11 +334,9 @@ export function MeetingRecorder({
       onClose();
       return;
     }
-    onDone(
-      new File([audio], recordingName("Meeting", recording.format.ext), {
-        type: audio.type,
-      }),
-    );
+    const name = recordingName("Meeting", recording.format.ext);
+    recording.keeper?.hand(name);
+    onDone(new File([audio], name, { type: audio.type }), recording.keeper?.id);
     onClose();
   };
 
@@ -417,5 +422,107 @@ export function MeetingRecorder({
         Mac.
       </span>
     </div>
+  );
+}
+
+/** A meeting recording the page closed on: kept in this browser piece by piece, so it can
+ * still be attached (everything up to the last few seconds) or let go. */
+export function UnfinishedRecordings({
+  onAttach,
+  preview,
+}: {
+  onAttach: (file: File, kept: string) => void;
+  /** /design only. */
+  preview?: Unfinished[];
+}) {
+  const [rows, setRows] = useState<Unfinished[]>(preview ?? []);
+  useEffect(() => {
+    if (preview) return;
+    let live = true;
+    void unfinished().then((found) => {
+      // One that was handed to the upload a moment ago is still on its way.
+      const now = Date.now();
+      if (live)
+        setRows(
+          found.filter((row) => !row.handed || now - row.handed > 2 * 60_000),
+        );
+    });
+    return () => {
+      live = false;
+    };
+  }, [preview]);
+  if (!rows.length) return null;
+  return (
+    <>
+      {rows.map((row) => {
+        const when = new Date(row.started || row.updated);
+        return (
+          <div
+            key={row.id}
+            className="meeting-bar"
+            data-state="recovered"
+            role="group"
+            aria-label="Unfinished meeting recording"
+          >
+            <Mic className="size-4 shrink-0 text-danger" aria-hidden />
+            <span className="meeting-bar-text">
+              <b>
+                {row.handed
+                  ? "A meeting recording may not have finished uploading"
+                  : "A meeting recording wasn't finished"}
+              </b>
+            </span>
+            <span className="meeting-bar-actions">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  if (
+                    !preview &&
+                    !window.confirm(
+                      "Discard this recording? It can't be brought back.",
+                    )
+                  )
+                    return;
+                  void forget(row.id);
+                  setRows((old) => old.filter((item) => item.id !== row.id));
+                }}
+              >
+                Discard
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                className="meeting-bar-stop"
+                onClick={async () => {
+                  if (preview) return;
+                  const file = await recover(row);
+                  setRows((old) => old.filter((item) => item.id !== row.id));
+                  if (!file) {
+                    toast.error("The recording couldn't be read back.");
+                    void forget(row.id);
+                    return;
+                  }
+                  onAttach(file, row.id);
+                }}
+              >
+                Attach
+              </Button>
+            </span>
+            <span className="meeting-bar-hint">
+              {clock(row.seconds)} recorded, from{" "}
+              {when.toLocaleString(undefined, {
+                weekday: "short",
+                hour: "numeric",
+                minute: "2-digit",
+              })}
+              . Kept in this browser; everything up to the last few seconds is
+              there.
+            </span>
+          </div>
+        );
+      })}
+    </>
   );
 }

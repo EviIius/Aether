@@ -141,7 +141,7 @@ export function LiveAppShell() {
       });
   }, [routeState, pathname, routeSearch, routeHash, navigate]);
   const routeChatId = useMatch("/c/:chatId")?.params.chatId;
-  const workspace = pathname === "/images";
+  const workspace = pathname === "/images" || pathname === "/files";
   const lastChat = useRef<string | undefined>(routeChatId);
   if (!workspace) lastChat.current = routeChatId;
   // Keep the current chat state alive while a workspace child occupies the main pane.
@@ -1055,7 +1055,9 @@ export function LiveAppShell() {
                   <PanelLeftOpen />
                 </IconButton>
               )}
-              <span className="text-sm font-medium">Images</span>
+              <span className="text-sm font-medium">
+                {pathname === "/files" ? "Files" : "Images"}
+              </span>
             </header>
           ) : (
             <header data-scrolled={scrolled || undefined} className="topbar">
@@ -1319,6 +1321,7 @@ export function LiveAppShell() {
           actions={{
             newChat: () => navigate("/"),
             images: () => navigate("/images"),
+            files: () => navigate("/files"),
             switchModel: () =>
               window.dispatchEvent(new Event("workbench:choose-model")),
             toggleSearch: () => {

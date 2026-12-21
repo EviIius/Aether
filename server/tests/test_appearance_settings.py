@@ -1,13 +1,28 @@
 """TH1: palette and greeting preferences are stored on the Mac and validated."""
 
+import re
+from pathlib import Path
 from typing import Any
 
 import pytest
 
-
-@pytest.mark.parametrize(
-    "palette", ["cobalt", "lime", "paper", "ember", "orchid", "midnight", "mono", "aero"]
+# Every palette the web app offers, read from its own list, so the two can't drift apart
+# again (Industrial was offered but refused: "Couldn't save preferences").
+PALETTES = re.findall(
+    r'"([a-z]+)"',
+    re.search(
+        r"PALETTE_IDS = \[(.*?)\]",
+        (Path(__file__).parents[2] / "web/src/lib/palettes.ts").read_text(),
+        re.S,
+    ).group(1),  # type: ignore[union-attr]
 )
+
+
+def test_the_web_app_offers_the_palettes_the_server_takes() -> None:
+    assert len(PALETTES) == 9 and "industrial" in PALETTES
+
+
+@pytest.mark.parametrize("palette", PALETTES)
 async def test_palette_and_greeting_round_trip_with_other_appearance(
     chat_app: Any, palette: str
 ) -> None:

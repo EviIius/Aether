@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Chat, Message, Model } from "./api";
 import type { ImageJob } from "./image-events";
 import {
+  chipLabel,
   followupImage,
   modelLabel,
   replyState,
@@ -160,4 +161,18 @@ it("recent starters ignore pinned-first ordering and exclude empty chats", () =>
   expect(
     recentChats([chat, empty, second, newest]).map((row) => row.id),
   ).toEqual(["newest", "second"]);
+});
+
+describe("chipLabel", () => {
+  it("shortens addresses to their site and drops Markdown marks", () => {
+    expect(
+      chipLabel(
+        "https://docs.google.com/forms/d/e/1FAIpQLSf-invented/viewform?usp=header",
+      ),
+    ).toBe("docs.google.com");
+    expect(chipLabel("Fill out https://www.example.org/sign-up for me")).toBe(
+      "Fill out example.org for me",
+    );
+    expect(chipLabel("**Plot** rota")).toBe("Plot rota");
+  });
 });

@@ -12,7 +12,7 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
-from fastapi import APIRouter, Query, Request, Response
+from fastapi import APIRouter, Query, Request, Response, UploadFile
 
 from ..errors import AppError
 from ..files import sheet, slides, word
@@ -27,9 +27,10 @@ from ..files.service import (
     version,
 )
 from ..office.export import disposition
-from ..schemas import FileEdit, FileInfo
+from ..schemas import Doc, DocCopy, DocCreate, DocRename, FileEdit, FileInfo
 
 router = APIRouter(prefix="/api/files")
+docs_router = APIRouter(prefix="/api/docs")
 SAFE = {
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
@@ -206,3 +207,49 @@ async def download(request: Request, ref: str = Query(max_length=120)) -> Respon
             "X-Content-Type-Options": "nosniff",
         },
     )
+
+
+# Files: Aether's own files, made here or kept here, edited in place.
+
+
+@docs_router.get("")
+async def list_docs(request: Request) -> list[Doc]:
+    return [Doc.model_validate(item) for item in await files(request).docs()]
+
+
+@docs_router.post("", status_code=201)
+async def create_doc(body: DocCreate, request: Request) -> Doc:
+    """A new blank Word document, Excel workbook or PowerPoint deck."""
+    return Doc.model_validate(await files(request).create(body.kind, body.name))
+
+
+@docs_router.post("/upload", status_code=201)
+async def upload_doc(file: UploadFile, request: Request) -> Doc:
+    chunks: list[bytes] = []
+    size = 0
+    try:
+        while chunk := await file.read(1024 * 1024):
+            size += len(chunk)
+            if size > SAVE_LIMIT:
+                raise AppError("file_too_large", "Files can be up to 100 MB.", 413)
+            chunks.append(chunk)
+    finally:
+        await file.close()
+    return Doc.model_validate(await files(request).keep(file.filename or "file", b"".join(chunks)))
+
+
+@docs_router.post("/copy", status_code=201)
+async def copy_doc(body: DocCopy, request: Request) -> Doc:
+    """Keep a file the reader opened in Files, as it is now."""
+    return Doc.model_validate(await files(request).copy(body.ref))
+
+
+@docs_router.patch("/{ident}")
+async def rename_doc(ident: str, body: DocRename, request: Request) -> Doc:
+    return Doc.model_validate(await files(request).rename(ident, body.name))
+
+
+@docs_router.delete("/{ident}", status_code=204)
+async def delete_doc(ident: str, request: Request) -> Response:
+    await files(request).delete(ident)
+    return Response(status_code=204)

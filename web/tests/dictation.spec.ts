@@ -171,3 +171,56 @@ test("on a phone the recorder fits and the mic sits by send", async ({
   await expect(bar).toHaveCount(0);
   await expect(page.locator("[data-slot=audio-chip]")).toHaveCount(0);
 });
+
+test("a meeting the page closed on is kept and can still be attached", async ({
+  page,
+  request,
+}) => {
+  page.on("dialog", (dialog) => void dialog.accept());
+  await page.goto("/");
+  await page.getByRole("button", { name: "Tools" }).click();
+  await page.getByRole("menuitem", { name: "Record a meeting" }).click();
+  const bar = page.getByRole("group", { name: "Recording a meeting" });
+  // Pieces are kept every 4 seconds.
+  await expect(bar).toContainText(/0:0[6-9]/, { timeout: 15000 });
+  await page.reload();
+  const kept = page.getByRole("group", {
+    name: "Unfinished meeting recording",
+  });
+  await expect(kept).toBeVisible();
+  await expect(kept).toContainText("A meeting recording wasn't finished");
+  await kept.getByRole("button", { name: "Attach" }).click();
+  await expect(kept).toHaveCount(0);
+  const chip = page.locator("[data-slot=audio-chip]");
+  await expect(chip).toContainText(/Meeting \d{4}-\d{2}-\d{2}/);
+  await expect(
+    page.getByRole("button", { name: "Summarize", exact: true }),
+  ).toBeVisible({ timeout: 20000 });
+  // Once the upload has arrived, the browser's copy is let go.
+  await page.reload();
+  await expect(page.locator("[data-slot=audio-chip]")).toHaveCount(1);
+  await expect(
+    page.getByRole("group", { name: "Unfinished meeting recording" }),
+  ).toHaveCount(0);
+  const pending = await (await request.get("/api/attachments/pending")).json();
+  expect(pending).toHaveLength(1);
+});
+
+test("an unfinished meeting can be let go", async ({ page }) => {
+  page.on("dialog", (dialog) => void dialog.accept());
+  await page.goto("/");
+  await page.getByRole("button", { name: "Tools" }).click();
+  await page.getByRole("menuitem", { name: "Record a meeting" }).click();
+  await expect(
+    page.getByRole("group", { name: "Recording a meeting" }),
+  ).toContainText(/0:0[6-9]/, { timeout: 15000 });
+  await page.reload();
+  const kept = page.getByRole("group", {
+    name: "Unfinished meeting recording",
+  });
+  await kept.getByRole("button", { name: "Discard" }).click();
+  await expect(kept).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator(".composer textarea")).toBeVisible();
+  await expect(kept).toHaveCount(0);
+});

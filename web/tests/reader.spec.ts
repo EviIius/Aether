@@ -106,7 +106,7 @@ test("Excel opens as a grid; typing in a cell saves", async ({ page }) => {
 test("PowerPoint opens as slides; a title edits in place", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const reader = await attach(page, "garden.pptx");
-  await expect(reader.getByLabel("Slide 1")).toBeVisible();
+  await expect(reader.getByLabel("Slide 1", { exact: true })).toBeVisible();
   const title = reader.locator(".slide-text p", { hasText: "Garden co-op" });
   await expect(title).toBeVisible();
   await title.click();

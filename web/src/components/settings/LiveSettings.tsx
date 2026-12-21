@@ -265,7 +265,9 @@ export function LiveSettingsPane({
               </Button>
               <AlertDialog>
                 <AlertDialogTrigger asChild>
-                  <Button variant="ghost">Remove</Button>
+                  <Button variant="outline" className="text-danger">
+                    Remove
+                  </Button>
                 </AlertDialogTrigger>
                 <AlertDialogContent>
                   <AlertDialogHeader>

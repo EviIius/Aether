@@ -1,8 +1,17 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Bold, Italic, Underline } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  Bold,
+  Italic,
+  Plus,
+  Trash2,
+  Underline,
+} from "lucide-react";
 import { IconButton } from "@/components/app/IconButton";
 import {
   files,
+  type SlideOp,
   type SlideParagraph,
   type SlideShape,
   type SlidesModel,
@@ -19,6 +28,14 @@ import {
 } from "./paragraphs";
 
 const PT = 4 / 3;
+/** The slide to show after the deck reloads (a slide just added or moved). */
+let showNext: number | null = null;
+const PROMPTS: Record<string, string> = {
+  title: "Click to add title",
+  ctrTitle: "Click to add title",
+  subTitle: "Click to add subtitle",
+  body: "Click to add text",
+};
 
 /** A PowerPoint deck, slide under slide, each drawn as PowerPoint lays it out (text boxes,
  * pictures, fills) and scaled to the space. Click into a text box and type; bold, italic and
@@ -28,10 +45,17 @@ export default function SlidesView({
   ref_,
   onDirty,
   register,
+  change,
+  info,
 }: EditorProps<SlidesModel>) {
   const frame = useRef<HTMLDivElement>(null);
   const deck = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
+  const [current, setCurrent] = useState(() =>
+    Math.min(showNext ?? 0, model.slides.length - 1),
+  );
+  const [busy, setBusy] = useState(false);
+  const count = model.slides.length;
   const slidePx = model.size.width * PT;
   const zoom = width ? Math.max(0.2, (width - 24) / slidePx) : 0.5;
 
@@ -64,6 +88,7 @@ export default function SlidesView({
       ...model.slides.map((slide) => {
         const figure = document.createElement("figure");
         figure.className = "slide";
+        figure.dataset.index = String(slide.index);
         const surface = document.createElement("div");
         surface.className = "slide-surface";
         surface.style.width = `${slidePx}px`;
@@ -79,7 +104,46 @@ export default function SlidesView({
         return figure;
       }),
     );
+    if (showNext !== null) {
+      const target = element.querySelector(`[data-index="${showNext}"]`);
+      showNext = null;
+      // The scroll this causes isn't the person choosing another slide.
+      settling.current = performance.now() + 400;
+      target?.scrollIntoView({ block: "center" });
+    }
   }, [model, ref_, slidePx]);
+
+  // The slide being worked on: the one clicked or typed in, else the one most in view.
+  const settling = useRef(0);
+  const follow = () => {
+    const box = frame.current;
+    const element = deck.current;
+    if (!box || !element || performance.now() < settling.current) return;
+    const view = box.getBoundingClientRect();
+    let best = current;
+    let most = 0;
+    element.querySelectorAll<HTMLElement>(".slide").forEach((figure) => {
+      const rect = figure.getBoundingClientRect();
+      const seen =
+        Math.max(
+          0,
+          Math.min(rect.bottom, view.bottom) - Math.max(rect.top, view.top),
+        ) / Math.max(1, rect.height);
+      if (seen > most + 0.01) {
+        most = seen;
+        best = Number(figure.dataset.index);
+      }
+    });
+    setCurrent(best);
+  };
+
+  const restructure = async (op: SlideOp, next: number) => {
+    setBusy(true);
+    showNext = next;
+    const done = await change([op]);
+    if (!done) showNext = null;
+    setBusy(false);
+  };
 
   useEffect(() => {
     register({
@@ -122,16 +186,83 @@ export default function SlidesView({
             <Icon />
           </IconButton>
         ))}
-        <span className="ml-auto text-xs text-fg-3">
-          {model.slides.length} slide{model.slides.length === 1 ? "" : "s"}
+        {info.editable && (
+          <>
+            <span className="reader-tools-rule" aria-hidden />
+            <IconButton
+              label={`New slide after slide ${current + 1}`}
+              disabled={busy}
+              onClick={() =>
+                void restructure(
+                  { op: "add_slide", after: current },
+                  current + 1,
+                )
+              }
+            >
+              <Plus />
+            </IconButton>
+            <IconButton
+              label={`Move slide ${current + 1} up`}
+              disabled={busy || current === 0}
+              onClick={() =>
+                void restructure(
+                  { op: "move_slide", slide: current, to: current - 1 },
+                  current - 1,
+                )
+              }
+            >
+              <ArrowUp />
+            </IconButton>
+            <IconButton
+              label={`Move slide ${current + 1} down`}
+              disabled={busy || current >= count - 1}
+              onClick={() =>
+                void restructure(
+                  { op: "move_slide", slide: current, to: current + 1 },
+                  current + 1,
+                )
+              }
+            >
+              <ArrowDown />
+            </IconButton>
+            <IconButton
+              label={`Delete slide ${current + 1}`}
+              disabled={busy || count <= 1}
+              onClick={() => {
+                if (!window.confirm(`Delete slide ${current + 1}?`)) return;
+                void restructure(
+                  { op: "delete_slide", slide: current },
+                  Math.max(0, current - 1),
+                );
+              }}
+            >
+              <Trash2 />
+            </IconButton>
+          </>
+        )}
+        <span className="ml-auto text-xs whitespace-nowrap text-fg-3 tabular-nums">
+          {current + 1} / {count}
         </span>
       </div>
-      <div ref={frame} className="slides-frame">
+      <div ref={frame} className="slides-frame" onScroll={follow}>
         <div
           ref={deck}
           className="slides-deck"
           style={{ zoom }}
-          onInput={() => onDirty(true)}
+          onFocus={(event) => {
+            const figure = (event.target as HTMLElement).closest<HTMLElement>(
+              ".slide",
+            );
+            if (figure) setCurrent(Number(figure.dataset.index));
+          }}
+          onInput={(event) => {
+            const box = (event.target as HTMLElement).closest<HTMLElement>(
+              ".slide-text",
+            );
+            if (box)
+              box.toggleAttribute("data-empty", !box.textContent?.trim());
+            onDirty(true);
+          }}
           onPaste={(event) => {
             plainPaste(event);
             onDirty(true);
@@ -173,6 +304,17 @@ function drawShape(
   box.classList.add("slide-text");
   box.dataset.anchor = shape.anchor ?? "top";
   const paragraphs = shape.paragraphs ?? [];
+  const prompt = PROMPTS[shape.placeholder ?? ""];
+  if (prompt) {
+    box.dataset.prompt = prompt;
+    if (
+      paragraphs.every((paragraph) => !paragraph.runs.some((run) => run.text))
+    )
+      box.toggleAttribute("data-empty", true);
+    box.style.fontSize = `${paragraphs[0]?.size ?? 18}pt`;
+    if (paragraphs[0]?.bullet) box.toggleAttribute("data-bulleted", true);
+    box.style.textAlign = paragraphs[0]?.align ?? "left";
+  }
   if (paragraphs.some((paragraph) => !paragraph.locked)) {
     box.contentEditable = "true";
     box.spellcheck = true;

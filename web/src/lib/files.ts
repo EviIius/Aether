@@ -1,4 +1,5 @@
 import { api, ApiError, type FileInfo } from "./api";
+import type { components } from "./api-types";
 import { useUI } from "@/stores/ui";
 
 /** A reader reference: which file, as the server knows it (server/app/files/service.py). */
@@ -7,7 +8,11 @@ export const fileRef = {
   library: (id: string) => `library:${id}`,
   answer: (id: string, kind: "docx" | "xlsx") => `answer:${id}:${kind}`,
   form: (draftId: string) => `form:${draftId}`,
+  doc: (id: string) => `doc:${id}`,
 };
+
+/** A file in Aether's own Files (edited in place). */
+export type Doc = components["schemas"]["Doc"];
 
 /** Whether the open file has changes not yet saved (the reader keeps this up to date). */
 export const readerState = { unsaved: false };
@@ -241,7 +246,11 @@ export const files = {
   edit: (
     ref: string,
     version: string,
-    change: { ops?: ParagraphOp[]; edits?: unknown[]; text?: string },
+    change: {
+      ops?: (ParagraphOp | SlideOp)[];
+      edits?: unknown[];
+      text?: string;
+    },
   ) => api<FileInfo>("/files/edit", { ref, version, ...change }),
   revert: (ref: string) =>
     api<FileInfo>(`/files/edits?${q(ref)}`, undefined, "DELETE"),
@@ -268,4 +277,26 @@ export const files = {
       );
     return body as FileInfo;
   },
+};
+
+/** Slides added, removed or moved (slides by their place, from 0). */
+export type SlideOp =
+  | { op: "add_slide"; after: number }
+  | { op: "delete_slide"; slide: number }
+  | { op: "move_slide"; slide: number; to: number };
+
+/** Files: Aether's own files. */
+export const docs = {
+  list: () => api<Doc[]>("/docs"),
+  create: (kind: "word" | "sheet" | "slides", name = "") =>
+    api<Doc>("/docs", { kind, name }),
+  upload: (file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return api<Doc>("/docs/upload", form);
+  },
+  copy: (ref: string) => api<Doc>("/docs/copy", { ref }),
+  rename: (id: string, name: string) =>
+    api<Doc>(`/docs/${id}`, { name }, "PATCH"),
+  remove: (id: string) => api<void>(`/docs/${id}`, undefined, "DELETE"),
 };

@@ -196,6 +196,7 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
         activity.router,
         attachments.router,
         files.router,
+        files.docs_router,
         folders.router,
         images.router,
         image_references.router,

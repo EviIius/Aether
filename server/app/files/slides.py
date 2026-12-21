@@ -11,11 +11,14 @@ charts, SmartArt and video are shown as boxes, left as they are.
 from __future__ import annotations
 
 import copy
+import posixpath
+import re
 from typing import Any
 from xml.etree import ElementTree as ET
+from xml.sax.saxutils import quoteattr
 
 from ..errors import AppError
-from .ooxml import Package, damaged, relationships, serialize
+from .ooxml import Package, damaged, relationships, resolve, serialize
 
 P = "http://schemas.openxmlformats.org/presentationml/2006/main"
 A = "http://schemas.openxmlformats.org/drawingml/2006/main"
@@ -29,6 +32,12 @@ MASTER = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/sl
 THEME = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme"
 IMAGE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"
 NOTES = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide"
+RELS = "http://schemas.openxmlformats.org/package/2006/relationships"
+TYPES = "http://schemas.openxmlformats.org/package/2006/content-types"
+SLIDE_TYPE = "application/vnd.openxmlformats-officedocument.presentationml.slide+xml"
+STRUCTURE = {"add_slide", "delete_slide", "move_slide"}
+# Placeholders a new slide leaves to the master (dates, footers, slide numbers).
+FURNITURE = {"dt", "ftr", "sldNum", "hdr"}
 EMU = 12_700  # per point
 PICTURES = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp"}
 MAX_SLIDES = 400
@@ -164,19 +173,31 @@ class Deck:
         }
 
     def placeholders(self, layers: list[tuple[str, ET.Element]]) -> list[dict[str, Any]]:
+        """The layout's placeholders, then the master's: where a slide's placeholder sits and
+        how its text looks when the slide doesn't say (box, size, anchor, alignment, bullet)."""
         found: list[dict[str, Any]] = []
         for _, root in layers:
             for shape in root.iter(p("sp")):
                 ph = shape.find(f"{p('nvSpPr')}/{p('nvPr')}/{p('ph')}")
-                xfrm = shape.find(f"{p('spPr')}/{a('xfrm')}")
-                if ph is None or xfrm is None:
+                if ph is None:
                     continue
+                props = shape.find(f"{p('txBody')}/{a('bodyPr')}")
+                level = shape.find(f"{p('txBody')}/{a('lstStyle')}/{a('lvl1pPr')}")
+                bullet: str | None = None
+                if level is not None:
+                    if level.find(a("buNone")) is not None:
+                        bullet = ""
+                    elif level.find(a("buChar")) is not None:
+                        bullet = level.find(a("buChar")).get("char") or "•"  # type: ignore[union-attr]
                 found.append(
                     {
                         "type": ph.get("type") or "body",
                         "idx": ph.get("idx") or "",
-                        "xfrm": xfrm,
+                        "xfrm": shape.find(f"{p('spPr')}/{a('xfrm')}"),
                         "size": self.default_size(shape),
+                        "anchor": (props.get("anchor") if props is not None else "") or "",
+                        "align": (level.get("algn") if level is not None else "") or "",
+                        "bullet": bullet,
                     }
                 )
         return found
@@ -257,21 +278,25 @@ class Deck:
         kind = (ph.get("type") or "body") if ph is not None else ""
         box = self.box(node.find(f"{p('spPr')}/{a('xfrm')}"), frame)
         size = 18.0
+        inherited: dict[str, Any] = {"anchor": "", "align": "", "bullet": None}
         if ph is not None:
-            match = next(
-                (
-                    item
-                    for item in placeholders
-                    if (ph.get("idx") and item["idx"] == ph.get("idx"))
-                    or (not ph.get("idx") and item["type"] == kind)
-                ),
-                None,
-            ) or next((item for item in placeholders if item["type"] == kind), None)
-            if match:
-                box = box or self.box(match["xfrm"], frame)
-                size = match["size"] or size
-            if kind in ("title", "ctrTitle"):
-                size = size if match and match["size"] else 40
+            idx = ph.get("idx") or ""
+            matches = [
+                item
+                for item in placeholders
+                if (idx and item["idx"] == idx) or (not idx and item["type"] == kind)
+            ] or [item for item in placeholders if item["type"] == kind]
+            if box is None:
+                box = next(
+                    (self.box(m["xfrm"], frame) for m in matches if m["xfrm"] is not None), None
+                )
+            found_size = next((m["size"] for m in matches if m["size"]), 0)
+            size = found_size or (40 if kind in ("title", "ctrTitle") else size)
+            for key in ("anchor", "align"):
+                inherited[key] = next((m[key] for m in matches if m[key]), "")
+            inherited["bullet"] = next(
+                (m["bullet"] for m in matches if m["bullet"] is not None), None
+            )
         fill = self.colour(node.find(f"{p('spPr')}/{a('solidFill')}"), scheme)
         line = node.find(f"{p('spPr')}/{a('ln')}")
         border = self.colour(line.find(a("solidFill")), scheme) if line is not None else ""
@@ -281,11 +306,11 @@ class Deck:
         if body is not None:
             props = body.find(a("bodyPr"))
             anchor = {"ctr": "middle", "b": "bottom"}.get(
-                (props.get("anchor") if props is not None else "") or "", "top"
+                (props.get("anchor") if props is not None else "") or inherited["anchor"], "top"
             )
             for para in body.findall(a("p")):
                 paragraphs.append(
-                    self.paragraph(para, f"s{index}p{counter[0]}", size, scheme, kind)
+                    self.paragraph(para, f"s{index}p{counter[0]}", size, scheme, kind, inherited)
                 )
                 counter[0] += 1
         return {
@@ -299,8 +324,15 @@ class Deck:
         }
 
     def paragraph(
-        self, node: ET.Element, ident: str, size: float, scheme: dict[str, str], kind: str
+        self,
+        node: ET.Element,
+        ident: str,
+        size: float,
+        scheme: dict[str, str],
+        kind: str,
+        inherited: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
+        inherited = inherited or {}
         props = node.find(a("pPr"))
         runs: list[dict[str, Any]] = []
         locked = False
@@ -342,22 +374,27 @@ class Deck:
                 continue
             else:
                 locked = True
-        bullet = ""
+        bullet: str | None = None
         if props is not None:
             char = props.find(a("buChar"))
-            if char is not None:
+            if props.find(a("buNone")) is not None:
+                bullet = ""
+            elif char is not None:
                 bullet = char.get("char") or "•"
             elif props.find(a("buAutoNum")) is not None:
                 bullet = "#"
-        elif kind == "body":
-            bullet = "•"
+        if bullet is None:
+            bullet = inherited.get("bullet")
+        if bullet is None:
+            bullet = "•" if kind == "body" else ""
         return {
             "id": ident,
             "align": {"ctr": "center", "r": "right", "just": "justify"}.get(
-                (props.get("algn") if props is not None else "") or "", "left"
+                (props.get("algn") if props is not None else "") or inherited.get("align") or "",
+                "left",
             ),
             "level": int((props.get("lvl") if props is not None else "0") or 0),
-            "bullet": "" if props is not None and props.find(a("buNone")) is not None else bullet,
+            "bullet": bullet,
             "size": size,
             "title": kind in ("title", "ctrTitle"),
             "runs": runs,
@@ -395,6 +432,17 @@ class Deck:
     # Editing
 
     def apply(self, ops: list[dict[str, Any]]) -> bytes:
+        """Text edits by paragraph id first (ids are as the deck was read), then slides added,
+        removed or moved, in order."""
+        text = [op for op in ops if op.get("op") not in STRUCTURE]
+        slides = [op for op in ops if op.get("op") in STRUCTURE]
+        if text:
+            self.edit_text(text)
+        if slides:
+            self.restructure(slides)
+        return self.package.save()
+
+    def edit_text(self, ops: list[dict[str, Any]]) -> None:
         touched: dict[str, tuple[bytes, ET.Element]] = {}
         index_of: dict[str, tuple[str, ET.Element, ET.Element]] = {}
         for number, part in enumerate(self.slides):
@@ -449,7 +497,177 @@ class Deck:
         for part in changed:
             raw, root = touched[part]
             self.package.put(part, serialize(raw, root))
-        return self.package.save()
+
+    # Slides added, removed and moved
+
+    def restructure(self, ops: list[dict[str, Any]]) -> None:
+        pres_raw = self.package.read(self.part)
+        pres = ET.fromstring(pres_raw)
+        folder, _, name = self.part.rpartition("/")
+        rels_part = f"{folder}/_rels/{name}.rels" if folder else f"_rels/{name}.rels"
+        rels_raw = self.package.read(rels_part)
+        rels = ET.fromstring(rels_raw)
+        types_raw = self.package.read("[Content_Types].xml")
+        types = ET.fromstring(types_raw)
+        listing = pres.find(p("sldIdLst"))
+        if listing is None:
+            raise damaged("presentation")
+        slides = list(self.slides)
+        nodes = self.slide_nodes(listing, rels, folder)
+        for op in ops[:100]:
+            kind = op.get("op")
+            if kind == "add_slide":
+                if len(slides) >= MAX_SLIDES:
+                    raise AppError("file_too_large", "This deck has as many slides as it can.", 413)
+                after = max(-1, min(int(op.get("after", len(slides) - 1)), len(slides) - 1))
+                model = slides[after] if after >= 0 else (slides[0] if slides else "")
+                layout = self.layout_for_new(model)
+                if not layout:
+                    raise AppError(
+                        "slide_layout_missing", "This deck has no layout to add from.", 422
+                    )
+                taken = {n for n in self.package.order} | set(self.package.changed)
+                number = 1
+                while f"ppt/slides/slide{number}.xml" in taken:
+                    number += 1
+                part = f"ppt/slides/slide{number}.xml"
+                self.package.put(part, self.new_slide(layout))
+                self.package.put(
+                    f"ppt/slides/_rels/slide{number}.xml.rels",
+                    (
+                        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n'
+                        f'<Relationships xmlns="{RELS}"><Relationship Id="rId1" Type="{LAYOUT}" '
+                        f"Target={quoteattr(posixpath.relpath(layout, 'ppt/slides'))}/>"
+                        "</Relationships>"
+                    ).encode(),
+                )
+                ids = [item.get("Id") or "" for item in rels]
+                serial = 1 + max(
+                    [int(m.group(1)) for i in ids if (m := re.fullmatch(r"rId(\d+)", i))] or [0]
+                )
+                rid = f"rId{serial}"
+                ET.SubElement(
+                    rels,
+                    f"{{{RELS}}}Relationship",
+                    {"Id": rid, "Type": SLIDE, "Target": posixpath.relpath(part, folder or ".")},
+                )
+                ident = 1 + max([int(n.get("id") or 0) for n in listing] or [255])
+                node = ET.Element(p("sldId"), {"id": str(max(ident, 256)), f"{{{R}}}id": rid})
+                listing.insert(after + 1, node)
+                nodes.insert(after + 1, node)
+                slides.insert(after + 1, part)
+                ET.SubElement(
+                    types,
+                    f"{{{TYPES}}}Override",
+                    {"PartName": f"/{part}", "ContentType": SLIDE_TYPE},
+                )
+            elif kind == "delete_slide":
+                index = int(op.get("slide", -1))
+                if not 0 <= index < len(slides):
+                    raise AppError("file_changed", "The deck changed since it was opened.", 409)
+                if len(slides) <= 1:
+                    raise AppError("last_slide", "A deck keeps at least one slide.", 422)
+                part = slides.pop(index)
+                node = nodes.pop(index)
+                listing.remove(node)
+                link = node.get(f"{{{R}}}id")
+                for relation in list(rels):
+                    if relation.get("Id") == link:
+                        rels.remove(relation)
+                gone = {part}
+                for k, target, external in relationships(self.package, part).values():
+                    if k == NOTES and not external:
+                        gone.add(target)
+                for member in list(gone):
+                    owner, _, leaf = member.rpartition("/")
+                    gone.add(f"{owner}/_rels/{leaf}.rels")
+                for member in gone:
+                    if self.package.has(member):
+                        self.package.remove(member)
+                for override in list(types):
+                    if (override.get("PartName") or "").lstrip("/") in gone:
+                        types.remove(override)
+            elif kind == "move_slide":
+                index = int(op.get("slide", -1))
+                to = int(op.get("to", -1))
+                if not (0 <= index < len(slides) and 0 <= to < len(slides)):
+                    raise AppError("file_changed", "The deck changed since it was opened.", 409)
+                node = nodes.pop(index)
+                slides.insert(to, slides.pop(index))
+                nodes.insert(to, node)
+                listing.remove(node)
+                listing.insert(to, node)
+            else:
+                raise AppError("bad_input", "That edit isn't one Aether knows.", 422)
+        self.slides = slides
+        self.package.put(self.part, serialize(pres_raw, pres))
+        self.package.put(rels_part, serialize(rels_raw, rels, default=RELS))
+        self.package.put("[Content_Types].xml", serialize(types_raw, types, default=TYPES))
+
+    def slide_nodes(self, listing: ET.Element, rels: ET.Element, folder: str) -> list[ET.Element]:
+        """The sldId elements in the same order as `self.slides`."""
+        targets = {
+            item.get("Id"): resolve(folder, item.get("Target") or "")
+            for item in rels
+            if item.get("Type") == SLIDE
+        }
+        nodes = [
+            node for node in listing if targets.get(node.get(f"{{{R}}}id")) in set(self.slides)
+        ]
+        if len(nodes) != len(self.slides):
+            raise damaged("presentation")
+        return nodes
+
+    def layout_for_new(self, model: str) -> str:
+        """The Title and Content layout of the slide's master, else the slide's own layout."""
+        if not model:
+            return ""
+        own = next(
+            (t for k, t, e in relationships(self.package, model).values() if k == LAYOUT and not e),
+            "",
+        )
+        if not own or not self.package.has(own):
+            return ""
+        master = next(
+            (t for k, t, e in relationships(self.package, own).values() if k == MASTER and not e),
+            "",
+        )
+        if master and self.package.has(master):
+            for k, target, external in relationships(self.package, master).values():
+                if k == LAYOUT and not external and self.package.has(target):
+                    if self.package.xml(target).get("type") == "obj":
+                        return target
+        return own
+
+    def new_slide(self, layout: str) -> bytes:
+        """A slide with the layout's own placeholders, empty, ready to type into."""
+        root = self.package.xml(layout)
+        shapes = []
+        number = 2
+        for shape in root.iter(p("sp")):
+            ph = shape.find(f"{p('nvSpPr')}/{p('nvPr')}/{p('ph')}")
+            if ph is None or (ph.get("type") or "") in FURNITURE:
+                continue
+            attrs = "".join(f" {key}={quoteattr(value)}" for key, value in ph.attrib.items())
+            named = shape.find(f"{p('nvSpPr')}/{p('cNvPr')}")
+            label = quoteattr((named.get("name") if named is not None else "") or "Placeholder")
+            shapes.append(
+                f'<p:sp><p:nvSpPr><p:cNvPr id="{number}" name={label}/>'
+                '<p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr>'
+                f"<p:nvPr><p:ph{attrs}/></p:nvPr></p:nvSpPr><p:spPr/>"
+                '<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="en-US" dirty="0"/>'
+                "</a:p></p:txBody></p:sp>"
+            )
+            number += 1
+        return (
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n'
+            f'<p:sld xmlns:a="{A}" xmlns:r="{R}" xmlns:p="{P}"><p:cSld><p:spTree>'
+            '<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>'
+            '<p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/>'
+            '<a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>'
+            + "".join(shapes)
+            + "</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>"
+        ).encode()
 
     def editable(self, para: ET.Element) -> bool:
         return all(child.tag in (a("pPr"), a("r"), a("br"), a("endParaRPr")) for child in para)

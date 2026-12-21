@@ -1383,6 +1383,36 @@ class FileInfo(BaseModel):
     updated_at: str | None = None
     editable: bool
     download: str
+    # One of Aether's own files (Files): saved in place, with no separate original.
+    owned: bool = False
+
+
+class Doc(BaseModel):
+    """A file in Aether's Files."""
+
+    id: str
+    ref: str
+    name: str
+    kind: Literal["word", "sheet", "slides", "pdf", "image", "text", "other"]
+    bytes: int
+    created_at: str
+    updated_at: str
+
+
+class DocCreate(Input):
+    kind: Literal["word", "sheet", "slides"]
+    name: str = Field(default="", max_length=120)
+
+
+class DocCopy(Input):
+    """Keep a copy of a file the reader opened (an attachment, a Library file, an answer's
+    file or a filled form) in Files, as it is now (with Jake's edits)."""
+
+    ref: str = Field(min_length=3, max_length=120)
+
+
+class DocRename(Input):
+    name: str = Field(min_length=1, max_length=120)
 
 
 class FileEdit(Input):

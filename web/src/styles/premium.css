@@ -2648,3 +2648,229 @@ nav[aria-label="Workspace"] a[aria-current="page"] {
     min-height: 40px;
   }
 }
+
+/* Slide tools and the prompts in empty placeholders ("Click to add title"). */
+.reader-tools-rule {
+  width: 1px;
+  height: 20px;
+  margin: 0 6px;
+  background: var(--line);
+  flex: none;
+}
+.slide-text[data-empty]::before {
+  content: attr(data-prompt);
+  position: absolute;
+  inset: 5pt 7pt;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  color: #9aa0a6;
+  pointer-events: none;
+}
+.slide-text[data-empty][data-bulleted]::before {
+  padding-left: 1.1em;
+}
+.slide-text[data-empty][data-anchor="middle"]::before {
+  justify-content: center;
+}
+.slide-text[data-empty][data-anchor="bottom"]::before {
+  justify-content: flex-end;
+}
+.slide-text[data-empty]:focus-within::before {
+  opacity: 0.55;
+}
+
+/* ===== Files: Aether's own documents, sheets and decks ===== */
+.files-new {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.files-new-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  text-align: left;
+  border-radius: 12px;
+  color: var(--text);
+}
+.files-new-sheet {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4 / 3;
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow:
+    0 0 0 1px var(--line),
+    var(--edge, 0 1px 2px rgb(0 0 0 / 0.04));
+  transition:
+    box-shadow var(--dur-fast, 120ms) var(--ease, ease),
+    transform var(--dur-fast, 120ms) var(--ease, ease);
+}
+.files-new-sheet svg {
+  width: 34px;
+  height: 34px;
+  stroke-width: 1.5;
+}
+.files-new-card[data-kind="word"] svg {
+  color: #2b62d9;
+}
+.files-new-card[data-kind="sheet"] svg {
+  color: #1c8a55;
+}
+.files-new-card[data-kind="slides"] svg {
+  color: #d0632a;
+}
+.files-new-card[data-kind="upload"] svg {
+  color: var(--text-2);
+}
+.files-new-card:hover .files-new-sheet {
+  box-shadow:
+    0 0 0 1px var(--line-strong),
+    0 6px 18px rgb(0 0 0 / 0.08);
+  transform: translateY(-1px);
+}
+.files-new-card:focus-visible {
+  outline: 2px solid var(--ring-select, var(--brand));
+  outline-offset: 3px;
+}
+.files-new-card:disabled {
+  opacity: 0.6;
+}
+.files-new-label {
+  font-size: 13px;
+  font-weight: 500;
+  padding-left: 2px;
+}
+.files-filter {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: min(260px, 60%);
+}
+.files-filter svg {
+  position: absolute;
+  left: 10px;
+  width: 15px;
+  height: 15px;
+  color: var(--text-3);
+}
+.files-filter input {
+  padding-left: 32px;
+}
+.files-list {
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  background: var(--group-bg, var(--surface));
+  box-shadow: 0 0 0 1px var(--line);
+  overflow: hidden;
+}
+.files-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 6px 6px 6px 14px;
+}
+.files-row + .files-row {
+  border-top: 1px solid var(--line);
+}
+.files-row:hover,
+.files-row[data-open] {
+  background: var(--hover-fill, var(--surface-2));
+}
+.files-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: #fff;
+  background: #6b7280;
+}
+.files-icon svg {
+  width: 17px;
+  height: 17px;
+}
+.files-row[data-kind="word"] .files-icon {
+  background: linear-gradient(180deg, #3b7ae8, #1f56c8);
+}
+.files-row[data-kind="sheet"] .files-icon {
+  background: linear-gradient(180deg, #23a868, #157a4a);
+}
+.files-row[data-kind="slides"] .files-icon {
+  background: linear-gradient(180deg, #ec7a3c, #c4521c);
+}
+.files-row[data-kind="pdf"] .files-icon {
+  background: linear-gradient(180deg, #e2544f, #b83430);
+}
+.files-row[data-kind="image"] .files-icon {
+  background: linear-gradient(180deg, #8b6bea, #6347c9);
+}
+.files-open {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  align-self: stretch;
+  justify-content: center;
+  gap: 1px;
+  text-align: left;
+  border-radius: 6px;
+}
+.files-open:focus-visible {
+  outline: 2px solid var(--ring-select, var(--brand));
+  outline-offset: 2px;
+}
+.files-name {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.files-meta {
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.files-rename {
+  flex: 1;
+  min-width: 0;
+}
+.files-empty {
+  padding: 18px 16px;
+  font-size: 14px;
+  color: var(--text-2);
+}
+.files-page[data-dropping] .files-list,
+.files-page[data-dropping] .files-new {
+  opacity: 0.6;
+}
+.files-drop {
+  position: sticky;
+  bottom: 16px;
+  margin: 16px auto 0;
+  width: fit-content;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: var(--brand-fill);
+  color: var(--on-brand-fill);
+  font-size: 14px;
+  font-weight: 500;
+}
+@media (max-width: 639px) {
+  .files-new {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .files-new-sheet {
+    aspect-ratio: 16 / 9;
+  }
+}

@@ -1,8 +1,10 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  Copy,
   Download,
   FileSpreadsheet,
+  FolderPlus,
   FileText,
   FileType2,
   Image as ImageIcon,
@@ -30,7 +32,15 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { ApiError, type FileInfo } from "@/lib/api";
-import { closeReader, files, readerState, type FileModel } from "@/lib/files";
+import {
+  closeReader,
+  docs,
+  files,
+  openFile,
+  readerState,
+  type FileModel,
+  type SlideOp,
+} from "@/lib/files";
 import { useUI } from "@/stores/ui";
 
 const WordView = lazy(() => import("./WordView"));
@@ -53,6 +63,8 @@ export type EditorProps<T = FileModel> = {
   /** Something changed that isn't saved yet. */
   onDirty: (dirty: boolean) => void;
   register: (editor: Editor | null) => void;
+  /** Saves what's typed, then changes the file's structure (slides added, removed, moved). */
+  change: (ops: SlideOp[]) => Promise<boolean>;
 };
 
 const ICONS = {
@@ -112,6 +124,10 @@ export function ReaderBody({
     await Promise.all([
       client.invalidateQueries({ queryKey: ["file-info", fileRef] }),
       client.invalidateQueries({ queryKey: ["file-model", fileRef] }),
+      // A file in Files shows when it was last changed.
+      fileRef.startsWith("doc:")
+        ? client.invalidateQueries({ queryKey: ["docs"] })
+        : undefined,
     ]);
   };
 
@@ -124,9 +140,10 @@ export function ReaderBody({
         setDirty(false);
         client.setQueryData(["file-info", fileRef], saved);
         await reload();
-        toast.success("Saved. Download gives your edited copy.", {
-          id: "reader-saved",
-        });
+        toast.success(
+          saved.owned ? "Saved." : "Saved. Download gives your edited copy.",
+          { id: "reader-saved" },
+        );
       }
     } catch (problem) {
       toast.error(
@@ -151,6 +168,30 @@ export function ReaderBody({
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
   });
+
+  const change = async (ops: SlideOp[]) => {
+    if (saving) return false;
+    setSaving(true);
+    try {
+      if (dirty && editor.current) await editor.current.save();
+      const fresh = await files.info(fileRef);
+      const saved = await files.edit(fileRef, fresh.version, { ops });
+      setDirty(false);
+      client.setQueryData(["file-info", fileRef], saved);
+      await reload();
+      return true;
+    } catch (problem) {
+      toast.error(
+        problem instanceof Error
+          ? problem.message
+          : "Couldn't change the file.",
+      );
+      await reload();
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const revert = async () => {
     if (
@@ -182,16 +223,35 @@ export function ReaderBody({
     register: (value: Editor | null) => {
       editor.current = value;
     },
+    change,
   };
   const status = saving
     ? "Saving…"
     : dirty
       ? "Unsaved changes"
-      : file.edited
-        ? "Your edited copy"
-        : file.editable
-          ? "Original"
-          : "View only";
+      : file.owned
+        ? "In Files"
+        : file.edited
+          ? "Your edited copy"
+          : file.editable
+            ? "Original"
+            : "View only";
+  const keep = async () => {
+    try {
+      if (dirty && editor.current) {
+        await editor.current.save();
+        setDirty(false);
+      }
+      const copy = await docs.copy(fileRef);
+      void client.invalidateQueries({ queryKey: ["docs"] });
+      openFile(copy.ref, copy.name);
+      toast.success(`Kept in Files as ${copy.name}`, { id: "reader-kept" });
+    } catch (problem) {
+      toast.error(
+        problem instanceof Error ? problem.message : "Couldn't keep a copy.",
+      );
+    }
+  };
 
   return (
     <div className="reader" data-slot="reader" data-layout={layout}>
@@ -238,12 +298,24 @@ export function ReaderBody({
               </IconButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem
-                disabled={!file.edited}
-                onSelect={() => void revert()}
-              >
-                <RotateCcw aria-hidden /> Back to the original
-              </DropdownMenuItem>
+              {!file.owned && (
+                <DropdownMenuItem onSelect={() => void keep()}>
+                  <FolderPlus aria-hidden /> Keep a copy in Files
+                </DropdownMenuItem>
+              )}
+              {!file.owned && (
+                <DropdownMenuItem
+                  disabled={!file.edited}
+                  onSelect={() => void revert()}
+                >
+                  <RotateCcw aria-hidden /> Back to the original
+                </DropdownMenuItem>
+              )}
+              {file.owned && (
+                <DropdownMenuItem onSelect={() => void keep()}>
+                  <Copy aria-hidden /> Make a copy
+                </DropdownMenuItem>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
           <IconButton label="Close the file" onClick={closeReader}>

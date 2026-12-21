@@ -87,7 +87,7 @@ class UploadSpaceGuard:
             scope["type"] == "http"
             and scope["method"] == "POST"
             and (
-                scope["path"] in ("/api/attachments", "/api/library/documents")
+                scope["path"] in ("/api/attachments", "/api/library/documents", "/api/docs/upload")
                 or (
                     scope["path"].startswith("/api/chats/")
                     and scope["path"].endswith("/image-references")

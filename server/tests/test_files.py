@@ -341,6 +341,7 @@ async def test_open_edit_download_and_go_back(chat_app: Client) -> None:  # noqa
         "updated_at": None,
         "editable": True,
         "download": "Garden plan.docx",
+        "owned": False,
     }
     model = (await client.get("/api/files/model", params={"ref": ref})).json()
     intro = paragraphs(model)[1]

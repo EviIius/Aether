@@ -13,6 +13,7 @@ import {
   Layers,
   BookOpen,
   Images,
+  Files,
   PanelsTopLeft,
 } from "lucide-react";
 import { api, type Chat } from "@/lib/api";
@@ -34,6 +35,7 @@ import { IconButton } from "./IconButton";
 import { Button } from "@/components/ui/button";
 export type PaletteActions = {
   images?: () => void;
+  files?: () => void;
   toggleLibrary?: () => void;
   applyPreset?: () => void;
   newChat: () => void;
@@ -142,6 +144,7 @@ export function CommandPalette({
     "Apply preset…",
   ]);
   const destinations = [
+    { label: "Files", icon: Files, action: actions.files },
     { label: "Images", icon: Images, action: actions.images },
     {
       label: "Aether's browser",

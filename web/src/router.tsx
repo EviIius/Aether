@@ -25,6 +25,14 @@ export const router = createBrowserRouter([
               return { Component: ImagesPage };
             },
           },
+          {
+            path: "/files",
+            lazy: async () => {
+              const { FilesPage } =
+                await import("@/components/files/FilesPage");
+              return { Component: () => <FilesPage /> };
+            },
+          },
         ],
       },
       {

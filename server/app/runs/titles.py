@@ -55,8 +55,7 @@ async def title(manager: RunManager, run: Run, model: ModelInfo) -> None:
                         text += event.text
             finally:
                 await stream.aclose()
-    text = re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip().strip("\"'").rstrip(".")
-    text = " ".join(text.split())[:80]
+    text = plain_title(text)
     if not text:
         return
     await store.execute(
@@ -70,3 +69,14 @@ async def title(manager: RunManager, run: Run, model: ModelInfo) -> None:
             "UPDATE chat_search SET title=? WHERE chat_id=?", (text, run.message.chat_id)
         )
         await run.emit("chat.title", {"chat_id": run.message.chat_id, "title": text})
+
+
+def plain_title(text: str) -> str:
+    """A title as plain words: no thinking, quotes, "Title:", Markdown marks or full stop."""
+    text = re.sub(r"<think>.*?</think>", "", text, flags=re.S)
+    text = text.strip().splitlines()[0] if text.strip() else ""
+    text = re.sub(r"^\s*(#+\s*|title\s*:\s*)", "", text, flags=re.I)
+    text = re.sub(r"(\*\*|__|\*|`|~~)", "", text)
+    for _ in range(2):
+        text = text.strip().rstrip(".").strip().strip("\"'“”‘’")
+    return " ".join(text.split())[:80]

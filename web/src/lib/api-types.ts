@@ -265,6 +265,82 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/docs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Docs */
+        get: operations["list_docs_api_docs_get"];
+        put?: never;
+        /**
+         * Create Doc
+         * @description A new blank Word document, Excel workbook or PowerPoint deck.
+         */
+        post: operations["create_doc_api_docs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/docs/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload Doc */
+        post: operations["upload_doc_api_docs_upload_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/docs/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Copy Doc
+         * @description Keep a file the reader opened in Files, as it is now.
+         */
+        post: operations["copy_doc_api_docs_copy_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/docs/{ident}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Doc */
+        delete: operations["delete_doc_api_docs__ident__delete"];
+        options?: never;
+        head?: never;
+        /** Rename Doc */
+        patch: operations["rename_doc_api_docs__ident__patch"];
+        trace?: never;
+    };
     "/api/folders": {
         parameters: {
             query?: never;
@@ -2486,6 +2562,11 @@ export interface components {
             /** Collection Id */
             collection_id?: string | null;
         };
+        /** Body_upload_doc_api_docs_upload_post */
+        Body_upload_doc_api_docs_upload_post: {
+            /** File */
+            file: string;
+        };
         /** Bootstrap */
         Bootstrap: {
             attachment_extensions?: components["schemas"]["AttachmentExtensions"];
@@ -3018,6 +3099,56 @@ export interface components {
             /** Error */
             error?: string | null;
         };
+        /**
+         * Doc
+         * @description A file in Aether's Files.
+         */
+        Doc: {
+            /** Id */
+            id: string;
+            /** Ref */
+            ref: string;
+            /** Name */
+            name: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "word" | "sheet" | "slides" | "pdf" | "image" | "text" | "other";
+            /** Bytes */
+            bytes: number;
+            /** Created At */
+            created_at: string;
+            /** Updated At */
+            updated_at: string;
+        };
+        /**
+         * DocCopy
+         * @description Keep a copy of a file the reader opened (an attachment, a Library file, an answer's
+         *     file or a filled form) in Files, as it is now (with Jake's edits).
+         */
+        DocCopy: {
+            /** Ref */
+            ref: string;
+        };
+        /** DocCreate */
+        DocCreate: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "word" | "sheet" | "slides";
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+        };
+        /** DocRename */
+        DocRename: {
+            /** Name */
+            name: string;
+        };
         /** DocumentInfo */
         DocumentInfo: {
             /**
@@ -3141,6 +3272,11 @@ export interface components {
             editable: boolean;
             /** Download */
             download: string;
+            /**
+             * Owned
+             * @default false
+             */
+            owned: boolean;
         };
         /** Folder */
         Folder: {
@@ -5330,6 +5466,189 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_docs_api_docs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Doc"][];
+                };
+            };
+        };
+    };
+    create_doc_api_docs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Doc"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_doc_api_docs_upload_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_doc_api_docs_upload_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Doc"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    copy_doc_api_docs_copy_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocCopy"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Doc"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_doc_api_docs__ident__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ident: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rename_doc_api_docs__ident__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ident: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocRename"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Doc"];
                 };
             };
             /** @description Validation Error */
