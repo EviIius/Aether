@@ -34,6 +34,7 @@ import {
   samplingParams,
   samplingValid,
 } from "./SamplingFields";
+import { segments } from "@/lib/segments";
 const PresetEditor = lazy(() => import("./PresetEditor"));
 type SaveResult = unknown;
 const signature = (d: ControlDraft) =>
@@ -437,6 +438,8 @@ export function LiveChatSettings({
             </div>
             <div
               className="ctl-segments"
+              data-segments
+              ref={segments}
               role="group"
               aria-label="Context sizes"
             >

@@ -260,10 +260,11 @@ export default function SheetView({
         ref={grid}
         className="sheet-grid"
         tabIndex={0}
-        role="grid"
+        // Cells are drawn only where they show, so this is a focusable group the arrow
+        // keys move through (a grid role would need every row in the page).
+        role="group"
+        aria-roledescription="spreadsheet"
         aria-label={`${sheet.name}: cells`}
-        aria-rowcount={rows}
-        aria-colcount={cols}
         onScroll={(event) => {
           const element = event.currentTarget;
           setScroll({

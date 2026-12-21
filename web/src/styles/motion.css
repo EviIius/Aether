@@ -1666,11 +1666,11 @@ html[data-theme-reveal="circle"]::view-transition-new(root) {
 }
 .composer-switch::before {
   transition:
-    transform 120ms var(--ease),
+    transform 280ms var(--spring, var(--ease)),
     background-color 120ms var(--ease);
 }
 .composer-switch {
-  transition: background-color 120ms var(--ease);
+  transition: background-color 200ms var(--ease);
 }
 .composer-tool-chip {
   animation: attachment-in 160ms var(--ease-pop) both;
@@ -1740,5 +1740,107 @@ html[data-theme-reveal="circle"]::view-transition-new(root) {
   }
   to {
     opacity: 1;
+  }
+}
+
+/* ===== Dictation, meetings and the December 2026 premium pass ===== */
+.composer-dictate[data-state="live"]::before {
+  animation: dictate-breathe 1.6s var(--ease, ease) infinite;
+}
+@keyframes dictate-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.28);
+  }
+}
+.meeting-bar {
+  animation: meeting-in var(--dur-med, 220ms) var(--ease, ease) both;
+}
+.meeting-bar-dot {
+  animation: meeting-dot 1.2s ease-in-out infinite;
+}
+.meeting-bar[data-state="paused"] .meeting-bar-dot,
+.meeting-bar[data-state="starting"] .meeting-bar-dot {
+  animation: none;
+}
+@keyframes meeting-dot {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+@keyframes meeting-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+/* Deep thinking: the composer's ring of light sweeps round once when a deep level is
+   chosen, then rests; it keeps turning only while a deep answer is being written, so the
+   loop is an activity indicator. The angle is a registered property (premium.css draws
+   the ring), the one custom property the motion guard lets animate. */
+@property --aura-turn {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+.composer[data-mode="deep"]::after {
+  animation:
+    aura-in 320ms var(--ease-out) both,
+    aura-turn 1.4s var(--ease-out) both;
+}
+.composer[data-mode="deep"][data-running]::after {
+  animation: aura-turn 2.4s linear infinite;
+}
+@keyframes aura-turn {
+  from {
+    --aura-turn: 0deg;
+  }
+  to {
+    --aura-turn: 360deg;
+  }
+}
+@keyframes aura-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Phone Settings: a section slides in over the list, and the list slides back. */
+@media (max-width: 639px) {
+  .settings-pane[data-push] {
+    animation: settings-push 320ms var(--ease-sheet) both;
+  }
+  .settings-home[data-back] {
+    animation: settings-pop 300ms var(--ease-sheet) both;
+  }
+}
+@keyframes settings-push {
+  from {
+    opacity: 0;
+    transform: translateX(32px);
+  }
+}
+@keyframes settings-pop {
+  from {
+    opacity: 0;
+    transform: translateX(-32px);
+  }
+}
+
+.composer-context-pct {
+  animation: context-pct-in 200ms var(--ease) both;
+}
+@keyframes context-pct-in {
+  from {
+    opacity: 0;
+    transform: translateX(-3px);
   }
 }

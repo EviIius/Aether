@@ -122,3 +122,13 @@ def test_theme_reveal_exception_cannot_animate_a_regular_element(tmp_path: Path)
         assert violations(tmp_path) == [
             "styles/motion.css: theme-reveal must target the new root snapshot"
         ]
+
+
+def test_only_the_deep_thinking_ring_animates_a_custom_property(tmp_path: Path) -> None:
+    (tmp_path / "styles").mkdir()
+    (tmp_path / "styles/motion.css").write_text(
+        "@keyframes aura-turn { to { --aura-turn: 360deg; } } "
+        "@keyframes glow-turn { to { --glow: 360deg; } } "
+        ".composer::after { animation: aura-turn 1s, glow-turn 1s; }"
+    )
+    assert violations(tmp_path) == ["styles/motion.css: glow-turn animates forbidden --glow"]

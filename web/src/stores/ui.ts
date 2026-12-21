@@ -29,6 +29,8 @@ type UI = {
   panel: boolean;
   settings: boolean;
   settingsPane: string;
+  /** On a phone, Settings opens on its list of sections; a section opens on top of it. */
+  settingsHome: boolean;
   /** Aether's own browser (P4.1): beside the chat on a computer, a sheet on a phone. */
   browser: boolean;
   /** A file open in the reader: beside the chat on a computer, full screen on a phone. */
@@ -51,6 +53,7 @@ export const useUI = create<UI>((set) => ({
   panel: false,
   settings: false,
   settingsPane: "Appearance",
+  settingsHome: true,
   browser: false,
   reader: null,
   command: false,
@@ -83,6 +86,12 @@ export const useUI = create<UI>((set) => ({
       ...(patch.reader ? { panel: false, browser: false } : {}),
       ...(patch.settings || patch.command
         ? { sidebar: false, panel: false }
+        : {}),
+      // Opening Settings at a named section goes straight there; opening it plainly
+      // shows the list (phones only draw the list).
+      ...(patch.settings ? { settingsHome: !patch.settingsPane } : {}),
+      ...(patch.settingsPane && patch.settings === undefined
+        ? { settingsHome: false }
         : {}),
       ...patch,
     });

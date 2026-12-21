@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { settle } from "./helpers";
+import { settle, openSettingsPane } from "./helpers";
 
 test.beforeEach(async ({ request, page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -91,9 +91,7 @@ test("changing to Always closes the selector and leaves Settings usable", async 
     .getByRole("button", { name: "Manage models…", exact: true })
     .click();
   const settings = page.getByRole("dialog", { name: "Settings", exact: true });
-  await settings
-    .getByRole("button", { name: "Appearance", exact: true })
-    .click();
+  await openSettingsPane(settings, "Appearance");
   await settle(page);
   const selector = settings.getByRole("combobox", { name: "Reduce motion" });
   await selector.click();

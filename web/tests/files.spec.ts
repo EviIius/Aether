@@ -99,7 +99,7 @@ test("a blank spreadsheet takes values like Excel", async ({ page }) => {
   await page.getByRole("button", { name: "Blank spreadsheet" }).click();
   const reader = page.locator("[data-slot=reader]");
   await expect(reader.getByRole("tab", { name: "Sheet1" })).toBeVisible();
-  await reader.getByRole("grid").focus();
+  await reader.getByRole("group", { name: /: cells$/ }).focus();
   await page.keyboard.type("Plot");
   await page.keyboard.press("Tab");
   await page.keyboard.type("25%");

@@ -257,6 +257,14 @@ export function Composer({
   };
   const fileInput = useRef<HTMLInputElement>(null);
   const [meeting, setMeeting] = useState(false);
+  // The model set to think hardest lights the composer's edge ("deep" mode).
+  const thinkOptions = model?.reasoning?.options ?? [];
+  const deepThinking =
+    !pictureMode &&
+    !!thinkValue &&
+    thinkValue !== "off" &&
+    (["high", "xhigh", "max"].includes(thinkValue) ||
+      (thinkOptions.length > 1 && thinkValue === thinkOptions.at(-1)));
   // Meeting recordings kept in this browser until their upload shows up as an attachment.
   const [kept, setKept] = useState<{ id: string; name: string }[]>([]);
   useEffect(() => {
@@ -477,6 +485,8 @@ export function Composer({
       <form
         data-slot="composer"
         className="composer"
+        data-mode={deepThinking ? "deep" : undefined}
+        data-running={deepThinking && running ? "" : undefined}
         data-image-mode={pictureMode || undefined}
         data-photo-mode={editing || undefined}
         aria-label="Message"
@@ -973,7 +983,9 @@ export function Composer({
                           ? "over"
                           : usedShare >= 0.8
                             ? "high"
-                            : undefined
+                            : usedShare < 0.01
+                              ? "empty"
+                              : undefined
                       }
                     >
                       <svg

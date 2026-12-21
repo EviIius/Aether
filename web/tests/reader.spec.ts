@@ -79,7 +79,7 @@ test("Word opens as a page beside the chat, edits save to a copy @smoke", async 
 test("Excel opens as a grid; typing in a cell saves", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const reader = await attach(page, "garden.xlsx");
-  const grid = reader.getByRole("grid");
+  const grid = reader.getByRole("group", { name: /: cells$/ });
   await expect(grid).toBeVisible();
   await expect(reader.getByRole("tab", { name: "Steps" })).toHaveAttribute(
     "aria-selected",

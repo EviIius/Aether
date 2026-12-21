@@ -1,4 +1,18 @@
 (() => {
+  // iPhone and iPad Safari zoom the whole page into any field it thinks is small when it
+  // is tapped, and the app is left zoomed and shifted (the sidebar's search did this).
+  // maximum-scale stops that zoom there; Safari still lets people pinch to zoom.
+  if (
+    /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
+  ) {
+    const viewport = document.querySelector('meta[name="viewport"]');
+    if (viewport)
+      viewport.setAttribute(
+        "content",
+        "width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover",
+      );
+  }
   let preference = "system";
   let palette = "cobalt";
   try {

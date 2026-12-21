@@ -13,6 +13,7 @@ import {
 import type { Model } from "@/lib/api";
 import type { LibraryControl } from "./LibraryControl";
 import { thinkingLabel, thinkingName } from "@/lib/chat-presentation";
+import { segments } from "@/lib/segments";
 
 export type LibraryTools = React.ComponentProps<typeof LibraryControl>;
 export function ToolsMenu({
@@ -212,6 +213,8 @@ export function ToolsMenu({
             </DropdownMenuLabel>
             <DropdownMenuRadioGroup
               className="composer-thinking-levels"
+              data-segments
+              ref={segments}
               value={thinkValue ?? preset ?? "auto"}
               aria-label="Thinking"
               onValueChange={(level) =>

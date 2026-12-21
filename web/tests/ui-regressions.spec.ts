@@ -1,4 +1,4 @@
-import { settle, openTools } from "./helpers";
+import { settle, openTools, openSettingsPane } from "./helpers";
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { mkdir } from "node:fs/promises";
@@ -122,9 +122,16 @@ for (const width of [320, 390, 768, 1440]) {
         exact: true,
       });
       const close = settings.getByRole("button", { name: "Close settings" });
-      await expect(
-        settings.locator('nav [aria-current="page"]'),
-      ).toBeInViewport({ ratio: 1 });
+      const phone = width < 640;
+      // A phone opens on the list of sections; a computer on the last section.
+      if (phone)
+        await expect(
+          settings.getByRole("region", { name: "Engine" }),
+        ).toBeVisible();
+      else
+        await expect(
+          settings.locator('nav [aria-current="page"]'),
+        ).toBeInViewport({ ratio: 1 });
       for (const pane of [
         "Connections",
         "Models",
@@ -140,12 +147,17 @@ for (const width of [320, 390, 768, 1440]) {
         "Shortcuts",
         "About",
       ]) {
-        await settings.getByRole("button", { name: pane, exact: true }).click();
-        await expect(
-          settings.getByRole("button", { name: pane, exact: true }),
-        ).toHaveAttribute("aria-current", "page");
+        await openSettingsPane(settings, pane);
+        if (phone)
+          await expect(
+            settings.getByRole("button", { name: "Back to Settings" }),
+          ).toBeVisible();
+        else
+          await expect(
+            settings.getByRole("button", { name: pane, exact: true }),
+          ).toHaveAttribute("aria-current", "page");
         await settings
-          .getByRole("navigation", { name: "Settings sections" })
+          .locator(phone ? ".settings-body" : "nav")
           .evaluate(async (element) => {
             await Promise.all(
               element
@@ -158,9 +170,10 @@ for (const width of [320, 390, 768, 1440]) {
         expect(bounds!.y).toBeGreaterThanOrEqual(width < 640 ? 47 : 0);
         expect(bounds!.y + bounds!.height).toBeLessThan(844);
         const section = settings.locator(`section[aria-label="${pane}"]`);
-        await expect(
-          settings.getByRole("button", { name: pane, exact: true }),
-        ).toBeInViewport({ ratio: 1 });
+        if (!phone)
+          await expect(
+            settings.getByRole("button", { name: pane, exact: true }),
+          ).toBeInViewport({ ratio: 1 });
         expect(await section.evaluate((element) => element.scrollTop)).toBe(0);
         await section.evaluate(async (element) => {
           await Promise.all(

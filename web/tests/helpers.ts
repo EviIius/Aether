@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 /** Settle finite motion only: activity loops must never block evidence or axe. */
 export async function settle(page: Page) {
@@ -120,4 +120,12 @@ export async function recordingAction(page: Page, name: string) {
   await settle(page);
   await page.getByRole("button", { name: /^Recording actions for/ }).click();
   return page.getByRole("menuitem", { name, exact: true });
+}
+
+/** Open a Settings section. On a phone, Settings is a list of sections and each opens on
+ * top of it, so this goes back to the list first when a section is showing. */
+export async function openSettingsPane(settings: Locator, name: string) {
+  const back = settings.getByRole("button", { name: "Back to Settings" });
+  if (await back.isVisible()) await back.click();
+  await settings.getByRole("button", { name, exact: true }).click();
 }

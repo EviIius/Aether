@@ -59,7 +59,8 @@ for (const size of sizes)
       expect(box.y).toBeGreaterThanOrEqual(7);
       expect(box.y + box.height).toBeLessThanOrEqual(size.height - 7);
       expect(box.y + box.height).toBeLessThanOrEqual(anchor.y - 4);
-      expect(box.height).toBeLessThanOrEqual(330);
+      // Five tools (Record a meeting joined in December) and one row of thinking levels.
+      expect(box.height).toBeLessThanOrEqual(380);
       expect(await menu.evaluate((el) => el.scrollTop)).toBe(0);
       const levels = await thinking
         .getByRole("menuitemradio")

@@ -1,4 +1,4 @@
-import { settle } from "./helpers";
+import { settle, openSettingsPane } from "./helpers";
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -285,7 +285,7 @@ test("preferences and model defaults persist after reload", async ({
       async () => (await (await request.get("/api/settings")).json()).user_name,
     )
     .toBe("Preference test");
-  await settings.getByRole("button", { name: "Models", exact: true }).click();
+  await openSettingsPane(settings, "Models");
   await settings
     .getByRole("button", { name: "Parameters and context" })
     .first()

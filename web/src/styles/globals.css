@@ -1140,7 +1140,7 @@ html[data-compact-viewport] .model-picker-close-footer {
   display: flex;
   flex-direction: column;
   width: min(340px, calc(100vw - 24px));
-  /* Tall enough for four tools and one row of thinking levels, so nothing scrolls
+  /* Tall enough for five tools and one row of thinking levels, so nothing scrolls
      under the Thinking row unless the screen is short. */
   max-height: min(
     440px,

@@ -70,8 +70,8 @@ for (const width of [320, 390, 768, 1440]) {
       .boundingBox();
     expect(target!.width).toBeGreaterThanOrEqual(44);
     expect(target!.height).toBeGreaterThanOrEqual(44);
-    expect(track!.width).toBe(32);
-    expect(track!.height).toBeLessThanOrEqual(20);
+    expect(track!.width).toBe(40);
+    expect(track!.height).toBeLessThanOrEqual(24);
     await controls
       .getByRole("switch", { name: "Use model default for Temperature" })
       .click();

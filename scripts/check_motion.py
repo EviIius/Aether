@@ -19,6 +19,9 @@ ALLOWED = {
 # TH2: the theme switch clips the view-transition snapshot of the new theme. It runs once,
 # on the transition's own layer, so clip-path is allowed there and nowhere else.
 VIEW_TRANSITION_ONLY = {"theme-reveal": {"clip-path"}}
+# Deep thinking's ring of light turns a registered <angle> property (motion.css), which
+# repaints only the composer's 1.5 px border; no other custom property may animate.
+REGISTERED_ANGLE = {"aura-turn": {"--aura-turn"}}
 
 
 def violations(source: Path, allow_globals: bool = False) -> list[str]:
@@ -44,8 +47,10 @@ def violations(source: Path, allow_globals: bool = False) -> list[str]:
                 end += 1
             block = text[start : end - 1]
             for prop in re.findall(r"([\w-]+)\s*:", block):
-                if prop not in ALLOWED and prop not in VIEW_TRANSITION_ONLY.get(
-                    name, set()
+                if (
+                    prop not in ALLOWED
+                    and prop not in VIEW_TRANSITION_ONLY.get(name, set())
+                    and prop not in REGISTERED_ANGLE.get(name, set())
                 ):
                     errors.append(f"{relative}: {name} animates forbidden {prop}")
             outside = text[: match.start()] + text[end:]
