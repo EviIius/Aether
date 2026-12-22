@@ -2,10 +2,7 @@ import { AnswerFlow } from "@/components/chat/AnswerFlow";
 import { ActivityList } from "@/components/settings/ActivityPane";
 import { ConnectedAppsPane } from "@/components/settings/ConnectedAppsPane";
 import { MemoryPane } from "@/components/settings/MemoryPane";
-import { RoutinesPane } from "@/components/settings/RoutinesPane";
-import { RoutineOffer } from "@/components/chat/RoutineOffer";
 import { HomeFeed } from "@/components/app/HomeFeed";
-import type { Routine } from "@/lib/routines";
 import { NotificationsPane } from "@/components/settings/NotificationsPane";
 import type { PushEnvironment } from "@/lib/push";
 import type {
@@ -392,40 +389,6 @@ export const waitingStates: [string, InboxItem[], Record<string, string>?][] = [
   ],
 ];
 
-const designRoutines: Routine[] = [
-  {
-    id: "brief",
-    chat_id: "design-brief",
-    chat_title: "Synthetic morning brief",
-    prompt: "Brief me on synthetic news",
-    schedule: { days: [0, 1, 2, 3, 4], time: "07:00", tz: "UTC" },
-    enabled: true,
-    web: true,
-    library: true,
-    collection_id: null,
-    next_run_at: "2026-12-07T07:00:00Z",
-    last_run_at: "2026-12-06T07:00:00Z",
-    last_status: "complete",
-    created_at: "2026-12-01T07:00:00Z",
-    run_message_ids: [],
-  },
-  {
-    id: "tides",
-    chat_id: "design-tides",
-    chat_title: "Synthetic tide table",
-    prompt: "Tide times for the synthetic harbour",
-    schedule: { days: [5, 6], time: "06:15", tz: "UTC" },
-    enabled: false,
-    web: false,
-    library: false,
-    next_run_at: null,
-    last_run_at: "2026-12-06T06:15:00Z",
-    last_status: "skipped",
-    created_at: "2026-12-01T07:00:00Z",
-    run_message_ids: [],
-  },
-];
-
 const memoryTools = {
   tools: ["remember", "calculate", "current_time"],
   searches: 0,
@@ -787,30 +750,15 @@ export function AgentPreview() {
         />
       </div>
       <div className="mt-6 rounded-lg border border-line p-4">
-        <h3 className="mb-2 text-sm">Typed schedule · routine offer</h3>
-        <RoutineOffer
-          schedule={{ days: [0, 3], time: "18:30" }}
-          prompt="Brief me on synthetic markets"
-          onSetUp={() => {}}
-          onDismiss={() => {}}
-        />
-      </div>
-      <div className="mt-6 rounded-lg border border-line p-4">
-        <h3 className="mb-2 text-sm">
-          New chat · waiting for you, then since you were last here
-        </h3>
+        <h3 className="mb-2 text-sm">New chat · waiting for you</h3>
         <HomeFeed
           now={Date.parse("2026-12-06T12:00:00Z")}
           preview={{
-            routines: designRoutines,
+            routines: [],
             inbox: waitingStates[0]![1],
             label: "New chat",
           }}
         />
-      </div>
-      <div className="mt-6 rounded-lg border border-line p-4">
-        <h3 className="mb-2 text-sm">Settings › Routines</h3>
-        <RoutinesPane preview={designRoutines} />
       </div>
       <div className="mt-6 rounded-lg border border-line p-4">
         <h3 className="mb-2 text-sm">

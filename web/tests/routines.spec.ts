@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
 
-/** Routines in chat: make a thread a routine, run it, pause it, remove it. */
+/** Scheduled chats: put a thread on a schedule, run it, pause it, take it off. */
 async function chatWithAnswer(request: APIRequestContext, question: string) {
   const connections = await (await request.get("/api/connections")).json();
   const chat = await (
@@ -21,7 +21,7 @@ async function chatWithAnswer(request: APIRequestContext, question: string) {
 }
 
 for (const width of [390, 1440]) {
-  test(`a chat becomes a routine, runs, pauses and stops ${width} @smoke`, async ({
+  test(`a chat gets a schedule, runs, pauses and stops ${width} @smoke`, async ({
     page,
     request,
   }) => {
@@ -39,24 +39,26 @@ for (const width of [390, 1440]) {
     await header.getByRole("button", { name: /^Actions for / }).click();
     await page.getByRole("menuitem", { name: "Repeat on a schedule…" }).click();
 
-    const dialog = page.getByRole("dialog", { name: "Repeat on a schedule" });
+    const dialog = page.getByRole("dialog", { name: "New scheduled task" });
     await expect(
-      dialog.getByRole("textbox", { name: "What to ask each time" }),
+      dialog.getByRole("textbox", { name: "What should Aether do?" }),
     ).toHaveValue("Brief me on the synthetic weather");
     await expect(
       dialog.getByRole("button", { name: "Weekdays" }),
     ).toHaveAttribute("aria-pressed", "true");
     await expect(
-      dialog.getByRole("switch", { name: /Search the web each time/ }),
+      dialog.getByRole("switch", { name: "Search the web" }),
     ).toBeChecked();
+    await dialog.getByRole("button", { name: "Some days" }).click();
     await dialog.getByRole("button", { name: "Sat" }).click();
     await dialog.getByLabel("Time", { exact: true }).fill("06:45");
-    await dialog.getByRole("button", { name: "Make it a routine" }).click();
+    await expect(dialog.getByRole("status")).toContainText(/^First run /);
+    await dialog.getByRole("button", { name: "Schedule it" }).click();
     await expect(dialog).toBeHidden();
 
-    const chip = header.getByRole("button", { name: /^Routine: / });
+    const chip = header.getByRole("button", { name: /^Scheduled: / });
     await expect(chip).toHaveAccessibleName(
-      "Routine: Mon, Tue, Wed, Thu, Fri, Sat · 6:45 AM",
+      "Scheduled: Mon, Tue, Wed, Thu, Fri, Sat · 6:45 AM",
     );
     const saved = await mine();
     expect(saved.schedule.days).toEqual([0, 1, 2, 3, 4, 5]);
@@ -87,12 +89,16 @@ for (const width of [390, 1440]) {
 
     if (width >= 640) {
       const row = page.locator('[data-slot="history-row"]').filter({
-        has: page.getByRole("img", { name: "Routine" }),
+        has: page.getByRole("img", { name: "Scheduled" }),
       });
       await expect(row).toHaveCount(1);
     }
 
-    await choose("Remove routine");
+    await choose("Remove schedule");
+    await page
+      .getByRole("alertdialog")
+      .getByRole("button", { name: "Remove", exact: true })
+      .click();
     await expect(chip).toBeHidden();
     expect(await mine()).toBeUndefined();
     // The thread and its routine turn stay.
@@ -100,7 +106,7 @@ for (const width of [390, 1440]) {
   });
 }
 
-test("typing a schedule offers a routine with it filled in @smoke", async ({
+test("typing a schedule offers to keep it, with it filled in @smoke", async ({
   page,
   request,
 }) => {
@@ -109,14 +115,14 @@ test("typing a schedule offers a routine with it filled in @smoke", async ({
     "Every Monday and Thursday at 6:30pm, brief me on synthetic markets",
   );
   await page.goto(`/c/${id}`);
-  const offer = page.getByRole("region", { name: "Make this a routine" });
+  const offer = page.getByRole("region", { name: "Schedule this" });
   await expect(offer).toContainText("Mon, Thu · 6:30 PM");
   await expect(offer).toContainText("Brief me on synthetic markets");
-  await offer.getByRole("button", { name: "Set up routine" }).click();
+  await offer.getByRole("button", { name: "Schedule it" }).click();
   await expect(offer).toBeHidden();
-  const dialog = page.getByRole("dialog", { name: "Repeat on a schedule" });
+  const dialog = page.getByRole("dialog", { name: "New scheduled task" });
   await expect(
-    dialog.getByRole("textbox", { name: "What to ask each time" }),
+    dialog.getByRole("textbox", { name: "What should Aether do?" }),
   ).toHaveValue("Brief me on synthetic markets");
   await expect(dialog.getByLabel("Time", { exact: true })).toHaveValue("18:30");
   await expect(dialog.getByRole("button", { name: "Mon" })).toHaveAttribute(
@@ -127,10 +133,10 @@ test("typing a schedule offers a routine with it filled in @smoke", async ({
     "aria-pressed",
     "false",
   );
-  await dialog.getByRole("button", { name: "Make it a routine" }).click();
+  await dialog.getByRole("button", { name: "Schedule it" }).click();
   await expect(
-    page.locator("header.topbar").getByRole("button", { name: /^Routine: / }),
-  ).toHaveAccessibleName("Routine: Mon, Thu · 6:30 PM");
+    page.locator("header.topbar").getByRole("button", { name: /^Scheduled: / }),
+  ).toHaveAccessibleName("Scheduled: Mon, Thu · 6:30 PM");
   const routine = (await (await request.get("/api/routines")).json()).find(
     (r: { chat_id: string }) => r.chat_id === id,
   );
@@ -154,7 +160,7 @@ test("typing a schedule offers a routine with it filled in @smoke", async ({
   await expect(offer).toBeHidden();
 });
 
-test("Settings › Routines lists them, and the new chat shows what ran", async ({
+test("a new chat shows what ran, and opens it at the answer", async ({
   page,
   request,
 }) => {
@@ -168,35 +174,61 @@ test("Settings › Routines lists them, and the new chat shows what ran", async 
       },
     })
   ).json();
+  const mine = async () =>
+    (await (await request.get("/api/routines")).json()).find(
+      (r: { id: string }) => r.id === routine.id,
+    );
   await request.post(`/api/routines/${routine.id}/run`, { data: {} });
-  await expect
-    .poll(async () => {
-      const mine = (await (await request.get("/api/routines")).json()).find(
-        (r: { id: string }) => r.id === routine.id,
-      );
-      return mine.last_status;
-    })
-    .toBe("complete");
+  await expect.poll(async () => (await mine()).last_status).toBe("complete");
 
   await page.goto("/");
   const feed = page.getByRole("region", { name: "Since you were last here" });
-  const row = feed.getByRole("link", { name: /Ran/ }).first();
+  const row = feed.getByRole("link", { name: /Finished in/ }).first();
   await expect(row).toBeVisible();
   await row.click();
-  await expect(page).toHaveURL(new RegExp(`/c/${id}$`));
+  await expect(page).toHaveURL(
+    new RegExp(`/c/${id}#m-${(await mine()).runs[0].message_id}$`),
+  );
+  await request.delete(`/api/routines/${routine.id}`);
+});
 
-  await page.keyboard.press("Control+,");
-  const settings = page.getByRole("dialog", { name: "Settings" });
-  await settings.getByRole("button", { name: "Routines", exact: true }).click();
-  const list = settings.getByRole("list", { name: "Routines" });
-  const item = list
-    .getByRole("listitem")
-    .filter({ hasText: "Every day · 7:15 AM" });
-  await expect(item).toHaveCount(1);
-  await item.getByRole("button", { name: /^Pause / }).click();
-  await expect(item).toContainText("Paused");
-  await item.getByRole("button", { name: /^Resume / }).click();
-  await expect(item).not.toContainText("Paused");
-  await item.getByRole("button", { name: /^Stop repeating / }).click();
-  await expect(item).toHaveCount(0);
+test("a reminder is offered once, a question about tomorrow isn't", async ({
+  page,
+  request,
+}) => {
+  const id = await chatWithAnswer(
+    request,
+    "Remind me tomorrow at 9 to call the synthetic bank",
+  );
+  await page.goto(`/c/${id}`);
+  const offer = page.getByRole("region", { name: "Schedule this" });
+  await expect(offer).toContainText("Do this then?");
+  await expect(offer).toContainText("Remind me to call the synthetic bank");
+  await offer.getByRole("button", { name: "Schedule it" }).click();
+  const dialog = page.getByRole("dialog", { name: "New scheduled task" });
+  await expect(dialog.getByRole("button", { name: "Once" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(dialog.getByRole("status")).toHaveText(
+    "Runs tomorrow at 9:00 AM",
+  );
+  await expect(
+    dialog.getByRole("switch", { name: "Search the web" }),
+  ).not.toBeChecked();
+  await dialog.getByRole("button", { name: "Schedule it" }).click();
+  await expect(dialog).toBeHidden();
+  const routine = (await (await request.get("/api/routines")).json()).find(
+    (r: { chat_id: string }) => r.chat_id === id,
+  );
+  expect(routine.schedule.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  await request.delete(`/api/routines/${routine.id}`);
+
+  const other = await chatWithAnswer(
+    request,
+    "What will the synthetic weather be tomorrow at 9?",
+  );
+  await page.goto(`/c/${other}`);
+  await expect(page.locator("article")).toHaveCount(2);
+  await expect(offer).toBeHidden();
 });

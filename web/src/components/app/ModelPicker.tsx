@@ -117,12 +117,14 @@ export function ModelPicker({
   const [filter, setFilter] = useState("All");
   const [search, setSearch] = useState("");
   const [expanded, setExpanded] = useState<string[]>([]);
+  const [opening, setOpening] = useState(0);
   const setOpen = useCallback((next: boolean) => {
     // The last search or filter would hide models the next time.
     if (next) {
       setSearch("");
       setFilter("All");
       setExpanded([]);
+      setOpening((count) => count + 1);
     }
     setOpenState(next);
   }, []);
@@ -261,6 +263,8 @@ export function ModelPicker({
   );
   const content = (
     <Command
+      // Opened again while it's still fading out, it starts over all the same.
+      key={opening}
       shouldFilter={false}
       // The arrow keys start from the model in use, and Enter on its own keeps it.
       defaultValue={current && choiceValue(current)}
@@ -270,6 +274,7 @@ export function ModelPicker({
         <div className={many || search ? undefined : "sr-only"}>
           <CommandInput
             asChild
+            autoFocus={!phone}
             value={search}
             onValueChange={setSearch}
             placeholder="Search models…"

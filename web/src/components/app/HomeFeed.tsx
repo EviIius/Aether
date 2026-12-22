@@ -4,6 +4,7 @@ import {
   Brain,
   CalendarClock,
   Check,
+  ChevronRight,
   CircleAlert,
   ClipboardPen,
   NotebookText,
@@ -13,22 +14,18 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { api, ApiError, type Inbox, type InboxItem } from "@/lib/api";
 import { DONE, itemCopy, itemKey, itemPath, waitingLabel } from "@/lib/inbox";
-import type { Routine } from "@/lib/routines";
+import { runCopy, timeOf, type Routine } from "@/lib/routines";
+import { BriefCard } from "@/components/brief/BriefCard";
 
 const DAY = 24 * 60 * 60 * 1000;
-const STATUS: Record<string, string> = {
-  running: "Running since",
-  skipped: "Skipped",
-  error: "Didn't finish",
-  stopped: "Stopped",
-};
 /** Rows shown before "Show all". */
 const FIRST = 5;
 /** How long a finished row says what happened before it leaves. */
 const LINGER = 1400;
 
-/** Home: what's waiting for you (memory suggestions, form values to review, meeting notes),
- * then routines that ran in the last day. Nothing to show, nothing drawn. */
+/** Home: today's brief, what's waiting for you (memory suggestions, form values to review,
+ * meeting notes), then scheduled tasks that ran in the last day. Nothing to show, nothing
+ * drawn. */
 export function HomeFeed({
   now = Date.now(),
   preview,
@@ -38,6 +35,7 @@ export function HomeFeed({
     routines: Routine[];
     inbox: InboxItem[];
     done?: Record<string, string>;
+    brief?: React.ComponentProps<typeof BriefCard>["preview"];
     /** /design shows several lists; each region needs its own name. */
     label?: string;
   };
@@ -54,18 +52,22 @@ export function HomeFeed({
   });
   const ran = (preview?.routines ?? routines.data ?? [])
     .filter(
-      (r) => r.last_run_at && now - new Date(r.last_run_at).getTime() < DAY,
+      (r) =>
+        // The brief has its own card.
+        r.kind !== "brief" &&
+        r.last_run_at &&
+        now - new Date(r.last_run_at).getTime() < DAY,
     )
     .sort((a, b) => (b.last_run_at ?? "").localeCompare(a.last_run_at ?? ""))
     .slice(0, 3);
   const items = preview?.inbox ?? inbox.data?.items ?? [];
   const count = preview ? items.length : (inbox.data?.count ?? 0);
-  if (!ran.length && !items.length) return null;
   return (
     <div
       data-slot="home-feed"
-      className="mx-auto mt-6 w-full max-w-[var(--thread-w)] space-y-6"
+      className="home-feed mx-auto mt-6 w-full max-w-[var(--thread-w)] space-y-6"
     >
+      {(!preview || preview.brief) && <BriefCard preview={preview?.brief} />}
       {items.length > 0 && (
         <Waiting
           items={items}
@@ -79,30 +81,32 @@ export function HomeFeed({
           <h2 data-slot="history-group" className="waiting-heading">
             Since you were last here
           </h2>
-          <ul className="space-y-1.5">
-            {ran.map((routine) => (
-              <li key={routine.id}>
-                <Link
-                  to={"/c/" + routine.chat_id}
-                  className="flex min-h-11 items-center gap-3 rounded-lg border border-line bg-surface px-3 py-2 text-sm hover:bg-surface-2"
-                >
-                  <CalendarClock
-                    className="size-4 shrink-0 text-fg-2"
-                    aria-hidden
-                  />
-                  <span className="min-w-0 flex-1 truncate">
-                    {routine.chat_title}
-                  </span>
-                  <span className="meta shrink-0">
-                    {STATUS[routine.last_status ?? ""] ?? "Ran"}{" "}
-                    {new Date(routine.last_run_at!).toLocaleTimeString(
-                      undefined,
-                      { hour: "numeric", minute: "2-digit" },
-                    )}
-                  </span>
-                </Link>
-              </li>
-            ))}
+          <ul className="task-list">
+            {ran.map((routine) => {
+              const run = routine.runs?.[0];
+              return (
+                <li key={routine.id}>
+                  <Link
+                    to={
+                      `/c/${routine.chat_id}` +
+                      (run?.message_id ? `#m-${run.message_id}` : "")
+                    }
+                    className="other"
+                  >
+                    <CalendarClock aria-hidden />
+                    <span className="task-text">
+                      <span className="task-title">{routine.chat_title}</span>
+                      <span className="task-meta">
+                        {[timeOf(routine.last_run_at!), run && runCopy(run)]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                    </span>
+                    <ChevronRight aria-hidden />
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}

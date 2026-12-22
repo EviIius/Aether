@@ -179,9 +179,10 @@ export function MemoryPane({
   return (
     <>
       <p className="set-intro">
-        Facts and preferences Aether keeps for every chat and routine. Add one
-        here, or say “remember that…” in a chat: Aether suggests the fact, and
-        it's saved only when you tap Save. Change or remove anything here.
+        Facts and preferences Aether keeps for every chat and scheduled task.
+        Add one here, or say “remember that…” in a chat: Aether suggests the
+        fact, and it's saved only when you tap Save. Change or remove anything
+        here.
       </p>
       <form className="flex flex-wrap gap-2" onSubmit={add}>
         <Input

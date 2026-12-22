@@ -405,6 +405,15 @@ html[data-palette="aero"] body {
 [data-theme="dark"] :is(.aero-rays, .aero-cloud, .aero-flare) {
   display: none;
 }
+/* The moon keeps clear of a phone's greeting, which the brief's card moves up. */
+@media (max-width: 639px) {
+  [data-theme="dark"] .aero-sun {
+    top: 0;
+    right: 4%;
+    width: 110px;
+    height: 110px;
+  }
+}
 .aero-skyline {
   position: absolute;
   left: 0;

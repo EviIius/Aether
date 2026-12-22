@@ -21,11 +21,13 @@ import {
   useState,
   type RefObject,
 } from "react";
-import { AlarmClock, TriangleAlert } from "lucide-react";
+import { CalendarClock, TriangleAlert } from "lucide-react";
 import { RoutineRuns } from "@/lib/routines";
 import { modelLabel, replyState } from "@/lib/chat-presentation";
 import { Button } from "@/components/ui/button";
 import type { Message, Source, WebRead, Model, Bootstrap } from "@/lib/api";
+import { Weather } from "@/components/brief/Weather";
+import { dayLabel } from "@/lib/brief";
 import { MessageActions } from "./MessageActions";
 import { OtherModels } from "./MoreActions";
 import { AnswerFiles } from "./AnswerFiles";
@@ -442,6 +444,11 @@ export const MessageRow = memo(function MessageRow({
 }: MessageRowProps) {
   const fresh = useFreshRow(message.id);
   const routineRun = useContext(RoutineRuns).has(message.id);
+  // A brief's own turn is just its day; nobody typed it.
+  const edition =
+    message.role === "user"
+      ? all.find((row) => row.parent_id === message.id && row.brief)?.brief
+      : undefined;
   const content = (
     <article
       aria-label={`${message.role} message`}
@@ -463,11 +470,13 @@ export const MessageRow = memo(function MessageRow({
       <h2 className="sr-only">
         {message.role === "user"
           ? routineRun
-            ? "Your routine asked"
+            ? "Your scheduled task asked"
             : "You said"
           : `${message.model?.model_id ?? "Assistant"} replied`}
       </h2>
-      {message.role === "user" ? (
+      {edition ? (
+        <p className="brief-date">{dayLabel(edition.day)}</p>
+      ) : message.role === "user" ? (
         editing === message.id ? (
           <MessageEditor
             message={message}
@@ -494,8 +503,8 @@ export const MessageRow = memo(function MessageRow({
                 data-slot="routine-run"
                 className="mb-1 flex items-center justify-end gap-1 text-xs text-fg-3"
               >
-                <AlarmClock aria-hidden className="size-3.5" />
-                Routine
+                <CalendarClock aria-hidden className="size-3.5" />
+                Scheduled
               </p>
             )}
             <div className="user-bubble ml-auto w-fit">
@@ -540,6 +549,9 @@ export const MessageRow = memo(function MessageRow({
           ) : null}
           {showModel && message.model && (
             <p className="answer-model">{modelLabel(message.model)}</p>
+          )}
+          {message.brief?.weather && (
+            <Weather weather={message.brief.weather} />
           )}
           <AnswerFlow
             message={message}

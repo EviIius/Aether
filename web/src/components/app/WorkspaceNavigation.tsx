@@ -1,6 +1,6 @@
 import { createContext, useContext, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
-import { Files, Inbox, SquarePen } from "lucide-react";
+import { CalendarClock, Files, Inbox, SquarePen } from "lucide-react";
 import { waitingLabel } from "@/lib/inbox";
 import { IconButton } from "./IconButton";
 
@@ -11,6 +11,11 @@ export const WorkspaceContext = createContext<{
   waiting?: number;
 }>({ chatPath: "/" });
 export const useWorkspace = () => useContext(WorkspaceContext);
+
+const PLACES = [
+  { label: "Files", to: "/files", Icon: Files },
+  { label: "Scheduled", to: "/scheduled", Icon: CalendarClock },
+];
 
 /** The places at the top of the sidebar: one flat list, each an icon and a word. */
 export function WorkspaceNavigation({
@@ -28,7 +33,6 @@ export function WorkspaceNavigation({
   const { pathname } = useLocation();
   const navigation = useWorkspace();
   const waiting = navigation.waiting ?? 0;
-  const filesOpen = pathname === "/files" || pathname.startsWith("/files/");
   const place = (label: string, link: ReactNode) =>
     collapsed ? (
       <IconButton key={label} label={label} asChild>
@@ -80,19 +84,25 @@ export function WorkspaceNavigation({
         )}
       {/* Pictures live in their chats; the page that lists them all is under
           Settings › Data (Jake, 21 December 2026). */}
-      {place(
-        "Files",
-        <Link
-          to="/files"
-          aria-label="Files"
-          state={navigation}
-          onClick={close}
-          aria-current={filesOpen ? "page" : undefined}
-          className="side-row"
-        >
-          <Files aria-hidden />
-          {!collapsed && <span>Files</span>}
-        </Link>,
+      {PLACES.map(({ label, to, Icon }) =>
+        place(
+          label,
+          <Link
+            to={to}
+            aria-label={label}
+            state={navigation}
+            onClick={close}
+            aria-current={
+              pathname === to || pathname.startsWith(to + "/")
+                ? "page"
+                : undefined
+            }
+            className="side-row"
+          >
+            <Icon aria-hidden />
+            {!collapsed && <span>{label}</span>}
+          </Link>,
+        ),
       )}
     </nav>
   );

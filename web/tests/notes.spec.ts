@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
-test("meeting notes turn on from Settings › Routines @smoke", async ({
+test("meeting notes turn on from Settings › Meeting notes @smoke", async ({
   page,
   request,
 }) => {
@@ -9,7 +9,9 @@ test("meeting notes turn on from Settings › Routines @smoke", async ({
   await page.goto("/");
   await page.keyboard.press("Control+,");
   const settings = page.getByRole("dialog", { name: "Settings" });
-  await settings.getByRole("button", { name: "Routines", exact: true }).click();
+  await settings
+    .getByRole("button", { name: "Meeting notes", exact: true })
+    .click();
   const group = settings.getByRole("region", { name: "Meeting notes" });
   const toggle = group.getByRole("switch");
   await expect(toggle).not.toBeChecked();
@@ -55,7 +57,7 @@ test("the Meeting notes chip asks for notes and opens the file picker", async ({
   ).toBeVisible();
 });
 
-test("names and terms for notes are saved from Settings › Routines", async ({
+test("names and terms for notes are saved from Settings › Meeting notes", async ({
   page,
   request,
 }) => {
@@ -63,7 +65,9 @@ test("names and terms for notes are saved from Settings › Routines", async ({
   await page.goto("/");
   await page.keyboard.press("Control+,");
   const settings = page.getByRole("dialog", { name: "Settings" });
-  await settings.getByRole("button", { name: "Routines", exact: true }).click();
+  await settings
+    .getByRole("button", { name: "Meeting notes", exact: true })
+    .click();
   const group = settings.getByRole("region", { name: "Meeting notes" });
   const terms = group.getByRole("textbox", { name: "Names and terms" });
   await expect(group.getByText("0 entries")).toBeVisible();

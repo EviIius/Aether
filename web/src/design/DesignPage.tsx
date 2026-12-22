@@ -11,7 +11,8 @@ import { notesSample } from "./notesSample";
 import { AnswerFiles } from "@/components/chat/AnswerFiles";
 import { DictationPreview, FilesPreview, ReaderPreview } from "./ReaderPreview";
 import { RecordingReference } from "@/components/chat/RecordingReference";
-import { MeetingNotesGroup } from "@/components/settings/RoutinesPane";
+import { MeetingNotesPane } from "@/components/settings/MeetingNotesPane";
+import { SchedulePreview } from "./SchedulePreview";
 import { CleanupPreview } from "./CleanupPreview";
 import { OrganizationPreview } from "./OrganizationPreview";
 import { DocumentsPreview } from "./DocumentsPreview";
@@ -302,6 +303,7 @@ export function DesignPage() {
           onRetry={() => {}}
         />
       </section>
+      <SchedulePreview />
       <AgentPreview />
       <ReaderPreview />
       <FilesPreview />
@@ -326,7 +328,7 @@ export function DesignPage() {
           Meeting notes · automatic, from new recordings
         </h2>
         <p className="mb-4 text-sm text-fg-3">
-          The request that carries a recording, then Settings › Routines.
+          The request that carries a recording, then Settings › Meeting notes.
         </p>
         <div className="mb-5 max-w-xl space-y-2">
           {notesRequests.map((message) => (
@@ -334,7 +336,7 @@ export function DesignPage() {
           ))}
         </div>
         <div className="max-w-xl">
-          <MeetingNotesGroup on onChange={() => {}} preview={notesPreview} />
+          <MeetingNotesPane on onChange={() => {}} preview={notesPreview} />
         </div>
       </section>
       <section className="design-card mb-8" aria-label="Waiting for you states">

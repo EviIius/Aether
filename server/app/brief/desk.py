@@ -1,9 +1,11 @@
 """The news desk: which stories a brief gets, chosen by rules, not by a model.
 
 Engines return one row per page, so one event fills a list ten times over. Rows whose
-headlines say the same thing become one story; how many outlets carry it, how fresh it is and
-where the engines ranked it decide its place. What an earlier day's brief already told is
-left out, unless something new has happened (a different headline).
+headlines say the same thing become one story; how many outlets carry it, how fresh it is, how
+much of the topic it's about and where the engines ranked it decide its place. What an earlier
+day's brief already told is left out, unless something new has happened (a different
+headline). A few more than the brief tells go to the model, which is the better judge of what
+matters among them. Tuned on real result lists (22 December 2026).
 """
 
 from __future__ import annotations
@@ -32,6 +34,9 @@ CLOSED = {
 # Headlines that sell or rank rather than tell, unless the topic itself is about that.
 FILLER = re.compile(
     r"\b\d+ (?:of the )?best\b|^(?:the )?best\b|\btop \d+\b|\bbest\b.*\bdeals?\b|"
+    r"^(?:the )?\d{1,2} (?:[\w'\u2019-]+ ){0,4}(?:apps|books|companies|deals|films|gadgets|games|"
+    r"gifts|llms|models|movies|products|reasons|shows|stocks|things|tips|tools|ways)\b|"
+    r"(?:\$\d[\d.,]*|\d+ ?%) off\b|\bdiscount\b|\bhonest (?:answer|take|review)\b|"
     r"\b(?:christmas|holiday|black friday|cyber monday|prime day|weekend|last-minute) deals?\b|"
     r"\b(?:coupons?|promo codes?|gift guide|buying guide|where to buy|how to (?:watch|buy|get)|"
     r"price (?:target|prediction)|horoscopes?|wordle|sponsored)\b",
@@ -39,12 +44,17 @@ FILLER = re.compile(
 )
 SHOPPING = re.compile(r"\b(?:best|deals?|coupons?|prices?|buy|gifts?)\b", re.I)
 PUBLISHER = re.compile(r"\s+(?:[|\u2013\u2014]|-(?=\s))\s*[^|\u2013\u2014-]{2,40}$")
+SECTION = re.compile(r"\s+\|\s*[^|]{0,40}$")
 
 
 def headline(title: str) -> str:
-    """A title without the publisher some pages add at its end ("… | Example Post")."""
-    short = PUBLISHER.sub("", title).strip()
-    return short if len(short) >= 20 else title.strip()
+    """A title without the publisher, and the section, some pages add at its end ("… | US news |
+    Example Post")."""
+    title = title.strip()
+    for ending in (PUBLISHER, SECTION):
+        short = ending.sub("", title).strip()
+        title = short if len(short) >= 20 else title
+    return title
 
 
 def gist(title: str, topic: str = "") -> frozenset[str]:
@@ -90,8 +100,17 @@ def moment(stamp: str | None) -> datetime | None:
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
+def about(story: Story, words: frozenset[str]) -> float:
+    """How many of the topic's words a story has, from 0 to 1: engines ranking a list of news
+    let through stories that only touch on it."""
+    page = story.pages[0]
+    found = frozenset(tokenize(f"{page.title} {page.snippet}"))
+    return len(words & found) / len(words) if words else 1.0
+
+
 def score(story: Story, topic: str, now: datetime) -> float:
     value = 1 / (10 + story.rank)
+    value *= 0.5 + 0.5 * about(story, frozenset(tokenize(topic)))
     value *= 1 + 0.5 * min(4, len({host(p.url) for p in story.pages}) - 1)
     out = story.published()
     if out is not None:
@@ -107,7 +126,7 @@ def stories(
     topic: str,
     now: datetime,
     told: Iterable[SearchResult] = (),
-    limit: int = 3,
+    limit: int = 5,
 ) -> list[Story]:
     """The stories worth telling about a topic, best first. `told` is what earlier briefs, or
     this brief's other topics, already used."""

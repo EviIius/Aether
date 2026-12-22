@@ -1107,6 +1107,215 @@ html[data-theme-reveal="circle"]::view-transition-new(root) {
     both;
 }
 
+/* ---------- Scheduled tasks and the daily brief ---------- */
+
+/* A task that moves to another day glides there, over the others; its card doesn't
+   cross-fade. */
+html[data-glide]::view-transition-group(*) {
+  animation-duration: 340ms;
+  animation-timing-function: var(--ease-out);
+}
+html[data-glide]::view-transition-group(.lead) {
+  z-index: 1;
+}
+html[data-glide]::view-transition-old(root),
+html[data-glide]::view-transition-new(root) {
+  animation-duration: 160ms;
+}
+/* Folding the brief: the card shrinks to its line in one movement, with the greeting and the
+   message box coming back to the middle. */
+html[data-glide] .empty-chat .hello > .atelier-mark {
+  view-transition-name: mark;
+}
+html[data-glide] .empty-chat .greeting {
+  view-transition-name: greeting;
+}
+html[data-glide] .empty-chat .composer {
+  view-transition-name: composer;
+}
+html[data-glide] .empty-chat .starters {
+  view-transition-name: starters;
+}
+html[data-glide] .empty-chat .brief {
+  view-transition-name: brief;
+}
+html[data-glide]::view-transition-group(brief) {
+  overflow: clip;
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line);
+}
+/* One set of words at a time. */
+html[data-glide]::view-transition-old(brief) {
+  animation-duration: 110ms;
+}
+html[data-glide]::view-transition-new(brief) {
+  animation-duration: 200ms;
+  animation-delay: 80ms;
+}
+html[data-glide] .brief > [data-slot="collapsible-content"] {
+  animation: none;
+}
+.task-time,
+.task-title {
+  transition: color var(--dur-med) var(--ease);
+}
+.when-days > button,
+.other,
+.topics-ideas > button {
+  transition: background-color var(--dur-fast) var(--ease);
+}
+.when-days > button {
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    transform 260ms var(--spring);
+}
+.when-days > button:active,
+.topics-ideas > button:active {
+  transform: scale(0.94);
+}
+.idea-brief {
+  transition: transform 300ms var(--spring);
+}
+.idea-brief:active {
+  transform: scale(0.985);
+}
+.topic,
+.schedule-typed {
+  animation: chip-in var(--dur-med) var(--ease-out) both;
+}
+.when-next {
+  transition: color var(--dur-fast) var(--ease);
+}
+
+/* A topic opens: its headline steps back as the story comes in under it. */
+.topic-open {
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    min-height 240ms var(--ease-out);
+}
+.topic-headline {
+  transition:
+    grid-template-rows 240ms var(--ease-out),
+    opacity 160ms var(--ease);
+}
+.topic-more svg,
+.brief-toggle > svg {
+  transition: transform 300ms var(--spring);
+}
+.topic-more small {
+  transition: opacity var(--dur-fast) var(--ease);
+}
+.topic-row[data-open] .topic-stories > article {
+  animation: brief-rise 320ms var(--ease-out) both;
+}
+.topic-row[data-open] .topic-stories > article:nth-child(2) {
+  animation-delay: 50ms;
+}
+.topic-row[data-open] .topic-stories > article:nth-child(3) {
+  animation-delay: 100ms;
+}
+
+/* The morning's edition, the first time it's seen: the sky, the day's hours one after
+   another, then the words. */
+@keyframes brief-rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--shift-md));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes sky-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes sky-drift {
+  from {
+    opacity: 0;
+    transform: translateX(-5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+@keyframes sky-fall {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.brief[data-arriving] {
+  animation: brief-rise 460ms var(--ease-out) both;
+}
+.brief[data-arriving] .weather-now > strong,
+.brief[data-arriving] .weather-now > p {
+  animation: brief-rise 420ms var(--ease-out) 160ms both;
+}
+.brief[data-arriving] .weather-now > .sky {
+  animation: sky-pop 420ms var(--ease-pop) 100ms both;
+}
+.brief[data-arriving] .weather-now .sky-sun > line,
+.brief[data-arriving] .weather-now .sky-snow,
+.brief[data-arriving] .weather-now .sky-rain {
+  animation: sky-fall 480ms var(--ease-out) 420ms both;
+}
+.brief[data-arriving] .weather-now .sky-cloud {
+  animation: sky-drift 620ms var(--ease-out) 160ms both;
+}
+.brief[data-arriving] .weather-hours > li {
+  animation: brief-rise 380ms var(--ease-out) both;
+}
+.brief[data-arriving] .weather-hours > li:nth-child(1) {
+  animation-delay: 220ms;
+}
+.brief[data-arriving] .weather-hours > li:nth-child(2) {
+  animation-delay: 270ms;
+}
+.brief[data-arriving] .weather-hours > li:nth-child(3) {
+  animation-delay: 320ms;
+}
+.brief[data-arriving] .weather-hours > li:nth-child(4) {
+  animation-delay: 370ms;
+}
+.brief[data-arriving] .weather-hours > li:nth-child(5) {
+  animation-delay: 420ms;
+}
+.brief[data-arriving] :is(.brief-lead, .topic-row, .brief-quiet) {
+  animation: brief-rise 460ms var(--ease-out) both;
+  animation-delay: calc(180ms + var(--turn, 8) * 60ms);
+}
+/* Being made: what's found takes the place of what's being looked for. */
+.brief[data-state="making"] :is(.weather, .brief-lead, .topic-found) {
+  animation: brief-rise 360ms var(--ease-out) both;
+}
+.brief[data-state="making"] .weather-now > .sky {
+  animation: sky-pop 420ms var(--ease-pop) both;
+}
+.topic-found > svg {
+  animation: small-pop var(--dur-med) var(--ease-pop);
+}
+.topic-looking,
+.weather[data-waiting="looking"] .weather-now > * {
+  animation: breathe 1.5s var(--ease) infinite;
+}
+.brief-invite {
+  animation: brief-rise 420ms var(--ease-out) both;
+}
+
 /* Home · Waiting for you: rows settle in; a handled row's check pops before it goes. */
 @keyframes waiting-in {
   from {

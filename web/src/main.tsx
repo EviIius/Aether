@@ -12,6 +12,7 @@ import "./styles/shell.css";
 import "./styles/thread.css";
 import "./styles/answer.css";
 import "./styles/settings.css";
+import "./styles/schedule.css";
 import "./styles/palettes.css";
 import "./styles/aero.css";
 import "./styles/industrial.css";

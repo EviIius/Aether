@@ -75,6 +75,30 @@ def test_fresh_news_beats_shopping_unless_shopping_is_the_topic() -> None:
     assert desk.stories(rows, "Kiln deals", NOW)[0].pages[0].title.startswith("The 12 best")
 
 
+def test_lists_and_offers_come_after_news() -> None:
+    news = "Kiln school opens in the old harbour hall"
+    for filler in (
+        "7 Small Kiln Tips You Can Use Tonight",
+        "5 Kiln Books That Every Potter Needs",
+        "Grab a refurbished kiln for $54 off this week",
+        "Is a kiln worth it? Here's my honest answer",
+    ):
+        rows = [page(filler), page("Glaze shortage ends"), page(news)]
+        assert desk.stories(rows, "Kilns", NOW)[-1].pages[0].title == filler
+    # A number at the start isn't a list when something happened.
+    rows = [page("3 kilns shut down after a glaze fault"), page(news)]
+    assert desk.stories(rows, "Kilns", NOW)[0].pages[0].title.startswith("3 kilns")
+
+
+def test_stories_about_the_whole_topic_come_before_ones_that_touch_on_it() -> None:
+    rows = [
+        page("Kilns get cheaper across the coast"),
+        page("Small electric kilns now fire at full heat"),
+    ]
+    order = [s.pages[0].title for s in desk.stories(rows, "Small electric kilns", NOW)]
+    assert order[0] == "Small electric kilns now fire at full heat"
+
+
 def test_what_an_earlier_brief_told_isnt_told_again() -> None:
     told = [page("Kiln prices fall for a third month", "other.example")]
     rows = [
@@ -95,6 +119,11 @@ def test_publishers_are_cut_from_headlines() -> None:
     )
     assert desk.headline("Long-lasting glaze wins a prize") == "Long-lasting glaze wins a prize"
     assert desk.headline("Short | Example Post") == "Short | Example Post"
+    # A section before the publisher, and a bar that's left over.
+    for ending in (" | Opinion - Example Post", " | Crafts | Example Post", " | - Example Post"):
+        assert desk.headline("Kiln prices fall for a third month" + ending) == (
+            "Kiln prices fall for a third month"
+        )
 
 
 # The text --------------------------------------------------------------------------------
@@ -124,6 +153,15 @@ def test_a_loose_answer_is_put_in_the_briefs_shape() -> None:
         "Lead.\n\n### Kilns\n\n- **One.** Two [1]"
     )
     assert lead("Banks have until June.\n\n### Small AI models\n\n- x") == "Banks have until June."
+
+
+def test_a_topic_tells_three_stories_at_most() -> None:
+    text = "Lead.\n\n### Kilns\n\n" + "\n".join(
+        f"- **Story {n}.** Text [{n}]." for n in range(1, 6)
+    )
+    assert shape(text, ["Kilns"]).splitlines()[4:] == [
+        f"- **Story {n}.** Text [{n}]." for n in (1, 2, 3)
+    ]
 
 
 def test_passages_fit_the_topics_share_and_keep_the_pages_order() -> None:
@@ -231,22 +269,30 @@ async def test_a_brief_is_gathered_written_and_kept_in_its_own_chat(world: World
     assert "The 9 best laptops" not in text.split("### Data")[0].splitlines()[4]
     info = message["brief"]
     assert info["weather"]["place"] == "Denver, CO" and info["seen_at"] is None
-    assert [len(topic["sources"]) for topic in info["topics"]] == [3, 2, 0]
+    # The model picks from up to five stories a topic and tells three.
+    assert [len(topic["sources"]) for topic in info["topics"]] == [4, 2, 0]
+    assert text.split("### Data")[0].count("\n- ") == 3
     assert info["topics"][2]["problem"] == "Nothing new"
     numbers = [n for topic in info["topics"] for n in topic["sources"]]
-    assert numbers == [1, 2, 3, 4, 5]
+    assert numbers == [1, 2, 3, 4, 5, 6]
     sources = {s["n"]: s for s in state["latest"]["sources"]}
-    assert all(sources[n]["cited"] for n in numbers)
+    assert [n for n in numbers if sources[n]["cited"]] == [1, 2, 3, 5, 6]
     assert sources[numbers[0]]["site_name"] == "daily.example"
     steps = message["agent"]["steps"]
     assert [(s["kind"], s["detail"], s["status"], s["result"]) for s in steps] == [
         ("weather", "Denver", "done", "28 °F · Apple Weather"),
-        ("news", TOPICS[0], "done", "3 stories"),
+        ("news", TOPICS[0], "done", "4 stories"),
         ("news", TOPICS[1], "done", "2 stories"),
         ("news", TOPICS[2], "done", "Nothing new"),
     ]
     detail = (await client.get("/api/chats/" + routine["chat_id"])).json()
     assert [m["role"] for m in detail["messages"]] == ["user", "assistant"]
+    # A page that follows along gets the weather before the words.
+    events = [e.root for e in next(reversed(app.state.runs.runs.values())).events]
+    kinds = [e.type for e in events]
+    gathered = events[kinds.index("brief.gathered")].data["brief"]
+    assert gathered["weather"]["place"] == "Denver, CO"
+    assert kinds.index("brief.gathered") < kinds.index("text.delta")
     assert detail["messages"][0]["content"].startswith("Daily brief for ")
 
     # The rules and the material went out in one call, without tools.
@@ -293,11 +339,34 @@ async def test_each_day_starts_over_and_tells_nothing_twice(world: World) -> Non
         f"/api/messages/{first['latest']['message']['id']}/regenerate", json={}
     )
     await app.state.runs.runs[again.json()["run_id"]].task
-    message = (await client.get("/api/brief")).json()["latest"]["message"]
+    detail = (await client.get("/api/chats/" + chat)).json()
+    message = next(
+        m for m in detail["messages"] if m["id"] == again.json()["assistant_message"]["id"]
+    )
     assert (
         "Larkspur 3" in message["content"]
         and message["brief"]["day"] == (first["latest"]["message"]["brief"]["day"])
     )
+    # Home keeps to the latest day.
+    latest = (await client.get("/api/brief")).json()["latest"]["message"]
+    assert latest["id"] == second["latest"]["message"]["id"]
+
+
+async def test_making_it_again_without_luck_keeps_the_good_one(world: World) -> None:
+    app, client, _ = world
+    await client.put("/api/brief", json=body())
+    good = await run(world)
+    routine = (await client.put("/api/brief", json=body(["Unreachable"], place="Nowhere"))).json()
+    again = await client.post(f"/api/routines/{routine['id']}/run", json={})
+    assert again.status_code == 202
+    await settle(app)
+    state = (await client.get("/api/brief")).json()
+    assert state["routine"]["last_status"] == "error"
+    assert state["latest"]["message"]["id"] == good["latest"]["message"]["id"]
+    # Read is read, whichever was made last.
+    assert (await client.post("/api/brief/seen")).status_code == 204
+    state = (await client.get("/api/brief")).json()
+    assert state["latest"]["message"]["brief"]["seen_at"]
 
 
 async def test_a_brief_is_late_rather_than_missed_and_failures_get_a_second_try(

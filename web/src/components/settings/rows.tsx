@@ -197,6 +197,7 @@ export function Choices({
       {options.map((option) => (
         <Button
           key={option.value}
+          type="button"
           variant="outline"
           data-slot="segmented-choice"
           aria-label={option.name}

@@ -90,7 +90,7 @@ test("an answer saves into the Library, once @smoke", async ({
   await expect(page.getByText("Already in your Library")).toBeVisible();
 });
 
-test("a routine can file each result into a collection", async ({
+test("a scheduled task can file each answer into a collection", async ({
   page,
   request,
 }) => {
@@ -109,22 +109,22 @@ test("a routine can file each result into a collection", async ({
     .getByRole("button", { name: /^Actions for / })
     .click();
   await page.getByRole("menuitem", { name: "Repeat on a schedule…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Repeat on a schedule" });
+  const dialog = page.getByRole("dialog", { name: "New scheduled task" });
   const library = dialog.getByRole("switch", {
-    name: /Save each result to the Library/,
+    name: /Save each answer to the Library/,
   });
   await expect(library).not.toBeChecked();
   await expect(
-    dialog.getByRole("combobox", { name: "Collection for results" }),
+    dialog.getByRole("combobox", { name: "Collection for answers" }),
   ).toBeHidden();
   await library.click();
   const where = dialog.getByRole("combobox", {
-    name: "Collection for results",
+    name: "Collection for answers",
   });
   await expect(where).toHaveText("Unfiled");
   await where.click();
   await page.getByRole("option", { name: "Invented briefs" }).click();
-  await dialog.getByRole("button", { name: "Make it a routine" }).click();
+  await dialog.getByRole("button", { name: "Schedule it" }).click();
   await expect(dialog).toBeHidden();
 
   const routines = await (await request.get("/api/routines")).json();

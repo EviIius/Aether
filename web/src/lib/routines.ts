@@ -1,8 +1,13 @@
 import { createContext } from "react";
 import type { components } from "@/lib/api-types";
 
+/* Scheduled tasks. The code and the API call them routines; the app says "scheduled". */
 export type Routine = components["schemas"]["Routine"];
+export type RoutineRun = components["schemas"]["RoutineRun"];
 export type RoutineSchedule = components["schemas"]["RoutineSchedule"];
+export type BackgroundTask = components["schemas"]["BackgroundTask"];
+/** Days and a time on this device's clock, or one date and a time. */
+export type When = Pick<RoutineSchedule, "days" | "time" | "date">;
 
 /** 0 is Monday, as on the server. */
 export const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -26,42 +31,190 @@ export function clockTime(time: string, locale?: string) {
   });
 }
 
-/** "Weekdays · 7:00 AM", "Every Sunday · 9:30 PM", "Mon, Wed · 6:15 PM". */
-export function describeSchedule(schedule: RoutineSchedule, locale?: string) {
+/** "Weekdays", "Every Sunday", "Mon, Wed", "Once". */
+export function describeDays(schedule: Pick<When, "days" | "date">) {
+  if (schedule.date) return "Once";
   const days = [...schedule.days].sort((a, b) => a - b);
   const key = days.join();
-  const when =
-    days.length === 7
-      ? "Every day"
-      : key === WEEKDAYS.join()
-        ? "Weekdays"
-        : key === "5,6"
-          ? "Weekends"
-          : days.length === 1
-            ? `Every ${LONG_DAY_NAMES[days[0]!]}`
-            : days.map((day) => DAY_NAMES[day]).join(", ");
-  return `${when} · ${clockTime(schedule.time, locale)}`;
+  return days.length === 7
+    ? "Every day"
+    : key === WEEKDAYS.join()
+      ? "Weekdays"
+      : key === "5,6"
+        ? "Weekends"
+        : days.length === 1
+          ? `Every ${LONG_DAY_NAMES[days[0]!]}`
+          : days.map((day) => DAY_NAMES[day]).join(", ");
 }
 
-/** "Next: tomorrow 7:00 AM" style label for a routine's next run. */
+/** "Weekdays · 7:00 AM", "Mon, Wed · 6:15 PM", "Once · Wed, Dec 23 · 7:00 AM". */
+export function describeSchedule(schedule: When, locale?: string) {
+  const day = schedule.date
+    ? new Date(schedule.date + "T12:00").toLocaleDateString(locale, {
+        weekday: "short",
+        month: "short",
+        day: "numeric",
+      })
+    : null;
+  return [describeDays(schedule), day, clockTime(schedule.time, locale)]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+const midnight = (d: Date) =>
+  new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+
+/** Whole days from today to a moment, on this device's calendar. */
+export function daysAway(date: Date, now = new Date()) {
+  return Math.round((midnight(date) - midnight(now)) / 86400000);
+}
+
+export function timeOf(iso: string, locale?: string) {
+  return new Date(iso).toLocaleTimeString(locale, {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+/** "today", "tomorrow", "yesterday", "Sunday", "Dec 30". */
+export function dayName(iso: string, now = new Date(), locale?: string) {
+  const date = new Date(iso);
+  const days = daysAway(date, now);
+  return days === 0
+    ? "today"
+    : days === 1
+      ? "tomorrow"
+      : days === -1
+        ? "yesterday"
+        : Math.abs(days) < 7
+          ? date.toLocaleDateString(locale, { weekday: "long" })
+          : date.toLocaleDateString(locale, { month: "short", day: "numeric" });
+}
+
+/** "today at 7:00 AM", "tomorrow at …", "Sunday at …", "Dec 30 at …". */
+export function momentLabel(iso: string, now = new Date(), locale?: string) {
+  return `${dayName(iso, now, locale)} at ${timeOf(iso, locale)}`;
+}
+
+/** "Next: tomorrow at 7:00 AM" for a task's next run. */
 export function nextRunLabel(
   iso: string | null | undefined,
   now = new Date(),
   locale?: string,
 ) {
   if (!iso) return "Paused";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  const time = date.toLocaleTimeString(locale, {
-    hour: "numeric",
-    minute: "2-digit",
-  });
-  const day = (d: Date) =>
-    new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  const days = Math.round((day(date) - day(now)) / 86400000);
-  if (days === 0) return `Next: today ${time}`;
-  if (days === 1) return `Next: tomorrow ${time}`;
-  return `Next: ${date.toLocaleDateString(locale, { weekday: "long" })} ${time}`;
+  if (Number.isNaN(new Date(iso).getTime())) return "";
+  return `Next: ${momentLabel(iso, now, locale)}`;
+}
+
+/** "2026-12-23", on this device's calendar. */
+export function dateKey(date: Date) {
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
+}
+
+/** When it would first run from now, on this device's clock; null when that has passed. */
+export function firstRun(when: When, now = new Date()): Date | null {
+  const [hour = NaN, minute = NaN] = when.time.split(":").map(Number);
+  if (!Number.isFinite(hour + minute)) return null;
+  if (when.date) {
+    const at = new Date(`${when.date}T${when.time}`);
+    return at > now ? at : null;
+  }
+  for (let offset = 0; offset < 8; offset++) {
+    const at = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate() + offset,
+      hour,
+      minute,
+    );
+    if (at > now && when.days.includes((at.getDay() + 6) % 7)) return at;
+  }
+  return null;
+}
+
+/** What the server takes: a one-time task's day of the week comes along with its date. */
+export function toSchedule(when: When, tz = localZone()): RoutineSchedule {
+  return when.date
+    ? {
+        date: when.date,
+        days: [(new Date(when.date + "T12:00").getDay() + 6) % 7],
+        time: when.time,
+        tz,
+      }
+    : { days: when.days, time: when.time, tz };
+}
+
+/** A one-time task that has had its run. */
+export const isDone = (routine: Routine) =>
+  !!routine.schedule.date && !routine.enabled && !!routine.last_run_at;
+
+export type Agenda = { label: string; tasks: Routine[] }[];
+
+/** The tasks as an agenda: under the day each runs next, then the ones that are off, then
+ * one-time tasks that are done (for a month). */
+export function agenda(
+  routines: Routine[],
+  now = new Date(),
+  locale?: string,
+): Agenda {
+  const days = new Map<string, Routine[]>();
+  const off: Routine[] = [];
+  const done: Routine[] = [];
+  const add = (label: string, task: Routine) =>
+    days.set(label, [...(days.get(label) ?? []), task]);
+  for (const task of [...routines].sort((a, b) =>
+    (a.next_run_at ?? "~").localeCompare(b.next_run_at ?? "~"),
+  )) {
+    if (isDone(task)) {
+      if (now.getTime() - Date.parse(task.last_run_at!) < 30 * 86400000)
+        done.push(task);
+      continue;
+    }
+    if (!task.enabled || !task.next_run_at) {
+      off.push(task);
+      continue;
+    }
+    const date = new Date(task.next_run_at);
+    const away = daysAway(date, now);
+    add(
+      away <= 0
+        ? "Today"
+        : away === 1
+          ? "Tomorrow"
+          : away < 7
+            ? date.toLocaleDateString(locale, { weekday: "long" })
+            : "Later",
+      task,
+    );
+  }
+  done.sort((a, b) => (b.last_run_at ?? "").localeCompare(a.last_run_at ?? ""));
+  return [
+    ...[...days].map(([label, tasks]) => ({ label, tasks })),
+    ...(off.length ? [{ label: "Off", tasks: off }] : []),
+    ...(done.length ? [{ label: "Done", tasks: done }] : []),
+  ];
+}
+
+/** How a run went, in a few words. */
+export function runCopy(run: RoutineRun) {
+  if (run.status === "running") return "Running now";
+  if (run.status === "stopped") return "Stopped";
+  if (run.status === "skipped")
+    return `Skipped${run.detail ? `: ${run.detail.replace(/\.$/, "")}` : ""}`;
+  if (run.status === "error")
+    return `Didn't finish${run.detail ? `: ${run.detail.replace(/\.$/, "")}` : ""}`;
+  const ms = run.finished_at
+    ? Date.parse(run.finished_at) - Date.parse(run.started_at)
+    : NaN;
+  if (!Number.isFinite(ms)) return "Finished";
+  const seconds = Math.max(1, Math.round(ms / 1000));
+  return `Finished in ${
+    seconds < 60
+      ? `${seconds}s`
+      : `${Math.floor(seconds / 60)}m ${seconds % 60}s`
+  }`;
 }
 
 export function localZone() {
@@ -111,15 +264,30 @@ function clock(hour: number, minute: number) {
   return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
 }
 
+/** The text without the words that said when; null when nothing is left to ask. */
+function without(text: string, cuts: [number, number][]) {
+  let prompt = text;
+  for (const [start, end] of [...cuts].sort((a, b) => b[0] - a[0]))
+    prompt = prompt.slice(0, start) + " " + prompt.slice(end);
+  prompt = prompt
+    .replace(/\s+/g, " ")
+    .replace(/^[\s,.:;–—-]+|[\s,;–—-]+$/g, "")
+    .replace(/\s+([,.;:!?])/g, "$1")
+    .replace(/^(?:please\s+)/i, "");
+  return prompt.length < 3 ? null : prompt[0]!.toUpperCase() + prompt.slice(1);
+}
+
+type Typed = { schedule: When; prompt: string };
+
 /** "every weekday at 7, brief me on AI news" → weekdays at 07:00, "Brief me on AI news".
  * Deterministic, no model: it only recognises a repeat ("every…", "daily", "on Mondays")
- * with an optional time, and leaves everything else as the routine's prompt. */
-export function parseSchedule(
-  text: string,
-): { schedule: Pick<RoutineSchedule, "days" | "time">; prompt: string } | null {
+ * with an optional time, and leaves everything else as the task's prompt. */
+export function parseSchedule(text: string): Typed | null {
   const recur = RECUR.exec(text);
   if (!recur) return null;
   const word = (recur[1] ?? recur[3] ?? recur[4] ?? "").toLowerCase();
+  // "on Mondays" repeats; "What happened on Monday?" doesn't.
+  if (recur[4] && !/(?:days|ends)\b/i.test(recur[4])) return null;
   let days: number[];
   let hour: number | null = null;
   if (["day", "daily"].includes(word)) days = EVERY_DAY;
@@ -189,19 +357,126 @@ export function parseSchedule(
     else span.push(timed.start, timed.start + length);
   }
   // Cut the schedule words out; what's left is the prompt.
-  const cuts = [
-    [span[0], span[1]],
-    ...(span.length > 2 ? [[span[2], span[3]]] : []),
-  ].sort((a, b) => b[0] - a[0]);
-  let prompt = text;
-  for (const [start, end] of cuts)
-    prompt = prompt.slice(0, start) + " " + prompt.slice(end);
-  prompt = prompt
-    .replace(/\s+/g, " ")
-    .replace(/^[\s,.:;–—-]+|[\s,;–—-]+$/g, "")
-    .replace(/\s+([,.;:!?])/g, "$1")
-    .replace(/^(?:please\s+)/i, "");
-  if (prompt.length < 3) return null;
-  prompt = prompt[0].toUpperCase() + prompt.slice(1);
+  const prompt = without(text, [
+    [span[0]!, span[1]!],
+    ...(span.length > 2 ? ([[span[2]!, span[3]!]] as [number, number][]) : []),
+  ]);
+  if (!prompt) return null;
   return { schedule: { days, time: clock(hour ?? 7, minute) }, prompt };
 }
+
+const ONCE = new RegExp(
+  String.raw`\b(?:(today|tonight|tomorrow)|(on|this|next)\s+(${DAY.replace(/s\?$/, "")}))(?:\s+${PART})?\b`,
+  "i",
+);
+const SOON = /\bin\s+(an?|half\s+an|\d{1,3})\s*(minutes?|mins?|hours?|hrs?)\b/i;
+const PARTS: Record<string, number> = {
+  morning: 8,
+  afternoon: 14,
+  evening: 18,
+  night: 21,
+};
+/** A time that can't be taken for a number of something else: "at 9", "9:30", "9 am". */
+const CLOCK = String.raw`(?:at\s+(?:(noon|midday|midnight)|(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)?)|(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)|(\d{1,2}):(\d{2}))`;
+
+/** Hours and minutes from a CLOCK match. "At 3" is in the afternoon, "at 9" in the morning,
+ * unless the part of the day says otherwise. */
+function clockOf(m: RegExpExecArray, part?: string): [number, number] | null {
+  if (m[1]) return [m[1].toLowerCase() === "midnight" ? 0 : 12, 0];
+  let hour = Number(m[2] ?? m[5] ?? m[8]);
+  const minute = Number(m[3] ?? m[6] ?? m[9] ?? 0);
+  const half = (m[4] ?? m[7] ?? "").toLowerCase()[0];
+  if (half === "p" && hour < 12) hour += 12;
+  else if (half === "a" && hour === 12) hour = 0;
+  else if (
+    !half &&
+    hour < 12 &&
+    (["afternoon", "evening", "night"].includes(part ?? "") ||
+      (!part && hour > 0 && hour < 7))
+  )
+    hour += 12;
+  return hour > 23 || minute > 59 ? null : [hour, minute];
+}
+
+/** "remind me tomorrow at 9 to call the bank" → once, tomorrow at 09:00, "Remind me to call
+ * the bank". Also "on Friday at 3 pm", "tonight", "in two hours" as "in 2 hours". */
+export function parseOnce(text: string, now = new Date()): Typed | null {
+  const once = (at: Date, cuts: [number, number][]) => {
+    const prompt = without(text, cuts);
+    return prompt && at > now
+      ? {
+          schedule: {
+            days: [],
+            date: dateKey(at),
+            time: clock(at.getHours(), at.getMinutes()),
+          },
+          prompt,
+        }
+      : null;
+  };
+  const soon = SOON.exec(text);
+  if (soon) {
+    const count = /^\d/.test(soon[1]!)
+      ? Number(soon[1])
+      : /^half/i.test(soon[1]!)
+        ? 0.5
+        : 1;
+    const minutes = count * (/^h/i.test(soon[2]!) ? 60 : 1);
+    // To the full minute, and never less than the time that was asked for.
+    const at = new Date(
+      Math.ceil((now.getTime() + minutes * 60000) / 60000) * 60000,
+    );
+    return minutes
+      ? once(at, [[soon.index, soon.index + soon[0].length]])
+      : null;
+  }
+  const day = ONCE.exec(text);
+  if (!day) return null;
+  const word = day[1]?.toLowerCase();
+  const part = word === "tonight" ? "night" : day[4]?.toLowerCase();
+  const end = day.index + day[0].length;
+  const cuts: [number, number][] = [[day.index, end]];
+  const after = new RegExp(`^[\\s,]*${CLOCK}(?!\\w)`, "i").exec(
+    text.slice(end),
+  );
+  const before = new RegExp(`${CLOCK}[\\s,]*$`, "i").exec(
+    text.slice(0, day.index),
+  );
+  const said = after ?? before;
+  if (said)
+    cuts.push(
+      after
+        ? [end, end + after[0].length]
+        : [before!.index, before!.index + before![0].length],
+    );
+  const time = said
+    ? clockOf(said, part)
+    : word === "today" && !part
+      ? null
+      : ([word === "tonight" ? 20 : PARTS[part ?? ""] || 9, 0] as const);
+  if (!time) return null;
+  const at = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (word === "tomorrow") at.setDate(at.getDate() + 1);
+  if (day[3]) {
+    const wanted = DAY_WORDS[day[3].toLowerCase()] ?? 0;
+    const away = (wanted - ((at.getDay() + 6) % 7) + 7) % 7;
+    // "Next Tuesday", said on a Tuesday, isn't today.
+    at.setDate(at.getDate() + (away || (/next/i.test(day[2] ?? "") ? 7 : 0)));
+  }
+  at.setHours(...(time as [number, number]));
+  if (day[3] && at <= now) at.setDate(at.getDate() + 7);
+  return once(at, cuts);
+}
+
+/** What was typed about when, if anything: a repeat, or one moment. */
+export const parseWhen = (text: string, now = new Date()) =>
+  parseSchedule(text) ?? parseOnce(text, now);
+
+/** A message that asks for something later: a repeat, or "remind me tomorrow at 9 to…".
+ * Only a reminder counts as a one-time ask: "What's the weather tomorrow at 9?" is a
+ * question for now. */
+export const askedForLater = (text: string, now = new Date()) =>
+  parseSchedule(text) ??
+  (/^\W*(?:(?:please|can you|could you|hey|and)\s+)*remind me\b/i.test(text)
+    ? parseOnce(text, now)
+    : null);

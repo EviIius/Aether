@@ -9,6 +9,7 @@ import {
   FileAudio,
   Globe,
   AppWindow,
+  Newspaper,
   OctagonAlert,
   Wrench,
 } from "lucide-react";
@@ -25,6 +26,7 @@ const ICONS: Partial<Record<AgentStep["kind"], ComponentType>> = {
   form: ClipboardPen,
   page: AppWindow,
   weather: CloudSun,
+  news: Newspaper,
   calculate: Calculator,
   time: Clock,
   invalid: OctagonAlert,

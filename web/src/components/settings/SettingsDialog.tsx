@@ -22,7 +22,7 @@ import {
   Keyboard,
   Palette,
   Plug,
-  Repeat,
+  NotebookText,
   SlidersHorizontal,
   X,
   ChevronLeft,
@@ -64,7 +64,6 @@ const basePanes = [
   "Models",
   "Presets",
   "Memory",
-  "Routines",
   "Websites",
   "Appearance",
   "Notifications",
@@ -83,7 +82,7 @@ const ICONS: Record<string, LucideIcon> = {
   Transcription: AudioLines,
   Dictation: Mic,
   Memory: Brain,
-  Routines: Repeat,
+  "Meeting notes": NotebookText,
   Websites: PanelsTopLeft,
   Appearance: Palette,
   Notifications: Bell,
@@ -96,11 +95,8 @@ const ICONS: Record<string, LucideIcon> = {
 /** The phone's Settings list, in groups. */
 const PHONE_GROUPS: [string, string[]][] = [
   ["Engine", ["Models", "Connections", "Presets"]],
-  [
-    "Assistant",
-    ["Search", "Library", "Memory", "Routines", "Websites", "Connected apps"],
-  ],
-  ["Voice", ["Transcription", "Dictation"]],
+  ["Assistant", ["Search", "Library", "Memory", "Websites", "Connected apps"]],
+  ["Voice", ["Transcription", "Dictation", "Meeting notes"]],
   ["Look and feel", ["Appearance", "Notifications", "Shortcuts"]],
   ["System", ["Data", "Activity", "About"]],
 ];
@@ -171,6 +167,7 @@ export function SettingsDialog({
         "Library",
         "Transcription",
         "Dictation",
+        "Meeting notes",
         ...basePanes.slice(3),
       ]
     : [
@@ -178,6 +175,7 @@ export function SettingsDialog({
         "Library",
         "Transcription",
         "Dictation",
+        "Meeting notes",
         ...basePanes.slice(3),
       ];
   const ui = useUI();

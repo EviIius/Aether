@@ -70,8 +70,9 @@ TITLE = "Daily brief"
 READ_SECONDS = 12.0  # One page.
 GATHER_SECONDS = 75.0  # Everything; what isn't in by then is left out.
 AT_ONCE = 3  # Topics searched and read side by side.
-TOPIC_TOKENS = 1500  # Of passages per topic, on a model with room for it.
+TOPIC_TOKENS = 2000  # Of passages per topic, on a model with room for it.
 TRIES = 2  # Outlets tried per story before its search result has to do.
+STORIES = 3  # Told per topic, as the prompt asks; the model picks them from a few more.
 EARLIER = 5  # How many earlier days' stories aren't told again.
 NOTHING = "Nothing new"
 QUIET = "A quiet day: nothing new on what you follow."
@@ -112,11 +113,24 @@ def plain(text: str) -> str:
     return re.sub(r"[^\w]+", " ", text).strip().casefold()
 
 
+def first(lines: list[str], count: int = STORIES) -> str:
+    """A topic's text up to that many stories."""
+    kept: list[str] = []
+    for line in lines:
+        if line.startswith("- "):
+            count -= 1
+            if count < 0:
+                break
+        kept.append(line)
+    return "\n".join(kept).strip()
+
+
 def shape(text: str, topics: list[str], empty: dict[str, str] | None = None) -> str:
     """The model's text in the brief's shape: the lead, then every topic in order under its own
     heading. Repairs what a small model varies (heading levels, bold headings, a title of its
-    own, other bullets, a topic left out); the words stay the model's. A topic in `empty` had
-    no stories, so whatever was written about it is replaced by why."""
+    own, other bullets, a topic left out, more stories than it was asked for); the words stay
+    the model's. A topic in `empty` had no stories, so whatever was written about it is
+    replaced by why."""
     names = {plain(topic): topic for topic in topics}
     parts: dict[str, list[str]] = {}
     opening: list[str] = []
@@ -142,7 +156,7 @@ def shape(text: str, topics: list[str], empty: dict[str, str] | None = None) -> 
         opening, parts[topics[0]] = [blocks[0]], blocks[1:]
     out = ["\n".join(opening).strip()]
     for topic in topics:
-        body = (empty or {}).get(topic) or "\n".join(parts.get(topic, [])).strip()
+        body = (empty or {}).get(topic) or first(parts.get(topic, []))
         out.append(f"### {topic}\n\n{body or 'Nothing new.'}")
     return "\n\n".join(piece for piece in out if piece)
 
@@ -292,12 +306,22 @@ class Briefs:
                 topics.append(title)
         return (str(place["summary"]) if place else ""), topics[:6]
 
+    async def newest(self) -> dict[str, Any] | None:
+        """The edition to show: the latest day's, and of that day's the last one made, unless
+        it didn't work out and an earlier one did."""
+        rows = await self.store.rows(
+            "SELECT id,chat_id,status,brief_json FROM messages WHERE brief_json IS NOT NULL "
+            "ORDER BY created_at DESC LIMIT 20"
+        )
+        days = [str(json.loads(str(row["brief_json"]))["day"]) for row in rows]
+        editions = [row for row, day in zip(rows, days, strict=True) if day == max(days)]
+        if not editions or editions[0]["status"] in ("complete", "streaming"):
+            return editions[0] if editions else None
+        return next((row for row in editions if row["status"] == "complete"), editions[0])
+
     async def state(self) -> Brief:
         row = await self.row()
-        latest = await self.store.one(
-            "SELECT id,chat_id FROM messages WHERE brief_json IS NOT NULL "
-            "ORDER BY created_at DESC LIMIT 1"
-        )
+        latest = await self.newest()
         edition = None
         if latest and (row is None or latest["chat_id"] == row["chat_id"]):
             message = await messages.message(self.store, str(latest["id"]))
@@ -316,10 +340,7 @@ class Briefs:
 
     async def seen(self) -> None:
         """Read, or closed on Home: it's shown as one line from now on."""
-        row = await self.store.one(
-            "SELECT id,brief_json FROM messages WHERE brief_json IS NOT NULL "
-            "ORDER BY created_at DESC LIMIT 1"
-        )
+        row = await self.newest()
         if row:
             info = BriefInfo.model_validate_json(str(row["brief_json"]))
             info.seen_at = info.seen_at or now()
@@ -405,6 +426,7 @@ class Briefs:
         finally:
             await slot.acquire()
         await messages.save(self.store, run.message)
+        await run.emit("brief.gathered", {"brief": info.model_dump()})
         found = any(topic.sources for topic in info.topics)
         if not found and not weather and any(t.problem != NOTHING for t in info.topics or [EMPTY]):
             raise AppError("brief_empty", "Couldn't reach the weather or the news just now.", 502)

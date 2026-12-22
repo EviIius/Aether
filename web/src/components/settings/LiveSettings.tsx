@@ -3,7 +3,7 @@ import { ActivityPane } from "./ActivityPane";
 import { ConnectedAppsPane } from "./ConnectedAppsPane";
 import { WebsitesPane } from "./WebsitesPane";
 import { MemoryPane } from "./MemoryPane";
-import { RoutinesPane } from "./RoutinesPane";
+import { MeetingNotesPane } from "./MeetingNotesPane";
 import { NotificationsPane } from "./NotificationsPane";
 import { ModelRename } from "./ModelRename";
 import { failureCopy, failureDetail } from "@/lib/errors";
@@ -98,7 +98,7 @@ export function LiveSettingsPane({
 }: {
   request?: typeof api;
   queryScope?: string[];
-  /** Close Settings, e.g. after opening a routine's chat. */
+  /** Close Settings, e.g. after opening a chat with meeting notes. */
   onClose?: () => void;
   pane: string;
   bootstrap?: Bootstrap;
@@ -843,12 +843,12 @@ export function LiveSettingsPane({
     return (
       <ActivityPane onOpen={() => useUI.getState().set({ settings: false })} />
     );
-  if (pane === "Routines")
+  if (pane === "Meeting notes")
     return (
-      <RoutinesPane
+      <MeetingNotesPane
         onOpen={onClose}
-        notes={bootstrap?.settings["notes.auto"] === true}
-        onNotesChange={(value) =>
+        on={bootstrap?.settings["notes.auto"] === true}
+        onChange={(value) =>
           void update("/settings", { "notes.auto": value }, "PATCH")
         }
         terms={String(bootstrap?.settings["notes.terms"] ?? "")}

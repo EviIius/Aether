@@ -15,6 +15,7 @@ import {
   Images,
   Files,
   PanelsTopLeft,
+  CalendarClock,
 } from "lucide-react";
 import { api, type Chat } from "@/lib/api";
 import type { components } from "@/lib/api-types";
@@ -36,6 +37,7 @@ import { Button } from "@/components/ui/button";
 export type PaletteActions = {
   images?: () => void;
   files?: () => void;
+  scheduled?: () => void;
   toggleLibrary?: () => void;
   applyPreset?: () => void;
   newChat: () => void;
@@ -145,6 +147,7 @@ export function CommandPalette({
   ]);
   const destinations = [
     { label: "Files", icon: Files, action: actions.files },
+    { label: "Scheduled", icon: CalendarClock, action: actions.scheduled },
     { label: "Images", icon: Images, action: actions.images },
     {
       label: "Aether's browser",

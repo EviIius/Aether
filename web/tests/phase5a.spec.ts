@@ -212,6 +212,37 @@ test("5A default preset can be explicitly cleared before first send", async ({
   expect(chat.connection_id).toBe(conn.id);
   await request.delete(`/api/presets/${preset.id}`);
 });
+test("the model list opened again at once still starts on the model in use", async ({
+  page,
+  request,
+}) => {
+  await setup(page, request, 1440);
+  const pill = page.getByRole("button", { name: "Choose model" });
+  const inUse = page.locator(
+    '[data-slot="model-choice"][data-active-model="true"]',
+  );
+  // Not the first in the list.
+  await pill.click();
+  await page
+    .locator('[data-slot="model-choice"]')
+    .filter({ hasText: "fake-tools" })
+    .click();
+  await expect(pill).toContainText("fake-tools");
+  await pill.click();
+  await page.getByPlaceholder("Search models…").fill("fake-reasoning");
+  await expect(page.locator('[data-slot="model-choice"]')).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  // While it's still fading out.
+  await pill.evaluate((button: HTMLElement) => button.click());
+  await expect(page.locator('[data-slot="model-choice"]')).not.toHaveCount(1);
+  await expect(inUse).toContainText("fake-tools");
+  await expect(inUse).toHaveAttribute("data-selected", "true");
+  await expect(page.getByPlaceholder("Search models…")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("grid", { name: "Models" })).toHaveCount(0);
+  await expect(pill).toContainText("fake-tools");
+});
+
 test("5A model name dialog, dual-name picker search and reset", async ({
   page,
   request,

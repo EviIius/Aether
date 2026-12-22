@@ -102,6 +102,7 @@ export function workingPhase(
       library: "Searching your Library",
       transcript: "Reading your recordings",
       weather: "Checking the weather",
+      news: "Reading the news",
       form: "Reading the form",
       page: "Using the page",
       memory: "Suggesting a memory",

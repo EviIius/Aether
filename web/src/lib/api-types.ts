@@ -5096,14 +5096,15 @@ export interface components {
         };
         /**
          * ToolEvent
-         * @description What an agent answer does between its words: a tool, or a stretch of thinking.
+         * @description What an agent answer does between its words: a tool, a stretch of thinking, or a daily
+         *     brief's material being in before the model writes it up.
          */
         ToolEvent: {
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
-            type: "thought.finished" | "thought.started" | "tool.finished" | "tool.started";
+            type: "brief.gathered" | "thought.finished" | "thought.started" | "tool.finished" | "tool.started";
             /** Data */
             data: {
                 [key: string]: unknown;

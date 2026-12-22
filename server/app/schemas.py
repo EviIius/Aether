@@ -900,10 +900,13 @@ class ClosedEvent(BaseModel):
 
 
 class ToolEvent(BaseModel):
-    """What an agent answer does between its words: a tool, or a stretch of thinking."""
+    """What an agent answer does between its words: a tool, a stretch of thinking, or a daily
+    brief's material being in before the model writes it up."""
 
-    type: Literal["tool.started", "tool.finished", "thought.started", "thought.finished"]
-    data: dict[str, Any]  # {index, step, agent[, sources]}, or {index, thought}.
+    type: Literal[
+        "tool.started", "tool.finished", "thought.started", "thought.finished", "brief.gathered"
+    ]
+    data: dict[str, Any]  # {index, step, agent[, sources]}, {index, thought}, or {brief}.
 
 
 class SearchEvent(BaseModel):

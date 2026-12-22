@@ -4,7 +4,8 @@ import type { PhotoCommand } from "@/components/chat/PhotoEditingHost";
 import type { ImageIteration } from "@/components/chat/ImageActions";
 import { FoldersGroup } from "./FoldersGroup";
 import { RoutineOffer } from "@/components/chat/RoutineOffer";
-import { parseSchedule } from "@/lib/routines";
+import { askedForLater } from "@/lib/routines";
+import { openSchedule, useScheduling } from "@/stores/scheduling";
 import { WorkspaceContext } from "./WorkspaceNavigation";
 import type { FolderAction } from "./FolderDialog";
 import { lazy, Suspense } from "react";
@@ -81,10 +82,12 @@ import { useTranscripts } from "@/stores/transcripts";
 import { usePreferenceSync } from "@/hooks/usePreferenceSync";
 import { useAppEntrance } from "@/hooks/useAppEntrance";
 import { useLibraryIndex } from "@/hooks/useLibraryIndex";
+import type { Brief } from "@/lib/brief";
 import type { Scope } from "@/components/chat/LibraryControl";
 import { Loading } from "@/components/ui/loading";
 import { aetherApp } from "@/lib/desktop";
 const FolderDialog = lazy(() => import("./FolderDialog"));
+const ScheduleHost = lazy(() => import("@/components/schedule/ScheduleHost"));
 const LiveSettingsPane = lazy(() =>
   import("@/components/settings/LiveSettings").then((module) => ({
     default: module.LiveSettingsPane,
@@ -141,7 +144,7 @@ export function LiveAppShell() {
       });
   }, [routeState, pathname, routeSearch, routeHash, navigate]);
   const routeChatId = useMatch("/c/:chatId")?.params.chatId;
-  const workspace = pathname === "/images" || pathname === "/files";
+  const workspace = ["/images", "/files", "/scheduled"].includes(pathname);
   const lastChat = useRef<string | undefined>(routeChatId);
   if (!workspace) lastChat.current = routeChatId;
   // Keep the current chat state alive while a workspace child occupies the main pane.
@@ -244,6 +247,31 @@ export function LiveAppShell() {
     refetchInterval: () => (document.hidden ? false : 30000),
   });
   const waiting = inbox.data?.count ?? 0;
+  // Home waits a moment for it, so a brief doesn't push the greeting aside.
+  const brief = useQuery({
+    queryKey: ["brief"],
+    queryFn: () => api<Brief>("/brief"),
+    enabled: !!bootstrap.data,
+  });
+  // Opening its chat (from a notification, say) counts as reading it.
+  const edition = brief.data?.latest?.message;
+  const unreadBrief =
+    !!chatId &&
+    edition?.chat_id === chatId &&
+    edition.status === "complete" &&
+    !edition.brief?.seen_at;
+  useEffect(() => {
+    if (!unreadBrief) return;
+    void api("/brief/seen", {})
+      .then(() => query.invalidateQueries({ queryKey: ["brief"] }))
+      .catch(() => {});
+  }, [unreadBrief, query]);
+  const [patience, setPatience] = useState(true);
+  useEffect(() => {
+    if (!bootstrap.data) return;
+    const timer = setTimeout(() => setPatience(false), 600);
+    return () => clearTimeout(timer);
+  }, [bootstrap.data]);
   const badged = bootstrap.data?.settings["push.badge"] !== false;
   useEffect(() => {
     if (!inbox.data) return;
@@ -880,13 +908,16 @@ export function LiveAppShell() {
   const controlsStuck = useControlDrafts(
     (s) => !!s.drafts[controlDraftKey]?.stuck,
   );
-  // A new routine starts from the last thing asked in the open chat.
-  const routineUI = useRoutines(query, (chat) =>
+  // The schedule sheet's code comes when it's first opened, and stays for its way out.
+  const scheduling = useScheduling((state) => state.key > 0);
+  // A new scheduled task starts from the last thing asked in the open chat.
+  const routineUI = useRoutines((chat) =>
     chat.id === chatId
       ? ([...visible].reverse().find((m) => m.role === "user")?.content ?? "")
       : "",
   );
-  // "every weekday at 7, brief me…" in the last message: offer to make it a routine.
+  // "every weekday at 7, brief me…" or "remind me tomorrow…" in the last message: offer to
+  // put it on a schedule.
   const [dismissedOffers, setDismissedOffers] = useState<string[]>(() => {
     try {
       return JSON.parse(
@@ -970,7 +1001,7 @@ export function LiveAppShell() {
   const lastUser = [...visible].reverse().find((m) => m.role === "user");
   const parsedOffer =
     chatId && lastUser && !running && !routineUI.byChat.has(chatId)
-      ? parseSchedule(lastUser.content)
+      ? askedForLater(lastUser.content)
       : null;
   const routineOffer =
     parsedOffer && lastUser && !dismissedOffers.includes(lastUser.id)
@@ -1181,6 +1212,7 @@ export function LiveAppShell() {
               composer={composer}
               feed={<HomeFeed />}
               docked={phone}
+              settled={!patience || brief.isFetched}
             />
           ) : (
             <RoutineRuns.Provider value={routineUI.runIds}>
@@ -1279,11 +1311,15 @@ export function LiveAppShell() {
                     schedule={routineOffer.schedule}
                     prompt={routineOffer.prompt}
                     onSetUp={() => {
-                      routineUI.offer(
-                        detail.data!.chat,
-                        routineOffer.prompt,
-                        routineOffer.schedule,
-                      );
+                      openSchedule({
+                        kind: "task",
+                        chatId,
+                        prompt: routineOffer.prompt,
+                        when: routineOffer.schedule,
+                        web:
+                          !routineOffer.schedule.date &&
+                          !detail.data!.chat.library_enabled,
+                      });
                       dismissOffer(routineOffer.id);
                     }}
                     onDismiss={() => dismissOffer(routineOffer.id)}
@@ -1357,6 +1393,7 @@ export function LiveAppShell() {
             newChat: () => navigate("/"),
             images: () => navigate("/images"),
             files: () => navigate("/files"),
+            scheduled: () => navigate("/scheduled"),
             switchModel: () =>
               window.dispatchEvent(new Event("workbench:choose-model")),
             toggleSearch: () => {
@@ -1396,7 +1433,11 @@ export function LiveAppShell() {
             }
           }}
         />
-        {routineUI.dialog}
+        {scheduling && (
+          <Suspense fallback={null}>
+            <ScheduleHost />
+          </Suspense>
+        )}
       </div>
     </WorkspaceContext.Provider>
   );

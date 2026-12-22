@@ -267,6 +267,12 @@ export function stepCopy(step: AgentStep) {
       if (step.status !== "done")
         return `Couldn't get the weather for ${step.detail}${result}`;
       return `Checked the weather in ${step.detail}${result}`;
+    case "news":
+      if (step.status === "running")
+        return `Reading the news on ${step.detail}…`;
+      if (step.status !== "done")
+        return `Couldn't look up the news on ${step.detail}${result}`;
+      return `Read the news on ${step.detail}${result}`;
     case "memory":
       if (step.status === "running") return "Suggesting a memory…";
       if (step.status !== "done")
@@ -347,6 +353,8 @@ export function workSummary(items: WorkItem[]) {
   const reads = kind("read");
   const transcripts = tool("read_transcript");
   const others = kind("calculate") + kind("time");
+  const topics = kind("news");
+  add(topics, `read the news on ${topics} topic${topics === 1 ? "" : "s"}`);
   add(kind("search"), `searched the web${times(kind("search"))}`);
   add(reads, `read ${reads} page${reads === 1 ? "" : "s"}`);
   add(kind("library"), `searched your Library${times(kind("library"))}`);

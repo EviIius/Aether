@@ -875,7 +875,7 @@
 .empty-chat-stage .greeting {
   margin-bottom: 0;
 }
-.empty-chat-stage:has([data-slot="home-feed"]) > .hello {
+.empty-chat-stage:has(.home-feed:not(:empty)) > .hello {
   margin: max(20px, 9cqh) auto 28px;
 }
 

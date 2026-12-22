@@ -1,15 +1,16 @@
 import { CalendarClock, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { describeSchedule } from "@/lib/routines";
+import { describeSchedule, type When } from "@/lib/routines";
 
-/** Shown when the user's last message asked for a repeat ("every weekday at 7, …"). */
+/** Shown when the user's last message asked for something later: a repeat ("every weekday at
+ * 7, …") or a reminder ("remind me tomorrow at 9 to …"). */
 export function RoutineOffer({
   schedule,
   prompt,
   onSetUp,
   onDismiss,
 }: {
-  schedule: { days: number[]; time: string };
+  schedule: When;
   prompt: string;
   onSetUp: () => void;
   onDismiss: () => void;
@@ -18,19 +19,19 @@ export function RoutineOffer({
     <div
       data-slot="routine-offer"
       role="region"
-      aria-label="Make this a routine"
+      aria-label={`Schedule this: ${prompt}`}
       className="mx-auto mb-2 flex w-full max-w-[var(--thread-w)] flex-wrap items-center gap-2 rounded-lg border border-line bg-surface-2 px-3 py-2 text-sm"
     >
       <CalendarClock className="size-4 shrink-0 text-fg-2" aria-hidden />
       <p className="min-w-0 flex-1 basis-48">
-        Repeat this?{" "}
+        {schedule.date ? "Do this then?" : "Repeat this?"}{" "}
         <span className="text-fg-2">
-          {describeSchedule({ ...schedule, tz: "" })} · “{prompt}”
+          {describeSchedule(schedule)} · “{prompt}”
         </span>
       </p>
       <div className="ml-auto flex shrink-0 gap-1">
         <Button size="sm" className="min-h-9" onClick={onSetUp}>
-          Set up routine
+          Schedule it
         </Button>
         <Button
           size="sm"

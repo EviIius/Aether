@@ -10,10 +10,14 @@ export function EmptyState({
   composer,
   feed,
   docked = false,
+  settled = true,
 }: {
   composer: ReactNode;
   feed?: ReactNode;
   docked?: boolean;
+  /** Whether it's known if there's a brief to read. The greeting and the message box stand
+   * higher with one, and shouldn't move once they're there. */
+  settled?: boolean;
 }) {
   const hello = (
     <div className="hello">
@@ -22,7 +26,11 @@ export function EmptyState({
     </div>
   );
   return docked ? (
-    <section className="empty-chat" data-docked="">
+    <section
+      className="empty-chat"
+      data-docked=""
+      data-settling={!settled || undefined}
+    >
       <PaletteScene />
       <div className="empty-chat-stage">
         {hello}
@@ -31,7 +39,7 @@ export function EmptyState({
       <div className="composer-row">{composer}</div>
     </section>
   ) : (
-    <section className="empty-chat">
+    <section className="empty-chat" data-settling={!settled || undefined}>
       <PaletteScene />
       {hello}
       {composer}

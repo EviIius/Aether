@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { AlarmClock, Pin } from "lucide-react";
+import { CalendarClock, Pin } from "lucide-react";
 import { Link } from "react-router";
 import type { Chat } from "@/lib/api";
 function group(chat: Chat) {
@@ -86,10 +86,10 @@ export function ChatList({
                 />
               )}
               {routineChats.includes(chat.id) && (
-                <AlarmClock
+                <CalendarClock
                   className="size-3.5 shrink-0 text-fg-3"
                   role="img"
-                  aria-label="Routine"
+                  aria-label="Scheduled"
                 />
               )}
               {/* Under the Pinned heading, the heading says it. */}

@@ -222,7 +222,7 @@ export function NotificationsPane({
           onChange={onAnswersChange}
         />
         <SwitchRow
-          title={"A routine runs"}
+          title={"A scheduled task is done"}
           hint={
             "With the start of its answer, so a morning brief reads from the lock screen."
           }

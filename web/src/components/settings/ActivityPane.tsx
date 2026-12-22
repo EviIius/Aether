@@ -17,6 +17,7 @@ import {
   OctagonAlert,
   PanelsTopLeft,
   TextSearch,
+  Newspaper,
   Wrench,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -35,6 +36,7 @@ const ICONS: Record<string, typeof Globe> = {
   read_transcript: FileAudio,
   remember: Brain,
   weather: CloudSun,
+  news: Newspaper,
   form_fields: ClipboardPen,
   fill_form: ClipboardPen,
   open_page: PanelsTopLeft,
@@ -119,6 +121,10 @@ export function activityLine(item: ActivityItem) {
       return item.status === "done"
         ? `Checked the weather in ${item.summary}`
         : `Couldn't get the weather for ${item.summary}`;
+    case "news":
+      return item.status === "done"
+        ? `Read the news on ${item.summary}`
+        : `Couldn't look up the news on ${item.summary}`;
     case "remember":
       return item.status === "done"
         ? `Suggested remembering “${item.summary}”`

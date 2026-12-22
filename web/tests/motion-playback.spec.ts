@@ -110,6 +110,8 @@ async function syntheticChat(
       return respond({ ready: false, audio_extensions: [] });
     if (path === "/images/status") return respond({ available: false });
     if (path === "/inbox") return respond({ items: [], count: 0 });
+    if (path === "/brief")
+      return respond({ routine: null, place: "", topics: [], latest: null });
     if (
       [
         "/folders",

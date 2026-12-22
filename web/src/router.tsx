@@ -33,6 +33,14 @@ export const router = createBrowserRouter([
               return { Component: () => <FilesPage /> };
             },
           },
+          {
+            path: "/scheduled",
+            lazy: async () => {
+              const { ScheduledPage } =
+                await import("@/components/schedule/ScheduledPage");
+              return { Component: () => <ScheduledPage /> };
+            },
+          },
         ],
       },
       {

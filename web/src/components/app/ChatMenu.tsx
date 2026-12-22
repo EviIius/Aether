@@ -49,7 +49,7 @@ export function ChatMenu({
   ui: ReturnType<typeof useUI.getState>;
   mutate: (url: string, body: unknown, method?: string) => Promise<boolean>;
   setAction: Dispatch<SetStateAction<ChatAction | null>>;
-  /** Whether this chat is a routine, and how to make or edit one. */
+  /** Whether this chat runs on a schedule, and how to set or change one. */
   routine?: boolean;
   onRoutine?: () => void;
   /** Items to put above the chat's own. */
@@ -151,7 +151,7 @@ export function ChatMenu({
             }}
           >
             <CalendarClock />
-            {routine ? "Edit routine…" : "Repeat on a schedule…"}
+            {routine ? "Edit schedule…" : "Repeat on a schedule…"}
           </DropdownMenuItem>
         )}
         {(["md", "json"] as const).map((format) => (

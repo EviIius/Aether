@@ -11,6 +11,8 @@ import type {
 import { useRuns } from "@/stores/runs";
 import { cited } from "./citations";
 import type { QueryClient } from "@tanstack/react-query";
+import type { Brief } from "./brief";
+import type { Routine } from "./routines";
 const NO_STEPS: AgentInfo = {
   tools: [],
   steps: [],
@@ -93,6 +95,7 @@ export function attachRun(
     "tool.finished",
     "thought.started",
     "thought.finished",
+    "brief.gathered",
   ]) {
     source.addEventListener(type, (event) => {
       if (closed) return;
@@ -214,6 +217,15 @@ export function attachRun(
           });
         }
       }
+      if (type === "brief.gathered") {
+        // The weather and what each topic found, before the model writes it up.
+        const run = useRuns.getState().runs[id];
+        if (run)
+          useRuns.getState().patch(id, {
+            message: { ...run.message, brief: data.brief },
+            stage: "waiting",
+          });
+      }
       if (type.startsWith("library.")) {
         const run = useRuns.getState().runs[id];
         if (run) {
@@ -280,6 +292,24 @@ export function attachRun(
         void query.invalidateQueries({ queryKey: ["models"] });
         // An answer may have left something waiting for you (a memory, form values).
         void query.invalidateQueries({ queryKey: ["inbox"] });
+        if (message.brief)
+          // Home shows the finished brief in the same moment the run is let go.
+          query.setQueryData<Brief>(["brief"], (old) => {
+            const latest = old?.latest;
+            if (!latest || latest.message.id !== message.id) return old;
+            return {
+              ...old,
+              latest: { message, sources: sources ?? latest.sources },
+            };
+          });
+        if (
+          query
+            .getQueryData<Routine[]>(["routines"])
+            ?.some((task) => task.chat_id === chatId)
+        ) {
+          void query.invalidateQueries({ queryKey: ["routines"] });
+          void query.invalidateQueries({ queryKey: ["brief"] });
+        }
       }
       if (type === "chat.title")
         void query.invalidateQueries({ queryKey: ["chats"] });

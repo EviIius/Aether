@@ -503,3 +503,54 @@ describe("an answer in the order it came about", () => {
     expect(took(65_000)).toBe("1m 5s");
   });
 });
+
+describe("the daily brief's steps", () => {
+  const news = (detail: string, more = {}) =>
+    step({
+      tool: "news",
+      kind: "news",
+      label: "Read the news",
+      detail,
+      result: "3 stories",
+      ...more,
+    });
+
+  it("say which topic, and count the topics in the summary", () => {
+    expect(stepCopy(news("Small AI models"))).toBe(
+      "Read the news on Small AI models · 3 stories",
+    );
+    expect(
+      stepCopy(news("Small AI models", { status: "running", result: "" })),
+    ).toBe("Reading the news on Small AI models…");
+    expect(
+      stepCopy(
+        news("Rooftop gardens", {
+          status: "failed",
+          result: "Search didn't answer",
+        }),
+      ),
+    ).toBe(
+      "Couldn't look up the news on Rooftop gardens · Search didn't answer",
+    );
+    expect(
+      summary(
+        step({ tool: "weather", kind: "weather", detail: "Denver" }),
+        news("Small AI models"),
+        news("Data rules for banks"),
+      ),
+    ).toBe("Read the news on 2 topics");
+    expect(summary(news("Small AI models"))).toBe(
+      "Read the news on Small AI models",
+    );
+    expect(
+      activityLine({
+        id: "1",
+        created_at: "2026-12-22T14:00:00+00:00",
+        tool: "news",
+        tier: "read",
+        summary: "Small AI models",
+        status: "done",
+      }),
+    ).toBe("Read the news on Small AI models");
+  });
+});
