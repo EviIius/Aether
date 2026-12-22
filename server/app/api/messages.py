@@ -1,5 +1,6 @@
 import asyncio
 import json
+from typing import cast
 
 from fastapi import APIRouter, Request, Response
 
@@ -8,7 +9,14 @@ from ..db.connections import now, uid
 from ..errors import AppError
 from ..office import export
 from ..runs.context import assemble
-from ..schemas import BriefInfo, BriefTopic, Regenerate, RunResponse
+from ..schemas import (
+    BriefInfo,
+    BriefTopic,
+    MessageTool,
+    Regenerate,
+    ResearchInfo,
+    RunResponse,
+)
 
 router = APIRouter(prefix="/api/messages")
 
@@ -47,6 +55,10 @@ async def start_regeneration(identifier: str, body: Regenerate, request: Request
             topics=[BriefTopic(topic=topic.topic) for topic in old.brief.topics],
         )
         history = [m for m in history if m.id == old.parent_id]
+    values = await settings.get(store)
+    # The same tool again; research starts over with a new plan.
+    asked = await store.one("SELECT tool FROM messages WHERE id=?", (old.parent_id,))
+    research = ResearchInfo(depth=old.research.depth) if old.research else None
     assembled = await assemble(
         store,
         request.app.state.config.data_dir,
@@ -55,15 +67,17 @@ async def start_regeneration(identifier: str, body: Regenerate, request: Request
         old.parent_id,
         model,
         params,
-        await settings.get(store),
+        values,
     )
+    if research:
+        await request.app.state.research.refuse(chat.id, assembled, values)
     new_id, date = uid(), now()
     await store.batch(
         [
             (
                 "INSERT INTO messages(id,chat_id,parent_id,role,status,connection_id,mode"
-                "l_id,params_json,brief_json,created_at,updated_at) VALUES (?,?,?,'assist"
-                "ant','streaming',?,?,?,?,?,?)",
+                "l_id,params_json,brief_json,research_json,created_at,updated_at) VALUES "
+                "(?,?,?,'assistant','streaming',?,?,?,?,?,?,?)",
                 (
                     new_id,
                     old.chat_id,
@@ -72,6 +86,7 @@ async def start_regeneration(identifier: str, body: Regenerate, request: Request
                     model.model_id,
                     json.dumps(params),
                     brief.model_dump_json() if brief else None,
+                    research.model_dump_json() if research else None,
                     date,
                     date,
                 ),
@@ -84,7 +99,14 @@ async def start_regeneration(identifier: str, body: Regenerate, request: Request
         ]
     )
     assistant = await messages.message(store, new_id)
-    run = request.app.state.runs.start(assistant, model, assembled, params, body.force_web)
+    run = request.app.state.runs.start(
+        assistant,
+        model,
+        assembled,
+        params,
+        body.force_web,
+        cast(MessageTool | None, asked["tool"] if asked else None),
+    )
     return RunResponse(run_id=run.id, assistant_message=assistant)
 
 

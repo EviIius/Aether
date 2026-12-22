@@ -524,7 +524,7 @@
   width: 16px;
   height: 16px;
 }
-.composer-tool-chip > button {
+.composer-tool-chip > :is(button, .chip-name) {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1337,4 +1337,100 @@
 }
 .model-sheet .model-thinking {
   margin: 6px 16px 18px;
+}
+
+/* ---------- @: tools and files by name ---------- */
+
+.tool-menu {
+  position: absolute;
+  right: -1px;
+  bottom: calc(100% + 8px);
+  left: -1px;
+  z-index: 30;
+  overflow: hidden;
+  border-radius: 20px;
+  background: var(--popover);
+  box-shadow: var(--elev-pop), var(--edge);
+  transform-origin: 24px 100%;
+}
+.tool-scroll {
+  max-height: min(var(--room, 320px), 392px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+}
+.tool-scroll > [role="group"] + [role="group"] {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.tool-scroll p {
+  padding: 4px 10px 4px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--text-3);
+}
+.tool-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 38px;
+  padding: 6px 10px;
+  border-radius: 14px;
+  cursor: default;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.tool-option > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--text-2);
+}
+.tool-words {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+.tool-words > b {
+  flex: 0 1 auto;
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 450;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tool-words > small {
+  flex: 1 1 0;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-3);
+}
+.tool-option[aria-selected="true"] {
+  background: var(--hover-fill);
+}
+.tool-option[aria-selected="true"] small {
+  color: var(--text-2);
+}
+.tool-option[aria-disabled] > svg {
+  opacity: 0.45;
+}
+.tool-option[aria-disabled] b {
+  color: var(--text-3);
+}
+@media (pointer: coarse) {
+  .tool-option {
+    min-height: 46px;
+  }
+  .tool-words > b {
+    font-size: 16px;
+    line-height: 22px;
+  }
 }

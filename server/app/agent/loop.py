@@ -118,6 +118,19 @@ USER_LINKS = re.compile(r"https?://[^\s<>\"'`]+")
 FILE_BLOCKS = re.compile(r"<(file|transcript|image_text)\b[^>]*>.*?</\1>\n?", re.S | re.I)
 
 
+def links(text: str) -> list[str]:
+    """The web addresses in a text the user typed, each once."""
+    found: dict[str, None] = {}
+    for link in USER_LINKS.findall(text):
+        try:
+            url = canonical(link.rstrip(".,;:)]}"))
+        except (ValueError, UnicodeError):
+            continue
+        if url:
+            found[url] = None
+    return list(found)
+
+
 class Agent:
     def __init__(
         self, manager: RunManager, fixtures: Fixtures, budgets: Budgets | None = None
@@ -165,12 +178,12 @@ class Agent:
         )
         return row is not None
 
-    async def read_transcripts_before(self, run: Run) -> bool:
+    async def read_transcripts_before(self, chat_id: str, message_id: str = "") -> bool:
         """Whether an earlier answer in this chat read a transcript: its words may be in the
         history now, so the web stays closed for the rest of the chat."""
         rows = await self.store.rows(
             "SELECT agent_json FROM messages WHERE chat_id=? AND id<>? AND agent_json LIKE ?",
-            (run.message.chat_id, run.message.id, "%transcript%"),
+            (chat_id, message_id, "%transcript%"),
         )
         for row in rows:
             steps = json.loads(row["agent_json"] or "{}").get("steps") or []
@@ -252,7 +265,9 @@ class Agent:
         force_web: bool = False,
     ) -> None:
         state = AgentRun(self, run, request, context, names, values, step, slot)
-        state.transcript_read = await self.read_transcripts_before(run)
+        state.transcript_read = await self.read_transcripts_before(
+            run.message.chat_id, run.message.id
+        )
         await state.loop(force_web)
 
     async def finalize(self, run: Run) -> None:
@@ -351,15 +366,8 @@ class AgentRun:
         self.found: set[str] = set()
         # Only the user's own words authorize links, never files, tool results or answers.
         for message in request.messages:
-            if message.role != "user":
-                continue
-            for link in USER_LINKS.findall(FILE_BLOCKS.sub("", message.content)):
-                try:
-                    url = canonical(link.rstrip(".,;:)]}"))
-                except (ValueError, UnicodeError):
-                    continue
-                if url:
-                    self.allowed.add(url)
+            if message.role == "user":
+                self.allowed.update(links(FILE_BLOCKS.sub("", message.content)))
 
     # Sources -------------------------------------------------------------------------
 
@@ -499,6 +507,8 @@ class AgentRun:
         loop.messages[0].content += "\n\n" + prompt.build(self.names)
         if force_web:
             loop.messages[0].content += "\n" + prompt.SEARCH_FIRST
+        if self.run.tool == "recordings":
+            loop.messages[0].content += "\n" + prompt.RECORDINGS_FIRST
         window = self.request.context_length or 8192
         closing = False
         try:
@@ -622,10 +632,9 @@ class AgentRun:
             offset=len(self.run.message.content),
         )
         self.info.steps.append(step)
+        index = len(self.info.steps) - 1  # Before anything else can add one.
         await messages.save(self.store, self.run.message)
-        await self.run.emit(
-            "tool.started", {"index": len(self.info.steps) - 1, "step": step.model_dump()}
-        )
+        await self.run.emit("tool.started", {"index": index, "step": step.model_dump()})
         return step
 
     async def end(
@@ -648,7 +657,8 @@ class AgentRun:
             web.source_count = len(self.by_url)
             self.run.message.web = web
         await messages.save(self.store, self.run.message)
-        data: dict[str, Any] = {"index": self.info.steps.index(step), "step": step.model_dump()}
+        index = next(i for i, other in enumerate(self.info.steps) if other is step)
+        data: dict[str, Any] = {"index": index, "step": step.model_dump()}
         if self.sources_changed:
             data["sources"] = [self.by_number[n].model_dump() for n in sorted(self.by_number)]
             self.sources_changed = False

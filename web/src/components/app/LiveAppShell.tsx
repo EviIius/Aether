@@ -741,7 +741,8 @@ export function LiveAppShell() {
         disabled={!current || busy || chatImages.busy || !!loadingModel}
         running={running}
         onStop={stop}
-        onSend={(text) => onSend(text)}
+        tools
+        onSend={(text, tool) => onSend(text, undefined, tool)}
         error={chatImages.error || sendError}
         files={effectiveFiles}
         attachmentLocal={attachmentLocal}
@@ -1242,6 +1243,18 @@ export function LiveAppShell() {
                       toast.error("Couldn’t skip ahead. Try again."),
                     );
                 }}
+                onPlan={async (change) => {
+                  if (!runEntry) return false;
+                  try {
+                    await api(`/runs/${runEntry[0]}/plan`, change);
+                    return true;
+                  } catch (e) {
+                    toast.error(failureCopy(e), {
+                      description: failureDetail(e),
+                    });
+                    return false;
+                  }
+                }}
                 attachmentLocal={attachmentLocal}
                 onImageIteration={iterateImage}
                 onImageAction={(message, action) =>
@@ -1281,7 +1294,9 @@ export function LiveAppShell() {
                   effectiveFiles.length > 0 ||
                   uploads.length > 0
                 }
-                onEdit={(m, text) => onSend(text, m.parent_id ?? null)}
+                onEdit={(m, text) =>
+                  onSend(text, m.parent_id ?? null, m.tool ?? undefined)
+                }
                 onBranch={(id) =>
                   void mutate(
                     "/chats/" + chatId,

@@ -6,7 +6,7 @@ from fastapi import APIRouter, Request
 from sse_starlette import EventSourceResponse
 
 from ..errors import AppError
-from ..schemas import ActiveRun, RunEvent
+from ..schemas import ActiveRun, ResearchPlan, RunEvent
 
 router = APIRouter(prefix="/api")
 
@@ -49,6 +49,13 @@ async def cancel(identifier: str, request: Request) -> dict[str, bool]:
 async def answer_now(identifier: str, request: Request) -> dict[str, bool]:
     """Stop using tools and write the answer from what the agent has so far."""
     await request.app.state.runs.answer_now(identifier)
+    return {"ok": True}
+
+
+@router.post("/runs/{identifier}/plan", status_code=202)
+async def plan(identifier: str, body: ResearchPlan, request: Request) -> dict[str, bool]:
+    """Change a research plan before it starts, hold it while it's changed, or start it now."""
+    request.app.state.runs.change_plan(identifier, body)
     return {"ok": True}
 
 

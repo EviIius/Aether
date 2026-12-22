@@ -59,6 +59,11 @@ async def lifespan(server: FastAPI) -> AsyncIterator[None]:
         server.state.briefs.find = invented_news.find
         server.state.briefs.look = invented_news.weather()
         server.state.briefs.open = invented_news.open_page
+        # And deep research invented pages.
+        from tests import invented_pages
+
+        server.state.research.find = invented_pages.find
+        server.state.research.open = invented_pages.open_page
         yield
     finally:
         await server.state.fake_lifecycle.__aexit__(None, None, None)
@@ -78,6 +83,15 @@ async def release_fake_image() -> dict[str, bool]:
 async def pause_fake_image() -> dict[str, bool]:
     app.state.images.engine.release.clear()
     return {"paused": True}
+
+
+@app.post("/tests/research/pace")
+async def pace_research(seconds: float) -> dict[str, float]:
+    """How long each search and page of a research run takes, to see its steps."""
+    from tests import invented_pages
+
+    invented_pages.pause = seconds
+    return {"seconds": seconds}
 
 
 @app.post("/tests/long-chat/{chat_id}")

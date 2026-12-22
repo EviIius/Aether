@@ -1,9 +1,12 @@
 import { Globe, GlobeX, X } from "lucide-react";
 import { LibraryControl } from "./LibraryControl";
 import type { LibraryTools } from "./AddMenu";
-/** Chips for what this chat does differently: search, the Library. Thinking shows beside
- * the model's name instead. */
+import { TOOLS, type MessageTool } from "@/lib/tools";
+/** Chips for what this chat does differently: search, the Library; and first, what the
+ * next message alone is sent with. Thinking shows beside the model's name instead. */
 export function ToolChips({
+  tool,
+  onToolRemove,
   web,
   library,
   webDefault = false,
@@ -12,6 +15,8 @@ export function ToolChips({
   openTools,
   focusTools,
 }: {
+  tool?: MessageTool;
+  onToolRemove?: () => void;
   web: boolean;
   library?: LibraryTools;
   /** Settings › Web search › "Search on for new chats". Chips show where a chat
@@ -46,13 +51,35 @@ export function ToolChips({
       </button>
     </span>
   );
-  const webOff = !web && webDefault && !webBlocked && !!onWebChange;
-  if (!(web && !webDefault) && !webOff && !library?.enabled) return null;
+  // Research and search look on the web whatever the chat's switch says.
+  const looks = tool === "research" || tool === "search";
+  const webOff = !web && webDefault && !webBlocked && !!onWebChange && !looks;
+  const webOn = web && !webDefault && !looks;
+  if (!tool && !webOn && !webOff && !library?.enabled) return null;
+  const Icon = tool && TOOLS[tool].icon;
   return (
     <div className="composer-active-tools">
-      {web &&
-        !webDefault &&
-        chip("Search", "Search", <Globe />, () => onWebChange?.(false))}
+      {tool && Icon && (
+        <span
+          className="composer-tool-chip"
+          key={tool}
+          data-slot="message-tool"
+          data-tool={tool}
+        >
+          <span className="chip-name">
+            <Icon aria-hidden />
+            <span className="chip-label">{TOOLS[tool].label}</span>
+          </span>
+          <button
+            type="button"
+            aria-label={`Remove ${TOOLS[tool].label}`}
+            onClick={onToolRemove}
+          >
+            <X />
+          </button>
+        </span>
+      )}
+      {webOn && chip("Search", "Search", <Globe />, () => onWebChange?.(false))}
       {webOff &&
         chip(
           "Web",
@@ -61,7 +88,7 @@ export function ToolChips({
           () => onWebChange?.(true),
           "Turn web search back on",
         )}
-      {library?.enabled && (
+      {library?.enabled && !looks && (
         <LibraryControl {...library} compact onDisabled={focusTools} />
       )}
     </div>

@@ -8,6 +8,7 @@ import {
   Mic,
   Paperclip,
   Plus,
+  Telescope,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -33,6 +34,7 @@ import type { LibraryControl } from "./LibraryControl";
 export type LibraryTools = React.ComponentProps<typeof LibraryControl>;
 
 const LABEL = "Add files and tools";
+const RESEARCH_NOTE = "A report from many pages";
 
 /** One + for everything that goes with a message: files, where answers come from, and
  * what to make. A sheet on a phone, a menu on a computer. */
@@ -56,6 +58,7 @@ export function AddMenu({
   photoAvailable = false,
   onRecord,
   recording = false,
+  onResearch,
 }: {
   open: boolean;
   onOpenChange: (value: boolean) => void;
@@ -80,10 +83,13 @@ export function AddMenu({
   /** Record a meeting from this device's microphone (when it can, and the Mac transcribes). */
   onRecord?: () => void;
   recording?: boolean;
+  /** Make this one message deep research. */
+  onResearch?: () => void;
 }) {
   const phone = useMediaQuery("(max-width: 639px)");
   const files = !!onFiles && accept !== undefined;
-  const nothing = !files && !onWebChange && !library && !images && !onRecord;
+  const nothing =
+    !files && !onWebChange && !library && !images && !onRecord && !onResearch;
   const button = (
     <Button
       ref={buttonRef}
@@ -167,8 +173,18 @@ export function AddMenu({
               />
             </DropdownMenuCheckboxItem>
           )}
-          {(onRecord || images) && (files || onWebChange || library) && (
-            <DropdownMenuSeparator />
+          {(onResearch || onRecord || images) &&
+            (files || onWebChange || library) && <DropdownMenuSeparator />}
+          {onResearch && (
+            <DropdownMenuItem
+              disabled={webBlocked}
+              onSelect={onResearch}
+              aria-label="Deep research"
+              aria-description={webNote ?? RESEARCH_NOTE}
+            >
+              <Telescope />
+              <Words title="Deep research" note={webNote ?? RESEARCH_NOTE} />
+            </DropdownMenuItem>
           )}
           {onRecord && (
             <DropdownMenuItem
@@ -284,8 +300,20 @@ export function AddMenu({
                 )}
               </div>
             )}
-            {(onRecord || images) && (
+            {(onResearch || onRecord || images) && (
               <div className="inset-group" role="group" aria-label="Make">
+                {onResearch && (
+                  <ActionRow
+                    icon={Telescope}
+                    title="Deep research"
+                    note={webNote ?? RESEARCH_NOTE}
+                    disabled={webBlocked}
+                    onSelect={() => {
+                      close();
+                      onResearch();
+                    }}
+                  />
+                )}
                 {onRecord && (
                   <ActionRow
                     icon={Mic}

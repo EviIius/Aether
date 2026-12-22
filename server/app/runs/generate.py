@@ -27,7 +27,7 @@ from ..providers.base import (
     ToolCall,
     Usage,
 )
-from ..schemas import AgentThought, ErrorDetail, ModelInfo, Stats, WebInfo
+from ..schemas import AgentThought, Chat, ErrorDetail, ModelInfo, Stats, WebInfo
 from .context import Context, learned
 
 if TYPE_CHECKING:
@@ -50,6 +50,8 @@ async def names_and_terms(manager: RunManager, connection_id: str, source: str) 
     return "\n\n" + found if found else ""
 
 
+# A file picked by name comes whatever the words ask for.
+NAMED_FILES: dict[str, list[intent.Kind]] = {"word": ["docx"], "excel": ["xlsx"]}
 OWNER_CHECK_SECONDS = 300  # At low thinking the check takes about a minute.
 OWNER_CHECK_REASONING = "low"
 FIGURE_BUDGET_WORDS = 1500  # About ten minutes of speech.
@@ -131,6 +133,15 @@ async def finish_notes(
         for thought in run.message.agent.thoughts:
             thought.offset = 0
     run.message.content = draft
+
+
+def where_named(chat: Chat, tool: str | None) -> Chat:
+    """The chat's own switches, or for one answer the place its message named."""
+    if tool == "library":
+        return chat.model_copy(update={"library_enabled": True, "web_enabled": False})
+    if tool in ("search", "recordings"):
+        return chat.model_copy(update={"library_enabled": False})
+    return chat
 
 
 async def generate(
@@ -290,8 +301,16 @@ async def generate(
                 },
             )
             adapter = await manager.registry.adapter(conn)
-            if run.message.brief and manager.brief:
-                await manager.brief(
+            # Answers the host runs in stages of its own: the daily brief, deep research.
+            staged = (
+                manager.brief
+                if run.message.brief
+                else manager.research
+                if run.message.research
+                else None
+            )
+            if staged:
+                await staged(
                     run,
                     model,
                     context,
@@ -306,6 +325,7 @@ async def generate(
                 "SELECT content FROM messages WHERE id=?", (run.message.parent_id,)
             )
             files = intent.wanted(str(asked["content"])) if asked else []
+            files = NAMED_FILES.get(run.tool or "", files)
             if files and run.message.kind == "text" and context.messages[0].role == "system":
                 run.message.files = files
                 context.messages[0].content += intent.prompt(files)
@@ -341,7 +361,8 @@ async def generate(
                 model.context_length,
                 params.get("reasoning"),
             )
-            chat = await chats.chat(manager.store, run.message.chat_id)
+            chat = where_named(await chats.chat(manager.store, run.message.chat_id), run.tool)
+            force_web = force_web or run.tool == "search"
             tools = (
                 manager.agent.offer(
                     model,

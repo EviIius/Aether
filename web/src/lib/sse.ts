@@ -97,6 +97,7 @@ export function attachRun(
     "thought.started",
     "thought.finished",
     "brief.gathered",
+    "research.updated",
   ]) {
     source.addEventListener(type, (event) => {
       if (closed) return;
@@ -232,6 +233,14 @@ export function attachRun(
             stage: "waiting",
           });
       }
+      if (type === "research.updated") {
+        const run = useRuns.getState().runs[id];
+        if (run)
+          useRuns.getState().patch(id, {
+            message: { ...run.message, research: data.research },
+            stage: "waiting",
+          });
+      }
       if (type.startsWith("library.")) {
         const run = useRuns.getState().runs[id];
         if (run) {
@@ -317,8 +326,15 @@ export function attachRun(
           void query.invalidateQueries({ queryKey: ["brief"] });
         }
       }
-      if (type === "chat.title")
+      if (type === "chat.title") {
         void query.invalidateQueries({ queryKey: ["chats"] });
+        // Research is named after its plan, long before the answer is done.
+        query.setQueryData<Detail>(["chat", chatId], (detail) =>
+          detail
+            ? { ...detail, chat: { ...detail.chat, title: data.title } }
+            : detail,
+        );
+      }
       if (type === "run.closed") {
         closed = true;
         rememberFinished(id);

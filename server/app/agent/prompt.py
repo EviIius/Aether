@@ -79,5 +79,9 @@ def build(names: list[str]) -> str:
 
 
 SEARCH_FIRST = "The user asked you to search the web for this request before answering."
+RECORDINGS_FIRST = (
+    "The user asked you to look in their recordings for this request: use search_transcripts or "
+    "list_recordings before answering, and say so if they have nothing on it."
+)
 
 FINAL = "No tool calls remain. Write the final answer now from the results above."

@@ -821,3 +821,401 @@ button.work-toggle::after {
     display: none;
   }
 }
+
+/* ---------- Deep research ---------- */
+
+/* A card while it plans and looks; one line over the report after that. */
+.research {
+  position: relative;
+  min-width: 0;
+  font-family: var(--font-ui);
+}
+.research[data-card] {
+  overflow: clip;
+  border-radius: 20px;
+  background: var(--group-bg);
+  box-shadow: 0 0 0 1px var(--line);
+}
+[data-theme="dark"] .research[data-card] {
+  box-shadow: none;
+}
+.research-head {
+  display: flex;
+  align-items: flex-start;
+  padding: 16px 16px 6px 18px;
+}
+.research-head > .work-mark {
+  height: 24px;
+}
+.research-head > div {
+  min-width: 0;
+}
+.research-head h3 {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.research-now {
+  display: flex;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-3);
+}
+.research-list {
+  margin: 0;
+  padding: 6px 0;
+  list-style: none;
+}
+.research-row {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  padding: 7px 18px;
+}
+.research-row > div {
+  flex: 1;
+  min-width: 0;
+}
+.research-question {
+  font-size: 15px;
+  line-height: 21px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.research-row[data-state="waiting"] .research-question,
+.research-row[data-state="skipped"] .research-question {
+  color: var(--text-2);
+}
+.research-found {
+  padding: 2px 0 2px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-3);
+  overflow-wrap: anywhere;
+}
+.research-found > .source-icons {
+  position: relative;
+  top: -1px;
+  margin-right: 7px;
+  vertical-align: middle;
+}
+/* Beside the words while they're cut to two lines: Safari counts what's in the icons as
+   lines too, and would put its "…" after a sentence that fits. */
+.research-list[data-cut] .research-found {
+  display: flex;
+  gap: 7px;
+}
+.research-list[data-cut] .research-found > .source-icons {
+  top: 1px;
+  flex: none;
+  margin: 0;
+}
+.research-list[data-cut] .research-found > span:last-child {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.research-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 21px;
+  color: var(--text-3);
+}
+.research-mark > svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.research-ring {
+  opacity: 0.34;
+}
+.research-mark[data-state="done"] {
+  color: var(--brand);
+}
+.research-mark[data-state="done"] > svg {
+  stroke-width: 1.9;
+}
+.research-mark[data-state="done"] .research-ring {
+  opacity: 0;
+}
+.research-arc {
+  stroke: var(--brand);
+  stroke-dasharray: 26 74;
+  transform-origin: 9px 9px;
+}
+.research-tick {
+  stroke-dasharray: 20;
+}
+.research-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 12px;
+  min-height: 44px;
+  padding: 2px 14px 14px 18px;
+}
+.research-count {
+  font-size: 13px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+}
+/* How far it is, along the card's lower edge. */
+.research-bar {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  background: var(--brand);
+  opacity: 0.8;
+  transform-origin: 0 50%;
+}
+
+/* The plan: each question can be changed where it stands. */
+.research-number {
+  flex: none;
+  width: 18px;
+  font-size: 14px;
+  line-height: 21px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+}
+.research-plan .research-row {
+  padding-right: 10px;
+}
+.research-plan .research-row::before {
+  content: "";
+  position: absolute;
+  inset: 1px 8px;
+  z-index: 0;
+  border-radius: 10px;
+}
+.research-plan .research-row:focus-within::before {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+.research-plan .research-row > * {
+  position: relative;
+}
+.research-plan textarea {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  resize: none;
+}
+.research-plan textarea::placeholder {
+  color: var(--text-3);
+}
+.research-remove {
+  display: grid;
+  flex: none;
+  place-items: center;
+  align-self: flex-start;
+  width: 28px;
+  height: 21px;
+  color: var(--text-3);
+}
+.research-remove::after {
+  content: "";
+  position: absolute;
+  inset: -9px -6px;
+}
+.research-remove > svg {
+  width: 15px;
+  height: 15px;
+}
+.research-add {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 34px;
+  margin: -4px 0 6px;
+  padding: 0 18px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-2);
+}
+.research-add::after {
+  content: "";
+  position: absolute;
+  inset: -4px 8px;
+}
+.research-add > svg {
+  width: 18px;
+  height: 16px;
+}
+.research-plan .research-foot {
+  flex-wrap: wrap;
+  margin: 0 18px;
+  padding: 12px 0 16px;
+  border-top: 1px solid var(--line);
+}
+.research-depth {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.research-depth > span:last-child {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--text-3);
+}
+.research-keys {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+.research-keys > [data-slot="button"] {
+  height: 36px;
+  min-height: 0;
+  padding: 0 16px;
+  border-radius: 999px;
+}
+/* The wait, as light that fills the button. */
+.research-start.research-start {
+  position: relative;
+  min-width: 84px;
+  overflow: clip;
+}
+.research-start > i {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--on-brand-fill) 24%, transparent);
+  transform-origin: 0 50%;
+}
+.research-start > span {
+  position: relative;
+}
+@media (hover: hover) {
+  .research-remove:hover,
+  .research-add:hover {
+    color: var(--text);
+  }
+  .research-contents:hover {
+    color: var(--text);
+    background: color-mix(in srgb, var(--text) 10%, transparent);
+  }
+}
+/* A mouse finds the cross on the row it's on. */
+@media (hover: hover) and (pointer: fine) {
+  .research-remove {
+    opacity: 0;
+  }
+  .research-row:hover .research-remove,
+  .research-row:focus-within .research-remove,
+  .research-remove:focus-visible {
+    opacity: 1;
+  }
+}
+.research-details {
+  margin: 2px 0 6px;
+}
+.research-details .research-list,
+.work-sheet-body .research-list {
+  padding: 4px 0;
+}
+.research-details .research-row,
+.work-sheet-body .research-row {
+  padding-right: 0;
+  padding-left: 0;
+}
+.research-details .research-found,
+.work-sheet-body .research-found {
+  color: var(--text-2);
+}
+.research-checked {
+  padding: 8px 0 4px 30px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--text-3);
+}
+.research-contents {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px 0 10px;
+  border-radius: 999px;
+  background: var(--hover-fill);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+.research-contents::after {
+  content: "";
+  position: absolute;
+  inset: -8px 0;
+}
+.research-contents > svg {
+  width: 14px;
+  height: 14px;
+}
+.research-contents-menu {
+  width: min(320px, calc(100vw - 32px));
+}
+.research-contents-menu [role="menuitem"] {
+  min-height: 38px;
+  line-height: 19px;
+}
+.research-proving {
+  gap: 0;
+  margin-top: 2px;
+  font-family: var(--font-ui);
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--text-3);
+}
+@media (max-width: 639px) {
+  /* 16 px keeps an iPhone from zooming in on the field. */
+  .research-plan textarea {
+    font-size: 16px;
+    line-height: 22px;
+  }
+  .research-plan .research-foot {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .research-depth {
+    justify-content: space-between;
+  }
+  .research-depth > .segmented {
+    width: 100%;
+  }
+  .research-keys {
+    width: 100%;
+  }
+  .research-keys > [data-slot="button"] {
+    flex: 1;
+    height: 44px;
+  }
+  .research-contents-menu [role="menuitem"] {
+    min-height: 44px;
+  }
+}
+/* By the thumb. With a mouse it stays beside the line: the prompt's own actions hang over
+   that end. */
+@media (max-width: 639px) and (hover: none) {
+  .research-contents {
+    margin-left: auto;
+  }
+}

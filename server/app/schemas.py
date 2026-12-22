@@ -1,6 +1,13 @@
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, RootModel, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    RootModel,
+    field_validator,
+    model_validator,
+)
 
 from .config import VERSION
 
@@ -674,6 +681,40 @@ class AgentInfo(BaseModel):
     loop_ms: float = 0
 
 
+ResearchDepth = Literal["quick", "standard", "thorough"]
+# What a message was sent with: picked by name in the message box, for that message alone.
+MessageTool = Literal["research", "search", "library", "recordings", "word", "excel"]
+
+
+class ResearchQuestion(BaseModel):
+    """One thing a research run looks into."""
+
+    text: str
+    state: Literal["waiting", "searching", "reading", "noting", "done", "skipped"] = "waiting"
+    finding: str = ""  # The main thing learned, in a sentence.
+    pages: int = 0
+    sources: list[int] = Field(default_factory=list)
+    added: bool = False  # Not in the plan: the notes showed it was missing.
+
+
+class ResearchInfo(BaseModel):
+    """Where a deep research answer stands, kept with it."""
+
+    title: str = ""
+    depth: ResearchDepth = "standard"
+    state: Literal["planning", "planned", "looking", "checking", "writing", "proving", "done"] = (
+        "planning"
+    )
+    starts_at: str | None = None  # When the plan starts by itself; none while it's changed.
+    started_at: str | None = None
+    finished_at: str | None = None
+    questions: list[ResearchQuestion] = Field(default_factory=list)
+    searches: int = 0
+    pages: int = 0
+    checked: int = 0  # Sentences checked against their sources, and how many were corrected.
+    corrected: int = 0
+
+
 class RecordingRef(BaseModel):
     """A recording a message carries by reference (meeting notes)."""
 
@@ -780,6 +821,8 @@ class Message(BaseModel):
     transcript_of: str | None = None
     recording: RecordingRef | None = None
     brief: BriefInfo | None = None  # Set on a daily brief.
+    research: ResearchInfo | None = None  # Set on a deep research answer.
+    tool: MessageTool | None = None  # On the user's message: what it was sent with.
 
 
 class ChatDetail(BaseModel):
@@ -797,6 +840,28 @@ class Send(Input):
     transcript_of: str | None = Field(default=None, max_length=64)
     web: bool | None = None
     library: bool | None = None
+    tool: MessageTool | None = None
+    depth: ResearchDepth = "standard"  # Of deep research.
+
+
+class ResearchPlan(Input):
+    """Changes to a research plan before it starts: hold it, change it, or start it now."""
+
+    questions: list[str] | None = Field(default=None, min_length=1, max_length=10)
+    depth: ResearchDepth | None = None
+    hold: bool = False
+    start: bool = False
+
+    @field_validator("questions")
+    @classmethod
+    def worded(cls, questions: list[str] | None) -> list[str] | None:
+        if questions is None:
+            return None
+        found = [" ".join(q.split())[:300] for q in questions]
+        found = [q for q in dict.fromkeys(found) if q]
+        if not found:
+            raise ValueError("Write at least one question.")
+        return found
 
 
 class Regenerate(Input):
@@ -902,13 +967,19 @@ class ClosedEvent(BaseModel):
 
 
 class ToolEvent(BaseModel):
-    """What an agent answer does between its words: a tool, a stretch of thinking, or a daily
-    brief's material being in before the model writes it up."""
+    """What an agent answer does between its words: a tool, a stretch of thinking, a daily
+    brief's material being in before the model writes it up, or research moving on."""
 
     type: Literal[
-        "tool.started", "tool.finished", "thought.started", "thought.finished", "brief.gathered"
+        "tool.started",
+        "tool.finished",
+        "thought.started",
+        "thought.finished",
+        "brief.gathered",
+        "research.updated",
     ]
-    data: dict[str, Any]  # {index, step, agent[, sources]}, {index, thought}, or {brief}.
+    # {index, step, agent[, sources]}, {index, thought}, {brief} or {research}.
+    data: dict[str, Any]
 
 
 class SearchEvent(BaseModel):

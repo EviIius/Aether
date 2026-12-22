@@ -60,6 +60,7 @@ from .library.sites import Sites
 from .notes import MeetingNotes
 from .providers.registry import Registry
 from .push import Push
+from .research.service import Research
 from .routines import Routines
 from .runs.manager import RunManager
 from .search.pipeline import Pipeline
@@ -138,6 +139,8 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
             await app.state.backups.start()
             app.state.briefs = Briefs(app)
             app.state.runs.brief = app.state.briefs
+            app.state.research = Research(app)
+            app.state.runs.research = app.state.research
             app.state.routines = Routines(app)
             await app.state.routines.start()
             app.state.notes = MeetingNotes(app)

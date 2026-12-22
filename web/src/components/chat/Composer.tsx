@@ -5,6 +5,7 @@ import { AddMenu } from "./AddMenu";
 import { ContextMeter } from "./ContextMeter";
 import { Starters, STARTER_ICONS, type Starter } from "./Starters";
 import { ToolChips } from "./ToolChips";
+import { ToolMenu, type ToolEntry, type ToolMenuKeys } from "./ToolMenu";
 import { fileAccept } from "@/lib/file-kinds";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useTextDraft } from "@/hooks/useTextDraft";
@@ -18,22 +19,35 @@ import {
   UnfinishedRecordings,
 } from "./Dictation";
 import { canRecord } from "@/lib/dictation";
+import {
+  atWord,
+  TOOLS,
+  toolDrafts,
+  withoutAt,
+  type AtWord,
+  type MessageTool,
+} from "@/lib/tools";
+import { openSchedule } from "@/stores/scheduling";
 import { forget as forgetRecording } from "@/lib/recording-store";
 import { type AudioUpload } from "./AudioChip";
 import {
   lazy,
   Suspense,
+  useId,
   useRef,
   useState,
   useLayoutEffect,
   useEffect,
 } from "react";
+import { toast } from "sonner";
 import {
   ArrowUp,
+  CalendarClock,
   Plus,
   X,
   Square,
   ImageIcon,
+  ImagePlus,
   MoreHorizontal,
   ChevronDown,
 } from "lucide-react";
@@ -65,6 +79,20 @@ const AttachmentTray = lazy(() =>
   import("./AttachmentTray").then((m) => ({ default: m.AttachmentTray })),
 );
 const PhotoReferenceTray = lazy(() => import("./PhotoReferenceTray"));
+/** True while something is open, and for a moment after: time to fade away. */
+function useLeaving(open: boolean, ms: number) {
+  const [shown, setShown] = useState(open);
+  useEffect(() => {
+    if (open) {
+      setShown(true);
+      return;
+    }
+    const timer = setTimeout(() => setShown(false), ms);
+    return () => clearTimeout(timer);
+  }, [open, ms]);
+  return open || shown;
+}
+
 /** The Home chip for notes: its words ask for notes in the template and a Word file. */
 export const MEETING_NOTES =
   "Make detailed notes from the attached transcript, with flows, as a Word document.";
@@ -120,7 +148,10 @@ export function Composer({
   phone = false,
   onNewChat,
   onRoom,
+  tools = false,
 }: {
+  /** Offer tools by name for one message: with @, and in the + menu. */
+  tools?: boolean;
   onPictureModeChange?: (value: boolean) => void;
   followupJob?: ImageJob;
   /** The model and thinking pill, beside the +. */
@@ -169,7 +200,7 @@ export function Composer({
   suggestions?: boolean;
   running?: boolean;
   autoFocus?: boolean;
-  onSend?: (text: string) => void | Promise<boolean | void>;
+  onSend?: (text: string, tool?: MessageTool) => void | Promise<boolean | void>;
   error?: string;
   model?: import("@/lib/api").Model;
   disabled?: boolean;
@@ -234,6 +265,16 @@ export function Composer({
       imageDrafts.set(draftKey, imageValue);
     }
   }, [draftKey, value, imageValue]);
+  // What this one message is sent with, picked by name.
+  const [tool, setToolNow] = useState<MessageTool | undefined>(() =>
+    tools && draftKey ? toolDrafts.get(draftKey) : undefined,
+  );
+  const setTool = (next: MessageTool | undefined) => {
+    setToolNow(next);
+    if (!draftKey) return;
+    if (next) toolDrafts.set(draftKey, next);
+    else toolDrafts.delete(draftKey);
+  };
   const [toolsOpen, setToolsOpen] = useState(false);
   const toolsButton = useRef<HTMLButtonElement>(null);
   const coarse = useMediaQuery("(pointer: coarse)");
@@ -469,8 +510,15 @@ export function Composer({
       const submission = draftKey
         ? beginDraftSend(draftKey, submitted, Boolean(optimistic))
         : undefined;
-      if (optimistic) setValue("");
-      const accepted = await onSend?.(submitted);
+      const using = tool;
+      if (optimistic) {
+        setValue("");
+        setTool(undefined);
+      }
+      const accepted = await onSend?.(submitted, using);
+      if (accepted === false) {
+        if (optimistic && mounted.current) setTool(using);
+      } else if (!optimistic) setTool(undefined);
       if (submission) finishDraftSend(submission, accepted !== false);
       if (accepted !== false)
         uploads.filter((u) => u.failed).forEach((u) => onCancelUpload?.(u.id));
@@ -491,6 +539,118 @@ export function Composer({
     updateDraft(text);
     textarea.current?.focus();
   };
+  const use = (next: MessageTool) => {
+    photoEdit?.setActive(false);
+    setImageMode(false);
+    setTool(next);
+    textarea.current?.focus();
+  };
+  // "@" in the message box: tools and files by name.
+  const [at, setAt] = useState<AtWord | null>(null);
+  const [closedAt, setClosedAt] = useState<number>();
+  const menu = useRef<ToolMenuKeys>(null);
+  const menuId = useId();
+  const [option, setOption] = useState<string>();
+  const menuOpen = tools && !pictureMode && !!at && at.start !== closedAt;
+  const menuShown = useLeaving(menuOpen, 120);
+  const lastQuery = useRef("");
+  if (at) lastQuery.current = at.query;
+  const track = (field: HTMLTextAreaElement) => {
+    if (!tools) return;
+    const next =
+      field.selectionStart === field.selectionEnd
+        ? atWord(field.value, field.selectionStart)
+        : null;
+    setAt((old) =>
+      old?.start === next?.start && old?.query === next?.query ? old : next,
+    );
+    if (!next) setClosedAt(undefined);
+  };
+  /** Take the "@…" back out of the text, then do what it stood for. */
+  const instead = (then: () => void) => () => {
+    if (at) {
+      const [text, caret] = withoutAt(value, at);
+      updateDraft(text);
+      requestAnimationFrame(() =>
+        textarea.current?.setSelectionRange(caret, caret),
+      );
+    }
+    setAt(null);
+    then();
+  };
+  const entry = (
+    id: MessageTool,
+    reason?: string,
+  ): ToolEntry & { id: MessageTool } => ({
+    id,
+    label: TOOLS[id].label,
+    note: TOOLS[id].note,
+    icon: TOOLS[id].icon,
+    words: TOOLS[id].words,
+    reason,
+    onPick: instead(() => use(id)),
+  });
+  const offline = webBlocked
+    ? "Search is off in chats with a recording"
+    : undefined;
+  const entries: ToolEntry[] = !menuShown
+    ? []
+    : [
+        ...(onWebChange
+          ? [entry("research", offline), entry("search", offline)]
+          : []),
+        ...(libraryControl ? [entry("library", libraryControl.reason)] : []),
+        ...(transcriptionReady && model?.tools ? [entry("recordings")] : []),
+        ...(images
+          ? [
+              {
+                id: "image",
+                label: "Create image",
+                note: "Drawn on this Mac",
+                icon: ImagePlus,
+                words: "picture photo draw",
+                reason: imageAvailable
+                  ? undefined
+                  : (imageStatus?.reason ?? "Connecting to the image service…"),
+                onPick: instead(() => {
+                  setTool(undefined);
+                  toggleImage();
+                  setCreateFresh(true);
+                }),
+              },
+            ]
+          : []),
+        entry("word"),
+        entry("excel"),
+        {
+          id: "schedule",
+          label: "Schedule",
+          note: "Ask it later, or again and again",
+          icon: CalendarClock,
+          words: "remind task daily weekly every",
+          onPick: instead(() =>
+            openSchedule({
+              kind: "task",
+              prompt: (at ? withoutAt(value, at)[0] : value).trim(),
+            }),
+          ),
+        },
+      ];
+  const attachFile = (ref: string, name: string) =>
+    instead(() => {
+      void (async () => {
+        try {
+          const response = await fetch(
+            `/api/files/download?ref=${encodeURIComponent(ref)}`,
+          );
+          if (!response.ok) throw new Error();
+          const blob = await response.blob();
+          onAttach?.([new File([blob], name, { type: blob.type })]);
+        } catch {
+          toast.error(`Couldn’t open ${name}. Try again.`);
+        }
+      })();
+    })();
   const starters: Starter[] = recordingReady
     ? [
         {
@@ -510,6 +670,15 @@ export function Composer({
         },
       ]
     : [
+        ...(tools && onWebChange && !webBlocked
+          ? [
+              {
+                label: TOOLS.research.label,
+                icon: TOOLS.research.icon,
+                onPick: () => use("research"),
+              },
+            ]
+          : []),
         ...(onWebChange && !webBlocked
           ? [
               {
@@ -565,6 +734,7 @@ export function Composer({
   const beginnings = !pictureMode &&
     (suggestions || recordingReady) &&
     !value &&
+    !tool &&
     (recordingReady || !fileCount) && (
       <Starters items={starters} list={phone && !recordingReady} />
     );
@@ -723,6 +893,18 @@ export function Composer({
             />
           </Suspense>
         )}
+        {menuShown && (
+          <ToolMenu
+            ref={menu}
+            id={menuId}
+            open={menuOpen}
+            query={lastQuery.current}
+            tools={entries}
+            library={!!libraryControl}
+            onFile={onAttach && fileCount < 8 ? attachFile : undefined}
+            onActive={setOption}
+          />
+        )}
         {!pictureMode && pasted && (
           <p className="composer-paste-note" role="status">
             Long paste attached as a file.{" "}
@@ -749,14 +931,22 @@ export function Composer({
               ? "Describe what to change…"
               : imageMode
                 ? "Describe an image…"
-                : model
-                  ? "Message…"
-                  : disabled
-                    ? "Choose a model to begin…"
-                    : "Message…"
+                : tool
+                  ? TOOLS[tool].hint
+                  : model || !disabled
+                    ? "Message…"
+                    : "Choose a model to begin…"
           }
+          aria-autocomplete={tools ? "list" : undefined}
+          aria-controls={option ? menuId : undefined}
+          aria-activedescendant={option}
           value={visibleValue}
-          onChange={(event) => updateDraft(event.target.value)}
+          onChange={(event) => {
+            updateDraft(event.target.value);
+            track(event.target);
+          }}
+          onSelect={(event) => track(event.currentTarget)}
+          onBlur={() => setAt(null)}
           onPaste={(event) => {
             const incoming = Array.from(event.clipboardData.files);
             if (incoming.length && onAttach) {
@@ -812,6 +1002,28 @@ export function Composer({
               });
           }}
           onKeyDown={(event) => {
+            if (menuOpen && option) {
+              if (event.key === "Escape") {
+                event.preventDefault();
+                setClosedAt(at?.start);
+                return;
+              }
+              if (menu.current?.key(event)) {
+                event.preventDefault();
+                return;
+              }
+            }
+            if (
+              event.key === "Backspace" &&
+              tool &&
+              !pictureMode &&
+              event.currentTarget.selectionStart === 0 &&
+              event.currentTarget.selectionEnd === 0
+            ) {
+              event.preventDefault();
+              setTool(undefined);
+              return;
+            }
             if (!pictureMode && event.key === "ArrowUp" && !value) {
               event.preventDefault();
               window.dispatchEvent(new Event("workbench:edit-last"));
@@ -877,9 +1089,22 @@ export function Composer({
                     : undefined
                 }
                 recording={meeting}
+                onResearch={
+                  tools && onWebChange
+                    ? () => {
+                        setToolsOpen(false);
+                        use("research");
+                      }
+                    : undefined
+                }
               />
               {phone && picker}
               <ToolChips
+                tool={tool}
+                onToolRemove={() => {
+                  setTool(undefined);
+                  textarea.current?.focus();
+                }}
                 web={web && !webBlocked}
                 webDefault={webDefault}
                 webBlocked={webBlocked}

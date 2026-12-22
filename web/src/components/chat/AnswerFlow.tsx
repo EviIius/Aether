@@ -9,13 +9,15 @@ import type {
   WebRead,
 } from "@/lib/api";
 import { revealBrowser } from "@/lib/browser";
+import { researchNow, type ResearchChange } from "@/lib/research";
 import { workingPhase, type SearchStep } from "@/lib/status-words";
 import { answerBlocks, type WorkItem } from "@/lib/work";
 import { AtelierMark } from "./AtelierMark";
 import { FormDrafts, drafted } from "./FormDrafts";
 import { MemoryApproval, suggestions } from "./MemoryApproval";
 import { PageDrafts, draftedPage } from "./PageDrafts";
-import { WorkGroup } from "./WorkGroup";
+import { Research } from "./Research";
+import { WorkGroup, WorkLabel } from "./WorkGroup";
 const Markdown = lazy(() => import("./Markdown"));
 
 /** What the reader should know before the answer: a search that didn't work, a chat whose
@@ -96,6 +98,30 @@ function usePageBeside(message: Message) {
   }, [onPage, message.id]);
 }
 
+/** Its words, once what draws them is here. */
+function Answer(props: {
+  text: string;
+  sources?: Source[];
+  streaming: boolean;
+}) {
+  return (
+    <Suspense
+      fallback={
+        <div
+          role="status"
+          aria-label="Loading formatted answer"
+          className="space-y-3 py-3"
+        >
+          <div className="skeleton h-4 w-4/5" />
+          <div className="skeleton h-4 w-3/5" />
+        </div>
+      }
+    >
+      <Markdown {...props} />
+    </Suspense>
+  );
+}
+
 const stepsOf = (items: WorkItem[]) =>
   items.flatMap((item) => (item.kind === "step" ? [item.step] : []));
 
@@ -111,6 +137,7 @@ export function AnswerFlow({
   onRetry,
   onStop,
   onAnswerNow,
+  onPlan,
   memories,
   forms,
   pages,
@@ -126,6 +153,8 @@ export function AnswerFlow({
   onRetry: () => void;
   onStop?: () => void;
   onAnswerNow?: () => void;
+  /** Change a research plan that waits, or start it. */
+  onPlan?: (change: ResearchChange) => Promise<unknown>;
   /** Only for /design: what waits for the user, instead of asking the server. */
   memories?: MemoryItem[];
   forms?: FormDraft[];
@@ -133,6 +162,41 @@ export function AnswerFlow({
 }) {
   usePageBeside(message);
   const streaming = message.status === "streaming";
+  if (message.research)
+    return (
+      <div className="answer-flow" data-testid="research">
+        <Research
+          message={message}
+          info={message.research}
+          sources={sources}
+          phase={workingPhase(message, stage, steps, position)}
+          onPlan={onPlan}
+          onAnswerNow={onAnswerNow}
+          onStop={onStop}
+        />
+        {message.content.trim() && (
+          <Answer
+            text={message.content}
+            sources={sources}
+            streaming={streaming}
+          />
+        )}
+        {streaming &&
+          message.content.trim() &&
+          (message.research.state === "proving" ? (
+            <div className="work-line research-proving" aria-hidden>
+              <span className="work-mark" data-on>
+                <AtelierMark think />
+              </span>
+              <WorkLabel text={researchNow(message.research)} live />
+            </div>
+          ) : (
+            <div className="writing-mark" data-slot="writing" aria-hidden>
+              <AtelierMark think />
+            </div>
+          ))}
+      </div>
+    );
   const blocks = answerBlocks(message, reads);
   const last = blocks.at(-1);
   // Drafts are kept per answer: their card goes below the last stretch that made one.
@@ -157,25 +221,12 @@ export function AnswerFlow({
       {blocks.map((block, index) => {
         if (block.kind === "text")
           return (
-            <Suspense
+            <Answer
               key={block.key}
-              fallback={
-                <div
-                  role="status"
-                  aria-label="Loading formatted answer"
-                  className="space-y-3 py-3"
-                >
-                  <div className="skeleton h-4 w-4/5" />
-                  <div className="skeleton h-4 w-3/5" />
-                </div>
-              }
-            >
-              <Markdown
-                text={block.text}
-                sources={sources}
-                streaming={streaming && block === last}
-              />
-            </Suspense>
+              text={block.text}
+              sources={sources}
+              streaming={streaming && block === last}
+            />
           );
         const made = stepsOf(block.items);
         const remembered = suggestions(made);

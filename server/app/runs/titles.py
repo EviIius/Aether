@@ -1,28 +1,37 @@
 import asyncio
 import re
+from typing import Any
 
 from ..db import settings
 from ..db.connections import now
+from ..db.core import Store
 from ..providers.base import ChatRequest, ProviderMessage, TextDelta
 from ..schemas import ModelInfo
 from .manager import Run, RunManager
 
 
-async def title(manager: RunManager, run: Run, model: ModelInfo) -> None:
-    store = manager.store
-    values = await settings.get(store)
-    chat = await store.one("SELECT * FROM chats WHERE id=?", (run.message.chat_id,))
+async def wanted(store: Store, run: Run, values: dict[str, Any]) -> bool:
+    """Whether the chat still needs a name: it's on its first answer, and nobody named it."""
+    chat = await store.one("SELECT title_source FROM chats WHERE id=?", (run.message.chat_id,))
     count = await store.one(
         "SELECT count(*) AS n FROM messages WHERE chat_id=? AND role='assistant'",
         (run.message.chat_id,),
     )
-    if (
-        not values["auto_title"]
-        or not chat
-        or chat["title_source"] == "user"
-        or not count
-        or count["n"] != 1
-    ):
+    return bool(
+        values["auto_title"]
+        and chat
+        and chat["title_source"] != "user"
+        and count
+        and count["n"] == 1
+    )
+
+
+async def title(manager: RunManager, run: Run, model: ModelInfo) -> None:
+    if run.message.research and run.message.research.title:
+        return  # Named after its plan already.
+    store = manager.store
+    values = await settings.get(store)
+    if not await wanted(store, run, values):
         return
     parent = await store.one("SELECT content FROM messages WHERE id=?", (run.message.parent_id,))
     utility = values.get("utility_model")
@@ -55,7 +64,10 @@ async def title(manager: RunManager, run: Run, model: ModelInfo) -> None:
                         text += event.text
             finally:
                 await stream.aclose()
-    text = plain_title(text)
+    await name(store, run, plain_title(text))
+
+
+async def name(store: Store, run: Run, text: str) -> None:
     if not text:
         return
     await store.execute(

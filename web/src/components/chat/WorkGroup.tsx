@@ -22,7 +22,7 @@ import { WorkSteps } from "./WorkSteps";
 
 /** The words on the line. New words push the old ones out; while it works, a light runs
  * through them. */
-function WorkLabel({ text, live }: { text: string; live: boolean }) {
+export function WorkLabel({ text, live }: { text: string; live: boolean }) {
   const previous = useRef(text);
   const [outgoing, setOutgoing] = useState<string>();
   useEffect(() => {

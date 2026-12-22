@@ -161,3 +161,18 @@ button.to-bottom.to-bottom svg {
     inset: -4px;
   }
 }
+/* What a message was sent with: over its bubble, like "Scheduled". */
+.sent-with {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  margin-bottom: 5px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-3);
+}
+.sent-with > svg {
+  width: 13px;
+  height: 13px;
+}

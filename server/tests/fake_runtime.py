@@ -12,6 +12,8 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 
+from tests.invented_pages import PLAN
+
 MODELS = [
     "fake-chat",
     "fake-reasoning",
@@ -231,6 +233,70 @@ def brief_text(material: str) -> str:
     return "\n\n".join(out)
 
 
+def research_text(system: str, prompt: str, plan: str) -> str:
+    """What a small model answers at each stage of deep research (tests/invented_pages.py)."""
+    if "You plan web research for the user." in system:
+        return plan
+    if system.startswith("You take notes for a research report."):
+        facts = [
+            (sentence.strip(), number)
+            for number, words in re.findall(
+                r'<source id="(\d+)".*?>\n.*?\n\n(.*?)\n</source>', prompt, re.S
+            )
+            for sentence in re.split(r"(?<=\.)\s+", re.sub(r"(?m)^Section: .*\n", "", words))
+            if sentence.strip()
+        ]
+        if not facts:
+            return "MAIN: Nothing found.\nMISSING: everything"
+        asked = set(re.findall(r"\w+", prompt.split("\n", 1)[0].lower()))
+        main = max(facts, key=lambda f: len(asked & set(re.findall(r"\w+", f[0].lower()))))
+        lines = [f"MAIN: {main[0]}", *(f"- {fact} [{number}]" for fact, number in facts)]
+        return "\n".join([*lines, "- A fact from memory, without a source.", "MISSING: nothing"])
+    if system.startswith("You decide whether research can stop."):
+        if "grant" in prompt:
+            return "ENOUGH"
+        return "Q: Can a community group get part of the price back?\nS: cargo bike grant 2026\n"
+    if "Now check your report" in prompt:
+        return "\n".join(
+            f"{number} FIX: {claim.replace('75 km', '61 km')}"
+            if "75 km" in claim
+            else f"{number} CUT"
+            if "gold" in claim
+            else f"{number} OK"
+            for number, claim in re.findall(
+                r"^(\d+)\. (.*?)(?: \(not in its sources.*)?$", prompt, re.M
+            )
+        )
+    label = {
+        site: number
+        for number, site in re.findall(r'<source id="(\d+)"[^>]*?site="([^"]+)"', prompt)
+    }
+    notes = re.findall(r"^- (.*?) \[(\d+)\]$", prompt, re.M)
+
+    def says(words: str) -> str:
+        return next((f"{fact} [{n}]" for fact, n in notes if words in fact), "")
+
+    return "\n".join(
+        line
+        for line in (
+            "# Cargo bikes for a garden co-op\n",
+            f"Buy the Larch 250. {says('costs $3,690')} {says('25%')}\n",
+            "## Load and price\n",
+            "| Bike | Price | Load |\n| --- | --- | --- |",
+            f"| Larch 250 | $3,690 | 210 kg [{notes[0][1] if notes else 1}] |\n",
+            "## Range with a full load\n",
+            says("went 61 km").replace("61 km", "75 km") + "\n",
+            "## What goes wrong\n",
+            f"- {says('rear spokes')}",
+            f"- {says('14 of 90')}",
+            f"- Its bell is made of gold [{next(iter(label.values()), 1)}]\n",
+            "## What's uncertain\n",
+            "Only one test measured the range with a load.",
+        )
+        if line.strip("- \n")
+    )
+
+
 MARKDOWN = (
     "Fake runtime reply.\n\n- A clear first step\n- A useful second step\n\n"
     "```python\nprint('Hello')\n```\n\n"
@@ -244,6 +310,7 @@ def create_fake_runtime() -> FastAPI:
     app.state.disconnected = 0
     app.state.first_tokens = []
     app.state.loaded = {"fake-chat": 16384}
+    app.state.plan = PLAN  # What it answers when asked to plan research.
 
     @app.get("/pages/{name}", response_model=None)
     async def pages(name: str, request: Request) -> HTMLResponse | JSONResponse:
@@ -341,6 +408,7 @@ def create_fake_runtime() -> FastAPI:
             "",
         )
         prompt = last if isinstance(last, str) else json.dumps(last)
+        system = str(messages[0].get("content", "")) if messages else ""
         error = re.match(r"#error:(\d+)", prompt)
         if error:
             return JSONResponse({"error": "Fake runtime scripted error"}, status_code=int(error[1]))
@@ -378,6 +446,12 @@ def create_fake_runtime() -> FastAPI:
             )
         elif prompt.startswith("<brief "):
             text = brief_text(prompt)
+        elif re.search(
+            r"You (plan web research|take notes for a research report|decide whether research|"
+            r"write a research report)",
+            system,
+        ):
+            text = research_text(system, prompt, app.state.plan)
         elif "<library_results>" in prompt:
             numbers = re.findall(r'<source id="(\d+)"', prompt)
             first = re.search(

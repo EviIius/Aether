@@ -8,6 +8,7 @@ from pathlib import Path
 
 from app.agent.prompt import FINAL as AGENT_FINAL
 from app.agent.prompt import PROMPT as AGENT
+from app.agent.prompt import RECORDINGS_FIRST as AGENT_RECORDINGS_FIRST
 from app.agent.prompt import SEARCH_FIRST as AGENT_SEARCH_FIRST
 from app.agent.prompt import build as agent_prompt
 from app.agent.tools import FORM_TOOLS, ORDER, TRANSCRIPT_TOOLS
@@ -19,6 +20,7 @@ from app.office.intent import EXCEL_LINE, FLOW_LINE, NOTES_LINE, WORD_LINE
 from app.office.owners import ASK as OWNERS_ASK
 from app.office.owners import CHECK as OWNERS_CHECK
 from app.office.terms import HEADER as TERMS_HEADER
+from app.research import prompts as research
 from app.search.planner import PROMPT as PLANNER
 from app.search.prompt import PROMPT as ANSWER
 
@@ -145,6 +147,12 @@ def test_phase3_prompt_hashes() -> None:
     values["browser/hint.py"] = BROWSER_HINT
     # The daily brief (22 December 2026): added only for its own runs. SPEC §F19.
     values["brief/prompt.py"] = BRIEF
+    # Deep research, and a tool picked by name (22 December 2026): only in their own runs.
+    # Tried on Qwen4 with an invented topic; what it found is in SPEC §F20.
+    values["research/prompts.py"] = json.dumps(
+        [research.PLAN, research.NOTES, research.GAPS, research.REPORT, research.CHECK]
+    )
+    values["agent/prompt.py recordings first"] = AGENT_RECORDINGS_FIRST
     match = re.search(
         r"### 6\.2 Prompt.*?```text\n(.*?)\n```",
         (ROOT / "docs/TRANSCRIPTION-SPEC.md").read_text(),

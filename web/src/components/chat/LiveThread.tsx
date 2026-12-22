@@ -26,6 +26,8 @@ import { RoutineRuns } from "@/lib/routines";
 import { modelLabel, replyState } from "@/lib/chat-presentation";
 import { Button } from "@/components/ui/button";
 import type { Message, Source, WebRead, Model, Bootstrap } from "@/lib/api";
+import type { ResearchChange } from "@/lib/research";
+import { TOOLS } from "@/lib/tools";
 import { Weather } from "@/components/brief/Weather";
 import { dayLabel } from "@/lib/brief";
 import { MessageActions } from "./MessageActions";
@@ -86,6 +88,8 @@ type LiveThreadProps = {
   onRegenerate: (message: Message, force?: boolean) => void;
   onStop?: () => void;
   onAnswerNow?: () => void;
+  /** Change a research plan that waits, or start it. */
+  onPlan?: (change: ResearchChange) => Promise<unknown>;
   onEdit: (message: Message, text: string) => Promise<boolean>;
   onBranch: (id: string) => void;
   sources?: Record<string, Source[]>;
@@ -103,6 +107,7 @@ export function LiveThread({
   onRegenerate,
   onStop,
   onAnswerNow,
+  onPlan,
   onEdit,
   onBranch,
   sources,
@@ -129,6 +134,7 @@ export function LiveThread({
   const handlers = useRef({
     onStop,
     onAnswerNow,
+    onPlan,
     onImageAction,
     onImageIteration,
     onRegenerate,
@@ -144,6 +150,7 @@ export function LiveThread({
     handlers.current = {
       onStop,
       onAnswerNow,
+      onPlan,
       onImageAction,
       onImageIteration,
       onRegenerate,
@@ -160,6 +167,8 @@ export function LiveThread({
     () => ({
       onStop: () => handlers.current.onStop?.(),
       onAnswerNow: () => handlers.current.onAnswerNow?.(),
+      onPlan: async (change: ResearchChange) =>
+        handlers.current.onPlan?.(change),
       onImageIteration: ((...args) =>
         handlers.current.onImageIteration?.(...args)) as ImageIteration,
       onImageAction: (message: Message, action: "retry" | "cancel") =>
@@ -340,6 +349,17 @@ function useFreshRow(id: string) {
   }, [fresh, reduced, id]);
   return fresh;
 }
+/** What a message was sent with, over its bubble: "Deep research". */
+function SentWith({ tool }: { tool?: Message["tool"] }) {
+  if (!tool) return null;
+  const { icon: Icon, label } = TOOLS[tool];
+  return (
+    <p className="sent-with" data-slot="sent-with">
+      <Icon aria-hidden />
+      {label}
+    </p>
+  );
+}
 function OptimisticRow({
   message,
   local,
@@ -372,6 +392,7 @@ function OptimisticRow({
           model={model}
           fixtures={fixtures}
         />
+        <SentWith tool={message.tool} />
         <div className="user-bubble ml-auto w-fit">
           <p className="whitespace-pre-wrap break-words">{message.content}</p>
         </div>
@@ -419,6 +440,7 @@ export const MessageRow = memo(function MessageRow({
   onRegenerate,
   onStop,
   onAnswerNow,
+  onPlan,
   onEdit,
   onBranch,
   sources,
@@ -461,8 +483,15 @@ export const MessageRow = memo(function MessageRow({
       data-message-id={message.id}
       id={`m-${message.id}`}
       style={
-        message.status !== "streaming" && message.role !== "user"
-          ? { contentVisibility: "auto", containIntrinsicSize: "auto 180px" }
+        message.role !== "user"
+          ? {
+              // Out of view, an answer isn't laid out. Its size is remembered from while it
+              // was written: without that, a finished one shrinks to 180 px for a moment,
+              // and a reader further up is thrown to the end.
+              containIntrinsicSize: "auto 180px",
+              contentVisibility:
+                message.status === "streaming" ? undefined : "auto",
+            }
           : undefined
       }
       aria-busy={message.status === "streaming"}
@@ -498,6 +527,7 @@ export const MessageRow = memo(function MessageRow({
               fixtures={attachmentFixtures}
             />
             <RecordingReference message={message} />
+            <SentWith tool={message.tool} />
             {routineRun && (
               <p
                 data-slot="routine-run"
@@ -565,6 +595,7 @@ export const MessageRow = memo(function MessageRow({
             onAnswerNow={
               message.status === "streaming" ? onAnswerNow : undefined
             }
+            onPlan={onPlan}
           />
           {message.error && (
             <div

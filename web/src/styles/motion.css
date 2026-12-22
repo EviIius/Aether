@@ -1349,6 +1349,81 @@ html[data-glide] .brief > [data-slot="collapsible-content"] {
   }
 }
 
+/* Deep research: the ring turns while a question is looked into, its tick draws itself, and
+   the edge of the card fills. The button fills while the plan waits. */
+.research[data-card] {
+  animation: working-in 220ms var(--ease-out) both;
+}
+.research-arc {
+  animation: activity-spin 1.1s linear infinite;
+}
+.research-ring {
+  transition: opacity var(--dur-med) var(--ease);
+}
+.research-tick {
+  animation: research-tick 320ms var(--ease-out) both;
+}
+@keyframes research-tick {
+  from {
+    stroke-dashoffset: 20;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.research-row {
+  animation: workbench-reveal 260ms var(--ease-out) both;
+}
+.research-list > .research-row:nth-child(2) {
+  animation-delay: 40ms;
+}
+.research-list > .research-row:nth-child(3) {
+  animation-delay: 80ms;
+}
+.research-list > .research-row:nth-child(4) {
+  animation-delay: 120ms;
+}
+.research-list > .research-row:nth-child(5) {
+  animation-delay: 160ms;
+}
+.research-list > .research-row:nth-child(n + 6) {
+  animation-delay: 200ms;
+}
+.research-question,
+.research-remove {
+  transition:
+    color var(--dur-med) var(--ease),
+    opacity var(--dur-fast) var(--ease);
+}
+.research-bar {
+  transition: transform 900ms var(--ease);
+}
+.research-start > i {
+  animation: research-wait 15s linear both;
+}
+@keyframes research-wait {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+.research-contents {
+  transition:
+    color var(--dur-fast) var(--ease),
+    background-color var(--dur-fast) var(--ease);
+}
+/* @ in the message box: the card comes up from the box and goes back into it. */
+.tool-menu {
+  --motion-x: 0px;
+  --motion-y: 6px;
+  animation: floating-in 160ms var(--ease-out) both;
+}
+.tool-menu[data-state="closed"] {
+  animation: floating-out 110ms var(--ease-in) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

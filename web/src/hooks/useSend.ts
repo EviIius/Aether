@@ -25,6 +25,7 @@ import {
 } from "@/lib/api";
 import { errorCopy } from "@/lib/errors";
 import { offersThinking } from "@/lib/thinking";
+import type { MessageTool } from "@/lib/tools";
 import { attachRun } from "@/lib/sse";
 import { useFreshRows } from "@/stores/fresh";
 export function useSendState(chatId?: string) {
@@ -107,7 +108,11 @@ export function useSend({
   runEntry?: [string, { stage: string; message: Message }];
   refresh: () => void;
 } & ReturnType<typeof useSendState>) {
-  const onSend = async (text: string, parent?: string | null) => {
+  const onSend = async (
+    text: string,
+    parent?: string | null,
+    tool?: MessageTool,
+  ) => {
     if (
       !current ||
       busy ||
@@ -130,6 +135,7 @@ export function useSend({
         status: "complete",
         attachments: effectiveFiles,
         created_at: new Date().toISOString(),
+        tool,
       });
     }
     try {
@@ -179,6 +185,7 @@ export function useSend({
         attachment_ids: effectiveFiles.map((f) => f.id),
         web: library ? false : (chat?.web_enabled ?? web),
         ...(library ? { library: true } : {}),
+        ...(tool ? { tool } : {}),
       });
       // Commit the confirmed rows atomically before removing the optimistic row.
       const rows = [response.user_message, response.assistant_message].filter(

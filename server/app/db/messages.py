@@ -10,6 +10,7 @@ from ..schemas import (
     Message,
     MessageModel,
     Passage,
+    ResearchInfo,
     Source,
     Stats,
     WebInfo,
@@ -57,6 +58,9 @@ async def message(store: Store, identifier: str) -> Message:
             "agent": AgentInfo(**json.loads(row["agent_json"])) if row.get("agent_json") else None,
             "files": json.loads(row["files_json"]) if row.get("files_json") else [],
             "brief": BriefInfo(**json.loads(row["brief_json"])) if row.get("brief_json") else None,
+            "research": ResearchInfo(**json.loads(row["research_json"]))
+            if row.get("research_json")
+            else None,
             "recording": await recording_ref(store, str(row["transcript_of"]))
             if row.get("transcript_of")
             else None,
@@ -148,8 +152,8 @@ async def save(store: Store, msg: Message, final: bool = False) -> None:
     statements: list[tuple[str, tuple[object, ...]]] = [
         (
             "UPDATE messages SET content=?,reasoning=?,status=?,error_json=?,stats_js"
-            "on=?,web_json=?,library_json=?,agent_json=?,files_json=?,brief_json=?,updated_at=? "
-            "WHERE id=?",
+            "on=?,web_json=?,library_json=?,agent_json=?,files_json=?,brief_json=?,"
+            "research_json=?,updated_at=? WHERE id=?",
             (
                 msg.content,
                 msg.reasoning,
@@ -161,6 +165,7 @@ async def save(store: Store, msg: Message, final: bool = False) -> None:
                 msg.agent.model_dump_json() if msg.agent else None,
                 json.dumps(msg.files) if msg.files else None,
                 msg.brief.model_dump_json() if msg.brief else None,
+                msg.research.model_dump_json() if msg.research else None,
                 now(),
                 msg.id,
             ),

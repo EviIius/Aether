@@ -1,0 +1,3 @@
+-- Deep research, and tools picked by name for one message (Jake, 22 December 2026).
+ALTER TABLE messages ADD COLUMN research_json TEXT;  -- ResearchInfo of a research answer.
+ALTER TABLE messages ADD COLUMN tool TEXT;  -- On the user's message: research, search, word...

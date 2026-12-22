@@ -2286,6 +2286,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/runs/{identifier}/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Plan
+         * @description Change a research plan before it starts, hold it while it's changed, or start it now.
+         */
+        post: operations["plan_api_runs__identifier__plan_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/_schema/run-event": {
         parameters: {
             query?: never;
@@ -4277,6 +4297,9 @@ export interface components {
             transcript_of?: string | null;
             recording?: components["schemas"]["RecordingRef"] | null;
             brief?: components["schemas"]["BriefInfo"] | null;
+            research?: components["schemas"]["ResearchInfo"] | null;
+            /** Tool */
+            tool?: ("research" | "search" | "library" | "recordings" | "word" | "excel") | null;
         };
         /** MessageErrorData */
         MessageErrorData: {
@@ -4715,6 +4738,108 @@ export interface components {
              */
             force_web: boolean;
         };
+        /**
+         * ResearchInfo
+         * @description Where a deep research answer stands, kept with it.
+         */
+        ResearchInfo: {
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+            /**
+             * Depth
+             * @default standard
+             * @enum {string}
+             */
+            depth: "quick" | "standard" | "thorough";
+            /**
+             * State
+             * @default planning
+             * @enum {string}
+             */
+            state: "planning" | "planned" | "looking" | "checking" | "writing" | "proving" | "done";
+            /** Starts At */
+            starts_at?: string | null;
+            /** Started At */
+            started_at?: string | null;
+            /** Finished At */
+            finished_at?: string | null;
+            /** Questions */
+            questions?: components["schemas"]["ResearchQuestion"][];
+            /**
+             * Searches
+             * @default 0
+             */
+            searches: number;
+            /**
+             * Pages
+             * @default 0
+             */
+            pages: number;
+            /**
+             * Checked
+             * @default 0
+             */
+            checked: number;
+            /**
+             * Corrected
+             * @default 0
+             */
+            corrected: number;
+        };
+        /**
+         * ResearchPlan
+         * @description Changes to a research plan before it starts: hold it, change it, or start it now.
+         */
+        ResearchPlan: {
+            /** Questions */
+            questions?: string[] | null;
+            /** Depth */
+            depth?: ("quick" | "standard" | "thorough") | null;
+            /**
+             * Hold
+             * @default false
+             */
+            hold: boolean;
+            /**
+             * Start
+             * @default false
+             */
+            start: boolean;
+        };
+        /**
+         * ResearchQuestion
+         * @description One thing a research run looks into.
+         */
+        ResearchQuestion: {
+            /** Text */
+            text: string;
+            /**
+             * State
+             * @default waiting
+             * @enum {string}
+             */
+            state: "waiting" | "searching" | "reading" | "noting" | "done" | "skipped";
+            /**
+             * Finding
+             * @default
+             */
+            finding: string;
+            /**
+             * Pages
+             * @default 0
+             */
+            pages: number;
+            /** Sources */
+            sources?: number[];
+            /**
+             * Added
+             * @default false
+             */
+            added: boolean;
+        };
         /** Routine */
         Routine: {
             /** Id */
@@ -4972,6 +5097,14 @@ export interface components {
             web?: boolean | null;
             /** Library */
             library?: boolean | null;
+            /** Tool */
+            tool?: ("research" | "search" | "library" | "recordings" | "word" | "excel") | null;
+            /**
+             * Depth
+             * @default standard
+             * @enum {string}
+             */
+            depth: "quick" | "standard" | "thorough";
         };
         /** Source */
         Source: {
@@ -5103,15 +5236,15 @@ export interface components {
         };
         /**
          * ToolEvent
-         * @description What an agent answer does between its words: a tool, a stretch of thinking, or a daily
-         *     brief's material being in before the model writes it up.
+         * @description What an agent answer does between its words: a tool, a stretch of thinking, a daily
+         *     brief's material being in before the model writes it up, or research moving on.
          */
         ToolEvent: {
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
-            type: "brief.gathered" | "thought.finished" | "thought.started" | "tool.finished" | "tool.started";
+            type: "brief.gathered" | "research.updated" | "thought.finished" | "thought.started" | "tool.finished" | "tool.started";
             /** Data */
             data: {
                 [key: string]: unknown;
@@ -9837,6 +9970,43 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: boolean;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    plan_api_runs__identifier__plan_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResearchPlan"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             202: {

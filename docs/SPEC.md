@@ -1755,6 +1755,33 @@ The weather and the news on what you follow, written on the Mac before you're up
 - **API.** `GET /api/brief` (`{routine, place, topics, latest: {message, sources}}`; without a brief, `place` is a suggestion and `topics` is empty), `PUT /api/brief` (`{schedule, settings: {place, topics}, enabled}`), `POST /api/brief/seen`.
 - **Not planned:** a calendar; Jake doesn't use one (22 December). **Not yet:** what's waiting for you, meeting notes from the day before.
 
+## F20. Deep research, and tools by name (built 22 December 2026)
+
+Jake asked for deep research, and for calling a tool by name the way ChatGPT's message box does ("Oh yeah do 1-6…").
+
+### @ in the message box
+
+- **What opens it.** `@` at the start of a word, right before the caret (`lib/tools.ts atWord`): a card over the message box with tools, then files by name, narrowed as you type (by the name, or other words for it: "@excel", "@meetings"). An address, and an `@` nothing matches, stay text. Arrow keys, Enter or Tab, Escape, or a tap; the keyboard stays in the message box (`role="listbox"` with `aria-activedescendant`).
+- **Tools:** Deep research, Search, Library, Recordings, Create image, Word document, Spreadsheet, Schedule. One that can't be used here is listed with the reason. **Files:** Aether's Files and the Library's, the last four until a name is typed; picking one attaches a copy.
+- **For one message.** Picking a tool takes the `@…` out of the text and puts a chip under it; Backspace at the start of the text, or its cross, takes it off. It goes with that message (`Send.tool`, kept as `messages.tool`, shown over the bubble) and not the next. The chat's own switches don't change. Editing or retrying the message keeps it.
+- **What each does:** `search` searches first (§E); `library` answers from the Library as if its switch were on; `recordings` offers the transcript tools and says to use them first, and is refused without a transcript or a local model with tools; `word` and `excel` offer that file whatever the words say (§F11); `research` is below. Deep research is also in the + menu and among the ways to start.
+
+### Deep research
+
+A question becomes a plan you can change, then a report with a source for every statement, checked against those sources. `server/app/research/`.
+
+- **The host decides, the model does one small job at a time**, without tools: a plan, notes on one question's pages, what's missing, the report, the check. Each has a frozen prompt (`research/prompts.py`) and answers in plain lines, not JSON, so half an answer still reads. Only the report streams; the rest is shown as progress.
+- **The plan** (`plan.py`): a title, which names the chat, and three to seven questions with search words. It waits 15 seconds, then starts by itself; touching it ends the countdown. Change, add or remove questions (ten at most), and choose how deep: **Quick** (3 pages a question, nothing more after that), **Standard** (4 pages, one round of up to 3 more questions) or **Thorough** (6 pages, two rounds of up to 4). A scheduled run doesn't wait. Other chats can use the model while a plan waits.
+- **Looking** (`service.py`): two questions at a time are searched and read, and noted one after the other. Results several searches agree on, and that are about the question, come first; pages the user linked come before those. A page is opened once and shared by the questions it helps, each taking the passages about itself. A page gets 15 seconds, and one that can't be opened is replaced by the next. Then the model reads the notes and may ask for what's still missing. Each depth has a time limit for all this (3, 8 and 25 minutes).
+- **Writing.** The model gets the notes, then every page they rest on (as many as fit its context, the most cited first), and writes the answer first, then sections, then what's uncertain.
+- **The check** (`proof.py`). The host finds every sentence with a citation and the numbers in it that its sources don't have ("40 cities" isn't in a source that only says 40%), and the model says for each: right, a correction, or cut. It goes on in the same conversation, so the pages aren't read twice. A correction must keep a real citation and stay a sentence (a table's row stays a row); a heading left with nothing under it goes. Measured with Qwen4 on six planted mistakes in a 1,600-word report: all six found without thinking in 18 seconds; with Low thinking also one unbacked "the widest", in 92. So Quick and Standard check without thinking, Thorough with.
+- **Write it now** uses what's there: pages that were read but not noted go to the writer as they are, and there's no check. **Stop** stops.
+- **On screen** (`components/chat/Research.tsx`): a card with the plan, then each question with what it's at, the sites it read and what was found; when the writing starts it folds into one line over the report ("Read 31 pages in 4m 12s"), which opens on the questions, what was found, and how many statements were checked and corrected. A report with three sections or more has **Contents**. The phone gets a notification when it's done (§F7).
+- **Kept** in `messages.research_json` (migration 033); every search and page is also a step in the message's `agent` and a line in Activity.
+- **Privacy.** Only search words and page addresses leave the Mac. The plan is told never to put private things in search words, and a search that repeats eight words of a file or five of a saved memory isn't sent. A chat with a recording, a transcript that was read, or a form can't start research (422 `research_private`); the words stay in the message box.
+- **API.** `POST /api/chats/{id}/messages` with `tool: "research"` and `depth`; `POST /api/runs/{id}/plan` `{questions?, depth?, hold, start}` (202; 409 `research_started`); `answer-now` and `cancel` as for any run. The event `research.updated` carries the whole `ResearchInfo`.
+- **Not yet:** a report on a schedule, research in the Library and recordings beside the web.
+
 ---
 
 # Part G. Design system and UI

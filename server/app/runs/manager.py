@@ -9,13 +9,15 @@ from ..db.core import Store
 from ..errors import AppError
 from ..providers.base import ChatRequest
 from ..providers.registry import Registry
-from ..schemas import ActiveRun, Message, ModelInfo, RunEvent
+from ..schemas import ActiveRun, Message, MessageTool, ModelInfo, ResearchPlan, RunEvent
 from .context import Context
 
 if TYPE_CHECKING:
     from ..agent.loop import Agent
     from ..brief.service import Briefs
     from ..push import Push
+    from ..research.plan import Waiting
+    from ..research.service import Research
 
 
 @dataclass
@@ -30,6 +32,8 @@ class Run:
     routine: str | None = None  # Set when a routine started this run.
     notes: str | None = None  # The recording, when meeting notes started this run.
     again: bool = False  # A scheduled run that gets one more try if it fails.
+    tool: MessageTool | None = None  # What the message was sent with.
+    plan: Waiting | None = None  # A research plan the user can still change.
 
     async def emit(self, kind: Any, data: dict[str, Any]) -> None:
         async with self.changed:
@@ -70,6 +74,7 @@ class RunManager:
         self.agent: Agent | None = None
         self.push: Push | None = None
         self.brief: Briefs | None = None  # Writes the runs whose message is a daily brief.
+        self.research: Research | None = None  # And those that are deep research.
         self.chat_locks: dict[str, asyncio.Lock] = {}
 
     def chat_lock(self, chat_id: str) -> asyncio.Lock:
@@ -89,8 +94,9 @@ class RunManager:
         context: Context,
         params: dict[str, Any],
         force_web: bool = False,
+        tool: MessageTool | None = None,
     ) -> Run:
-        run = Run(uid(), message)
+        run = Run(uid(), message, tool=tool)
         self.runs[run.id] = run
         run.task = asyncio.create_task(
             self.generate(run, model, context, params, force_web), name="answer-" + run.id
@@ -128,6 +134,15 @@ class RunManager:
         if not run:
             raise AppError("not_found", "Run not found.", 404)
         run.answer_now.set()
+
+    def change_plan(self, identifier: str, body: ResearchPlan) -> None:
+        """Change, hold or start a research plan that's still waiting."""
+        run = self.runs.get(identifier)
+        if not run:
+            raise AppError("not_found", "Run not found.", 404)
+        if run.plan is None:
+            raise AppError("research_started", "The research has started already.", 409)
+        run.plan.change(body)
 
     async def close(self) -> None:
         for run in list(self.runs.values()):

@@ -27,6 +27,7 @@ from ..schemas import (
     DeleteChats,
     LegacyImport,
     LegacyStatus,
+    ResearchInfo,
     RunResponse,
     Send,
 )
@@ -328,6 +329,7 @@ async def start_message(
     library_on = body.library if body.library is not None else data.chat.library_enabled
     if body.web is True:
         library_on = False
+    library_on = library_on or body.tool == "library"
     if library_on:
         from ..library.privacy import guard
 
@@ -366,13 +368,16 @@ async def start_message(
         attachments=[await records.attachment(store, str(a["id"])) for a in attachments],
         transcript_of=body.transcript_of if recording else None,
         recording=recording,
+        tool=body.tool,
     )
     if any(
         a.kind == "audio" and (not a.transcript or a.transcript.status != "ready")
         for a in user.attachments
     ):
         raise AppError("transcript_not_ready", "Waiting for the transcript", 422)
+    research = ResearchInfo(depth=body.depth) if body.tool == "research" else None
     params = await request.app.state.registry.params(model, data.chat.params)
+    values = await settings.get(store)
     assembled = await assemble(
         store,
         request.app.state.config.data_dir,
@@ -381,19 +386,39 @@ async def start_message(
         user_id,
         model,
         params,
-        await settings.get(store),
+        values,
     )
+    if research:  # Said before anything is sent, so the words stay in the message box.
+        await request.app.state.research.refuse(identifier, assembled, values)
+    if body.tool == "recordings" and not (
+        model.tools and await request.app.state.runs.agent.transcripts_ready(model, values)
+    ):
+        raise AppError(
+            "recordings_unavailable",
+            "Looking in your recordings needs a transcript, and a model on this Mac that can "
+            "use tools.",
+            422,
+        )
     # Attachment content is assembled from unclaimed files before the transaction below.
     statements: list[tuple[str, tuple[object, ...]]] = [
         (
             "INSERT INTO messages(id,chat_id,parent_id,role,content,created_at,update"
-            "d_at,transcript_of) VALUES (?,?,?,'user',?,?,?,?)",
-            (user_id, identifier, body.parent_id, body.content, date, date, user.transcript_of),
+            "d_at,transcript_of,tool) VALUES (?,?,?,'user',?,?,?,?,?)",
+            (
+                user_id,
+                identifier,
+                body.parent_id,
+                body.content,
+                date,
+                date,
+                user.transcript_of,
+                body.tool,
+            ),
         ),
         (
             "INSERT INTO messages(id,chat_id,parent_id,role,status,connection_id,mode"
-            "l_id,params_json,brief_json,created_at,updated_at) VALUES (?,?,?,'assist"
-            "ant','streaming',?,?,?,?,?,?)",
+            "l_id,params_json,brief_json,research_json,created_at,updated_at) VALUES "
+            "(?,?,?,'assistant','streaming',?,?,?,?,?,?,?)",
             (
                 assistant_id,
                 identifier,
@@ -402,6 +427,7 @@ async def start_message(
                 model.model_id,
                 json.dumps(params),
                 brief.model_dump_json() if brief else None,
+                research.model_dump_json() if research else None,
                 assistant_date,
                 assistant_date,
             ),
@@ -434,5 +460,5 @@ async def start_message(
         statements.append(("UPDATE chats SET library_enabled=0 WHERE id=?", (identifier,)))
     await store.batch(statements)
     assistant = await messages.message(store, assistant_id)
-    run = request.app.state.runs.start(assistant, model, assembled, params)
+    run = request.app.state.runs.start(assistant, model, assembled, params, tool=body.tool)
     return RunResponse(run_id=run.id, user_message=user, assistant_message=assistant)

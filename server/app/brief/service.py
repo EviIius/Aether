@@ -425,10 +425,8 @@ class Briefs:
         )
         topics = [topic.topic for topic in info.topics]
         slot.release()  # Other chats can use the model while the pages are read.
-        try:
-            weather, blocks = await self.gather(host, info, model)
-        finally:
-            await slot.acquire()
+        weather, blocks = await self.gather(host, info, model)
+        await slot.acquire()
         await messages.save(self.store, run.message)
         await run.emit("brief.gathered", {"brief": info.model_dump()})
         found = any(topic.sources for topic in info.topics)
