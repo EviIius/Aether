@@ -241,6 +241,9 @@ export function useSend({
       }
       void query.invalidateQueries({ queryKey: ["chat", id] });
       void query.invalidateQueries({ queryKey: ["chats"] });
+      // From here on the chat has a watch: its header and the Scheduled page show it.
+      if (tool === "watch")
+        void query.invalidateQueries({ queryKey: ["routines"] });
       if (bootstrap.data?.settings["new_chat_model"] !== "fixed")
         void api(
           "/settings",

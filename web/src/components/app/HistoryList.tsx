@@ -15,6 +15,7 @@ export function HistoryList({
   folders,
   activeChats,
   routineChats,
+  watchChats,
   search,
   setSearch,
   history,
@@ -28,6 +29,7 @@ export function HistoryList({
   folders?: ReactNode;
   activeChats?: string[];
   routineChats?: string[];
+  watchChats?: string[];
   search: string;
   setSearch: Dispatch<SetStateAction<string>>;
   history: {
@@ -114,6 +116,7 @@ export function HistoryList({
           <ChatList
             activeChats={activeChats}
             routineChats={routineChats}
+            watchChats={watchChats}
             chats={historyItems}
             selected={chatId}
             search={search}

@@ -3,8 +3,10 @@ import type { PhotoEditor } from "@/hooks/usePhotoEdit";
 import type { PhotoCommand } from "@/components/chat/PhotoEditingHost";
 import type { ImageIteration } from "@/components/chat/ImageActions";
 import { FoldersGroup } from "./FoldersGroup";
-import { RoutineOffer } from "@/components/chat/RoutineOffer";
+import { loadMarkdown } from "@/components/chat/AnswerText";
+import { RoutineOffer, WatchOffer } from "@/components/chat/RoutineOffer";
 import { askedForLater } from "@/lib/routines";
+import { asksToWatch } from "@/lib/watches";
 import { openSchedule, useScheduling } from "@/stores/scheduling";
 import { WorkspaceContext } from "./WorkspaceNavigation";
 import type { FolderAction } from "./FolderDialog";
@@ -298,6 +300,21 @@ export function LiveAppShell() {
       .then(() => query.invalidateQueries({ queryKey: ["inbox"] }))
       .catch(() => {});
   }, [unreadNotes, query]);
+  // And so does opening the chat of a watch that has told something.
+  const unreadWatch = inbox.data?.items.find(
+    (item) => item.kind === "watch" && !!chatId && item.chat_id === chatId,
+  );
+  const unreadTold =
+    unreadWatch && `${unreadWatch.id}/${unreadWatch.message_id}`;
+  useEffect(() => {
+    if (!unreadTold) return;
+    void api(`/watches/${unreadTold.split("/")[0]}/seen`, {})
+      .then(() => {
+        void query.invalidateQueries({ queryKey: ["inbox"] });
+        void query.invalidateQueries({ queryKey: ["routines"] });
+      })
+      .catch(() => {});
+  }, [unreadTold, query]);
   useEffect(() => {
     if (!routeHash.startsWith("#m-") || !detail.data) return;
     const frame = requestAnimationFrame(() =>
@@ -430,7 +447,7 @@ export function LiveAppShell() {
     };
   }, [dragging, dragDepth, setDragging]);
   useEffect(() => {
-    if (models.data?.length) void import("@/components/chat/Markdown");
+    if (models.data?.length) void loadMarkdown().catch(() => {});
   }, [models.data]);
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(search), 200);
@@ -689,6 +706,14 @@ export function LiveAppShell() {
     if (chatId)
       void mutate("/chats/" + chatId, { web_enabled: value }, "PATCH");
   };
+  // A new scheduled task starts from the last thing asked in the open chat.
+  const routineUI = useRoutines(
+    (chat) =>
+      chat.id === chatId
+        ? ([...visible].reverse().find((m) => m.role === "user")?.content ?? "")
+        : "",
+    pathname,
+  );
   const composer = (
     <>
       {photoLoaded && (
@@ -756,6 +781,11 @@ export function LiveAppShell() {
         transcriptionReady={Boolean(bootstrap.data?.features.transcription)}
         webBlocked={webBlocked}
         webDefault={Boolean(bootstrap.data?.settings["web.default_on"])}
+        watchBlocked={
+          chatId && (routineUI.byChat.get(chatId)?.kind ?? "watch") !== "watch"
+            ? "This chat has a scheduled task"
+            : undefined
+        }
         libraryControl={
           bootstrap.data?.features.library
             ? {
@@ -930,12 +960,6 @@ export function LiveAppShell() {
   );
   // The schedule sheet's code comes when it's first opened, and stays for its way out.
   const scheduling = useScheduling((state) => state.key > 0);
-  // A new scheduled task starts from the last thing asked in the open chat.
-  const routineUI = useRoutines((chat) =>
-    chat.id === chatId
-      ? ([...visible].reverse().find((m) => m.role === "user")?.content ?? "")
-      : "",
-  );
   // "every weekday at 7, brief me…" or "remind me tomorrow…" in the last message: offer to
   // put it on a schedule.
   const [dismissedOffers, setDismissedOffers] = useState<string[]>(() => {
@@ -974,7 +998,7 @@ export function LiveAppShell() {
       setAction={setAction}
       folders={folderList.data}
       onFolderAction={onFolderAction}
-      routine={routineUI.byChat.has(chat.id)}
+      routine={routineUI.byChat.get(chat.id)?.kind}
       onRoutine={() => routineUI.edit(chat)}
     />
   );
@@ -1007,6 +1031,7 @@ export function LiveAppShell() {
         .filter((run) => run.stage !== "done")
         .map((run) => run.chatId)}
       routineChats={routineUI.chatIds}
+      watchChats={routineUI.watching}
     />
   );
   let visible = visiblePath(
@@ -1026,6 +1051,19 @@ export function LiveAppShell() {
   const routineOffer =
     parsedOffer && lastUser && !dismissedOffers.includes(lastUser.id)
       ? { ...parsedOffer, id: lastUser.id }
+      : null;
+  // "Let me know when …", sent as a question.
+  const watchOffer =
+    chatId &&
+    lastUser &&
+    !running &&
+    !routineOffer &&
+    !lastUser.tool &&
+    !lastUser.attachments?.length &&
+    !routineUI.byChat.has(chatId) &&
+    !dismissedOffers.includes(lastUser.id) &&
+    asksToWatch(lastUser.content)
+      ? lastUser
       : null;
   const runId = runEntry?.[1].message.id;
   const all = useMemo(() => {
@@ -1272,7 +1310,11 @@ export function LiveAppShell() {
                 scrollRef={scroll}
                 endRef={toEnd}
                 onAboveBottomChange={setAbove}
-                onRegenerate={(m, force) => void regenerate(m, force)}
+                onRegenerate={(m, force) =>
+                  m.watch
+                    ? routineUI.look(m.chat_id)
+                    : void regenerate(m, force)
+                }
                 onRegenerateWith={(m, model) =>
                   void regenerate(m, false, model)
                 }
@@ -1349,6 +1391,14 @@ export function LiveAppShell() {
                       dismissOffer(routineOffer.id);
                     }}
                     onDismiss={() => dismissOffer(routineOffer.id)}
+                  />
+                )}
+                {watchOffer && (
+                  <WatchOffer
+                    onWatch={() =>
+                      void onSend(watchOffer.content, undefined, "watch")
+                    }
+                    onDismiss={() => dismissOffer(watchOffer.id)}
                   />
                 )}
                 {composer}

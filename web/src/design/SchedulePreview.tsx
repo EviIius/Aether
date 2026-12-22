@@ -1,6 +1,6 @@
 import { HomeFeed } from "@/components/app/HomeFeed";
 import { BriefCard } from "@/components/brief/BriefCard";
-import { RoutineOffer } from "@/components/chat/RoutineOffer";
+import { RoutineOffer, WatchOffer } from "@/components/chat/RoutineOffer";
 import { ScheduledPage } from "@/components/schedule/ScheduledPage";
 import type { Message, Source } from "@/lib/api";
 import type { Brief, BriefWeather } from "@/lib/brief";
@@ -132,6 +132,69 @@ export const designTasks: Routine[] = [
     last_status: "complete",
     runs: [ran("s1", 21, 20, 3)],
   }),
+];
+
+const watch = (
+  id: string,
+  title: string,
+  state: Partial<NonNullable<Routine["watch"]>>,
+  more: Partial<Routine> = {},
+): Routine =>
+  task({
+    id,
+    kind: "watch",
+    chat_title: title,
+    prompt: state.what ?? "",
+    schedule: { days: [0, 1, 2, 3, 4, 5, 6], time: "00:00", tz, every: 60 },
+    next_run_at: at(22, 9, 40),
+    ...more,
+    watch: {
+      what: `Tell me when there's something new: ${title}`,
+      url: null,
+      once: false,
+      title,
+      now: "",
+      checked_at: at(22, 8, 40),
+      looking: false,
+      ...state,
+    },
+  });
+
+/** Every way a watch can stand. */
+export const designWatches: Routine[] = [
+  watch(
+    "larch",
+    "Larch 250 stock",
+    {
+      what: "Tell me when the Larch 250 is back in stock",
+      url: "https://larch.example/bikes/larch-250",
+      now: "In stock, $3,590",
+      told_at: at(22, 8, 58),
+      alert: { head: "Back in stock", message_id: "design", at: at(22, 8, 58) },
+    },
+    {
+      runs: [
+        ran("w2", 22, 8, 1, { scheduled_for: null, detail: "Back in stock" }),
+        ran("w1", 20, 11, 6, { scheduled_for: null }),
+      ],
+    },
+  ),
+  watch("lane", "Elm Street bike lane", {
+    now: "Vote planned for January 12",
+  }),
+  watch("class", "Spring pottery class", {
+    looking: true,
+    now: "Dates not announced",
+  }),
+  watch("hall", "Harbor hall opening", {
+    problem: "it took too long to open",
+  }),
+  watch(
+    "ferry",
+    "Ferry winter times",
+    { now: "Winter times are out", once: true, told_at: at(12, 9) },
+    { enabled: false, next_run_at: null },
+  ),
 ];
 
 const others: BackgroundTask[] = [
@@ -377,12 +440,12 @@ export function SchedulePreview() {
       <section className="design-card mb-8" aria-label="Scheduled states">
         <h2 className="mb-2 text-lg font-medium">Scheduled</h2>
         <p className="mb-4 text-sm text-fg-3">
-          Every task under the day it runs next, one of them open; then a new
-          page with nothing on it.
+          Every task under the day it runs next, one of them open, and the
+          watches; then a new page with nothing on it.
         </p>
         <ScheduledPage
           preview={{
-            tasks: designTasks,
+            tasks: [...designTasks, ...designWatches],
             others,
             now,
             open: "brief",
@@ -407,10 +470,27 @@ export function SchedulePreview() {
             onSetUp={() => {}}
             onDismiss={() => {}}
           />
+          <WatchOffer onWatch={() => {}} onDismiss={() => {}} />
         </div>
         <HomeFeed
           now={now.getTime()}
-          preview={{ routines: designTasks, inbox: [], label: "Ran lately" }}
+          preview={{
+            routines: designTasks,
+            inbox: [
+              {
+                kind: "watch",
+                id: "larch",
+                text: "Back in stock",
+                chat_id: "design",
+                chat_title: "Larch 250 stock",
+                message_id: "design",
+                values: 0,
+                now: "In stock, $3,590",
+                created_at: at(22, 8, 58),
+              },
+            ],
+            label: "Ran lately",
+          }}
         />
       </section>
     </>

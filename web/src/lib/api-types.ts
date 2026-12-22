@@ -2215,6 +2215,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/watches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Watch
+         * @description A new watch in a chat of its own, which begins with its first look.
+         */
+        post: operations["watch_api_watches_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/watches/{identifier}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Rewatch */
+        put: operations["rewatch_api_watches__identifier__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/watches/{identifier}/look": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Look
+         * @description Look now, in the background.
+         */
+        post: operations["look_api_watches__identifier__look_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/watches/{identifier}/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Seen
+         * @description What it told was read or put away, so it stops waiting on Home.
+         */
+        post: operations["seen_api_watches__identifier__seen_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/runs/active": {
         parameters: {
             query?: never;
@@ -3926,15 +4003,15 @@ export interface components {
         };
         /**
          * InboxItem
-         * @description Something waiting for the user: a memory to save, form values to review, or meeting
-         *     notes to read.
+         * @description Something waiting for the user: a memory to save, form values to review, meeting notes
+         *     to read, or what a watch has to tell.
          */
         InboxItem: {
             /**
              * Kind
              * @enum {string}
              */
-            kind: "memory" | "form" | "notes";
+            kind: "memory" | "form" | "notes" | "watch";
             /** Id */
             id: string;
             /** Text */
@@ -3952,6 +4029,8 @@ export interface components {
             values: number;
             /** Failed */
             failed?: string | null;
+            /** Now */
+            now?: string | null;
             /** Created At */
             created_at: string;
         };
@@ -4301,8 +4380,9 @@ export interface components {
             recording?: components["schemas"]["RecordingRef"] | null;
             brief?: components["schemas"]["BriefInfo"] | null;
             research?: components["schemas"]["ResearchInfo"] | null;
+            watch?: components["schemas"]["WatchInfo"] | null;
             /** Tool */
-            tool?: ("research" | "search" | "library" | "recordings" | "word" | "excel") | null;
+            tool?: ("research" | "search" | "library" | "recordings" | "word" | "excel" | "watch") | null;
         };
         /** MessageErrorData */
         MessageErrorData: {
@@ -4883,8 +4963,9 @@ export interface components {
              * @default chat
              * @enum {string}
              */
-            kind: "chat" | "brief";
+            kind: "chat" | "brief" | "watch";
             brief?: components["schemas"]["BriefSettings"] | null;
+            watch?: components["schemas"]["WatchState"] | null;
             /**
              * Retrying
              * @default false
@@ -4998,6 +5079,8 @@ export interface components {
             tz: string;
             /** Date */
             date?: string | null;
+            /** Every */
+            every?: number | null;
         };
         /** RunEvent */
         RunEvent: components["schemas"]["QueuedEvent"] | components["schemas"]["StartedEvent"] | components["schemas"]["DeltaEvent"] | components["schemas"]["DoneEvent"] | components["schemas"]["ErrorEvent"] | components["schemas"]["TitleEvent"] | components["schemas"]["ClosedEvent"] | components["schemas"]["ToolEvent"] | components["schemas"]["SearchEvent"];
@@ -5101,7 +5184,7 @@ export interface components {
             /** Library */
             library?: boolean | null;
             /** Tool */
-            tool?: ("research" | "search" | "library" | "recordings" | "word" | "excel") | null;
+            tool?: ("research" | "search" | "library" | "recordings" | "word" | "excel" | "watch") | null;
             /**
              * Depth
              * @default standard
@@ -5408,6 +5491,110 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /**
+         * WatchAlert
+         * @description What a watch told, until it's been seen.
+         */
+        WatchAlert: {
+            /** Head */
+            head: string;
+            /** Message Id */
+            message_id: string;
+            /** At */
+            at: string;
+        };
+        /**
+         * WatchInfo
+         * @description What a watch says in its chat: that it has begun, or that it happened.
+         */
+        WatchInfo: {
+            /**
+             * First
+             * @default false
+             */
+            first: boolean;
+            /**
+             * What
+             * @default
+             */
+            what: string;
+            /**
+             * Now
+             * @default
+             */
+            now: string;
+        };
+        /** WatchInput */
+        WatchInput: {
+            settings: components["schemas"]["WatchSettings"];
+            /**
+             * Every
+             * @default 60
+             */
+            every: number;
+            /**
+             * Tz
+             * @default UTC
+             */
+            tz: string;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+        };
+        /**
+         * WatchSettings
+         * @description What a watch looks for: on one page, or without an address in the news.
+         */
+        WatchSettings: {
+            /** What */
+            what: string;
+            /** Url */
+            url?: string | null;
+            /**
+             * Once
+             * @default false
+             */
+            once: boolean;
+        };
+        /**
+         * WatchState
+         * @description A watch with what it saw last, for the Scheduled page.
+         */
+        WatchState: {
+            /** What */
+            what: string;
+            /** Url */
+            url?: string | null;
+            /**
+             * Once
+             * @default false
+             */
+            once: boolean;
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+            /**
+             * Now
+             * @default
+             */
+            now: string;
+            alert?: components["schemas"]["WatchAlert"] | null;
+            /** Checked At */
+            checked_at?: string | null;
+            /** Told At */
+            told_at?: string | null;
+            /** Problem */
+            problem?: string | null;
+            /**
+             * Looking
+             * @default false
+             */
+            looking: boolean;
         };
         /** WebInfo */
         WebInfo: {
@@ -9869,6 +10056,134 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["RunResponse"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    watch_api_watches_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WatchInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Routine"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rewatch_api_watches__identifier__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WatchInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Routine"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    look_api_watches__identifier__look_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Routine"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    seen_api_watches__identifier__seen_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

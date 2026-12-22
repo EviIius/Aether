@@ -96,7 +96,7 @@ async def test_a_chat_becomes_a_routine_and_can_be_paused_edited_and_removed(
     edited = await client.patch(
         f"/api/routines/{routine['id']}", json={"enabled": True, "schedule": weekly}
     )
-    assert edited.json()["schedule"] == {**weekly, "date": None}
+    assert edited.json()["schedule"] == {**weekly, "date": None, "every": None}
     assert at(edited.json()["next_run_at"]).weekday() == 2
 
     # A chat has one routine: saving again replaces it.
@@ -213,7 +213,7 @@ async def test_run_now_and_a_phone_notification_for_every_routine_run(
 
 def test_notification_previews_are_plain_text() -> None:
     text = "**Today:** sunny [1], see [the forecast](https://example.org) and `code`.\n\n# Next"
-    assert push_module.preview(text) == "Today: sunny , see the forecast and code. Next"
+    assert push_module.preview(text) == "Today: sunny, see the forecast and code. Next"
     assert push_module.preview("word " * 100).endswith("…")
     assert len(push_module.preview("word " * 100)) == 160
 

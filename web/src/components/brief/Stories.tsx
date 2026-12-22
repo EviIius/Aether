@@ -1,13 +1,13 @@
-import { lazy, Suspense, useState, type CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 import { ArrowUpRight, Check, ChevronDown, CircleAlert } from "lucide-react";
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
+import { AnswerText } from "@/components/chat/AnswerText";
 import type { AgentStep, Source } from "@/lib/api";
 import type { BriefSection } from "@/lib/brief";
-const Markdown = lazy(() => import("@/components/chat/Markdown"));
 
 /** An item's place in the card's entrance (motion.css). */
 export const turn = (n: number) => ({ "--turn": n }) as CSSProperties;
@@ -59,13 +59,12 @@ export function Topic({
               <article key={index}>
                 <h4>{item.headline}</h4>
                 {item.text && (
-                  <Suspense fallback={<div className="skeleton h-12" />}>
-                    <Markdown
-                      text={item.text}
-                      sources={sources}
-                      streaming={streaming && index === items.length - 1}
-                    />
-                  </Suspense>
+                  <AnswerText
+                    text={item.text}
+                    sources={sources}
+                    streaming={streaming && index === items.length - 1}
+                    fallback={<div className="skeleton h-12" />}
+                  />
                 )}
                 {onAsk && (
                   <button

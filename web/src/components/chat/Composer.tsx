@@ -21,12 +21,14 @@ import {
 import { canRecord } from "@/lib/dictation";
 import {
   atWord,
+  ledBy,
   TOOLS,
   toolDrafts,
   withoutAt,
   type AtWord,
   type MessageTool,
 } from "@/lib/tools";
+import { asksToWatch } from "@/lib/watches";
 import { openSchedule } from "@/stores/scheduling";
 import { forget as forgetRecording } from "@/lib/recording-store";
 import { type AudioUpload } from "./AudioChip";
@@ -43,6 +45,7 @@ import { toast } from "sonner";
 import {
   ArrowUp,
   CalendarClock,
+  Eye,
   Plus,
   X,
   Square,
@@ -132,6 +135,7 @@ export function Composer({
   onCancelUpload,
   webBlocked = false,
   webDefault = false,
+  watchBlocked,
   libraryControl,
   attachmentFixtures,
   attachmentLocal,
@@ -196,6 +200,8 @@ export function Composer({
   webBlocked?: boolean;
   /** Whether new chats search by default; chips only show where a chat differs. */
   webDefault?: boolean;
+  /** Why this chat can't watch for something. */
+  watchBlocked?: string;
   starter?: string;
   suggestions?: boolean;
   running?: boolean;
@@ -504,13 +510,16 @@ export function Composer({
       return;
     }
     if (!running && !disabled && !waiting && !warned && value.trim()) {
-      const submitted = value;
+      // "@Watch the ferry times" typed out counts as picked.
+      const led = tools && !tool ? ledBy(value) : null;
+      const typed = value;
+      const submitted = led?.text ?? value;
       const version = revision.current;
       const pasteKey = pasted?.key;
       const submission = draftKey
         ? beginDraftSend(draftKey, submitted, Boolean(optimistic))
         : undefined;
-      const using = tool;
+      const using = led?.tool ?? tool;
       if (optimistic) {
         setValue("");
         setTool(undefined);
@@ -527,7 +536,7 @@ export function Composer({
       if (!mounted.current || revision.current !== version) return;
       if (accepted === false && optimistic) setValue(submitted);
       else if (accepted !== false)
-        setValue((draft) => (draft === submitted ? "" : draft));
+        setValue((draft) => (draft === typed ? "" : draft));
     }
   };
   const accept = fileAccept(
@@ -593,11 +602,18 @@ export function Composer({
   const offline = webBlocked
     ? "Search is off in chats with a recording"
     : undefined;
+  const watchReason =
+    watchBlocked ??
+    (hasFiles ? "It looks at the web, not at files" : undefined);
   const entries: ToolEntry[] = !menuShown
     ? []
     : [
         ...(onWebChange
-          ? [entry("research", offline), entry("search", offline)]
+          ? [
+              entry("research", offline),
+              entry("search", offline),
+              entry("watch", watchReason),
+            ]
           : []),
         ...(libraryControl ? [entry("library", libraryControl.reason)] : []),
         ...(transcriptionReady && model?.tools ? [entry("recordings")] : []),
@@ -730,6 +746,17 @@ export function Composer({
             ]
           : []),
       ];
+  // "Let me know when … is back in stock", typed as a message: Watch does that, so it's
+  // offered before it's sent.
+  const hint =
+    tools &&
+    !!onWebChange &&
+    !tool &&
+    !pictureMode &&
+    !watchReason &&
+    !menuOpen &&
+    asksToWatch(value);
+  const hintShown = useLeaving(hint, 160);
   // They're for an empty box: the first word puts them away.
   const beginnings = !pictureMode &&
     (suggestions || recordingReady) &&
@@ -905,6 +932,24 @@ export function Composer({
             onActive={setOption}
           />
         )}
+        {hintShown && (
+          <button
+            type="button"
+            className="composer-hint"
+            data-state={hint ? "open" : "closed"}
+            tabIndex={hint ? 0 : -1}
+            aria-hidden={!hint || undefined}
+            // The message box keeps the focus, and a phone its keyboard.
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => use("watch")}
+          >
+            <Eye aria-hidden />
+            Watch for this
+          </button>
+        )}
+        <span className="sr-only" role="status">
+          {hint ? "Watch can look for this and tell you when it happens." : ""}
+        </span>
         {!pictureMode && pasted && (
           <p className="composer-paste-note" role="status">
             Long paste attached as a file.{" "}
@@ -1097,6 +1142,15 @@ export function Composer({
                       }
                     : undefined
                 }
+                onWatch={
+                  tools && onWebChange
+                    ? () => {
+                        setToolsOpen(false);
+                        use("watch");
+                      }
+                    : undefined
+                }
+                watchReason={watchReason}
               />
               {phone && picker}
               <ToolChips

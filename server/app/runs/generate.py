@@ -292,8 +292,8 @@ async def generate(
             if queued:
                 manager.waiting[conn] -= 1
                 queued = False
-            # The brief and deep research number their own sources from 1.
-            own = bool(run.message.brief or run.message.research)
+            # The brief, deep research and watches number their own sources from 1.
+            own = bool(run.message.brief or run.message.research or run.message.watch)
             given = [] if own else [source.model_dump() for source in context.earlier.sources]
             await run.emit(
                 "run.started",
@@ -307,12 +307,15 @@ async def generate(
                 },
             )
             adapter = await manager.registry.adapter(conn)
-            # Answers the host runs in stages of its own: the daily brief, deep research.
+            # Answers the host runs in stages of its own: the daily brief, deep research, a
+            # watch's first look.
             staged = (
                 manager.brief
                 if run.message.brief
                 else manager.research
                 if run.message.research
+                else manager.watches
+                if run.message.watch
                 else None
             )
             if staged:

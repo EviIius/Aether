@@ -252,6 +252,82 @@
   color: var(--text-3);
 }
 
+/* A watch: where a task has its time, this has its eye, and a bell when it has something to
+   tell. */
+.task.watch {
+  --indent: 52px;
+}
+.watch-icon {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: calc(var(--indent) - 16px);
+  height: 24px;
+  padding-right: 14px;
+  color: var(--text-2);
+}
+.watch-icon > svg {
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.75;
+}
+.watch-icon[data-alert],
+.task-meta[data-alert] {
+  color: var(--brand);
+}
+.task-meta[data-alert] {
+  font-weight: 500;
+}
+.watch:not([data-on]) .watch-icon:not([data-alert]) {
+  color: var(--text-3);
+}
+.watch-facts {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: -6px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--text-3);
+}
+.watch-facts > * + *::before {
+  content: "·";
+  display: inline-block;
+  width: 16px;
+  text-align: center;
+  color: var(--text-3);
+}
+.watch-facts > a {
+  position: relative;
+  color: var(--text-2);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+.watch-facts > a::after {
+  content: "";
+  position: absolute;
+  inset: -12px -8px;
+}
+/* What a watch says in its chat says when: nobody asked just then. */
+.watch-told {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 8px;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+.watch-told > svg {
+  width: 15px;
+  height: 15px;
+  color: var(--brand);
+}
+
 /* Ways to start, and what else runs. */
 .other {
   display: flex;
@@ -336,7 +412,11 @@
     border-radius: 8px;
   }
   /* The faintest words can't stand a lighter ground. */
-  .task-line:hover .task-meta:not([data-failed]),
+  .watch-facts > a:hover {
+    color: var(--text);
+  }
+  .task-line:hover .task-meta:not([data-failed], [data-alert]),
+  .task:not([data-on]) .task-line:hover :is(.task-time, .task-title),
   .other:hover :is(.task-meta:not([data-failed]), .idea-detail),
   .task-runs a:hover small:not([data-status="error"]) {
     color: var(--text-2);
@@ -526,6 +606,62 @@
   inset: -12px;
 }
 
+/* The page a watch looks at. */
+.schedule-address {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 0 6px 0 16px;
+  border-radius: 16px;
+  background: var(--group-bg);
+  box-shadow: 0 0 0 1px var(--line);
+  cursor: text;
+}
+.schedule-address:focus-within {
+  box-shadow: 0 0 0 1.5px var(--line-input);
+}
+.schedule-address > svg {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  color: var(--text-3);
+}
+.schedule-address > input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  background: none;
+  outline: none;
+  font-size: 15px;
+  text-overflow: ellipsis;
+}
+.schedule-address > button {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  color: var(--text-3);
+}
+.schedule-address > button::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+}
+.schedule-address > button > svg {
+  width: 16px;
+  height: 16px;
+}
+@media (hover: hover) {
+  .schedule-address > button:hover {
+    background: var(--hover-fill);
+    color: var(--text);
+  }
+}
+
 /* When. */
 .when {
   display: grid;
@@ -693,6 +829,7 @@
     min-height: 44px;
   }
   .when-value,
+  .schedule-address > input,
   .topics-field > input {
     font-size: 16px !important;
   }
@@ -1241,7 +1378,8 @@
 .empty-chat-stage:has(.brief[data-open]) > .home-feed {
   margin-top: 0;
 }
-.empty-chat[data-docked]:has(.brief[data-open]) .starters {
+.empty-chat[data-docked]:has(.brief[data-open], [data-slot="waiting"])
+  .starters {
   display: none;
 }
 

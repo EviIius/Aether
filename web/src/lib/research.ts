@@ -13,8 +13,8 @@ export type Depth = NonNullable<Research["depth"]>;
 /** How long each takes with Qwen4 on this Mac, roughly. */
 export const DEPTHS: { value: Depth; label: string; note: string }[] = [
   { value: "quick", label: "Quick", note: "About 2 minutes" },
-  { value: "standard", label: "Standard", note: "About 5 minutes" },
-  { value: "thorough", label: "Thorough", note: "About 12 minutes" },
+  { value: "standard", label: "Standard", note: "About 4 minutes" },
+  { value: "thorough", label: "Thorough", note: "About 8 minutes" },
 ];
 /** The server takes this many questions at most. */
 export const MOST_QUESTIONS = 10;

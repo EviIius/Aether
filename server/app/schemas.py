@@ -683,7 +683,7 @@ class AgentInfo(BaseModel):
 
 ResearchDepth = Literal["quick", "standard", "thorough"]
 # What a message was sent with: picked by name in the message box, for that message alone.
-MessageTool = Literal["research", "search", "library", "recordings", "word", "excel"]
+MessageTool = Literal["research", "search", "library", "recordings", "word", "excel", "watch"]
 
 
 class ResearchQuestion(BaseModel):
@@ -715,6 +715,14 @@ class ResearchInfo(BaseModel):
     corrected: int = 0
 
 
+class WatchInfo(BaseModel):
+    """What a watch says in its chat: that it has begun, or that it happened."""
+
+    first: bool = False
+    what: str = ""
+    now: str = ""
+
+
 class RecordingRef(BaseModel):
     """A recording a message carries by reference (meeting notes)."""
 
@@ -737,17 +745,18 @@ class MeetingNote(BaseModel):
 
 
 class InboxItem(BaseModel):
-    """Something waiting for the user: a memory to save, form values to review, or meeting
-    notes to read."""
+    """Something waiting for the user: a memory to save, form values to review, meeting notes
+    to read, or what a watch has to tell."""
 
-    kind: Literal["memory", "form", "notes"]
-    id: str  # The memory, the form draft, or the recording the notes are from.
-    text: str  # The fact, the form's file name, or the recording's name.
+    kind: Literal["memory", "form", "notes", "watch"]
+    id: str  # The memory, the form draft, the recording the notes are from, or the watch.
+    text: str  # The fact, the form's file name, the recording's name, or what happened.
     chat_id: str | None = None
     chat_title: str | None = None
     message_id: str | None = None
     values: int = 0  # A form draft: how many values wait for review.
     failed: str | None = None  # Meeting notes that couldn't be written: why.
+    now: str | None = None  # How it stands with what a watch told: it can be over again.
     created_at: str
 
 
@@ -822,6 +831,7 @@ class Message(BaseModel):
     recording: RecordingRef | None = None
     brief: BriefInfo | None = None  # Set on a daily brief.
     research: ResearchInfo | None = None  # Set on a deep research answer.
+    watch: WatchInfo | None = None  # Set on what a watch says.
     tool: MessageTool | None = None  # On the user's message: what it was sent with.
 
 
@@ -1234,6 +1244,7 @@ class RoutineSchedule(BaseModel):
     time: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
     tz: str = Field(default="UTC", min_length=1, max_length=64)
     date: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    every: int | None = Field(default=None, ge=15, le=1440)  # Minutes, for a watch.
 
     @model_validator(mode="after")
     def check(self) -> "RoutineSchedule":
@@ -1254,6 +1265,49 @@ class RoutineSchedule(BaseModel):
         except (ZoneInfoNotFoundError, ValueError) as exc:
             raise ValueError("Unknown time zone") from exc
         return self
+
+
+class WatchSettings(BaseModel):
+    """What a watch looks for: on one page, or without an address in the news."""
+
+    model_config = ConfigDict(extra="forbid")
+    what: str = Field(min_length=3, max_length=400)
+    url: str | None = Field(default=None, max_length=2000)
+    once: bool = False  # Off after it has told.
+
+    @field_validator("what")
+    @classmethod
+    def worded(cls, what: str) -> str:
+        return " ".join(what.split())
+
+
+class WatchAlert(BaseModel):
+    """What a watch told, until it's been seen."""
+
+    head: str  # "Back in stock".
+    message_id: str
+    at: str
+
+
+class WatchState(WatchSettings):
+    """A watch with what it saw last, for the Scheduled page."""
+
+    model_config = ConfigDict(extra="ignore")
+    title: str = ""  # What's watched, in a few words.
+    now: str = ""  # How it stands: "Out of stock, $449".
+    alert: WatchAlert | None = None  # Waits on Home until it's opened.
+    checked_at: str | None = None
+    told_at: str | None = None
+    problem: str | None = None  # Why the last look didn't work.
+    looking: bool = False  # One is under way.
+
+
+class WatchInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    settings: WatchSettings
+    every: int = Field(default=60, ge=15, le=1440)
+    tz: str = Field(default="UTC", min_length=1, max_length=64)
+    enabled: bool = True
 
 
 class RoutineInput(BaseModel):
@@ -1331,8 +1385,9 @@ class Routine(BaseModel):
     last_status: str | None = None
     created_at: str
     run_message_ids: list[str] = Field(default_factory=list)
-    kind: Literal["chat", "brief"] = "chat"
+    kind: Literal["chat", "brief", "watch"] = "chat"
     brief: BriefSettings | None = None  # The daily brief's place and topics.
+    watch: WatchState | None = None
     retrying: bool = False  # The last run failed; `next_run_at` is its one more try.
     runs: list[RoutineRun] = Field(default_factory=list)  # The last few, newest first.
 

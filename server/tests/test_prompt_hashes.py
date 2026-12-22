@@ -24,6 +24,7 @@ from app.office.terms import HEADER as TERMS_HEADER
 from app.research import prompts as research
 from app.search.planner import PROMPT as PLANNER
 from app.search.prompt import PROMPT as ANSWER
+from app.watch import prompt as watch
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -158,6 +159,9 @@ def test_phase3_prompt_hashes() -> None:
     values["agent/prompt.py recordings first"] = AGENT_RECORDINGS_FIRST
     # Only where earlier answers in the chat cite sources (22 December 2026).
     values["agent/prompt.py earlier sources"] = AGENT_EARLIER
+    # Watches (22 December 2026): only for their own looks, and in their own chats. Tried on
+    # Qwen4 with 34 invented situations; what they showed is in SPEC §F21.
+    values["watch/prompt.py"] = json.dumps([watch.SETUP, watch.JUDGE, watch.STANDING])
     match = re.search(
         r"### 6\.2 Prompt.*?```text\n(.*?)\n```",
         (ROOT / "docs/TRANSCRIPTION-SPEC.md").read_text(),

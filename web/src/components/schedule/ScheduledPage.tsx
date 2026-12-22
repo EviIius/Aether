@@ -5,6 +5,7 @@ import {
   Bell,
   ChevronRight,
   DatabaseBackup,
+  Eye,
   Globe,
   Newspaper,
   NotebookText,
@@ -27,7 +28,7 @@ import {
 } from "@/components/ui/collapsible";
 import { Loading } from "@/components/ui/loading";
 import { Switch } from "@/components/ui/switch";
-import { editTask } from "@/hooks/useRoutines";
+import { editTask, pace } from "@/hooks/useRoutines";
 import { useTaskActions } from "@/hooks/useTasks";
 import { api } from "@/lib/api";
 import type { Brief } from "@/lib/brief";
@@ -48,9 +49,11 @@ import {
   type BackgroundTask,
   type Routine,
 } from "@/lib/routines";
+import { watchList } from "@/lib/watches";
 import { openSchedule, type Opening } from "@/stores/scheduling";
 import { useRuns } from "@/stores/runs";
 import { useUI } from "@/stores/ui";
+import { WatchRow } from "./WatchRow";
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const tomorrow = () => {
@@ -66,6 +69,12 @@ const IDEAS: {
   Icon: LucideIcon;
   opening: () => Opening;
 }[] = [
+  {
+    title: "Tell me when it happens",
+    detail: "Back in stock, a lower price, a new date, or news on something",
+    Icon: Eye,
+    opening: () => ({ kind: "watch" }),
+  },
   {
     title: "News on one topic",
     detail: "What's new, with its sources, as often as you like",
@@ -460,10 +469,7 @@ export function ScheduledPage({
     queryKey: ["routines"],
     queryFn: () => api<Routine[]>("/routines"),
     enabled: !preview,
-    refetchInterval: (query) =>
-      query.state.data?.some((task) => task.last_status === "running")
-        ? 4000
-        : 60_000,
+    refetchInterval: pace,
   });
   const others = useQuery({
     queryKey: ["background"],
@@ -484,6 +490,9 @@ export function ScheduledPage({
   );
   const { tasks: shown, moving } = useGliding(preview?.tasks ?? tasks.data);
   const days = shown ? agenda(shown, now) : [];
+  const watches = watchList(shown ?? []);
+  const toggled = (id: string) => (next: boolean) =>
+    setOpen((ids) => (next ? [...ids, id] : ids.filter((one) => one !== id)));
   const running = preview?.others ?? others.data ?? [];
   const page = (children: ReactNode) => (
     <section className="scheduled" aria-label={preview?.label ?? "Scheduled"}>
@@ -541,18 +550,28 @@ export function ScheduledPage({
                 now={now}
                 lead={moving.includes(task.id)}
                 open={open.includes(task.id)}
-                onOpenChange={(next) =>
-                  setOpen((ids) =>
-                    next
-                      ? [...ids, task.id]
-                      : ids.filter((id) => id !== task.id),
-                  )
-                }
+                onOpenChange={toggled(task.id)}
               />
             ))}
           </ul>
         </section>
       ))}
+      {watches.length > 0 && (
+        <section aria-label="Watching">
+          <h2 className="task-day">Watching</h2>
+          <ul className="task-list">
+            {watches.map((task) => (
+              <WatchRow
+                key={task.id}
+                task={task}
+                now={now}
+                open={open.includes(task.id)}
+                onOpenChange={toggled(task.id)}
+              />
+            ))}
+          </ul>
+        </section>
+      )}
       <Ideas
         brief={!shown.some((task) => task.kind === "brief")}
         first={!shown.length}

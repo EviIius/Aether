@@ -166,3 +166,41 @@ async def test_something_recent_asks_the_news_engines_without_a_time_limit(
     broken.add("news")
     with pytest.raises(ValueError, match="returned an error"):
         await service.request("searxng", "kilns", "day")
+
+
+async def test_a_watch_asks_only_searxng_and_takes_nothing_for_an_answer(
+    chat_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],  # noqa: F811
+    searx: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """It looks every hour: the services that count or cost a search are left out."""
+    app, _, _ = chat_app
+    values = {"web.provider_order": ["searxng", "ddgs"], "web.searxng_url": "http://searx.test"}
+    service = Providers(app.state.store, values, Fixtures())
+    others: list[str] = []
+
+    async def search(queries: list[str], freshness: str) -> tuple[list[Any], list[str]]:
+        others.append(freshness)
+        return [], []
+
+    monkeypatch.setattr(service, "search", search)
+    rows = [
+        brave("New kiln opens", "kiln.example", "10 minutes ago"),
+        brave("Kiln school grows", "school.example", "4 days ago"),
+        brave("Old kiln closes", "old.example", "9 days ago"),
+    ]
+    searx.mock(return_value=httpx.Response(200, json={"results": rows}))
+    found, _ = await service.news("kilns", sparing=True)
+    assert [r.title for r in found] == ["New kiln opens", "Kiln school grows"]
+    searx.mock(return_value=httpx.Response(200, json={"results": rows[2:]}))
+    assert await service.news("kilns", sparing=True) == ([], []) and others == []
+    # The brief, once a day, asks on.
+    await service.news("kilns")
+    assert others == ["day", "week"]
+    # SearXNG down is trouble, not silence. Not set up at all, one search has to do.
+    searx.mock(return_value=httpx.Response(500))
+    found, errors = await service.news("kilns", sparing=True)
+    assert (found, len(errors)) == ([], 1) and len(others) == 2
+    service.values["web.provider_order"] = ["ddgs"]
+    await service.news("kilns", sparing=True)
+    assert others == ["day", "week", "week"]

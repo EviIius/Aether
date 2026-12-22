@@ -222,9 +222,9 @@ export function NotificationsPane({
           onChange={onAnswersChange}
         />
         <SwitchRow
-          title={"A scheduled task is done"}
+          title={"A scheduled task is done, or a watch has news"}
           hint={
-            "With the start of its answer, so a morning brief reads from the lock screen."
+            "With the start of what it says, so a morning brief reads from the lock screen."
           }
           checked={routines}
           onChange={onRoutinesChange}
@@ -240,7 +240,7 @@ export function NotificationsPane({
         <SwitchRow
           title={"Count what's waiting for you"}
           hint={
-            "Memory suggestions, form values to review and new meeting notes, on Aether's Home Screen icon."
+            "What a watch told you, memory suggestions, form values to review and new meeting notes, on Aether's Home Screen icon."
           }
           checked={badge}
           onChange={onBadgeChange}

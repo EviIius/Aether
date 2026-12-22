@@ -22,13 +22,14 @@ import {
   useState,
   type RefObject,
 } from "react";
-import { CalendarClock, TriangleAlert } from "lucide-react";
+import { BellRing, CalendarClock, TriangleAlert } from "lucide-react";
 import { RoutineRuns } from "@/lib/routines";
 import { modelLabel, replyState } from "@/lib/chat-presentation";
 import { Button } from "@/components/ui/button";
 import type { Message, Source, WebRead, Model, Bootstrap } from "@/lib/api";
 import type { ResearchChange } from "@/lib/research";
 import { TOOLS } from "@/lib/tools";
+import { saidAt } from "@/lib/watches";
 import { Weather } from "@/components/brief/Weather";
 import { dayLabel } from "@/lib/brief";
 import { MessageActions } from "./MessageActions";
@@ -469,6 +470,8 @@ export const MessageRow = memo(function MessageRow({
 }: MessageRowProps) {
   const fresh = useFreshRow(message.id);
   const routineRun = useContext(RoutineRuns).has(message.id);
+  // Nobody asked just then: it says when it was.
+  const told = !!message.watch && !message.watch.first;
   // A brief's own turn is just its day; nobody typed it.
   const edition =
     message.role === "user"
@@ -504,7 +507,9 @@ export const MessageRow = memo(function MessageRow({
           ? routineRun
             ? "Your scheduled task asked"
             : "You said"
-          : `${message.model?.model_id ?? "Assistant"} replied`}
+          : told
+            ? "Your watch told you"
+            : `${message.model?.model_id ?? "Assistant"} replied`}
       </h2>
       {edition ? (
         <p className="brief-date">{dayLabel(edition.day)}</p>
@@ -582,6 +587,12 @@ export const MessageRow = memo(function MessageRow({
           ) : null}
           {showModel && message.model && (
             <p className="answer-model">{modelLabel(message.model)}</p>
+          )}
+          {told && (
+            <p className="watch-told" data-slot="watch-told">
+              <BellRing aria-hidden />
+              {saidAt(message.created_at)}
+            </p>
           )}
           {message.brief?.weather && (
             <Weather weather={message.brief.weather} />
@@ -705,7 +716,7 @@ export const MessageRow = memo(function MessageRow({
               }}
               onRegenerate={() => onRegenerate(message)}
               onBranch={onBranch}
-              hideRegenerate={!!replyState(message)}
+              hideRegenerate={!!replyState(message) || !!message.watch}
               hasSources={!!sources?.length}
             />
             {message.role === "assistant" && !!sources?.length && (

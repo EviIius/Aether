@@ -79,7 +79,8 @@ MARKUP = re.compile(r"\[(\d+)\]|[*_`#>]+|\[([^\]]*)\]\([^)]*\)")
 def preview(text: str, size: int = 160) -> str:
     """The start of an answer as plain text, for a notification."""
     plain = MARKUP.sub(lambda m: m[2] or "", text)
-    plain = " ".join(plain.split())
+    # Without its label, "8 days [1]." leaves a space before the stop.
+    plain = re.sub(r" ([.,;:!?])(?=\s|$)", r"\1", " ".join(plain.split()))
     return plain if len(plain) <= size else plain[: size - 1].rstrip() + "…"
 
 

@@ -14,6 +14,7 @@ from ..schemas import (
     ResearchInfo,
     Source,
     Stats,
+    WatchInfo,
     WebInfo,
     WebRead,
 )
@@ -62,6 +63,7 @@ async def message(store: Store, identifier: str) -> Message:
             "research": ResearchInfo(**json.loads(row["research_json"]))
             if row.get("research_json")
             else None,
+            "watch": WatchInfo(**json.loads(row["watch_json"])) if row.get("watch_json") else None,
             "recording": await recording_ref(store, str(row["transcript_of"]))
             if row.get("transcript_of")
             else None,
@@ -162,7 +164,7 @@ async def save(store: Store, msg: Message, final: bool = False) -> None:
         (
             "UPDATE messages SET content=?,reasoning=?,status=?,error_json=?,stats_js"
             "on=?,web_json=?,library_json=?,agent_json=?,files_json=?,brief_json=?,"
-            "research_json=?,updated_at=? WHERE id=?",
+            "research_json=?,watch_json=?,updated_at=? WHERE id=?",
             (
                 msg.content,
                 msg.reasoning,
@@ -175,6 +177,7 @@ async def save(store: Store, msg: Message, final: bool = False) -> None:
                 json.dumps(msg.files) if msg.files else None,
                 msg.brief.model_dump_json() if msg.brief else None,
                 msg.research.model_dump_json() if msg.research else None,
+                msg.watch.model_dump_json() if msg.watch else None,
                 now(),
                 msg.id,
             ),

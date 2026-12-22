@@ -1,5 +1,6 @@
 import {
   BookOpen,
+  Eye,
   FileAudio,
   FileSpreadsheet,
   FileText,
@@ -52,6 +53,13 @@ export const TOOLS: Record<
     words: "meetings transcripts notes audio",
     hint: "What do you want to know from your recordings?",
   },
+  watch: {
+    label: "Watch",
+    note: "Looks by itself, tells you when",
+    icon: Eye,
+    words: "monitor alert notify tell when price stock change",
+    hint: "Tell me when… Add a link if there is one.",
+  },
   word: {
     label: "Word document",
     note: "Answers with a Word file",
@@ -91,6 +99,26 @@ export function withoutAt(text: string, at: AtWord): [string, number] {
       ? after.slice(1)
       : after;
   return [before + joined, before.length];
+}
+
+const LED = new RegExp(
+  `^\\s*@(${Object.values(TOOLS)
+    .map((tool) => tool.label)
+    .join("|")})(?![\\w'’-])[\\s:,.]*`,
+  "i",
+);
+
+/** A message typed as "@Watch the ferry times": the tool it names, and the rest. */
+export function ledBy(
+  text: string,
+): { tool: MessageTool; text: string } | null {
+  const lead = LED.exec(text);
+  const rest = lead && text.slice(lead[0].length);
+  const name = lead?.[1]!.toLowerCase();
+  const tool = (Object.keys(TOOLS) as MessageTool[]).find(
+    (id) => TOOLS[id].label.toLowerCase() === name,
+  );
+  return tool && rest?.trim() ? { tool, text: rest } : null;
 }
 
 /** Those whose name or other words start with every word typed, best first; all of them,

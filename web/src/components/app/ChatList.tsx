@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { CalendarClock, Pin } from "lucide-react";
+import { CalendarClock, Eye, Pin } from "lucide-react";
 import { Link } from "react-router";
 import type { Chat } from "@/lib/api";
 function group(chat: Chat) {
@@ -21,6 +21,7 @@ function group(chat: Chat) {
 export function ChatList({
   activeChats = [],
   routineChats = [],
+  watchChats = [],
   chats,
   selected,
   search,
@@ -31,7 +32,9 @@ export function ChatList({
   grouped = true,
 }: {
   activeChats?: string[];
+  /** Chats that have something scheduled, and which of them watch for something. */
   routineChats?: string[];
+  watchChats?: string[];
   chats: Chat[];
   selected?: string;
   search: string;
@@ -85,13 +88,20 @@ export function ChatList({
                   className="size-1.5 shrink-0 rounded-full bg-brand"
                 />
               )}
-              {routineChats.includes(chat.id) && (
-                <CalendarClock
-                  className="size-3.5 shrink-0 text-fg-3"
-                  role="img"
-                  aria-label="Scheduled"
-                />
-              )}
+              {routineChats.includes(chat.id) &&
+                (watchChats.includes(chat.id) ? (
+                  <Eye
+                    className="size-3.5 shrink-0 text-fg-3"
+                    role="img"
+                    aria-label="Watching"
+                  />
+                ) : (
+                  <CalendarClock
+                    className="size-3.5 shrink-0 text-fg-3"
+                    role="img"
+                    aria-label="Scheduled"
+                  />
+                ))}
               {/* Under the Pinned heading, the heading says it. */}
               {chat.pinned && (!grouped || search) && (
                 <Pin

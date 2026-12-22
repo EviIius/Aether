@@ -1414,13 +1414,18 @@ html[data-glide] .brief > [data-slot="collapsible-content"] {
     color var(--dur-fast) var(--ease),
     background-color var(--dur-fast) var(--ease);
 }
-/* @ in the message box: the card comes up from the box and goes back into it. */
-.tool-menu {
+/* @ in the message box: the card comes up from the box and goes back into it. So does an
+   offer for what's being typed. */
+.tool-menu,
+.composer-hint {
   --motion-x: 0px;
   --motion-y: 6px;
   animation: floating-in 160ms var(--ease-out) both;
 }
-.tool-menu[data-state="closed"] {
+.composer-hint {
+  animation-duration: 220ms;
+}
+:is(.tool-menu, .composer-hint)[data-state="closed"] {
   animation: floating-out 110ms var(--ease-in) both;
 }
 

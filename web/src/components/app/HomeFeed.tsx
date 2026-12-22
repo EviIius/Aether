@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  BellRing,
   Brain,
   CalendarClock,
   Check,
@@ -23,9 +24,9 @@ const FIRST = 5;
 /** How long a finished row says what happened before it leaves. */
 const LINGER = 1400;
 
-/** Home: today's brief, what's waiting for you (memory suggestions, form values to review,
- * meeting notes), then scheduled tasks that ran in the last day. Nothing to show, nothing
- * drawn. */
+/** Home: today's brief, what's waiting for you (what a watch told, memory suggestions, form
+ * values to review, meeting notes), then scheduled tasks that ran in the last day. Nothing to
+ * show, nothing drawn. */
 export function HomeFeed({
   now = Date.now(),
   preview,
@@ -53,8 +54,9 @@ export function HomeFeed({
   const ran = (preview?.routines ?? routines.data ?? [])
     .filter(
       (r) =>
-        // The brief has its own card.
+        // The brief has its own card, and what a watch told waits above.
         r.kind !== "brief" &&
+        r.kind !== "watch" &&
         r.last_run_at &&
         now - new Date(r.last_run_at).getTime() < DAY,
     )
@@ -62,20 +64,25 @@ export function HomeFeed({
     .slice(0, 3);
   const items = preview?.inbox ?? inbox.data?.items ?? [];
   const count = preview ? items.length : (inbox.data?.count ?? 0);
+  // What a watch told is seldom and can't wait: it stands above the brief.
+  const first = items.some((item) => item.kind === "watch");
+  const waiting = items.length > 0 && (
+    <Waiting
+      items={items}
+      count={count}
+      done={preview?.done}
+      label={preview?.label}
+      now={now}
+    />
+  );
   return (
     <div
       data-slot="home-feed"
       className="home-feed mx-auto mt-6 w-full max-w-[var(--thread-w)] space-y-6"
     >
+      {first && waiting}
       {(!preview || preview.brief) && <BriefCard preview={preview?.brief} />}
-      {items.length > 0 && (
-        <Waiting
-          items={items}
-          count={count}
-          done={preview?.done}
-          label={preview?.label}
-        />
-      )}
+      {!first && waiting}
       {ran.length > 0 && (
         <section aria-label="Since you were last here">
           <h2 data-slot="history-group" className="waiting-heading">
@@ -121,11 +128,13 @@ function Waiting({
   count,
   done: previewDone,
   label,
+  now,
 }: {
   items: InboxItem[];
   count: number;
   done?: Record<string, string>;
   label?: string;
+  now: number;
 }) {
   const query = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -186,17 +195,19 @@ function Waiting({
       <ul className="waiting-list">
         {shown.map((item) => {
           const key = itemKey(item);
-          const copy = itemCopy(item);
+          const copy = itemCopy(item, new Date(now));
           const path = itemPath(item);
           const note = done[key];
           const Icon =
-            item.kind === "memory"
-              ? Brain
-              : item.kind === "form"
-                ? ClipboardPen
-                : item.failed
-                  ? CircleAlert
-                  : NotebookText;
+            item.kind === "watch"
+              ? BellRing
+              : item.kind === "memory"
+                ? Brain
+                : item.kind === "form"
+                  ? ClipboardPen
+                  : item.failed
+                    ? CircleAlert
+                    : NotebookText;
           if (note)
             return (
               <li key={key} className="waiting-item" data-state="done">
@@ -226,6 +237,35 @@ function Waiting({
                 <span className="waiting-detail">{copy.detail}</span>
               </p>
               <div className="waiting-actions">
+                {item.kind === "watch" && (
+                  <>
+                    {path && (
+                      <Button size="sm" asChild>
+                        <Link
+                          to={path}
+                          aria-label={`Open what the watch for ${copy.kind} told you`}
+                        >
+                          Open
+                        </Link>
+                      </Button>
+                    )}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={disabled}
+                      aria-label={`Dismiss “${item.text}”`}
+                      onClick={() =>
+                        void act(
+                          item,
+                          () => api(`/watches/${item.id}/seen`, {}),
+                          DONE.dismiss,
+                        )
+                      }
+                    >
+                      Dismiss
+                    </Button>
+                  </>
+                )}
                 {item.kind === "memory" && (
                   <>
                     <Button

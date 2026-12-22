@@ -11,6 +11,7 @@ from ..errors import AppError
 from ..providers.base import ChatRequest, ProviderMessage
 from ..schemas import Chat, Message, ModelInfo
 from ..search import citations
+from ..watch.words import standing
 from . import earlier
 from .earlier import Earlier
 
@@ -74,6 +75,17 @@ async def carried(store: Store, identifier: str) -> str:
     )
 
 
+async def watched(store: Store, chat_id: str) -> str:
+    """In a watch's own chat, how the watch stands, for what's asked there. Frozen in
+    tests/test_prompt_hashes.py with the watches' prompts."""
+    row = await store.one(
+        "SELECT schedule_json,enabled,watch_json FROM routines "
+        "WHERE chat_id=? AND watch_json IS NOT NULL",
+        (chat_id,),
+    )
+    return "\n\n" + standing(row) if row else ""
+
+
 def image_text(file: Path, filename: str) -> str:
     """A photo's recognized text, read on upload (macOS), so the model has exact digits.
 
@@ -127,6 +139,7 @@ async def assemble(
     remembered, facts = await block(store, settings, model.connection_id)
     if remembered:
         system += "\n\n" + remembered
+    system += await watched(store, chat.id)
     selected = since_brief(text_path(messages, leaf))
     has_recording = any(a.kind == "audio" for m in selected for a in m.attachments)
     # A notes chat carries its recording by reference; it is a recording chat all the same.

@@ -1353,6 +1353,48 @@
   box-shadow: var(--elev-pop), var(--edge);
   transform-origin: 24px 100%;
 }
+/* What's being typed is something a tool does: offered over the box, which stays as it is. */
+.composer-hint {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 6px;
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 14px 0 11px;
+  border-radius: 999px;
+  background: var(--popover);
+  box-shadow: var(--elev-pop), var(--edge);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--text);
+  transform-origin: 20px 100%;
+}
+.composer-hint::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+}
+.composer-hint > svg {
+  width: 16px;
+  height: 16px;
+  color: var(--brand);
+}
+@media (hover: hover) {
+  .composer-hint:hover {
+    background: color-mix(in srgb, var(--text) 5%, var(--popover));
+  }
+}
+@media (max-width: 639px) {
+  .composer-hint {
+    height: 38px;
+    font-size: 14px;
+  }
+}
 .tool-scroll {
   max-height: min(var(--room, 320px), 392px);
   overflow-y: auto;

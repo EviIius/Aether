@@ -67,6 +67,7 @@ from .search.pipeline import Pipeline
 from .security import SecurityMiddleware
 from .transcribe.cleanup import Cleanups
 from .transcribe.jobs import TranscriptionManager
+from .watch.service import Watches
 
 # pdf.js's worker is a module script, which browsers load only as JavaScript; some systems'
 # MIME tables don't know `.mjs`.
@@ -141,6 +142,8 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
             app.state.runs.brief = app.state.briefs
             app.state.research = Research(app)
             app.state.runs.research = app.state.research
+            app.state.watches = Watches(app)
+            app.state.runs.watches = app.state.watches
             app.state.routines = Routines(app)
             await app.state.routines.start()
             app.state.notes = MeetingNotes(app)
@@ -175,6 +178,7 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
                 await app.state.image_uploads.close()
                 await app.state.transcription.close()
                 await app.state.routines.close()
+                await app.state.watches.close()
                 await app.state.runs.close()
                 await app.state.push.close()
                 await app.state.registry.close()

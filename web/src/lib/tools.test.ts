@@ -37,7 +37,12 @@ describe("tools by name", () => {
     expect(labels("")).toEqual(items.map((item) => item.label));
     expect(labels("re")).toEqual(["Deep research", "Recordings"].reverse());
     expect(labels("deep res")).toEqual(["Deep research"]);
-    expect(labels("w")).toEqual(["Word document", "Deep research", "Search"]);
+    expect(labels("w")).toEqual([
+      "Watch",
+      "Word document",
+      "Deep research",
+      "Search",
+    ]);
     expect(labels("meet")).toEqual(["Recordings"]);
     expect(labels("avery")).toEqual([]);
   });

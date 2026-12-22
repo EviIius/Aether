@@ -103,6 +103,7 @@ async def test_everything_waiting_is_listed_newest_first_and_leaves_when_handled
         "message_id": message,
         "values": 0,
         "failed": None,
+        "now": None,
         "created_at": "",
     }
     assert items[f"form:{draft}"]["text"] == "Invented 1040.pdf"

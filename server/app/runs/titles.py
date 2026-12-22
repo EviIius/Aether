@@ -27,8 +27,8 @@ async def wanted(store: Store, run: Run, values: dict[str, Any]) -> bool:
 
 
 async def title(manager: RunManager, run: Run, model: ModelInfo) -> None:
-    if run.message.research and run.message.research.title:
-        return  # Named after its plan already.
+    if run.message.watch or (run.message.research and run.message.research.title):
+        return  # Named after its plan, or what it watches, already.
     store = manager.store
     values = await settings.get(store)
     if not await wanted(store, run, values):

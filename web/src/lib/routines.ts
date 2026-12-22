@@ -146,14 +146,17 @@ export function toSchedule(when: When, tz = localZone()): RoutineSchedule {
     : { days: when.days, time: when.time, tz };
 }
 
-/** A one-time task that has had its run. */
+/** A one-time task that has had its run, or a watch that has told what it was to tell once. */
 export const isDone = (routine: Routine) =>
-  !!routine.schedule.date && !routine.enabled && !!routine.last_run_at;
+  !routine.enabled &&
+  (routine.watch
+    ? !!routine.watch.once && !!routine.watch.told_at
+    : !!routine.schedule.date && !!routine.last_run_at);
 
 export type Agenda = { label: string; tasks: Routine[] }[];
 
 /** The tasks as an agenda: under the day each runs next, then the ones that are off, then
- * one-time tasks that are done (for a month). */
+ * one-time tasks that are done (for a month). Watches have a list of their own. */
 export function agenda(
   routines: Routine[],
   now = new Date(),
@@ -164,7 +167,8 @@ export function agenda(
   const done: Routine[] = [];
   const add = (label: string, task: Routine) =>
     days.set(label, [...(days.get(label) ?? []), task]);
-  for (const task of [...routines].sort((a, b) =>
+  const tasks = routines.filter((task) => task.kind !== "watch");
+  for (const task of tasks.sort((a, b) =>
     (a.next_run_at ?? "~").localeCompare(b.next_run_at ?? "~"),
   )) {
     if (isDone(task)) {

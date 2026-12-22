@@ -51,6 +51,8 @@ IDLE = 60.0  # Check for changes at least this often, in seconds.
 def next_run(schedule: RoutineSchedule, after: datetime) -> datetime | None:
     """The first scheduled moment strictly after `after`, in UTC (DST-aware); None once a
     one-time task's moment has passed."""
+    if schedule.every:
+        return after + timedelta(minutes=schedule.every)
     zone = ZoneInfo(schedule.tz)
     hour, minute = (int(part) for part in schedule.time.split(":"))
     if schedule.date:
@@ -93,6 +95,7 @@ class Routines:
 
     async def build(self, row: dict[str, Any]) -> Routine:
         title = await self.store.one("SELECT title FROM chats WHERE id=?", (row["chat_id"],))
+        chat_title = str(title["title"]) if title else ""
         runs = await self.store.rows(
             "SELECT * FROM routine_runs WHERE routine_id=? ORDER BY started_at DESC LIMIT ?",
             (row["id"], RUNS_SHOWN),
@@ -100,7 +103,7 @@ class Routines:
         return Routine(
             id=str(row["id"]),
             chat_id=str(row["chat_id"]),
-            chat_title=str(title["title"]) if title else "",
+            chat_title=chat_title,
             prompt=str(row["prompt"]),
             schedule=RoutineSchedule.model_validate_json(str(row["schedule_json"])),
             enabled=bool(row["enabled"]),
@@ -112,10 +115,11 @@ class Routines:
             last_status=row["last_status"],
             created_at=str(row["created_at"]),
             run_message_ids=[str(r["user_message_id"]) for r in runs if r["user_message_id"]],
-            kind=row["kind"],
+            kind="watch" if row["watch_json"] else row["kind"],
             brief=BriefSettings.model_validate_json(str(row["brief_json"]))
             if row["brief_json"]
             else None,
+            watch=self.app.state.watches.state(row, chat_title) if row["watch_json"] else None,
             retrying=bool(row["retrying"]),
             runs=[
                 RoutineRun(
@@ -211,6 +215,8 @@ class Routines:
 
     async def patch(self, identifier: str, body: RoutinePatch) -> Routine:
         row = await self.row(identifier)
+        if row["watch_json"] and body.model_fields_set - {"enabled"}:
+            raise AppError("validation_error", "Change a watch with PUT /api/watches.", 422)
         schedule = body.schedule or RoutineSchedule.model_validate_json(str(row["schedule_json"]))
         enabled = bool(row["enabled"]) if body.enabled is None else body.enabled
         web = bool(row["web"]) if body.web is None else body.web
@@ -234,6 +240,8 @@ class Routines:
                 identifier,
             ),
         )
+        if row["watch_json"] and enabled and not row["enabled"]:
+            self.app.state.watches.soon(identifier)  # Back on: how do things stand now?
         self.wake.set()
         return await self.routine(identifier)
 
@@ -300,6 +308,9 @@ class Routines:
                 "UPDATE routines SET next_run_at=?,enabled=?,retrying=0 WHERE id=?",
                 (stamp(after) if after else None, int(after is not None), row["id"]),
             )
+            if row["watch_json"]:  # Looks by itself, and only says something when it has to.
+                self.app.state.watches.soon(str(row["id"]))
+                return None
             if moment - scheduled > useful_until(str(row["kind"]), schedule):
                 await self.record(row, scheduled, "skipped", "Aether wasn't running then.")
                 return None

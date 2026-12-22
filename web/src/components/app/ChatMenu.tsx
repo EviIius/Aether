@@ -3,6 +3,7 @@ import type { Folder } from "@/lib/api";
 import type { Dispatch, ReactNode, SetStateAction } from "react";
 import {
   CalendarClock,
+  Eye,
   Ellipsis,
   FileBraces,
   FileDown,
@@ -14,6 +15,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import type { Chat } from "@/lib/api";
+import type { Routine } from "@/lib/routines";
 import { useUI } from "@/stores/ui";
 import { IconButton } from "./IconButton";
 import {
@@ -50,7 +52,8 @@ export function ChatMenu({
   mutate: (url: string, body: unknown, method?: string) => Promise<boolean>;
   setAction: Dispatch<SetStateAction<ChatAction | null>>;
   /** Whether this chat runs on a schedule, and how to set or change one. */
-  routine?: boolean;
+  /** What kind of task it has, if any. */
+  routine?: Routine["kind"];
   onRoutine?: () => void;
   /** Items to put above the chat's own. */
   first?: ReactNode;
@@ -150,8 +153,12 @@ export function ChatMenu({
               onRoutine();
             }}
           >
-            <CalendarClock />
-            {routine ? "Edit schedule…" : "Repeat on a schedule…"}
+            {routine === "watch" ? <Eye /> : <CalendarClock />}
+            {routine === "watch"
+              ? "Edit watch…"
+              : routine
+                ? "Edit schedule…"
+                : "Repeat on a schedule…"}
           </DropdownMenuItem>
         )}
         {(["md", "json"] as const).map((format) => (

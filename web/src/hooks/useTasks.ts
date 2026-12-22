@@ -10,6 +10,7 @@ export const refreshTasks = (query: QueryClient) =>
   Promise.all([
     query.invalidateQueries({ queryKey: ["routines"] }),
     query.invalidateQueries({ queryKey: ["brief"] }),
+    query.invalidateQueries({ queryKey: ["inbox"] }),
   ]);
 
 export function whatWentWrong(error: unknown) {
@@ -17,6 +18,36 @@ export function whatWentWrong(error: unknown) {
     ? error.message
     : "Something went wrong. Try again.";
 }
+
+/** What stopping each kind of task says, before and after. */
+const REMOVING: Record<
+  NonNullable<Routine["kind"]>,
+  (name: string) => {
+    title: string;
+    text: string;
+    confirm: string;
+    done: string;
+  }
+> = {
+  brief: () => ({
+    title: "Stop the daily brief?",
+    text: "The briefs you have stay in their chat.",
+    confirm: "Stop it",
+    done: "No more daily briefs",
+  }),
+  watch: (name) => ({
+    title: `Stop watching for “${name}”?`,
+    text: "Aether won't look any more. The chat with what it told you stays.",
+    confirm: "Stop watching",
+    done: "Stopped. The chat stays.",
+  }),
+  chat: (name) => ({
+    title: `Remove “${name}”?`,
+    text: "It won't run again. The chat with its answers stays.",
+    confirm: "Remove",
+    done: "Removed. The chat stays.",
+  }),
+};
 
 /** What can be done with a scheduled task, wherever it's shown: its chat's header, the
  * Scheduled page, Home. Each says what went wrong and returns whether it worked. */
@@ -54,6 +85,9 @@ export function useTaskActions() {
             query,
           );
         }),
+      /** Have a watch look this minute. It says nothing when there's nothing new. */
+      look: (routine: Pick<Routine, "id">) =>
+        guard(() => api(`/watches/${routine.id}/look`, {})),
       toggle: (routine: Routine) =>
         guard(() =>
           api(
@@ -63,23 +97,14 @@ export function useTaskActions() {
           ),
         ),
       remove: async (routine: Routine) => {
-        const brief = routine.kind === "brief";
-        if (
-          !(await ask({
-            title: brief
-              ? "Stop the daily brief?"
-              : `Remove “${routine.chat_title}”?`,
-            text: brief
-              ? "The briefs you have stay in their chat."
-              : "It won't run again. The chat with its answers stays.",
-            confirm: brief ? "Stop it" : "Remove",
-            danger: true,
-          }))
-        )
-          return false;
+        const words = REMOVING[routine.kind ?? "chat"](
+          routine.watch?.title || routine.chat_title,
+        );
+        const { done, ...question } = words;
+        if (!(await ask({ ...question, danger: true }))) return false;
         return guard(
           () => api(`/routines/${routine.id}`, undefined, "DELETE"),
-          brief ? "No more daily briefs" : "Removed. The chat stays.",
+          done,
         );
       },
     };

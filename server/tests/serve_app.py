@@ -64,6 +64,13 @@ async def lifespan(server: FastAPI) -> AsyncIterator[None]:
 
         server.state.research.find = invented_pages.find
         server.state.research.open = invented_pages.open_page
+        # Watches look at an invented shop, and at invented news.
+        from app.watch import service as watching
+        from tests import invented_shop
+
+        setattr(watching, "_public_address", invented_shop.public)  # noqa: B010
+        shop = server.state.shop = invented_shop.Shop()
+        server.state.watches.read, server.state.watches.news = shop.read, shop.news
         yield
     finally:
         await server.state.fake_lifecycle.__aexit__(None, None, None)
@@ -92,6 +99,31 @@ async def pace_research(seconds: float) -> dict[str, float]:
 
     invented_pages.pause = seconds
     return {"seconds": seconds}
+
+
+@app.post("/tests/shop")
+async def change_shop(
+    stock: str | None = None,
+    price: str | None = None,
+    problem: str | None = None,
+    news: str | None = None,
+    seconds: float | None = None,
+) -> dict[str, bool]:
+    """What the invented shop and news say from now on, and how long a look takes."""
+    from tests.invented_shop import story
+
+    shop = app.state.shop
+    if stock is not None:
+        shop.stock = stock
+    if price is not None:
+        shop.price = price
+    if problem is not None:
+        shop.problem = problem
+    if news:
+        shop.stories.insert(0, story(news, "The vote was 7 to 2."))
+    if seconds is not None:
+        shop.seconds = seconds
+    return {"changed": True}
 
 
 @app.post("/tests/long-chat/{chat_id}")

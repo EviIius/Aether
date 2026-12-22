@@ -30,6 +30,7 @@ from ..schemas import (
     ResearchInfo,
     RunResponse,
     Send,
+    WatchInfo,
 )
 
 router = APIRouter(prefix="/api/chats")
@@ -310,14 +311,22 @@ async def send(identifier: str, body: Send, request: Request) -> RunResponse:
     async with request.app.state.runs.chat_lock(identifier), AsyncExitStack() as stack:
         for attachment_id in sorted(set(body.attachment_ids)):
             await stack.enter_async_context(request.app.state.transcription.lock(attachment_id))
+        if body.tool == "watch":
+            begun: RunResponse = await request.app.state.watches.ask(identifier, body)
+            return begun
         return await start_message(identifier, body, request)
 
 
 async def start_message(
-    identifier: str, body: Send, request: Request, brief: BriefInfo | None = None
+    identifier: str,
+    body: Send,
+    request: Request,
+    brief: BriefInfo | None = None,
+    watch: WatchInfo | None = None,
 ) -> RunResponse:
     """Add a turn and start its answer. With `brief`, the answer is a daily brief: written from
-    what the host gathers, with nothing said before in the chat."""
+    what the host gathers, with nothing said before in the chat. With `watch`, it's a watch's
+    first look (watch/service.py)."""
     store = request.app.state.store
     data = await detail(identifier, request)
     if any(r.chat_id == identifier for r in await request.app.state.runs.active()):
@@ -382,7 +391,7 @@ async def start_message(
         store,
         request.app.state.config.data_dir,
         data.chat,
-        [user] if brief else [*data.messages, user],
+        [user] if brief or watch else [*data.messages, user],
         user_id,
         model,
         params,
@@ -417,8 +426,8 @@ async def start_message(
         ),
         (
             "INSERT INTO messages(id,chat_id,parent_id,role,status,connection_id,mode"
-            "l_id,params_json,brief_json,research_json,created_at,updated_at) VALUES "
-            "(?,?,?,'assistant','streaming',?,?,?,?,?,?,?)",
+            "l_id,params_json,brief_json,research_json,watch_json,created_at,updated_at) VALUES "
+            "(?,?,?,'assistant','streaming',?,?,?,?,?,?,?,?)",
             (
                 assistant_id,
                 identifier,
@@ -428,6 +437,7 @@ async def start_message(
                 json.dumps(params),
                 brief.model_dump_json() if brief else None,
                 research.model_dump_json() if research else None,
+                watch.model_dump_json() if watch else None,
                 assistant_date,
                 assistant_date,
             ),

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarClock, Trash2 } from "lucide-react";
+import { CalendarClock, Eye, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { SelectRow, SwitchRow } from "@/components/settings/rows";
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,8 @@ import {
   type Routine,
   type When,
 } from "@/lib/routines";
-import type { Opening } from "@/stores/scheduling";
+import { asksToWatch } from "@/lib/watches";
+import { openSchedule, type Opening } from "@/stores/scheduling";
 import { ScheduleShell } from "./ScheduleShell";
 import { WhenField } from "./WhenField";
 
@@ -140,6 +141,18 @@ export function TaskSheet({
             setLiteral(false);
           }}
         />
+        {!routine && !chatId && asksToWatch(text) && (
+          <p className="schedule-typed" role="status">
+            <Eye aria-hidden />
+            <span>Aether can look by itself, and only tell you when</span>
+            <button
+              type="button"
+              onClick={() => openSchedule({ kind: "watch", text })}
+            >
+              Make it a watch
+            </button>
+          </p>
+        )}
         {typed && (
           <p className="schedule-typed" role="status">
             <CalendarClock aria-hidden />

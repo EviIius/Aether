@@ -413,9 +413,13 @@ class Providers:
             pages = []
         return blend([batch for batch in (found, pages) if batch])[:10]
 
-    async def news(self, topic: str) -> tuple[list[SearchResult], list[str]]:
+    async def news(self, topic: str, sparing: bool = False) -> tuple[list[SearchResult], list[str]]:
         """Stories on a topic for the daily brief: from the last two days, or the last week when
-        there are few. SearXNG's news engines first; without them, any service's fresh results."""
+        there are few. SearXNG's news engines first; without them, any service's fresh results.
+
+        `sparing` is for a watch, which looks every hour: the last week's, and what SearXNG says
+        is all, also when that's nothing. The other services count or cost each search, so
+        they're only asked where SearXNG isn't set up, and once."""
         errors: list[str] = []
         order = [p for p in self.values["web.provider_order"] if self.configured(p)]
         if "searxng" in order and not self.fixtures.directory:
@@ -423,11 +427,13 @@ class Providers:
                 rows = await self.ask_searxng(news.question(topic), "news")
                 fresh = news.recent(rows, NAMES["searxng"], "day")
                 week = news.recent(rows, NAMES["searxng"], "week")
-                if week:
-                    return (fresh if len(fresh) >= ENOUGH_NEWS else week), []
+                if week or sparing:
+                    return (fresh if len(fresh) >= ENOUGH_NEWS and not sparing else week), []
             except (httpx.HTTPError, ValueError) as exc:
                 errors.append(self.explain("searxng", exc))
-        for freshness in ("day", "week"):
+                if sparing:
+                    return [], errors
+        for freshness in ("week",) if sparing else ("day", "week"):
             batches, problems = await self.search([topic + " news"], freshness)
             errors += problems
             if batches and batches[0]:

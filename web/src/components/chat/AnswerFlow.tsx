@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from "react";
+import { useEffect } from "react";
 import { TriangleAlert } from "lucide-react";
 import type {
   FormDraft,
@@ -12,13 +12,13 @@ import { revealBrowser } from "@/lib/browser";
 import { researchNow, type ResearchChange } from "@/lib/research";
 import { workingPhase, type SearchStep } from "@/lib/status-words";
 import { answerBlocks, type WorkItem } from "@/lib/work";
+import { AnswerText } from "./AnswerText";
 import { AtelierMark } from "./AtelierMark";
 import { FormDrafts, drafted } from "./FormDrafts";
 import { MemoryApproval, suggestions } from "./MemoryApproval";
 import { PageDrafts, draftedPage } from "./PageDrafts";
 import { Research } from "./Research";
 import { WorkGroup, WorkLabel } from "./WorkGroup";
-const Markdown = lazy(() => import("./Markdown"));
 
 /** What the reader should know before the answer: a search that didn't work, a chat whose
  * recording keeps it off the web. */
@@ -105,7 +105,8 @@ function Answer(props: {
   streaming: boolean;
 }) {
   return (
-    <Suspense
+    <AnswerText
+      {...props}
       fallback={
         <div
           role="status"
@@ -116,9 +117,7 @@ function Answer(props: {
           <div className="skeleton h-4 w-3/5" />
         </div>
       }
-    >
-      <Markdown {...props} />
-    </Suspense>
+    />
   );
 }
 
@@ -250,7 +249,12 @@ export function AnswerFlow({
               sources={sources}
               onStop={onStop}
               onAnswerNow={
-                block.live && made.length && !message.agent?.answered_early
+                block.live &&
+                made.length &&
+                !message.agent?.answered_early &&
+                // A watch's look and the brief have nothing to cut short.
+                !message.watch &&
+                !message.brief
                   ? onAnswerNow
                   : undefined
               }

@@ -1,4 +1,5 @@
 import type { InboxItem } from "./api";
+import { agoLabel } from "./watches";
 
 /** Waiting for you: the words for each kind of item, kept apart from the UI so they're
  * the same on Home, in the sidebar and in tests. */
@@ -23,7 +24,10 @@ export function itemPath(item: InboxItem): string | null {
     : `/c/${item.chat_id}`;
 }
 
-export function itemCopy(item: InboxItem): {
+export function itemCopy(
+  item: InboxItem,
+  now = new Date(),
+): {
   kind: string;
   title: string;
   detail: string;
@@ -40,6 +44,18 @@ export function itemCopy(item: InboxItem): {
       kind: "Form values to review",
       title: item.text,
       detail: plural(item.values ?? 0, "value") + " drafted" + from,
+    };
+  if (item.kind === "watch")
+    return {
+      kind: item.chat_title || "A watch",
+      title: item.text,
+      // Seen late, it can be over again.
+      detail: [
+        "Told you " + agoLabel(item.created_at, now),
+        item.now && `Now: ${item.now}`,
+      ]
+        .filter(Boolean)
+        .join(" · "),
     };
   return item.failed
     ? {

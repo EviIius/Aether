@@ -549,8 +549,8 @@ def test_the_lock_screen_gets_the_weather_and_the_first_sentence() -> None:
         created_at="",
         brief=BriefInfo(day="2026-12-22"),
     )
-    assert brief_line(message) == "Banks have until June ."
+    assert brief_line(message) == "Banks have until June."
     assert message.brief
     message.brief.weather = BriefWeather(place="Denver", source="s", now=-2, condition="Light snow")
     message.brief.topics = [{"topic": "Data"}]  # type: ignore[list-item]
-    assert brief_line(message) == "28°, light snow. Banks have until June ."
+    assert brief_line(message) == "28°, light snow. Banks have until June."

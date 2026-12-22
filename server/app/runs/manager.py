@@ -26,6 +26,7 @@ if TYPE_CHECKING:
     from ..push import Push
     from ..research.plan import Waiting
     from ..research.service import Research
+    from ..watch.service import Watches
 
 
 @dataclass
@@ -84,6 +85,7 @@ class RunManager:
         self.push: Push | None = None
         self.brief: Briefs | None = None  # Writes the runs whose message is a daily brief.
         self.research: Research | None = None  # And those that are deep research.
+        self.watches: Watches | None = None  # And a watch's first look.
         self.chat_locks: dict[str, asyncio.Lock] = {}
 
     def chat_lock(self, chat_id: str) -> asyncio.Lock:

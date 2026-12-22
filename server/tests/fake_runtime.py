@@ -13,6 +13,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 
 from tests.invented_pages import PLAN
+from tests.invented_shop import watch_text
 
 MODELS = [
     "fake-chat",
@@ -461,6 +462,8 @@ def create_fake_runtime() -> FastAPI:
             system,
         ):
             text = research_text(system, prompt, app.state.plan)
+        elif re.match(r"The user wants to be told when|You watch something for the user", system):
+            text = watch_text(system, prompt)
         elif "<library_results>" in prompt:
             numbers = re.findall(r'<source id="(\d+)"', prompt)
             first = re.search(

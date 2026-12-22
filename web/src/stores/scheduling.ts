@@ -1,10 +1,17 @@
 import { create } from "zustand";
 import type { Routine, When } from "@/lib/routines";
+import type { Watch } from "@/lib/watches";
 
 /** What the schedule sheet is open on. The sheet is drawn once, by the app shell, so a chat,
  * Home, the side menu and the Scheduled page all open the same one. */
 export type Opening =
   | { kind: "brief" }
+  | {
+      kind: "watch";
+      /** Change this one; without it, a new one in a chat of its own. */
+      routine?: Watch;
+      text?: string;
+    }
   | {
       kind: "task";
       /** Change this one… */

@@ -37,6 +37,8 @@ async def start_regeneration(identifier: str, body: Regenerate, request: Request
         raise AppError("validation_error", "Only assistant messages can be regenerated.", 422)
     if any(r.chat_id == old.chat_id for r in await request.app.state.runs.active()):
         raise AppError("run_active", "This chat is still generating.", 409)
+    if old.watch:
+        raise AppError("validation_error", "A watch looks again by itself, or with Look now.", 422)
     chat = await chats.chat(store, old.chat_id)
     model = await request.app.state.registry.resolve(
         body.connection_id or chat.connection_id, body.model_id or chat.model_id

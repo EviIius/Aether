@@ -51,8 +51,8 @@ export function ToolChips({
       </button>
     </span>
   );
-  // Research and search look on the web whatever the chat's switch says.
-  const looks = tool === "research" || tool === "search";
+  // These look on the web whatever the chat's switch says.
+  const looks = tool === "research" || tool === "search" || tool === "watch";
   const webOff = !web && webDefault && !webBlocked && !!onWebChange && !looks;
   const webOn = web && !webDefault && !looks;
   if (!tool && !webOn && !webOff && !library?.enabled) return null;

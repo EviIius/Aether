@@ -56,7 +56,8 @@ The theme: your documents, automation and your own corpus. Everything here runs 
 3. **An inbox for approvals.** The home feed becomes the one place for everything waiting on you.
    - **Done (December 2026):** *Waiting for you* on Home: memory suggestions (Save, Don't save), form values to review (Review opens the card, Discard), and meeting notes that are ready or failed (Open, Dismiss), counted in the sidebar and on the app icon. A routine's memory suggestion asks on the phone, with Save and Don't save buttons where the device shows them (not on iPhone, where a tap opens the item); a long answer that drafted form values says it's ready for review. See SPEC §F13.
    - **Done (December 2026):** ready notes have *Save to Library* on Home.
-   - **Next:** reminders and watch alerts as they arrive (items 5 and 6).
+   - **Done (22 December 2026):** what a watch told (item 5).
+   - **Next:** reminders (item 6).
 4. **Your own corpus.**
    - **Done (December 2026):** *Save to Library* on any answer (notes included) and any web source, unfiled or into a collection; routine results can file themselves into a collection ("Daily briefs"). See SPEC §F15.
    - **Done (December 2026):** *Add a site*: a site you choose is read into a collection (same host only, robots.txt respected, a second or more between requests, a page cap) and read again on a schedule, changed pages replacing their copies. *Feeds*: RSS or Atom; new items land in a collection, and a routine can summarise them. See SPEC §F15.
@@ -68,7 +69,9 @@ The theme: your documents, automation and your own corpus. Everything here runs 
 - **What it fixes:** one type scale and spacing rhythm; one card material; consistent icons, empty states and loading skeletons (no jumps or layout shift); motion for arrival, progress and completion, with reduced motion respected; 44 px touch targets; copy read aloud for tone.
 - **Done when:** screenshots of every screen at 390 and 1280 px, Midnight light and dark, are reviewed side by side against the previous build; axe, contrast and motion audits pass; and Jake signs off on his phone.
 
-5. **Watches.** "Tell me when this page changes" or "when there's news about X": a routine that fetches a page or runs a SearXNG query, keeps a snapshot, and notifies only when something new appears. Snapshots go to the Library, so a watch builds a history you can ask about.
+5. **Watches.** "Tell me when this page changes" or "when there's news about X": a routine that fetches a page or runs a SearXNG query, keeps a snapshot, and notifies only when something new appears.
+   - **Done (22 December 2026):** pages and news, judged by Qwen4, told in the chat, on Home and on the phone. See SPEC §F21.
+   - **Next:** pages behind a sign-in, and the snapshots in the Library, so a watch builds a history you can ask about.
 6. **Write tools, always with approval.** Create a note or a reminder (through macOS Shortcuts), save a file into `~/Aether/Outputs`, send something to your phone. A routine can be marked trusted for its own write tools.
 7. **An MCP client** with per-tool tiers, so connected servers (calendar, mail, files) become tools the agent can use under the same rules.
 8. **Search you can lean on.** SearXNG health in Settings with a one-tap restart, per-engine status, a daily result cache, and sites you trust ranked first and sites you don't hidden.

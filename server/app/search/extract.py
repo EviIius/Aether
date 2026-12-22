@@ -130,6 +130,21 @@ class Page:
     text: str
 
 
+def decode(raw: RawPage) -> str:
+    """A page's characters, by the set it names: in its answer, or in its first lines."""
+    charset = re.search(r"charset\s*=\s*[\"']?([^;\s\"']+)", raw.content_type, re.I)
+    if not charset:
+        charset = re.search(
+            r"charset\s*=\s*[\"']?([^;\s\"'/>]+)",
+            raw.data[:4096].decode("ascii", errors="ignore"),
+            re.I,
+        )
+    try:
+        return raw.data.decode(charset[1] if charset else "utf-8", errors="replace")
+    except LookupError:
+        return raw.data.decode("utf-8", errors="replace")
+
+
 def extract(raw: RawPage) -> Page:
     mime = raw.content_type.split(";", 1)[0].strip().lower()
     domain = urlsplit(raw.url).hostname or ""
@@ -140,17 +155,7 @@ def extract(raw: RawPage) -> Page:
         if reader.metadata and reader.metadata.title:
             title = str(reader.metadata.title)
     elif mime in ("text/html", "application/xhtml+xml", "text/plain"):
-        charset = re.search(r"charset\s*=\s*[\"']?([^;\s\"']+)", raw.content_type, re.I)
-        if not charset:
-            charset = re.search(
-                r"charset\s*=\s*[\"']?([^;\s\"'/>]+)",
-                raw.data[:4096].decode("ascii", errors="ignore"),
-                re.I,
-            )
-        try:
-            decoded = raw.data.decode(charset[1] if charset else "utf-8", errors="replace")
-        except LookupError:
-            decoded = raw.data.decode("utf-8", errors="replace")
+        decoded = decode(raw)
         if mime == "text/plain":
             text = decoded
         else:

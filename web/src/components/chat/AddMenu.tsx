@@ -2,6 +2,7 @@ import type { ComponentType, ReactNode, RefObject } from "react";
 import {
   BookOpen,
   Camera,
+  Eye,
   Globe,
   ImageIcon,
   ImagePlus,
@@ -29,12 +30,13 @@ import { Switch } from "@/components/ui/switch";
 import { SheetHead } from "@/components/app/SheetHead";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { focusBack } from "@/lib/focus-back";
+import { TOOLS } from "@/lib/tools";
 import type { LibraryControl } from "./LibraryControl";
 
 export type LibraryTools = React.ComponentProps<typeof LibraryControl>;
 
 const LABEL = "Add files and tools";
-const RESEARCH_NOTE = "A report from many pages";
+const RESEARCH_NOTE = TOOLS.research.note;
 
 /** One + for everything that goes with a message: files, where answers come from, and
  * what to make. A sheet on a phone, a menu on a computer. */
@@ -59,6 +61,8 @@ export function AddMenu({
   onRecord,
   recording = false,
   onResearch,
+  onWatch,
+  watchReason,
 }: {
   open: boolean;
   onOpenChange: (value: boolean) => void;
@@ -85,11 +89,22 @@ export function AddMenu({
   recording?: boolean;
   /** Make this one message deep research. */
   onResearch?: () => void;
+  /** Make it a watch: Aether looks by itself, and tells you when. */
+  onWatch?: () => void;
+  /** Why it can't be one here. */
+  watchReason?: string;
 }) {
   const phone = useMediaQuery("(max-width: 639px)");
   const files = !!onFiles && accept !== undefined;
   const nothing =
-    !files && !onWebChange && !library && !images && !onRecord && !onResearch;
+    !files &&
+    !onWebChange &&
+    !library &&
+    !images &&
+    !onRecord &&
+    !onResearch &&
+    !onWatch;
+  const watchNote = watchReason ?? TOOLS.watch.note;
   const button = (
     <Button
       ref={buttonRef}
@@ -173,7 +188,7 @@ export function AddMenu({
               />
             </DropdownMenuCheckboxItem>
           )}
-          {(onResearch || onRecord || images) &&
+          {(onResearch || onWatch || onRecord || images) &&
             (files || onWebChange || library) && <DropdownMenuSeparator />}
           {onResearch && (
             <DropdownMenuItem
@@ -184,6 +199,17 @@ export function AddMenu({
             >
               <Telescope />
               <Words title="Deep research" note={webNote ?? RESEARCH_NOTE} />
+            </DropdownMenuItem>
+          )}
+          {onWatch && (
+            <DropdownMenuItem
+              disabled={!!watchReason}
+              onSelect={onWatch}
+              aria-label="Watch"
+              aria-description={watchNote}
+            >
+              <Eye />
+              <Words title="Watch" note={watchNote} />
             </DropdownMenuItem>
           )}
           {onRecord && (
@@ -300,7 +326,7 @@ export function AddMenu({
                 )}
               </div>
             )}
-            {(onResearch || onRecord || images) && (
+            {(onResearch || onWatch || onRecord || images) && (
               <div className="inset-group" role="group" aria-label="Make">
                 {onResearch && (
                   <ActionRow
@@ -311,6 +337,18 @@ export function AddMenu({
                     onSelect={() => {
                       close();
                       onResearch();
+                    }}
+                  />
+                )}
+                {onWatch && (
+                  <ActionRow
+                    icon={Eye}
+                    title="Watch"
+                    note={watchNote}
+                    disabled={!!watchReason}
+                    onSelect={() => {
+                      close();
+                      onWatch();
                     }}
                   />
                 )}

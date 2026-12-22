@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { fakeAppURL } from "../test-runtime";
 
 /** Deep research and "@" in the message box, with invented pages about cargo bikes
  * (server/tests/invented_pages.py). */
@@ -31,7 +32,7 @@ const menu = (page: Page) =>
   page.getByRole("listbox", { name: "Tools and files" });
 
 test.beforeEach(({ request }) =>
-  request.post("/tests/research/pace?seconds=0.15"),
+  request.post(`${fakeAppURL}/tests/research/pace?seconds=0.15`),
 );
 
 for (const width of [390, 1440])
@@ -86,7 +87,7 @@ for (const width of [390, 1440])
     // Change the plan: the countdown ends at the first change.
     await expect(card.locator(".research-start i")).toHaveCount(1);
     // Slow enough to be seen at work.
-    await page.request.post("/tests/research/pace?seconds=0.6");
+    await page.request.post(`${fakeAppURL}/tests/research/pace?seconds=0.6`);
     await card.getByRole("textbox", { name: "Question 2" }).click();
     await page.keyboard.press("End");
     await page.keyboard.type(" In winter too?");
@@ -105,11 +106,14 @@ for (const width of [390, 1440])
     await expect(card).toHaveAttribute("data-state", "looking");
     // The card stays until the report has words, then it's one line over them.
     await card.evaluate((el) => {
-      const seen: string[] = [];
+      const seen: { at: number; state: string }[] = [];
       Object.assign(window, { seen });
       new MutationObserver(() => {
         const words = document.querySelector(".prose-answer")?.textContent;
-        seen.push(`${el.hasAttribute("data-card")} ${!!words}`);
+        seen.push({
+          at: performance.now(),
+          state: `${el.hasAttribute("data-card")} ${!!words}`,
+        });
       }).observe(el.closest("article")!, {
         childList: true,
         subtree: true,
@@ -123,13 +127,17 @@ for (const width of [390, 1440])
       timeout: 20_000,
     });
     const seen = await page.evaluate(
-      () => (window as unknown as { seen: string[] }).seen,
+      () =>
+        (window as unknown as { seen: { at: number; state: string }[] }).seen,
     );
-    expect(seen).toContain("true false");
-    // Never an empty page in between, but for the frame that swaps them.
-    expect(
-      seen.filter((state) => state === "false false").length,
-    ).toBeLessThanOrEqual(1);
+    expect(seen.map(({ state }) => state)).toContain("true false");
+    // Never an empty page in between, but for the moment that swaps them.
+    const empty = seen.reduce(
+      (sum, { at, state }, i) =>
+        state === "false false" ? sum + (seen[i + 1]?.at ?? at) - at : sum,
+      0,
+    );
+    expect(empty).toBeLessThan(100);
     const report = page.locator(".prose-answer");
     await expect(report).toContainText("the Larch 250 went 61 km");
     await expect(report).not.toContainText("75 km");
@@ -175,7 +183,7 @@ test("write it now uses what's there, and stopping leaves a line", async ({
       .click();
   };
   await start();
-  await request.post("/tests/research/pace?seconds=2");
+  await request.post(`${fakeAppURL}/tests/research/pace?seconds=2`);
   const card = page.getByRole("region", { name: "Deep research" });
   await card.getByRole("button", { name: "Write it now" }).click();
   await expect(card).toHaveAttribute("data-state", "complete", {
