@@ -42,6 +42,15 @@ def text_path(messages: list[Message], leaf: str | None) -> list[Message]:
     return [message for message in path(messages, leaf) if message.kind != "image"]
 
 
+def since_brief(selected: list[Message]) -> list[Message]:
+    """A daily brief starts over: earlier days don't go along with it, or with what's asked
+    about it afterwards."""
+    for index in range(len(selected) - 1, -1, -1):
+        if selected[index].brief:
+            return selected[max(0, index - 1) :]
+    return selected
+
+
 async def carried(store: Store, identifier: str) -> str:
     """A recording's transcript carried by reference (meeting notes), in the same block an
     attached recording gives. Frozen separately ("runs/context.py carried transcript")."""
@@ -101,7 +110,7 @@ async def assemble(
     remembered, facts = await block(store, settings, model.connection_id)
     if remembered:
         system += "\n\n" + remembered
-    selected = text_path(messages, leaf)
+    selected = since_brief(text_path(messages, leaf))
     has_recording = any(a.kind == "audio" for m in selected for a in m.attachments)
     # A notes chat carries its recording by reference; it is a recording chat all the same.
     has_recording = has_recording or any(m.transcript_of for m in selected)

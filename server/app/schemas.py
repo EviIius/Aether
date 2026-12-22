@@ -636,6 +636,7 @@ class AgentStep(BaseModel):
         "weather",
         "form",
         "page",
+        "news",
     ]
     label: str
     detail: str = ""
@@ -713,6 +714,47 @@ class Inbox(BaseModel):
     count: int  # Everything waiting, including any past the listed items.
 
 
+Sky = Literal["sun", "partly", "cloud", "fog", "rain", "storm", "sleet", "snow"]
+
+
+class BriefHour(BaseModel):
+    at: str  # The place's own time, "2026-12-22T15:00".
+    celsius: float
+    sky: Sky
+
+
+class BriefWeather(BaseModel):
+    """The weather a brief opens with, as the service gave it: the model never retypes it."""
+
+    place: str
+    source: str  # "Apple Weather"
+    fahrenheit: bool = True  # The unit the place reads.
+    now: float  # °C, like every temperature here.
+    feels: float | None = None
+    high: float | None = None
+    low: float | None = None
+    condition: str = ""  # "light snow"
+    sky: Sky = "cloud"
+    note: str = ""  # "Snow until 2 PM"
+    hours: list[BriefHour] = Field(default_factory=list)
+
+
+class BriefTopic(BaseModel):
+    topic: str
+    sources: list[int] = Field(default_factory=list)  # The stories the brief was given.
+    problem: str = ""  # Why there are none: "Nothing new", or that the search failed.
+
+
+class BriefInfo(BaseModel):
+    """What the host gathered for one daily brief, kept with the answer written from it."""
+
+    day: str  # The date in the schedule's time zone, "2026-12-22".
+    place: str = ""  # Asked for; `weather` stays None when no service answered.
+    weather: BriefWeather | None = None
+    topics: list[BriefTopic] = Field(default_factory=list)
+    seen_at: str | None = None  # Read or closed on Home; until then it's shown in full.
+
+
 class Message(BaseModel):
     id: str
     chat_id: str
@@ -736,6 +778,7 @@ class Message(BaseModel):
     # A recording whose transcript this message carries (meeting notes).
     transcript_of: str | None = None
     recording: RecordingRef | None = None
+    brief: BriefInfo | None = None  # Set on a daily brief.
 
 
 class ChatDetail(BaseModel):
@@ -1106,12 +1149,14 @@ class PushResult(BaseModel):
 
 
 class RoutineSchedule(BaseModel):
-    """When a routine runs: these weekdays (0 = Monday) at this local time, in this zone."""
+    """When a scheduled task runs: these weekdays (0 = Monday) at this local time, in this
+    zone; or once, on `date`."""
 
     model_config = ConfigDict(extra="forbid")
     days: list[int] = Field(min_length=1, max_length=7)
     time: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
     tz: str = Field(default="UTC", min_length=1, max_length=64)
+    date: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
 
     @model_validator(mode="after")
     def check(self) -> "RoutineSchedule":
@@ -1120,6 +1165,13 @@ class RoutineSchedule(BaseModel):
         if len(set(self.days)) != len(self.days) or any(d < 0 or d > 6 for d in self.days):
             raise ValueError("Days are 0 (Monday) to 6 (Sunday), each once")
         self.days = sorted(self.days)
+        if self.date:
+            from datetime import date
+
+            try:
+                self.days = [date.fromisoformat(self.date).weekday()]
+            except ValueError as exc:
+                raise ValueError("That isn't a date") from exc
         try:
             ZoneInfo(self.tz)
         except (ZoneInfoNotFoundError, ValueError) as exc:
@@ -1137,6 +1189,12 @@ class RoutineInput(BaseModel):
     collection_id: str | None = None  # …into this collection, or unfiled.
 
 
+class RoutineCreate(RoutineInput):
+    """A scheduled task made on its own page: it gets a chat of its own."""
+
+    title: str | None = Field(default=None, min_length=1, max_length=120)
+
+
 class RoutinePatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
     prompt: str | None = Field(default=None, min_length=1, max_length=4000)
@@ -1145,6 +1203,40 @@ class RoutinePatch(BaseModel):
     web: bool | None = None
     library: bool | None = None
     collection_id: str | None = None  # Sent as null: unfiled; left out: unchanged.
+
+
+class RoutineRun(BaseModel):
+    """One run of a scheduled task: when it was due, when it ran and how it went."""
+
+    id: str
+    scheduled_for: str | None = None  # None for Run now.
+    started_at: str
+    finished_at: str | None = None
+    status: Literal["running", "complete", "error", "stopped", "skipped"]
+    detail: str | None = None
+    message_id: str | None = None  # The answer it wrote.
+
+
+class BriefSettings(BaseModel):
+    """What the daily brief covers: the weather in one place, and news on some topics."""
+
+    model_config = ConfigDict(extra="forbid")
+    place: str = Field(default="", max_length=80)
+    topics: list[str] = Field(default_factory=list, max_length=6)
+
+    @model_validator(mode="after")
+    def check(self) -> "BriefSettings":
+        self.place = " ".join(self.place.split())
+        topics: list[str] = []
+        for topic in (" ".join(t.split()) for t in self.topics):
+            if len(topic) > 80:
+                raise ValueError("Keep each topic under 80 characters")
+            if topic and topic.casefold() not in {t.casefold() for t in topics}:
+                topics.append(topic)
+        self.topics = topics
+        if not self.place and not self.topics:
+            raise ValueError("Add a place for the weather or something to follow")
+        return self
 
 
 class Routine(BaseModel):
@@ -1162,6 +1254,48 @@ class Routine(BaseModel):
     last_status: str | None = None
     created_at: str
     run_message_ids: list[str] = Field(default_factory=list)
+    kind: Literal["chat", "brief"] = "chat"
+    brief: BriefSettings | None = None  # The daily brief's place and topics.
+    retrying: bool = False  # The last run failed; `next_run_at` is its one more try.
+    runs: list[RoutineRun] = Field(default_factory=list)  # The last few, newest first.
+
+
+class BriefInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    schedule: RoutineSchedule
+    settings: BriefSettings
+    enabled: bool = True
+
+
+class BriefEdition(BaseModel):
+    """The newest brief: the answer, with what was gathered for it, and its sources."""
+
+    message: Message
+    sources: list[Source] = Field(default_factory=list)
+
+
+class Brief(BaseModel):
+    """The daily brief for Home and its settings. Without a routine, `place` and `topics` are
+    suggestions to start from, taken from the user's own chats."""
+
+    routine: Routine | None = None
+    place: str = ""
+    topics: list[str] = Field(default_factory=list)
+    latest: BriefEdition | None = None
+
+
+class BackgroundTask(BaseModel):
+    """Something else Aether does by itself: a site or feed it reads again, the nightly
+    backup, notes from recordings."""
+
+    id: str
+    kind: Literal["site", "feed", "backup", "notes"]
+    title: str
+    every: str  # "Every 7 days", "Every night", "When a recording is transcribed"
+    state: Literal["ok", "running", "failed", "off"]
+    detail: str = ""  # "24 pages", or what went wrong.
+    next_run_at: str | None = None
+    last_run_at: str | None = None
 
 
 class MemoryInput(BaseModel):

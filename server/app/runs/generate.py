@@ -292,6 +292,18 @@ async def generate(
                 },
             )
             adapter = await manager.registry.adapter(conn)
+            if run.message.brief and manager.brief:
+                await manager.brief(
+                    run,
+                    model,
+                    context,
+                    params,
+                    await settings.get(manager.store),
+                    lambda request: step(adapter, request),
+                    slot,
+                )
+                run.message.status = "complete"
+                return
             asked = await manager.store.one(
                 "SELECT content FROM messages WHERE id=?", (run.message.parent_id,)
             )
@@ -430,7 +442,8 @@ async def generate(
                 await title(manager, run, model)
             except (Exception, asyncio.CancelledError):
                 pass  # Title failure/cancellation keeps the completed answer and fallback.
-        if manager.push:
+        # A scheduled run that failed is tried once more: the phone hears about the result.
+        if manager.push and not (run.again and run.message.status == "error"):
             manager.push.later(run.message, stats.total_ms / 1000, run.routine, run.notes)
         await run.emit("run.closed", {})
         asyncio.get_running_loop().call_later(900, manager.runs.pop, run.id, None)

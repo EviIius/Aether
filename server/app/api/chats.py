@@ -17,6 +17,7 @@ from ..errors import AppError
 from ..forms.service import companions
 from ..runs.context import assemble, path
 from ..schemas import (
+    BriefInfo,
     Chat,
     ChatCreate,
     ChatDetail,
@@ -311,7 +312,11 @@ async def send(identifier: str, body: Send, request: Request) -> RunResponse:
         return await start_message(identifier, body, request)
 
 
-async def start_message(identifier: str, body: Send, request: Request) -> RunResponse:
+async def start_message(
+    identifier: str, body: Send, request: Request, brief: BriefInfo | None = None
+) -> RunResponse:
+    """Add a turn and start its answer. With `brief`, the answer is a daily brief: written from
+    what the host gathers, with nothing said before in the chat."""
     store = request.app.state.store
     data = await detail(identifier, request)
     if any(r.chat_id == identifier for r in await request.app.state.runs.active()):
@@ -372,7 +377,7 @@ async def start_message(identifier: str, body: Send, request: Request) -> RunRes
         store,
         request.app.state.config.data_dir,
         data.chat,
-        [*data.messages, user],
+        [user] if brief else [*data.messages, user],
         user_id,
         model,
         params,
@@ -387,8 +392,8 @@ async def start_message(identifier: str, body: Send, request: Request) -> RunRes
         ),
         (
             "INSERT INTO messages(id,chat_id,parent_id,role,status,connection_id,mode"
-            "l_id,params_json,created_at,updated_at) VALUES (?,?,?,'assistant','strea"
-            "ming',?,?,?,?,?)",
+            "l_id,params_json,brief_json,created_at,updated_at) VALUES (?,?,?,'assist"
+            "ant','streaming',?,?,?,?,?,?)",
             (
                 assistant_id,
                 identifier,
@@ -396,6 +401,7 @@ async def start_message(identifier: str, body: Send, request: Request) -> RunRes
                 model.connection_id,
                 model.model_id,
                 json.dumps(params),
+                brief.model_dump_json() if brief else None,
                 assistant_date,
                 assistant_date,
             ),

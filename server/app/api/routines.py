@@ -1,7 +1,15 @@
 from fastapi import APIRouter, Request
 
+from .. import background
 from ..routines import Routines
-from ..schemas import Routine, RoutineInput, RoutinePatch, RunResponse
+from ..schemas import (
+    BackgroundTask,
+    Routine,
+    RoutineCreate,
+    RoutineInput,
+    RoutinePatch,
+    RunResponse,
+)
 
 router = APIRouter(prefix="/api")
 
@@ -14,6 +22,18 @@ def routines(request: Request) -> Routines:
 @router.get("/routines")
 async def listing(request: Request) -> list[Routine]:
     return await routines(request).all()
+
+
+@router.post("/routines", status_code=201)
+async def create(body: RoutineCreate, request: Request) -> Routine:
+    """A scheduled task made on the Scheduled page, in a new chat of its own."""
+    return await routines(request).create(body)
+
+
+@router.get("/background")
+async def others(request: Request) -> list[BackgroundTask]:
+    """What Aether does by itself besides them: sites and feeds, the backup, meeting notes."""
+    return await background.tasks(request.app.state)
 
 
 @router.put("/chats/{chat_id}/routine")

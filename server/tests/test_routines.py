@@ -96,7 +96,7 @@ async def test_a_chat_becomes_a_routine_and_can_be_paused_edited_and_removed(
     edited = await client.patch(
         f"/api/routines/{routine['id']}", json={"enabled": True, "schedule": weekly}
     )
-    assert edited.json()["schedule"] == weekly
+    assert edited.json()["schedule"] == {**weekly, "date": None}
     assert at(edited.json()["next_run_at"]).weekday() == 2
 
     # A chat has one routine: saving again replaces it.
@@ -225,8 +225,8 @@ async def test_runs_interrupted_by_a_restart_are_marked(
     chat = await new_chat(client)
     routine = (await client.put(f"/api/chats/{chat}/routine", json=routine_body())).json()
     await app.state.store.execute(
-        "INSERT INTO routine_runs VALUES ('r1',?,NULL,'2026-12-05T07:00:00+00:00','running',"
-        "NULL,NULL,NULL)",
+        "INSERT INTO routine_runs(id,routine_id,started_at,status) "
+        "VALUES ('r1',?,'2026-12-05T07:00:00+00:00','running')",
         (routine["id"],),
     )
     await app.state.routines.start()
@@ -295,3 +295,157 @@ async def test_a_routine_can_file_each_result_into_the_library(
         f"/api/routines/{routine['id']}", json={"library": True, "collection_id": "missing"}
     )
     assert missing.status_code == 404
+
+
+async def test_a_task_made_on_its_page_gets_a_chat_and_a_history(
+    routines: tuple[FastAPI, httpx.AsyncClient, Clock],
+) -> None:
+    app, client, clock = routines
+    conn = (await client.get("/api/connections")).json()[0]["id"]
+    await client.patch(
+        "/api/settings", json={"default_connection_id": conn, "default_model_id": "fake-chat"}
+    )
+    made = await client.post("/api/routines", json={**routine_body(), "title": "Tide check"})
+    assert made.status_code == 201
+    routine = made.json()
+    assert (routine["chat_title"], routine["kind"], routine["runs"]) == ("Tide check", "chat", [])
+    detail = (await client.get("/api/chats/" + routine["chat_id"])).json()
+    assert detail["messages"] == [] and detail["chat"]["model_id"] == "fake-chat"
+
+    clock.now = at(routine["next_run_at"]) + timedelta(seconds=1)
+    await app.state.routines.tick()
+    await settle(app)
+    state = (await client.get("/api/routines")).json()[0]
+    run = state["runs"][0]
+    assert run["status"] == "complete" and run["finished_at"] >= run["started_at"]
+    assert run["scheduled_for"] == routine["next_run_at"]
+    messages = (await client.get("/api/chats/" + routine["chat_id"])).json()["messages"]
+    assert run["message_id"] == messages[1]["id"]
+    # Without a name of its own, the task is called by its first words.
+    plain = (await client.post("/api/routines", json=routine_body("Watch the tides. " * 9))).json()
+    assert plain["chat_title"].startswith("Watch the tides.") and len(plain["chat_title"]) <= 60
+
+
+async def test_a_one_time_task_runs_once_even_when_late_and_then_rests(
+    routines: tuple[FastAPI, httpx.AsyncClient, Clock],
+) -> None:
+    app, client, clock = routines
+    chat = await new_chat(client)
+    tomorrow = (clock.now + timedelta(days=1)).date()
+    once = {"days": [0], "time": "03:00", "tz": "UTC", "date": tomorrow.isoformat()}
+    body = {**routine_body("Compare the tides"), "schedule": once}
+    routine = (await client.put(f"/api/chats/{chat}/routine", json=body)).json()
+    assert routine["schedule"]["days"] == [tomorrow.weekday()]  # Whatever the client sent.
+    due = at(routine["next_run_at"])
+    assert due.date() == tomorrow and due.hour == 3
+
+    clock.now = due + timedelta(hours=4)  # Aether was off at three.
+    await app.state.routines.tick()
+    await settle(app)
+    state = (await client.get("/api/routines")).json()[0]
+    assert state["last_status"] == "complete"
+    assert state["enabled"] is False and state["next_run_at"] is None
+    await app.state.routines.tick()
+    assert len((await client.get("/api/routines")).json()[0]["runs"]) == 1
+
+    past = {**once, "date": "2026-01-02"}
+    refused = await client.patch(f"/api/routines/{routine['id']}", json={"schedule": past})
+    assert refused.status_code == 200  # It's resting: nothing would run.
+    refused = await client.patch(f"/api/routines/{routine['id']}", json={"enabled": True})
+    assert refused.status_code == 422 and "already passed" in refused.json()["error"]["message"]
+    bad = {**body, "schedule": {**once, "date": "2026-02-31"}}
+    assert (await client.put(f"/api/chats/{chat}/routine", json=bad)).status_code == 422
+
+
+async def test_a_failed_run_is_tried_once_more_and_no_further(
+    routines: tuple[FastAPI, httpx.AsyncClient, Clock],
+    sent: Sent,  # noqa: F811
+) -> None:
+    app, client, clock = routines
+    await device(client)
+    chat = await new_chat(client)
+    routine = (
+        await client.put(f"/api/chats/{chat}/routine", json=routine_body("#error:500"))
+    ).json()
+    due = at(routine["next_run_at"])
+    clock.now = due + timedelta(seconds=1)
+    await app.state.routines.tick()
+    await settle(app)
+    state = (await client.get("/api/routines")).json()[0]
+    assert state["last_status"] == "error" and state["retrying"]
+    assert at(state["next_run_at"]) == clock.now + timedelta(minutes=10)
+    assert sent.calls == []
+
+    clock.now += timedelta(minutes=10, seconds=1)
+    await app.state.routines.tick()
+    await settle(app)
+    state = (await client.get("/api/routines")).json()[0]
+    assert [r["status"] for r in state["runs"]] == ["error", "error"] and not state["retrying"]
+    assert at(state["next_run_at"]) == due + timedelta(days=1)
+    assert "This run failed" in json.loads(sent.calls[-1]["data"])["body"]
+
+    # Run now fails in front of you: nothing is scheduled behind your back.
+    await client.post(f"/api/routines/{routine['id']}/run")
+    await settle(app)
+    assert not (await client.get("/api/routines")).json()[0]["retrying"]
+    # Changing a task that waits for its second try starts it afresh.
+    clock.now = due + timedelta(days=1, seconds=1)
+    await app.state.routines.tick()
+    await settle(app)
+    assert (await client.get("/api/routines")).json()[0]["retrying"]
+    await client.patch(f"/api/routines/{routine['id']}", json={"prompt": "Try this instead"})
+    state = (await client.get("/api/routines")).json()[0]
+    assert not state["retrying"] and at(state["next_run_at"]) == due + timedelta(days=2)
+
+
+async def test_a_task_goes_on_when_its_model_was_deleted(
+    routines: tuple[FastAPI, httpx.AsyncClient, Clock],
+) -> None:
+    app, client, _ = routines
+    chat = await new_chat(client)
+    routine = (await client.put(f"/api/chats/{chat}/routine", json=routine_body())).json()
+    await app.state.store.execute("UPDATE chats SET model_id='gone:70b' WHERE id=?", (chat,))
+    conn = (await client.get("/api/connections")).json()[0]["id"]
+    await client.patch(
+        "/api/settings", json={"default_connection_id": conn, "default_model_id": "fake-vision"}
+    )
+    assert (await client.post(f"/api/routines/{routine['id']}/run")).status_code == 202
+    await settle(app)
+    assert (await client.get(f"/api/chats/{chat}")).json()["chat"]["model_id"] == "fake-vision"
+    assert (await client.get("/api/routines")).json()[0]["last_status"] == "complete"
+
+
+async def test_what_aether_does_by_itself_is_listed_too(
+    routines: tuple[FastAPI, httpx.AsyncClient, Clock],
+) -> None:
+    app, client, _ = routines
+    listed = {task["id"]: task for task in (await client.get("/api/background")).json()}
+    assert listed["backup"]["every"] == "Every night" and listed["backup"]["state"] == "ok"
+    assert at(listed["backup"]["next_run_at"]) > datetime.now(UTC)
+    assert listed["notes"]["state"] == "off"
+    await client.patch("/api/settings", json={"notes.auto": True})
+    app.state.backups.warning = "Backup skipped: not enough free disk space."
+    for kind, days, status in (
+        ("feed", 1, "ready"),
+        ("site", 7, "failed"),
+        ("site", None, "ready"),
+    ):
+        await app.state.store.execute(
+            "INSERT INTO library_sites(id,kind,url,title,max_pages,refresh_days,status,detail,"
+            "pages,created_at,updated_at) VALUES (?,?,?,?,50,?,?,?,3,'2026-12-01','2026-12-01')",
+            (
+                f"{kind}-{days}",
+                kind,
+                f"https://{kind}{days}.example/",
+                kind.title(),
+                days,
+                status,
+                "That page couldn't be read." if status == "failed" else None,
+            ),
+        )
+    listed = {task["id"]: task for task in (await client.get("/api/background")).json()}
+    assert listed["notes"]["state"] == "ok" and listed["backup"]["state"] == "failed"
+    assert (listed["feed-1"]["every"], listed["feed-1"]["detail"]) == ("Every day", "3 items")
+    assert (listed["site-7"]["every"], listed["site-7"]["state"]) == ("Every 7 days", "failed")
+    assert listed["site-7"]["detail"] == "That page couldn't be read."
+    assert "site-None" not in listed  # Read once, when it was added.

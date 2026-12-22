@@ -1,40 +1,62 @@
-"""Routines: a chat thread with a schedule.
+"""Scheduled tasks ("routines" in the code): a chat thread with a schedule.
 
-Each run sends the routine's prompt as a new turn in its thread, through the same path
-as a message typed in the app, so it gets the chat's model, tools and settings. Runs go
-one at a time per chat; a run that's more than 15 minutes late (Aether was off) is
-skipped, never replayed in a burst.
+Each run sends the task's prompt as a new turn in its thread, through the same path as a
+message typed in the app, so it gets the chat's model, tools and settings; the daily brief
+(brief/service.py) gathers its own material instead. Runs go one at a time per chat. A run
+that's too late to be of use (Aether was off) is skipped, never replayed in a burst, and a
+scheduled run that fails gets one more try ten minutes later.
 """
 
 import asyncio
 import logging
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast
 from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, Request
 
-from .db import chats
+from .db import chats, settings
 from .db.connections import now, uid
 from .db.core import Store
 from .errors import AppError
-from .schemas import Routine, RoutineInput, RoutinePatch, RoutineSchedule, RunResponse, Send
+from .schemas import (
+    BriefSettings,
+    Chat,
+    ChatCreate,
+    Routine,
+    RoutineCreate,
+    RoutineInput,
+    RoutinePatch,
+    RoutineRun,
+    RoutineSchedule,
+    RunResponse,
+    Send,
+)
 
 if TYPE_CHECKING:
     from .runs.manager import Run
 
 log = logging.getLogger(__name__)
-MISSED = timedelta(minutes=15)  # Later than this, a scheduled run is skipped.
+MISSED = timedelta(minutes=15)  # Later than this, a scheduled run is skipped…
+LATE_BRIEF = timedelta(hours=5)  # …but a morning brief is still worth having by noon…
+LATE_ONCE = timedelta(days=1)  # …and what was asked for once is done when Aether is back.
+AGAIN = timedelta(minutes=10)  # A failed run's second try.
 RUNS_SHOWN = 30
+HISTORY = 7  # Runs listed with each task.
 IDLE = 60.0  # Check for changes at least this often, in seconds.
 
 
-def next_run(schedule: RoutineSchedule, after: datetime) -> datetime:
-    """The first scheduled moment strictly after `after`, in UTC (DST-aware)."""
+def next_run(schedule: RoutineSchedule, after: datetime) -> datetime | None:
+    """The first scheduled moment strictly after `after`, in UTC (DST-aware); None once a
+    one-time task's moment has passed."""
     zone = ZoneInfo(schedule.tz)
     hour, minute = (int(part) for part in schedule.time.split(":"))
+    if schedule.date:
+        day = date.fromisoformat(schedule.date)
+        at = datetime(day.year, day.month, day.day, hour, minute, tzinfo=zone).astimezone(UTC)
+        return at if at > after else None
     start = after.astimezone(zone).date()
     for offset in range(8):
         day = start + timedelta(days=offset)
@@ -47,6 +69,11 @@ def next_run(schedule: RoutineSchedule, after: datetime) -> datetime:
 
 def stamp(moment: datetime) -> str:
     return moment.astimezone(UTC).isoformat()
+
+
+def useful_until(kind: str, schedule: RoutineSchedule) -> timedelta:
+    """How late a run may still start."""
+    return LATE_ONCE if schedule.date else LATE_BRIEF if kind == "brief" else MISSED
 
 
 class Routines:
@@ -67,8 +94,7 @@ class Routines:
     async def build(self, row: dict[str, Any]) -> Routine:
         title = await self.store.one("SELECT title FROM chats WHERE id=?", (row["chat_id"],))
         runs = await self.store.rows(
-            "SELECT user_message_id FROM routine_runs WHERE routine_id=? AND user_message_id "
-            "IS NOT NULL ORDER BY started_at DESC LIMIT ?",
+            "SELECT * FROM routine_runs WHERE routine_id=? ORDER BY started_at DESC LIMIT ?",
             (row["id"], RUNS_SHOWN),
         )
         return Routine(
@@ -85,13 +111,30 @@ class Routines:
             last_run_at=row["last_run_at"],
             last_status=row["last_status"],
             created_at=str(row["created_at"]),
-            run_message_ids=[str(r["user_message_id"]) for r in runs],
+            run_message_ids=[str(r["user_message_id"]) for r in runs if r["user_message_id"]],
+            kind=row["kind"],
+            brief=BriefSettings.model_validate_json(str(row["brief_json"]))
+            if row["brief_json"]
+            else None,
+            retrying=bool(row["retrying"]),
+            runs=[
+                RoutineRun(
+                    id=str(r["id"]),
+                    scheduled_for=r["scheduled_for"],
+                    started_at=str(r["started_at"]),
+                    finished_at=r["finished_at"],
+                    status=r["status"],
+                    detail=r["detail"],
+                    message_id=r["assistant_message_id"],
+                )
+                for r in runs[:HISTORY]
+            ],
         )
 
     async def row(self, identifier: str) -> dict[str, Any]:
         row = await self.store.one("SELECT * FROM routines WHERE id=?", (identifier,))
         if not row:
-            raise AppError("not_found", "Routine not found.", 404)
+            raise AppError("not_found", "Scheduled task not found.", 404)
         return row
 
     async def routine(self, identifier: str) -> Routine:
@@ -104,7 +147,29 @@ class Routines:
     # Writing ---------------------------------------------------------------------------
 
     def upcoming(self, schedule: RoutineSchedule, enabled: bool) -> str | None:
-        return stamp(next_run(schedule, self.clock())) if enabled else None
+        if not enabled:
+            return None
+        moment = next_run(schedule, self.clock())
+        if moment is None:
+            raise AppError(
+                "validation_error", "That time has already passed. Pick a later one.", 422
+            )
+        return stamp(moment)
+
+    async def create(self, body: RoutineCreate) -> Routine:
+        """A scheduled task made on its own page: a new chat, and its schedule."""
+        self.upcoming(body.schedule, body.enabled)  # A bad time leaves no empty chat behind.
+        await self.collection(body.collection_id)
+        from .api.chats import create
+
+        request = cast(Request, SimpleNamespace(app=self.app))
+        chat = await create(ChatCreate(web_enabled=body.web), request)
+        title = body.title or " ".join(body.prompt.split())[:60]
+        await self.store.execute(
+            "UPDATE chats SET title=?,title_source=? WHERE id=?",
+            (title, "user" if body.title else "fallback", chat.id),
+        )
+        return await self.save(chat.id, RoutineInput(**body.model_dump(exclude={"title"})))
 
     async def collection(self, identifier: str | None) -> None:
         if identifier and not await self.store.one(
@@ -122,7 +187,7 @@ class Routines:
             "created_at,updated_at,web,library,collection_id) VALUES (?,?,?,?,?,?,?,?,?,?,?) "
             "ON CONFLICT(chat_id) DO "
             "UPDATE SET prompt=excluded.prompt,schedule_json=excluded.schedule_json,"
-            "enabled=excluded.enabled,next_run_at=excluded.next_run_at,"
+            "enabled=excluded.enabled,next_run_at=excluded.next_run_at,retrying=0,"
             "updated_at=excluded.updated_at,web=excluded.web,library=excluded.library,"
             "collection_id=excluded.collection_id",
             (
@@ -155,8 +220,8 @@ class Routines:
         )
         await self.collection(collection)
         await self.store.execute(
-            "UPDATE routines SET prompt=?,schedule_json=?,enabled=?,next_run_at=?,updated_at=?,"
-            "web=?,library=?,collection_id=? WHERE id=?",
+            "UPDATE routines SET prompt=?,schedule_json=?,enabled=?,next_run_at=?,retrying=0,"
+            "updated_at=?,web=?,library=?,collection_id=? WHERE id=?",
             (
                 body.prompt or row["prompt"],
                 schedule.model_dump_json(),
@@ -181,8 +246,8 @@ class Routines:
 
     async def start(self) -> None:
         await self.store.execute(
-            "UPDATE routine_runs SET status='error',detail=? WHERE status='running'",
-            ("Interrupted because the server restarted.",),
+            "UPDATE routine_runs SET status='error',detail=?,finished_at=? WHERE status='running'",
+            ("Interrupted because the server restarted.", now()),
         )
         self.task = asyncio.create_task(self.loop(), name="routines")
 
@@ -224,18 +289,22 @@ class Routines:
                 await self.fire(row, scheduled)
 
     async def fire(self, row: dict[str, Any], scheduled: datetime | None) -> RunResponse | None:
-        """Run a routine now. `scheduled` is when it was due, or None for Run now."""
+        """Run a task now. `scheduled` is when it was due, or None for Run now."""
         moment = self.clock()
+        retry = bool(row["retrying"])
         if scheduled is not None:
             # Move on to the next run first, so a failure here can't make it fire again.
             schedule = RoutineSchedule.model_validate_json(str(row["schedule_json"]))
+            after = next_run(schedule, moment)
             await self.store.execute(
-                "UPDATE routines SET next_run_at=? WHERE id=?",
-                (stamp(next_run(schedule, moment)), row["id"]),
+                "UPDATE routines SET next_run_at=?,enabled=?,retrying=0 WHERE id=?",
+                (stamp(after) if after else None, int(after is not None), row["id"]),
             )
-            if moment - scheduled > MISSED:
+            if moment - scheduled > useful_until(str(row["kind"]), schedule):
                 await self.record(row, scheduled, "skipped", "Aether wasn't running then.")
                 return None
+        # Only a scheduled run gets a second try, and only one.
+        again = scheduled is not None and not retry
         try:
             response = await self.send(row)
         except AppError as exc:
@@ -244,21 +313,39 @@ class Routines:
             await self.record(row, scheduled, "skipped" if busy else "error", detail)
             if scheduled is None:
                 raise
+            if again and not busy:
+                await self.once_more(str(row["id"]))
             return None
         run: Run = self.app.state.runs.runs[response.run_id]
         run.routine = str(row["id"])
+        run.again = again
         user = response.user_message.id if response.user_message else None
         await self.record(row, scheduled, "running", None, user, response.assistant_message.id, run)
         return response
 
+    async def once_more(self, identifier: str) -> None:
+        """Try a failed run again in ten minutes: Ollama or the network may just be restarting.
+        Not when it was paused, changed to run sooner, or removed meanwhile."""
+        soon = stamp(self.clock() + AGAIN)
+        await self.store.execute(
+            "UPDATE routines SET next_run_at=?,enabled=1,retrying=1 WHERE id=? AND retrying=0 "
+            "AND (next_run_at>? OR (next_run_at IS NULL AND json_extract(schedule_json,'$.date') "
+            "IS NOT NULL))",
+            (soon, identifier, soon),
+        )
+        self.wake.set()
+
     async def send(self, row: dict[str, Any]) -> RunResponse:
         from .api.chats import start_message
 
-        chat = await chats.chat(self.store, str(row["chat_id"]))
+        chat = await self.with_model(await chats.chat(self.store, str(row["chat_id"])))
+        if row["kind"] == "brief":
+            answer: RunResponse = await self.app.state.briefs.send(row, self.clock())
+            return answer
         request = cast(Request, SimpleNamespace(app=self.app))
         async with self.app.state.runs.chat_lock(chat.id):
-            # The routine decides whether its runs may search the web, whatever the chat was
-            # last set to: a news brief needs it even if the chat began without it.
+            # The task decides whether its runs may search the web, whatever the chat was
+            # last set to: a news summary needs it even if the chat began without it.
             send = Send(
                 content=str(row["prompt"]),
                 parent_id=chat.current_leaf_id,
@@ -266,6 +353,33 @@ class Routines:
             )
             response: RunResponse = await start_message(chat.id, send, request)
         return response
+
+    async def with_model(self, chat: Chat) -> Chat:
+        """The chat, moved to the default model when its own is no longer installed: a task
+        shouldn't stop working because a model was deleted."""
+        registry = self.app.state.registry
+        try:
+            await registry.resolve(chat.connection_id, chat.model_id)
+            return chat
+        except AppError as exc:
+            if exc.code != "model_not_found":
+                raise
+        values = await settings.get(self.store)
+        connection, model = values["default_connection_id"], values["default_model_id"]
+        if (
+            not connection
+            or not model
+            or (connection, model) == (chat.connection_id, chat.model_id)
+        ):
+            first = next((m for m in await registry.models() if m.chat_capable), None)
+            if first is None:
+                raise AppError("model_not_found", "There's no model to run this with.", 422)
+            connection, model = first.connection_id, first.model_id
+        await registry.resolve(connection, model)
+        await self.store.execute(
+            "UPDATE chats SET connection_id=?,model_id=? WHERE id=?", (connection, model, chat.id)
+        )
+        return await chats.chat(self.store, chat.id)
 
     async def record(
         self,
@@ -277,16 +391,19 @@ class Routines:
         assistant: str | None = None,
         run: "Run | None" = None,
     ) -> None:
-        identifier, date = uid(), now()
+        identifier, moment = uid(), now()
         await self.store.batch(
             [
                 (
-                    "INSERT INTO routine_runs VALUES (?,?,?,?,?,?,?,?)",
+                    "INSERT INTO routine_runs(id,routine_id,scheduled_for,started_at,"
+                    "finished_at,status,user_message_id,assistant_message_id,detail) "
+                    "VALUES (?,?,?,?,?,?,?,?,?)",
                     (
                         identifier,
                         row["id"],
                         stamp(scheduled) if scheduled else None,
-                        date,
+                        moment,
+                        None if run else moment,
                         status,
                         user,
                         assistant,
@@ -295,7 +412,7 @@ class Routines:
                 ),
                 (
                     "UPDATE routines SET last_run_at=?,last_status=? WHERE id=?",
-                    (date, status, row["id"]),
+                    (moment, status, row["id"]),
                 ),
             ]
         )
@@ -314,14 +431,16 @@ class Routines:
         await self.store.batch(
             [
                 (
-                    "UPDATE routine_runs SET status=?,detail=? WHERE id=?",
-                    (status, detail, identifier),
+                    "UPDATE routine_runs SET status=?,detail=?,finished_at=? WHERE id=?",
+                    (status, detail, now(), identifier),
                 ),
                 ("UPDATE routines SET last_status=? WHERE id=?", (status, routine)),
             ]
         )
         if status == "complete":
             await self.file(routine, run.message.id)
+        elif status == "error" and run.again:
+            await self.once_more(routine)
 
     async def file(self, routine: str, message_id: str) -> None:
         """A routine that files its results puts this one in the Library; a result already

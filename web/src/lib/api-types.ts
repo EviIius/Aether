@@ -943,6 +943,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/brief": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * State
+         * @description The daily brief's settings and its newest edition, for Home.
+         */
+        get: operations["state_api_brief_get"];
+        /**
+         * Save
+         * @description Set the brief up, or change its schedule, place and topics.
+         */
+        put: operations["save_api_brief_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/brief/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Seen
+         * @description The newest edition was read, or closed on Home.
+         */
+        post: operations["seen_api_brief_seen_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/transcription/status": {
         parameters: {
             query?: never;
@@ -2085,6 +2129,30 @@ export interface paths {
         /** Listing */
         get: operations["listing_api_routines_get"];
         put?: never;
+        /**
+         * Create
+         * @description A scheduled task made on the Scheduled page, in a new chat of its own.
+         */
+        post: operations["create_api_routines_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/background": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Others
+         * @description What Aether does by itself besides them: sites and feeds, the backup, meeting notes.
+         */
+        get: operations["others_api_background_get"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -2441,7 +2509,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "search" | "read" | "calculate" | "time" | "invalid" | "limit" | "note" | "library" | "transcript" | "memory" | "weather" | "form" | "page";
+            kind: "search" | "read" | "calculate" | "time" | "invalid" | "limit" | "note" | "library" | "transcript" | "memory" | "weather" | "form" | "page" | "news";
             /** Label */
             label: string;
             /**
@@ -2542,6 +2610,38 @@ export interface components {
              */
             active_files: number;
         };
+        /**
+         * BackgroundTask
+         * @description Something else Aether does by itself: a site or feed it reads again, the nightly
+         *     backup, notes from recordings.
+         */
+        BackgroundTask: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "site" | "feed" | "backup" | "notes";
+            /** Title */
+            title: string;
+            /** Every */
+            every: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "ok" | "running" | "failed" | "off";
+            /**
+             * Detail
+             * @default
+             */
+            detail: string;
+            /** Next Run At */
+            next_run_at?: string | null;
+            /** Last Run At */
+            last_run_at?: string | null;
+        };
         /** BackupStatus */
         BackupStatus: {
             /** Last At */
@@ -2612,6 +2712,137 @@ export interface components {
             features: {
                 [key: string]: boolean;
             };
+        };
+        /**
+         * Brief
+         * @description The daily brief for Home and its settings. Without a routine, `place` and `topics` are
+         *     suggestions to start from, taken from the user's own chats.
+         */
+        Brief: {
+            routine?: components["schemas"]["Routine"] | null;
+            /**
+             * Place
+             * @default
+             */
+            place: string;
+            /** Topics */
+            topics?: string[];
+            latest?: components["schemas"]["BriefEdition"] | null;
+        };
+        /**
+         * BriefEdition
+         * @description The newest brief: the answer, with what was gathered for it, and its sources.
+         */
+        BriefEdition: {
+            message: components["schemas"]["Message"];
+            /** Sources */
+            sources?: components["schemas"]["Source"][];
+        };
+        /** BriefHour */
+        BriefHour: {
+            /** At */
+            at: string;
+            /** Celsius */
+            celsius: number;
+            /**
+             * Sky
+             * @enum {string}
+             */
+            sky: "sun" | "partly" | "cloud" | "fog" | "rain" | "storm" | "sleet" | "snow";
+        };
+        /**
+         * BriefInfo
+         * @description What the host gathered for one daily brief, kept with the answer written from it.
+         */
+        BriefInfo: {
+            /** Day */
+            day: string;
+            /**
+             * Place
+             * @default
+             */
+            place: string;
+            weather?: components["schemas"]["BriefWeather"] | null;
+            /** Topics */
+            topics?: components["schemas"]["BriefTopic"][];
+            /** Seen At */
+            seen_at?: string | null;
+        };
+        /** BriefInput */
+        BriefInput: {
+            schedule: components["schemas"]["RoutineSchedule"];
+            settings: components["schemas"]["BriefSettings"];
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+        };
+        /**
+         * BriefSettings
+         * @description What the daily brief covers: the weather in one place, and news on some topics.
+         */
+        BriefSettings: {
+            /**
+             * Place
+             * @default
+             */
+            place: string;
+            /** Topics */
+            topics?: string[];
+        };
+        /** BriefTopic */
+        BriefTopic: {
+            /** Topic */
+            topic: string;
+            /** Sources */
+            sources?: number[];
+            /**
+             * Problem
+             * @default
+             */
+            problem: string;
+        };
+        /**
+         * BriefWeather
+         * @description The weather a brief opens with, as the service gave it: the model never retypes it.
+         */
+        BriefWeather: {
+            /** Place */
+            place: string;
+            /** Source */
+            source: string;
+            /**
+             * Fahrenheit
+             * @default true
+             */
+            fahrenheit: boolean;
+            /** Now */
+            now: number;
+            /** Feels */
+            feels?: number | null;
+            /** High */
+            high?: number | null;
+            /** Low */
+            low?: number | null;
+            /**
+             * Condition
+             * @default
+             */
+            condition: string;
+            /**
+             * Sky
+             * @default cloud
+             * @enum {string}
+             */
+            sky: "sun" | "partly" | "cloud" | "fog" | "rain" | "storm" | "sleet" | "snow";
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /** Hours */
+            hours?: components["schemas"]["BriefHour"][];
         };
         /**
          * BrowserFocus
@@ -4045,6 +4276,7 @@ export interface components {
             /** Transcript Of */
             transcript_of?: string | null;
             recording?: components["schemas"]["RecordingRef"] | null;
+            brief?: components["schemas"]["BriefInfo"] | null;
         };
         /** MessageErrorData */
         MessageErrorData: {
@@ -4516,6 +4748,48 @@ export interface components {
             created_at: string;
             /** Run Message Ids */
             run_message_ids?: string[];
+            /**
+             * Kind
+             * @default chat
+             * @enum {string}
+             */
+            kind: "chat" | "brief";
+            brief?: components["schemas"]["BriefSettings"] | null;
+            /**
+             * Retrying
+             * @default false
+             */
+            retrying: boolean;
+            /** Runs */
+            runs?: components["schemas"]["RoutineRun"][];
+        };
+        /**
+         * RoutineCreate
+         * @description A scheduled task made on its own page: it gets a chat of its own.
+         */
+        RoutineCreate: {
+            /** Prompt */
+            prompt: string;
+            schedule: components["schemas"]["RoutineSchedule"];
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Web
+             * @default true
+             */
+            web: boolean;
+            /**
+             * Library
+             * @default false
+             */
+            library: boolean;
+            /** Collection Id */
+            collection_id?: string | null;
+            /** Title */
+            title?: string | null;
         };
         /** RoutineInput */
         RoutineInput: {
@@ -4555,8 +4829,32 @@ export interface components {
             collection_id?: string | null;
         };
         /**
+         * RoutineRun
+         * @description One run of a scheduled task: when it was due, when it ran and how it went.
+         */
+        RoutineRun: {
+            /** Id */
+            id: string;
+            /** Scheduled For */
+            scheduled_for?: string | null;
+            /** Started At */
+            started_at: string;
+            /** Finished At */
+            finished_at?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "running" | "complete" | "error" | "stopped" | "skipped";
+            /** Detail */
+            detail?: string | null;
+            /** Message Id */
+            message_id?: string | null;
+        };
+        /**
          * RoutineSchedule
-         * @description When a routine runs: these weekdays (0 = Monday) at this local time, in this zone.
+         * @description When a scheduled task runs: these weekdays (0 = Monday) at this local time, in this
+         *     zone; or once, on `date`.
          */
         RoutineSchedule: {
             /** Days */
@@ -4568,6 +4866,8 @@ export interface components {
              * @default UTC
              */
             tz: string;
+            /** Date */
+            date?: string | null;
         };
         /** RunEvent */
         RunEvent: components["schemas"]["QueuedEvent"] | components["schemas"]["StartedEvent"] | components["schemas"]["DeltaEvent"] | components["schemas"]["DoneEvent"] | components["schemas"]["ErrorEvent"] | components["schemas"]["TitleEvent"] | components["schemas"]["ClosedEvent"] | components["schemas"]["ToolEvent"] | components["schemas"]["SearchEvent"];
@@ -6915,6 +7215,77 @@ export interface operations {
             };
         };
     };
+    state_api_brief_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Brief"];
+                };
+            };
+        };
+    };
+    save_api_brief_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BriefInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Routine"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    seen_api_brief_seen_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     status_api_transcription_status_get: {
         parameters: {
             query?: {
@@ -9177,6 +9548,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Routine"][];
+                };
+            };
+        };
+    };
+    create_api_routines_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoutineCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Routine"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    others_api_background_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackgroundTask"][];
                 };
             };
         };

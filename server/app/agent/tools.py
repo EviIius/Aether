@@ -462,6 +462,14 @@ def failure(exc: Exception) -> str:
     return "Couldn't read the page"
 
 
+def note_refusal(url: str, exc: Exception) -> str:
+    """Why a page couldn't be read; a site that turns readers away isn't asked again for a while."""
+    reason = failure(exc)
+    if reason == "Blocks automated readers":
+        _blocked[site(url)] = monotonic() + BLOCK_SECONDS
+    return reason
+
+
 def page_budget(agent: AgentRun) -> int:
     """About 1,200 tokens of passages per read, in characters."""
     return int(1200 / max(agent.context.ratio, 0.05))
@@ -538,9 +546,7 @@ async def read_page(agent: AgentRun, args: ReadPageArgs) -> Outcome:
         raise
     except Exception as exc:
         refused = str(exc) in UNREADABLE
-        reason = failure(exc)
-        if reason == "Blocks automated readers":
-            _blocked[site(url)] = monotonic() + BLOCK_SECONDS
+        reason = note_refusal(url, exc)
     if page is None and readers and not refused:
         try:
             page, via = await service.read(url)

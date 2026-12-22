@@ -1,0 +1,128 @@
+"""The news desk: which stories a brief gets, chosen by rules, not by a model.
+
+Engines return one row per page, so one event fills a list ten times over. Rows whose
+headlines say the same thing become one story; how many outlets carry it, how fresh it is and
+where the engines ranked it decide its place. What an earlier day's brief already told is
+left out, unless something new has happened (a different headline).
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from urllib.parse import urlsplit
+
+from ..schemas import SearchResult
+from ..search.rank import tokenize
+
+# Pages a reader rarely gets past: the same story from another outlet is read first.
+CLOSED = {
+    "barrons.com",
+    "bloomberg.com",
+    "economist.com",
+    "ft.com",
+    "msn.com",
+    "nytimes.com",
+    "seekingalpha.com",
+    "theinformation.com",
+    "wsj.com",
+}
+# Headlines that sell or rank rather than tell, unless the topic itself is about that.
+FILLER = re.compile(
+    r"\b\d+ (?:of the )?best\b|^(?:the )?best\b|\btop \d+\b|\bbest\b.*\bdeals?\b|"
+    r"\b(?:christmas|holiday|black friday|cyber monday|prime day|weekend|last-minute) deals?\b|"
+    r"\b(?:coupons?|promo codes?|gift guide|buying guide|where to buy|how to (?:watch|buy|get)|"
+    r"price (?:target|prediction)|horoscopes?|wordle|sponsored)\b",
+    re.I,
+)
+SHOPPING = re.compile(r"\b(?:best|deals?|coupons?|prices?|buy|gifts?)\b", re.I)
+PUBLISHER = re.compile(r"\s+(?:[|\u2013\u2014]|-(?=\s))\s*[^|\u2013\u2014-]{2,40}$")
+
+
+def headline(title: str) -> str:
+    """A title without the publisher some pages add at its end ("… | Example Post")."""
+    short = PUBLISHER.sub("", title).strip()
+    return short if len(short) >= 20 else title.strip()
+
+
+def gist(title: str, topic: str = "") -> frozenset[str]:
+    """The words that tell one headline from another within a topic."""
+    return frozenset(tokenize(headline(title))) - frozenset(tokenize(topic))
+
+
+def alike(a: frozenset[str], b: frozenset[str]) -> bool:
+    """Whether two headlines tell the same story: they share at least half the shorter one."""
+    shared = len(a & b)
+    return shared >= 2 and shared * 2 >= min(len(a), len(b))
+
+
+@dataclass
+class Story:
+    """One event, from the outlet that ranked best, with the others that carry it."""
+
+    rank: int
+    gist: frozenset[str]
+    pages: list[SearchResult] = field(default_factory=list)
+
+    def published(self) -> datetime | None:
+        moments = [m for p in self.pages if (m := moment(p.published_at))]
+        return max(moments) if moments else None
+
+    def order(self) -> list[SearchResult]:
+        """The pages to try reading, the ones that usually open first."""
+        return sorted(self.pages, key=lambda page: host(page.url) in CLOSED)
+
+
+def host(url: str) -> str:
+    name = (urlsplit(url).hostname or "").removeprefix("www.")
+    return next((site for site in CLOSED if name == site or name.endswith("." + site)), name)
+
+
+def moment(stamp: str | None) -> datetime | None:
+    if not stamp:
+        return None
+    try:
+        parsed = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+
+
+def score(story: Story, topic: str, now: datetime) -> float:
+    value = 1 / (10 + story.rank)
+    value *= 1 + 0.5 * min(4, len({host(p.url) for p in story.pages}) - 1)
+    out = story.published()
+    if out is not None:
+        hours = (now - out).total_seconds() / 3600
+        value *= 1.3 if hours <= 24 else 1.0 if hours <= 48 else 0.7
+    if FILLER.search(story.pages[0].title) and not SHOPPING.search(topic):
+        value *= 0.4
+    return value
+
+
+def stories(
+    results: Iterable[SearchResult],
+    topic: str,
+    now: datetime,
+    told: Iterable[SearchResult] = (),
+    limit: int = 3,
+) -> list[Story]:
+    """The stories worth telling about a topic, best first. `told` is what earlier briefs, or
+    this brief's other topics, already used."""
+    before = [(page.url, gist(page.title, topic)) for page in told]
+    urls = {url for url, _ in before}
+    found: list[Story] = []
+    for rank, page in enumerate(results):
+        words = gist(page.title, topic)
+        if page.url in urls or any(alike(words, old) for _, old in before):
+            continue
+        urls.add(page.url)
+        same = next((story for story in found if alike(words, story.gist)), None)
+        if same:
+            same.pages.append(page)
+        else:
+            found.append(Story(rank, words, [page]))
+    found.sort(key=lambda story: -score(story, topic, now))
+    return found[:limit]

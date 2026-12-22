@@ -24,6 +24,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import httpx
 
+from ..schemas import BriefHour, BriefWeather, Sky
+
 COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 APPLE = "duckduckgo weather"
 # SearXNG's service name -> (how the answer names it, short name for the Activity line).
@@ -236,6 +238,101 @@ def describe(answers: list[dict[str, Any]], fetched: datetime) -> str:
         "stations and models, so readings a few degrees apart are normal."
     )
     return "\n".join(lines)
+
+
+SKIES: list[tuple[str, Sky]] = [  # First match wins: "light rain and thunder" is a storm.
+    ("thunder", "storm"),
+    ("snow", "snow"),
+    ("sleet", "sleet"),
+    ("rain", "rain"),
+    ("drizzle", "rain"),
+    ("fog", "fog"),
+    ("partly", "partly"),
+    ("fair", "partly"),
+    ("cloud", "cloud"),
+    ("clear", "sun"),
+    ("sun", "sun"),
+]
+WET: dict[Sky, str] = {"rain": "Rain", "storm": "Storms", "sleet": "Sleet", "snow": "Snow"}
+
+
+def sky(condition: str) -> Sky:
+    words = condition.lower()
+    return next((kind for word, kind in SKIES if word in words), "cloud")
+
+
+def hour_name(moment: datetime) -> str:
+    return moment.strftime("%I %p").lstrip("0")
+
+
+def outlook(hours: list[tuple[datetime, float, Sky]]) -> str:
+    """What changes in the rest of the day, in a few words: "Snow until 2 PM", "Rain from 3 PM"."""
+    if not hours:
+        return ""
+    if hours[0][2] in WET:
+        word = WET[hours[0][2]]
+        for index, (at, _, kind) in enumerate(hours):
+            # One dry hour in between isn't the end of it.
+            if kind not in WET and all(k not in WET for _, _, k in hours[index : index + 2]):
+                return f"{word} until {hour_name(at)}"
+        return f"{word} all day" if hours[0][0].hour < 12 else f"{word} for the rest of the day"
+    first = next(((at, kind) for at, _, kind in hours if kind in WET), None)
+    return f"{WET[first[1]]} from {hour_name(first[0])}" if first else ""
+
+
+def card(answers: list[dict[str, Any]], fetched: datetime) -> BriefWeather | None:
+    """The first service's reading and the rest of its day, for the daily brief."""
+    if not answers:
+        return None
+    place_zone, fahrenheit_first = units(answers)
+    where = location(answers[0])
+    if place_zone is None:
+        longitude = number(where.get("longitude"))
+        place_zone = (
+            timezone(timedelta(hours=round(longitude / 15)))
+            if longitude is not None
+            else fetched.tzinfo or UTC
+        )
+    current = answers[0].get("current") or {}
+    now = celsius(current.get("temperature"))
+    if now is None:
+        return None
+    there = fetched.astimezone(place_zone)
+    hours: list[tuple[datetime, float, Sky]] = []
+    for entry in answers[0].get("forecasts") or []:
+        at = moment(entry, place_zone) if isinstance(entry, dict) else None
+        degrees = celsius(entry.get("temperature")) if at else None
+        if at is not None and degrees is not None and at > there - timedelta(hours=1):
+            hours.append((at, degrees, sky(str(entry.get("condition") or ""))))
+    hours.sort(key=lambda hour: hour[0])
+    today = [hour for hour in hours if hour[0].date() == there.date()]
+    degrees_today = [now, *(d for _, d, _ in today)]
+    condition = str(current.get("condition") or "")
+    kind = sky(condition)
+    # The reading is what it's doing now; the first hour of the forecast can lag behind it.
+    now_hour = (there, now, kind)
+    later: list[tuple[datetime, float, Sky]] = []
+    for hour in hours:
+        if hour[0] > there and (not later or hour[0] - later[-1][0] >= timedelta(hours=3)):
+            later.append(hour)
+    return BriefWeather(
+        place=str(where.get("name") or ""),
+        source=service(answers[0], short=True),
+        fahrenheit=fahrenheit_first,
+        now=round(now, 1),
+        feels=round(feels, 1)
+        if (feels := celsius(current.get("feels_like"))) is not None
+        else None,
+        high=round(max(degrees_today), 1) if today else None,
+        low=round(min(degrees_today), 1) if today else None,
+        condition=condition,
+        sky=kind,
+        note=outlook([now_hour, *(h for h in today if h[0] > there)]),
+        hours=[
+            BriefHour(at=at.strftime("%Y-%m-%dT%H:%M"), celsius=round(d, 1), sky=k)
+            for at, d, k in later[:5]
+        ],
+    )
 
 
 def summary(answers: list[dict[str, Any]]) -> str:

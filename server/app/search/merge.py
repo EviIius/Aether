@@ -28,7 +28,9 @@ def canonical(url: str) -> str:
     return urlunsplit(("https", host, p.path.rstrip("/") or "/", query, ""))
 
 
-def merge(results: list[list[SearchResult]], blocked: list[str]) -> list[SearchResult]:
+def merge(
+    results: list[list[SearchResult]], blocked: list[str], per_site: int = 2, limit: int = 10
+) -> list[SearchResult]:
     scores: dict[str, float] = {}
     rows: dict[str, SearchResult] = {}
     for batch in results:
@@ -57,10 +59,10 @@ def merge(results: list[list[SearchResult]], blocked: list[str]) -> list[SearchR
     out: list[SearchResult] = []
     for url in sorted(scores, key=lambda u: (-scores[u], u)):
         host = urlsplit(url).hostname or ""
-        if counts.get(host, 0) >= 2:
+        if counts.get(host, 0) >= per_site:
             continue
         counts[host] = counts.get(host, 0) + 1
         out.append(rows[url])
-        if len(out) == 10:
+        if len(out) == limit:
             break
     return out

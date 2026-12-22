@@ -8,7 +8,7 @@ from ..db.connections import now, uid
 from ..errors import AppError
 from ..office import export
 from ..runs.context import assemble
-from ..schemas import Regenerate, RunResponse
+from ..schemas import BriefInfo, BriefTopic, Regenerate, RunResponse
 
 router = APIRouter(prefix="/api/messages")
 
@@ -38,11 +38,20 @@ async def start_regeneration(identifier: str, body: Regenerate, request: Request
 
         await guard(store, model.connection_id, await settings.get(store))
     params = await request.app.state.registry.params(model, chat.params)
+    history = await messages.list_messages(store, chat.id)
+    brief = None
+    if old.brief:  # The same day's brief again, gathered afresh.
+        brief = BriefInfo(
+            day=old.brief.day,
+            place=old.brief.place,
+            topics=[BriefTopic(topic=topic.topic) for topic in old.brief.topics],
+        )
+        history = [m for m in history if m.id == old.parent_id]
     assembled = await assemble(
         store,
         request.app.state.config.data_dir,
         chat,
-        await messages.list_messages(store, chat.id),
+        history,
         old.parent_id,
         model,
         params,
@@ -53,8 +62,8 @@ async def start_regeneration(identifier: str, body: Regenerate, request: Request
         [
             (
                 "INSERT INTO messages(id,chat_id,parent_id,role,status,connection_id,mode"
-                "l_id,params_json,created_at,updated_at) VALUES (?,?,?,'assistant','strea"
-                "ming',?,?,?,?,?)",
+                "l_id,params_json,brief_json,created_at,updated_at) VALUES (?,?,?,'assist"
+                "ant','streaming',?,?,?,?,?,?)",
                 (
                     new_id,
                     old.chat_id,
@@ -62,6 +71,7 @@ async def start_regeneration(identifier: str, body: Regenerate, request: Request
                     model.connection_id,
                     model.model_id,
                     json.dumps(params),
+                    brief.model_dump_json() if brief else None,
                     date,
                     date,
                 ),

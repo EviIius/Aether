@@ -14,6 +14,7 @@ from .context import Context
 
 if TYPE_CHECKING:
     from ..agent.loop import Agent
+    from ..brief.service import Briefs
     from ..push import Push
 
 
@@ -28,6 +29,7 @@ class Run:
     answer_now: asyncio.Event = field(default_factory=asyncio.Event)
     routine: str | None = None  # Set when a routine started this run.
     notes: str | None = None  # The recording, when meeting notes started this run.
+    again: bool = False  # A scheduled run that gets one more try if it fails.
 
     async def emit(self, kind: Any, data: dict[str, Any]) -> None:
         async with self.changed:
@@ -67,6 +69,7 @@ class RunManager:
         self.library_finalize: Callable[[Run], Awaitable[None]] | None = None
         self.agent: Agent | None = None
         self.push: Push | None = None
+        self.brief: Briefs | None = None  # Writes the runs whose message is a daily brief.
         self.chat_locks: dict[str, asyncio.Lock] = {}
 
     def chat_lock(self, chat_id: str) -> asyncio.Lock:

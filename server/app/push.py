@@ -11,6 +11,7 @@ import json
 import logging
 import re
 from dataclasses import dataclass
+from datetime import date
 from time import monotonic
 from typing import Any, Literal
 from urllib.parse import urlsplit
@@ -80,6 +81,16 @@ def preview(text: str, size: int = 160) -> str:
     plain = MARKUP.sub(lambda m: m[2] or "", text)
     plain = " ".join(plain.split())
     return plain if len(plain) <= size else plain[: size - 1].rstrip() + "…"
+
+
+def brief_line(message: Message) -> str:
+    """The daily brief on the lock screen: the weather in a few words, then its first sentence."""
+    first = preview(re.split(r"(?m)^#{1,6}\s", message.content, maxsplit=1)[0], 220)
+    sky = message.brief.weather if message.brief else None
+    if sky is None or not message.brief or not message.brief.topics:
+        return first
+    degrees = sky.now * 9 / 5 + 32 if sky.fahrenheit else sky.now
+    return f"{degrees:.0f}°, {(sky.note or sky.condition or 'dry').lower()}. {first}"
 
 
 def b64(data: bytes) -> str:
@@ -258,11 +269,19 @@ class Push:
             return
         chat = await self.store.one("SELECT title FROM chats WHERE id=?", (message.chat_id,))
         title = str(chat["title"]) if chat else "Aether"
+        if routine and message.brief and message.status == "complete":
+            await self.send(
+                f"Your brief for {date.fromisoformat(message.brief.day):%A}",
+                brief_line(message),
+                f"/c/{message.chat_id}#m-{message.id}",
+                "brief",
+            )
+            return
         if routine or notes:
             failed = (
                 "These notes couldn't be written. Open them to see why."
                 if notes
-                else "This routine's run failed. Open it to see why."
+                else "This run failed. Open it to see why."
             )
             await self.send(
                 title,

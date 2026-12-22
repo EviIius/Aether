@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from app.db.core import connect, migrate
+from app.db.core import MIGRATIONS, connect
 from app.runs.titles import plain_title
 
 
@@ -27,14 +27,13 @@ async def test_old_automatic_titles_lose_their_marks_but_typed_ones_stay(
     tmp_path: Path,
 ) -> None:
     async with connect(tmp_path) as db:
-        await db.execute("PRAGMA user_version=29")
         await db.execute(
             "INSERT INTO chats(id, title, title_source, created_at, updated_at) VALUES"
             " ('a', '**Garden Test**', 'auto', 'x', 'x'), ('b', '**Mine**', 'user', 'x', 'x'),"
             " ('c', '# Seed `budget`', 'auto', 'x', 'x')"
         )
         await db.commit()
-        await migrate(db)
+        await db.executescript((MIGRATIONS / "030_plain_titles.sql").read_text())
         async with db.execute("SELECT id, title FROM chats ORDER BY id") as cursor:
             rows = await cursor.fetchall()
     assert [tuple(row) for row in rows] == [

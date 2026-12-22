@@ -53,6 +53,12 @@ async def lifespan(server: FastAPI) -> AsyncIterator[None]:
         invented = Fake(site())
         server.state.sites.fetch = invented.fetch
         server.state.sites.pause = invented.pause
+        # The daily brief gets invented weather and news.
+        from tests import invented_news
+
+        server.state.briefs.find = invented_news.find
+        server.state.briefs.look = invented_news.weather()
+        server.state.briefs.open = invented_news.open_page
         yield
     finally:
         await server.state.fake_lifecycle.__aexit__(None, None, None)

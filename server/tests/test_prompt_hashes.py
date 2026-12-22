@@ -11,6 +11,7 @@ from app.agent.prompt import PROMPT as AGENT
 from app.agent.prompt import SEARCH_FIRST as AGENT_SEARCH_FIRST
 from app.agent.prompt import build as agent_prompt
 from app.agent.tools import FORM_TOOLS, ORDER, TRANSCRIPT_TOOLS
+from app.brief.prompt import PROMPT as BRIEF
 from app.browser.hint import HINT as BROWSER_HINT
 from app.db.settings import DEFAULTS
 from app.library.prompt import PROMPT as LIBRARY
@@ -142,6 +143,8 @@ def test_phase3_prompt_hashes() -> None:
     # Asked to fill a web form Aether can't open (10 December 2026): added only then, so the
     # model says what to change in Settings › Websites instead of "I can't fill web forms".
     values["browser/hint.py"] = BROWSER_HINT
+    # The daily brief (22 December 2026): added only for its own runs. SPEC §F19.
+    values["brief/prompt.py"] = BRIEF
     match = re.search(
         r"### 6\.2 Prompt.*?```text\n(.*?)\n```",
         (ROOT / "docs/TRANSCRIPTION-SPEC.md").read_text(),

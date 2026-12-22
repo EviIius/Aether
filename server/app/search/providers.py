@@ -32,6 +32,7 @@ BLEND = 2  # Ask two services per query and blend their rankings.
 # Already a blend of several engines, on this Mac, with no quota: one is enough.
 SELF_SUFFICIENT = {"searxng"}
 GRACE = 3.0  # Once one service has answered, wait at most this long for the other.
+ENOUGH_NEWS = 3  # Fewer stories than this from two days: the whole week counts.
 TROUBLE_SECONDS = 30 * 60  # How long a failure stays visible in Settings › Search.
 READ_CHARS = 40_000
 _COOLDOWNS: weakref.WeakKeyDictionary[Store, dict[str, float]] = weakref.WeakKeyDictionary()
@@ -411,6 +412,27 @@ class Providers:
                 raise pages
             pages = []
         return blend([batch for batch in (found, pages) if batch])[:10]
+
+    async def news(self, topic: str) -> tuple[list[SearchResult], list[str]]:
+        """Stories on a topic for the daily brief: from the last two days, or the last week when
+        there are few. SearXNG's news engines first; without them, any service's fresh results."""
+        errors: list[str] = []
+        order = [p for p in self.values["web.provider_order"] if self.configured(p)]
+        if "searxng" in order and not self.fixtures.directory:
+            try:
+                rows = await self.ask_searxng(topic, "news")
+                fresh = news.recent(rows, NAMES["searxng"], "day")
+                week = news.recent(rows, NAMES["searxng"], "week")
+                if week:
+                    return (fresh if len(fresh) >= ENOUGH_NEWS else week), []
+            except (httpx.HTTPError, ValueError) as exc:
+                errors.append(self.explain("searxng", exc))
+        for freshness in ("day", "week"):
+            batches, problems = await self.search([topic + " news"], freshness)
+            errors += problems
+            if batches and batches[0]:
+                return batches[0], []
+        return [], errors
 
     async def ask_searxng(
         self, query: str, category: str, freshness: str = "any"

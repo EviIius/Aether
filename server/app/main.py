@@ -16,6 +16,7 @@ from .api import (
     activity,
     attachments,
     backup,
+    brief,
     chat_images,
     chats,
     connected_apps,
@@ -42,6 +43,7 @@ from .api import browser as browser_api
 from .api import settings as settings_api
 from .api.health import router as health_router
 from .backup import Backups
+from .brief.service import Briefs
 from .browser.session import Browser
 from .capacity import Capacity
 from .config import APP_NAME, VERSION, Settings
@@ -134,6 +136,8 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
                 images=app.state.images if config.image_home else None,
             )
             await app.state.backups.start()
+            app.state.briefs = Briefs(app)
+            app.state.runs.brief = app.state.briefs
             app.state.routines = Routines(app)
             await app.state.routines.start()
             app.state.notes = MeetingNotes(app)
@@ -202,6 +206,7 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
         image_references.router,
         library.router,
         backup.router,
+        brief.router,
         transcription.router,
         chats.router,
         chat_images.router,

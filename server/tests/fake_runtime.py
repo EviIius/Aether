@@ -216,6 +216,21 @@ def step_thought(prompt: str, messages: list[dict[str, Any]], offered: bool) -> 
     return STEP_THOUGHTS[min(done, len(STEP_THOUGHTS) - 1)]
 
 
+def brief_text(material: str) -> str:
+    """What a small model makes of a daily brief's material: the right words, a loose shape."""
+    out = ["Larkspur 3 fits on a laptop, and banks have until June to trace their data."]
+    for name, body in re.findall(r'<topic name="([^"]+)">\n(.*?)\n</topic>', material, re.S):
+        out.append(f"**{name}**")  # Not the heading it was asked for: the host repairs it.
+        for number, title, words in re.findall(
+            r'<source id="(\d+)" title="([^"]+)".*?>\n.*?\n\n(.*?)\n</source>', body, re.S
+        ):
+            words = words.replace("Section: ", "").removeprefix(title).strip()
+            out.append(f"* **{title}.** {words} [{number}]")
+        if "No stories" in body:
+            out.append("- **Something made up.** The model wrote this without a source.")
+    return "\n\n".join(out)
+
+
 MARKDOWN = (
     "Fake runtime reply.\n\n- A clear first step\n- A useful second step\n\n"
     "```python\nprint('Hello')\n```\n\n"
@@ -361,6 +376,8 @@ def create_fake_runtime() -> FastAPI:
             text = json.dumps(
                 {**decision, "queries": [latest[:120]] if search else [], "freshness": "any"}
             )
+        elif prompt.startswith("<brief "):
+            text = brief_text(prompt)
         elif "<library_results>" in prompt:
             numbers = re.findall(r'<source id="(\d+)"', prompt)
             first = re.search(
