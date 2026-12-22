@@ -226,6 +226,7 @@ class ModelInfo(BaseModel):
     context_max: int | None = None
     context_limit: int | None = None
     context_length: int | None = None
+    context_grows: bool | None = None  # Whether it takes memory only as a chat fills it.
     vision: bool | None = None
     tools: bool | None = None
     reasoning: ReasoningCaps | None = None
@@ -845,6 +846,7 @@ class StartedData(BaseModel):
     connection_id: str
     model_id: str
     model_loaded: bool | None
+    input_tokens: int = 0  # About how much the model reads before its first word.
 
 
 class DeltaData(BaseModel):

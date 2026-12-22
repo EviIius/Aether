@@ -221,8 +221,9 @@ export function TranscriptionPreview() {
             {reserve ? "user output limit" : "default response reserve"}
           </h3>
           <Composer
-            model={{ ...model, context_length: 32768 }}
+            model={{ ...model, context_length: 32768, context_limit: 131072 }}
             context={{ used_tokens: 28509, context_length: 32768, reserve }}
+            onRoom={async () => {}}
             files={[
               {
                 ...fakeRecording,

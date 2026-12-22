@@ -23,6 +23,9 @@ it("uses known stages before reasoning or cosmetic waiting", () => {
     announcement: "Waiting for synthetic-model",
   });
   expect(workingPhase(reasoning, "loading-model")?.kind).toBe("loading");
+  expect(workingPhase(reasoning, "reading:131072")?.label).toBe(
+    "Reading 128K tokens",
+  );
   expect(workingPhase(reasoning, "search")?.kind).toBe("search");
   expect(workingPhase(reasoning, "reasoning")?.kind).toBe("thinking");
   expect(workingPhase(message)?.kind).toBe("working");

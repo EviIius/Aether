@@ -35,6 +35,7 @@ The browser tests run their own fake app on 127.0.0.1:18787 and a fake model run
 
 ## Using it
 
+- **Long chats:** Qwen4 can hold 256K tokens on a 64 GB Mac (about 400 pages), and 512K when you choose it: tap the ring in the message box, or Chat controls › Context length. It takes memory only as a chat fills it. A full 256K takes about four minutes to read the first time; after that answers start at once.
 - **Models and thinking:** the pill in the message box ("Qwen4 35B High") opens your models and a slider for how hard this chat thinks, with a stop for each level the model offers. **Load** also selects a model; with more than eight, a search box and filters appear (vision, reasoning, tools, as Ollama reports them). Sampling controls left at **Default** are not sent.
 - **Free web search on your Mac:** `make searxng` installs [SearXNG](https://github.com/searxng/searxng) (open-source metasearch, no key, no quota) as a background service on `127.0.0.1:8888`, asks Google, Bing, Brave, DuckDuckGo, Wikipedia and Mojeek from your Mac, and puts it first in Aether's search order. Re-run it to update; `make searxng ARGS=--remove` stops it.
 - **Live weather:** with SearXNG running, a weather question goes to its weather engines instead of a web search: Apple's weather data (through DuckDuckGo) and Open-Meteo, read live with the time they were fetched. The answer names the service, and shows both when they differ.

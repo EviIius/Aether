@@ -13,6 +13,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { sizeLabel } from "@/lib/context-sizes";
 import { focusBack } from "@/lib/focus-back";
 
 /** The small ring in the message box: how much of what the model can hold this chat fills.
@@ -23,6 +24,9 @@ export function ContextMeter({
   total,
   available,
   model,
+  room,
+  grows,
+  onRoom,
   onNewChat,
 }: {
   used: number;
@@ -30,6 +34,11 @@ export function ContextMeter({
   /** What messages can take up, after the answer's share. */
   available: number;
   model?: string;
+  /** The next size up this computer has the memory for. */
+  room?: number;
+  /** Whether the model takes memory only as a chat fills it. */
+  grows?: boolean | null;
+  onRoom?: (tokens: number) => Promise<unknown>;
   onNewChat?: () => void;
 }) {
   const phone = useMediaQuery("(max-width: 639px)");
@@ -100,16 +109,32 @@ export function ContextMeter({
         </div>
       </dl>
       <p className="context-card-note">
-        {level === "over"
-          ? "The oldest messages are left out of what it reads."
-          : level === "high"
-            ? "Long chats answer more slowly, and soon the oldest messages won't fit."
-            : `${total.toLocaleString()} tokens in all, about ¾ of a word each.`}
+        {level && room && onRoom
+          ? `With more room nothing is left out. ${grows ? "It takes memory only as the chat fills it, and" : "It takes more memory, and"} a long chat takes a while to read the first time.`
+          : level === "over"
+            ? "The oldest messages are left out of what it reads."
+            : level === "high"
+              ? "Long chats answer more slowly, and soon the oldest messages won't fit."
+              : `${total.toLocaleString()} tokens in all, about ¾ of a word each.`}
       </p>
-      {level && onNewChat && (
-        <Button type="button" variant="outline" size="sm" onClick={onNewChat}>
-          Start a new chat
-        </Button>
+      {level && (
+        <div className="context-card-actions">
+          {room && onRoom && (
+            <Button type="button" size="sm" onClick={() => void onRoom(room)}>
+              Give it more room: {sizeLabel(room)}
+            </Button>
+          )}
+          {onNewChat && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onNewChat}
+            >
+              Start a new chat
+            </Button>
+          )}
+        </div>
       )}
     </div>
   );

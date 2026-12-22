@@ -653,6 +653,7 @@ class Adapter(Protocol):
   - Ollama only: a `num_ctx` set in the model's Modelfile (`/api/show` → `parameters`), so custom variants like `…-workbench-32k` keep their size;
   - `min(context_max, 16384)`;
   - `8192`.
+- **Models that grow (22 December 2026).** Ollama's MLX runner takes memory for a chat only as it fills, and never loads a model again for a bigger context (`details.runner == "mlx"`, on this computer). For those the ceiling isn't `num_ctx` but the memory (`providers/room.py`): the biggest of 64K, 128K, 256K, 512K and 1M that fits beside the model in 80% of the computer's memory at 40 KB a token; 256K unless the user chooses more; `context_grows` says so. Measured on the 64 GB Mac with Qwen4 35B: 24.5 GB loaded at any size; 27.3 GB at 54,000 tokens, 30.1 at 125,000, 33.3 at 254,000, with facts from the start, the middle and the end found each time. Reading is what takes time: 1,500 tokens a second at 54,000, 1,300 at 125,000, 1,000 at 254,000 (4 min 15 s), and writing goes from 67 to 42 tokens a second; the next message in the same chat starts within two seconds, because what was read is kept. So 512K should fit (about 42 GB) and take well over ten minutes to read when full; 1M doesn't fit in 64 GB. The wait for the first word is 300 s, or longer for a long input, and the working line says "Reading 128K tokens" from 30,000 on.
 - Embedding-only models (Ollama capabilities without `"completion"`, LM Studio `type == "embedding"`) are hidden from the chat picker but listed for `web.embedding`.
 
 ## C7. Runs: streaming, resume, cancel, queue
@@ -901,7 +902,7 @@ Opened from the top bar's sliders button. It edits the **current chat**.
 | Top P | default or 0–1 | `top_p` |
 | Top K | default or 1–200 (Ollama, LM Studio and llama.cpp only; hidden otherwise) | `top_k` (Ollama: `options.top_k`) |
 | Max output tokens | default or 64–32768 | Ollama `num_predict`; others `max_tokens` |
-| Context length | number + presets 4K/8K/16K/32K/64K, capped at the model max. Shows an estimated memory note only if the runtime reports one. | Ollama `num_ctx`; LM Studio: reload button; generic: budgeting only |
+| Context length | number + the five biggest sizes the model can take (from 4K to 1M), capped at `context_limit`. The card behind the context ring offers the next size once a chat is nearly full. Shows an estimated memory note only if the runtime reports one. | Ollama `num_ctx`; LM Studio: reload button; generic: budgeting only |
 | Reasoning | shown only if the model has reasoning capabilities: Off/On, or Low/Medium/High per the runtime's options | Ollama `think`; others `reasoning_effort` |
 | Seed | empty or integer | `seed` |
 

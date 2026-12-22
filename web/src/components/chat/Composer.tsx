@@ -10,6 +10,7 @@ import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useTextDraft } from "@/hooks/useTextDraft";
 import type { AttachmentLocal } from "@/hooks/useUploads";
 import { contextBudget } from "@/lib/context-budget";
+import { moreRoom } from "@/lib/context-sizes";
 import { LibraryControl } from "./LibraryControl";
 import {
   DictateButton,
@@ -118,6 +119,7 @@ export function Composer({
   picker,
   phone = false,
   onNewChat,
+  onRoom,
 }: {
   onPictureModeChange?: (value: boolean) => void;
   followupJob?: ImageJob;
@@ -126,6 +128,8 @@ export function Composer({
   /** Ways to start go above the message box (phones, where the box is at the bottom). */
   phone?: boolean;
   onNewChat?: () => void;
+  /** Give the model a bigger context. */
+  onRoom?: (tokens: number) => Promise<unknown>;
   photoEdit?: PhotoEditor;
   onPhotoFile?: (file: File) => void;
   attachmentFixtures?: React.ComponentProps<typeof AttachmentTray>["fixtures"];
@@ -1008,6 +1012,9 @@ export function Composer({
                 total={context.context_length}
                 available={budget.available}
                 model={model ? modelLabel(model) : undefined}
+                room={moreRoom(model)}
+                grows={model?.context_grows}
+                onRoom={onRoom}
                 onNewChat={onNewChat}
               />
             )}

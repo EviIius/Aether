@@ -286,6 +286,7 @@ async def generate(
                     "connection_id": conn,
                     "model_id": model.model_id,
                     "model_loaded": model.loaded,
+                    "input_tokens": context.used_tokens,
                 },
             )
             adapter = await manager.registry.adapter(conn)

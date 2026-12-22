@@ -12,6 +12,7 @@ import httpx
 from ..capacity import Capacity
 from ..errors import AppError
 from ..schemas import ModelInfo, ReasoningCaps
+from . import room
 from .base import (
     ChatRequest,
     Finish,
@@ -93,6 +94,15 @@ class Ollama:
             configured = int(param[1]) if param else min(maximum or 8192, 16384)
             limit = min(configured, maximum) if maximum else configured
             context = min(context or limit, limit)
+            # MLX takes memory as a chat fills it, so there the ceiling is the memory's.
+            grows = details.get("runner") == "mlx" and room.here(self.base_url)
+            most = (
+                room.room(maximum, tag.get("size") or 0, room.memory())
+                if grows and maximum
+                else None
+            )
+            if most and most > limit:
+                limit, context = most, min(most, room.EVERYDAY)
             reasoning = None
             thinking = show.get("thinking")
             if thinking:
@@ -119,6 +129,7 @@ class Ollama:
                     context_max=maximum,
                     context_limit=limit,
                     context_length=context,
+                    context_grows=True if most else None,
                     vision="vision" in caps,
                     tools="tools" in caps,
                     embedding="embedding" in caps,
@@ -207,9 +218,13 @@ class Ollama:
         splitter = ThinkSplitter()
         native = False
         calls = 0
+        patience = room.first_word(req.characters())
         try:
             async with self.client.stream(
-                "POST", self.base_url + "/api/chat", json=self.payload(req)
+                "POST",
+                self.base_url + "/api/chat",
+                json=self.payload(req),
+                timeout=httpx.Timeout(patience, connect=5),
             ) as response:
                 if response.is_error:
                     await response.aread()
@@ -218,7 +233,7 @@ class Ollama:
                 first = True
                 while True:
                     try:
-                        async with asyncio.timeout(300 if first else self.idle_timeout):
+                        async with asyncio.timeout(patience if first else self.idle_timeout):
                             line = await anext(lines)
                         first = False
                     except StopAsyncIteration:

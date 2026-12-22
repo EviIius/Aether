@@ -10,6 +10,7 @@ import type {
 } from "./api";
 import { useRuns } from "@/stores/runs";
 import { cited } from "./citations";
+import { LONG_READ } from "./status-words";
 import type { QueryClient } from "@tanstack/react-query";
 import type { Brief } from "./brief";
 import type { Routine } from "./routines";
@@ -112,7 +113,12 @@ export function attachRun(
       }
       if (type === "run.started")
         useRuns.getState().patch(id, {
-          stage: data.model_loaded === false ? "loading-model" : "waiting",
+          stage:
+            data.model_loaded === false
+              ? "loading-model"
+              : data.input_tokens >= LONG_READ
+                ? `reading:${data.input_tokens}`
+                : "waiting",
         });
       if (type === "run.queued")
         useRuns

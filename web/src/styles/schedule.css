@@ -335,6 +335,12 @@
     padding: 0 10px;
     border-radius: 8px;
   }
+  /* The faintest words can't stand a lighter ground. */
+  .task-line:hover .task-meta:not([data-failed]),
+  .other:hover :is(.task-meta:not([data-failed]), .idea-detail),
+  .task-runs a:hover small:not([data-status="error"]) {
+    color: var(--text-2);
+  }
 }
 @media (min-width: 640px) {
   .scheduled {
@@ -1119,6 +1125,9 @@
 @media (hover: hover) {
   button.topic-open:hover {
     background: var(--hover-fill);
+  }
+  button.topic-open:hover :is(.topic-name, .topic-more) {
+    color: var(--text-2);
   }
   .brief-round:hover {
     background: var(--hover-fill);

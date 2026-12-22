@@ -103,6 +103,10 @@ for (const width of [390, 1440])
     await task.getByRole("button", { name: "Run now" }).click();
     const runs = task.getByRole("list", { name: /^Past runs/ });
     await expect(runs.getByRole("link")).toContainText(/Finished in \d+s/);
+    // Under the mouse too: the row is lighter then.
+    await runs.getByRole("link").hover();
+    await clean(page, ".scheduled");
+    await main.getByRole("button", { name: /^A reminder/ }).hover();
     await clean(page, ".scheduled");
     await runs.getByRole("link").click();
     await expect(page).toHaveURL(/\/c\/\w+#m-\w+$/);
@@ -175,6 +179,8 @@ for (const width of [390, 1440])
     await expect(card).toContainText("Nothing new on Rooftop gardens.");
     await clean(page, ".brief");
     const models = card.getByRole("button", { name: /^Small AI models/ });
+    await models.hover();
+    await clean(page, ".brief");
     await models.click();
     await expect(
       card.getByRole("heading", { name: /^Larkspur 3 beats bigger sibling/ }),

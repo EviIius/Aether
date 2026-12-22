@@ -78,6 +78,7 @@ import type { components } from "@/lib/api-types";
 import { detachTranscription, attachRun } from "@/lib/sse";
 import { latestLeaf, visiblePath } from "@/lib/tree";
 import { followupImage, modelLabel } from "@/lib/chat-presentation";
+import { sizeLabel } from "@/lib/context-sizes";
 import { useTranscripts } from "@/stores/transcripts";
 import { usePreferenceSync } from "@/hooks/usePreferenceSync";
 import { useAppEntrance } from "@/hooks/useAppEntrance";
@@ -842,6 +843,23 @@ export function LiveAppShell() {
         }
         phone={phone}
         onNewChat={() => navigate("/")}
+        onRoom={async (context_length) => {
+          if (
+            current &&
+            (await mutate(
+              "/models/prefs",
+              {
+                connection_id: current.connection_id,
+                model_id: current.model_id,
+                context_length,
+              },
+              "PUT",
+            ))
+          )
+            toast(
+              `${modelLabel(current)} can hold ${sizeLabel(context_length)} now`,
+            );
+        }}
         web={detail.data?.chat.web_enabled ?? web}
         onWebChange={
           bootstrap.data?.features.web_search ? toggleWeb : undefined

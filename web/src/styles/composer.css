@@ -675,6 +675,11 @@
 .context-card-note {
   color: var(--text-3);
 }
+.context-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .context-sheet .context-card {
   gap: 16px;
   padding: 6px 20px
@@ -695,6 +700,11 @@
 .context-sheet .context-card-note {
   font-size: 14px;
   line-height: 20px;
+}
+.context-sheet .context-card-actions > * {
+  flex: 1 1 100%;
+  height: 48px;
+  font-size: 16px;
 }
 
 /* Ways to start. */

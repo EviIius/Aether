@@ -4326,6 +4326,8 @@ export interface components {
             context_limit?: number | null;
             /** Context Length */
             context_length?: number | null;
+            /** Context Grows */
+            context_grows?: boolean | null;
             /** Vision */
             vision?: boolean | null;
             /** Tools */
@@ -5017,6 +5019,11 @@ export interface components {
             model_id: string;
             /** Model Loaded */
             model_loaded: boolean | null;
+            /**
+             * Input Tokens
+             * @default 0
+             */
+            input_tokens: number;
         };
         /** StartedEvent */
         StartedEvent: {

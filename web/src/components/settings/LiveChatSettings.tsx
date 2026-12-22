@@ -26,6 +26,7 @@ import {
   type Params,
   type Preset,
 } from "@/lib/api";
+import { contextSizes, sizeLabel } from "@/lib/context-sizes";
 import { ThinkingSlider } from "@/components/chat/ThinkingSlider";
 import { modelLabel } from "@/lib/chat-presentation";
 import { Autosaver, type SaveState } from "@/lib/autosave";
@@ -559,27 +560,27 @@ export function LiveChatSettings({
               role="group"
               aria-label="Context sizes"
             >
-              {[4096, 8192, 16384, 32768, 65536]
-                .filter((n) => !limit || n <= limit)
-                .map((n) => (
-                  <button
-                    key={n}
-                    type="button"
-                    aria-pressed={context === n}
-                    onClick={() => change({ context: String(n) })}
-                  >
-                    {n / 1024}K
-                  </button>
-                ))}
+              {contextSizes(model).map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  aria-pressed={context === n}
+                  onClick={() => change({ context: String(n) })}
+                >
+                  {sizeLabel(n)}
+                </button>
+              ))}
             </div>
           </div>
           <p
             id={contextId}
             className={`ctl-note ${validContext ? "" : "text-danger"}`}
           >
-            {limit
-              ? `Configured limit: ${limit / 1024}K tokens.`
-              : "Minimum: 1K tokens."}
+            {!limit
+              ? "Minimum: 1K tokens."
+              : model?.context_grows
+                ? `Up to ${sizeLabel(limit)} fits in this Mac's memory, and it's only used as a chat fills it. A full 256K takes about 4 minutes to read the first time; after that it's kept.`
+                : `Configured limit: ${sizeLabel(limit)} tokens.`}
             {!validContext &&
               " Choose a whole-number context within this limit."}
           </p>

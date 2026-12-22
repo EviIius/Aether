@@ -1,5 +1,9 @@
 import type { Message } from "./api";
 import { modelLabel } from "./chat-presentation";
+import { sizeLabel } from "./context-sizes";
+
+/** From here on, reading takes long enough to say so (about 20 seconds on this Mac). */
+export const LONG_READ = 30_000;
 
 export const STATUS_WORDS = [
   "Spelunking",
@@ -90,6 +94,11 @@ export function workingPhase(
       label: `Loading ${model}…`,
       announcement: `Loading ${model}`,
     };
+  if (stage?.startsWith("reading:")) {
+    // A long chat or file is read before the first word: say so instead of just "Working".
+    const label = `Reading ${sizeLabel(Number(stage.slice(8)))} tokens`;
+    return { kind: "working", label, announcement: label };
+  }
   if (stage === "search" && message.agent?.steps?.length) {
     const running = [...message.agent.steps]
       .reverse()
