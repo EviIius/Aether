@@ -68,7 +68,20 @@ describe("the brief's shape", () => {
     expect(parseBrief("Lead.\n\n**Small").lead).toBe("Lead.");
     expect(
       parseBrief("Lead.\n\n### A\n\n- **Larksp").sections[0]!.items[0],
-    ).toEqual({ headline: "**Larksp", text: "" });
+    ).toEqual({ headline: "Larksp", text: "" });
+  });
+
+  it("drops the dash a small model puts after a headline, not a minus", () => {
+    const item = (line: string) =>
+      parseBrief(`Lead.\n\n### A\n\n- ${line}`).sections[0]!.items[0];
+    for (const dash of [" \u2014 ", " \u2013 ", ": ", ". ", " - ", ".\n"])
+      expect(item(`**Kilns cool faster**${dash}By a third [1].`)).toEqual({
+        headline: "Kilns cool faster",
+        text: "By a third [1].",
+      });
+    expect(item("**Glaze sales fell** -5% this year [1].")!.text).toBe(
+      "-5% this year [1].",
+    );
   });
 });
 

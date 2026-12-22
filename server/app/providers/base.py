@@ -1,3 +1,4 @@
+import json
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
@@ -28,6 +29,11 @@ class ProviderMessage:
     tool_name: str | None = None
     thinking: str | None = None
 
+    def characters(self) -> int:
+        """What the model reads of it, pictures apart."""
+        calls = json.dumps(self.tool_calls) if self.tool_calls else ""
+        return len(self.content) + len(self.thinking or "") + len(calls)
+
 
 @dataclass
 class ChatRequest:
@@ -38,6 +44,11 @@ class ChatRequest:
     reasoning: str | None = None
     json_schema: dict[str, Any] | None = None
     tools: list[dict[str, Any]] | None = None
+
+    def characters(self) -> int:
+        """Everything the model reads in this call, pictures apart: its tools count too."""
+        tools = json.dumps(self.tools) if self.tools else ""
+        return sum(message.characters() for message in self.messages) + len(tools)
 
 
 @dataclass

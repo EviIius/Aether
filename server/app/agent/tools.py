@@ -676,9 +676,9 @@ LISTED = re.compile(r"(?m)^\d+\. ")
 
 
 def part_size(agent: AgentRun) -> int:
-    """At most a third of this model's window per transcript part, and never above 60K."""
+    """At most a quarter of this model's window per transcript part, and never above 60K."""
     window = agent.request.context_length or 8192
-    return max(2000, min(catalog.PART_CHARS, int(0.33 * window / max(agent.context.ratio, 0.05))))
+    return max(2000, min(catalog.PART_CHARS, int(0.25 * window / max(agent.context.ratio, 0.05))))
 
 
 def seen(agent: AgentRun, text: str) -> None:

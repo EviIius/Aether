@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 
 from ..db.core import Store
 from ..errors import AppError
-from ..providers.base import ProviderMessage
+from ..providers.base import ChatRequest, ProviderMessage
 from ..schemas import Chat, Message, ModelInfo
 
 
@@ -81,6 +81,20 @@ def image_text(file: Path, filename: str) -> str:
         return ""
     text = recognized.read_text(errors="replace").replace("</image_text>", "&lt;/image_text&gt;")
     return f'<image_text name="{escape(filename, quote=True)}">\n{text}\n</image_text>\n'
+
+
+LEARN_FROM = 8000  # Characters. A shorter call is mostly the chat template's own words.
+
+
+def learned(ratio: float, request: ChatRequest, prompt_tokens: int) -> float | None:
+    """A model's tokens per character after one more call (SPEC §C8), or None when the call
+    says little about text. A short question with many tools would pass for dense text, and
+    then every page and file is cut to half the size it could have."""
+    size = request.characters()
+    if size < LEARN_FROM or not prompt_tokens or any(m.images for m in request.messages):
+        return None
+    # A runtime that counts only what it hadn't read before would make text look too light.
+    return 0.7 * ratio + 0.3 * max(0.25, min(1, prompt_tokens / size))
 
 
 async def assemble(

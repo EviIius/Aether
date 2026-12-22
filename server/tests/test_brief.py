@@ -99,6 +99,42 @@ def test_stories_about_the_whole_topic_come_before_ones_that_touch_on_it() -> No
     assert order[0] == "Small electric kilns now fire at full heat"
 
 
+def test_wide_topics_offer_more_and_dont_need_their_own_name() -> None:
+    rows = [
+        page(f"{name} opens a workshop by the river")
+        for name in ("Avery", "Blake", "Casey", "Drew", "Priya", "Mara", "Quinn", "Rowan", "Sage")
+    ]
+    # The names are all that tells these apart, so give each its own words.
+    for index, row in enumerate(rows):
+        row.title = " ".join(f"{word}{index}" for word in row.title.split())
+    assert len(desk.stories(rows, "Business", NOW)) == 8
+    assert len(desk.stories(rows, "Kilns", NOW)) == 5
+    assert desk.score(desk.stories(rows, "Business", NOW)[0], "Business", NOW) == (
+        desk.score(desk.stories(rows, "World news", NOW)[0], "World news", NOW)
+    )
+
+
+def test_news_pages_and_press_releases_come_last() -> None:
+    news = "Kiln school opens in the old harbour hall"
+    listing = page("Example Harbour News at 4 p.m.")
+    release = SearchResult(
+        url="https://paper.example/press-release/story/1/kiln-maker",
+        title="Kiln maker unveils a new kiln",
+        snippet="",
+    )
+    rows = [listing, release, page("Glaze shortage ends"), page(news)]
+    order = [s.pages[0].title for s in desk.stories(rows, "Harbour", NOW)]
+    assert set(order[2:]) == {listing.title, release.title}
+
+
+def test_a_search_result_about_something_else_says_nothing() -> None:
+    menu = "FACT CHECK: a look back \u00b7 How a drink shaped the season \u00b7 Where is the sleigh"
+    result = page("Harbour city plans its first kiln museum", snippet=menu)
+    assert desk.says(result) == ""
+    result.snippet = "The museum should open by May."
+    assert desk.says(result) == result.snippet
+
+
 def test_what_an_earlier_brief_told_isnt_told_again() -> None:
     told = [page("Kiln prices fall for a third month", "other.example")]
     rows = [
@@ -153,6 +189,20 @@ def test_a_loose_answer_is_put_in_the_briefs_shape() -> None:
         "Lead.\n\n### Kilns\n\n- **One.** Two [1]"
     )
     assert lead("Banks have until June.\n\n### Small AI models\n\n- x") == "Banks have until June."
+
+
+def test_the_dash_after_a_headline_goes_and_a_minus_stays() -> None:
+    lines = {
+        "- **Kilns cool faster** \u2014 By half [1].": "- **Kilns cool faster.** By half [1].",
+        "- **Kilns cool faster**: By a third [1].": "- **Kilns cool faster.** By a third [1].",
+        "- **Kilns cool faster.** - By a third [1].": "- **Kilns cool faster.** By a third [1].",
+        "  - **Will kilns last?** \u2013 Yes [1].": "- **Will kilns last?** Yes [1].",
+        "- **Glaze sales fell** -5% this year [1].": "- **Glaze sales fell.** -5% this year [1].",
+        "- **Only a headline** [1]": "- **Only a headline.** [1]",
+        "- No headline here [1].": "- No headline here [1].",
+    }
+    for written, wanted in lines.items():
+        assert shape(f"Lead.\n\n### Kilns\n\n{written}", ["Kilns"]).splitlines()[4] == wanted
 
 
 def test_a_topic_tells_three_stories_at_most() -> None:
@@ -301,6 +351,25 @@ async def test_a_brief_is_gathered_written_and_kept_in_its_own_chat(world: World
     system, user = (m["content"] for m in calls[0]["messages"])
     assert "You write the user's daily brief" in system and "<weather>" in user
     assert 'published="' in user and "An old story" not in user
+    assert 'place="Denver, CO">' in user and "page didn't open" not in user
+
+
+async def test_a_page_that_doesnt_open_is_told_as_the_little_it_is(world: World) -> None:
+    app, client, _ = world
+
+    async def closed(host: Any, url: str) -> Any:
+        raise ValueError("HTTP 403")
+
+    app.state.briefs.open = closed
+    await client.put("/api/brief", json=body(TOPICS[:1]))
+    state = await run(world)
+    calls = [c for c in world_runtime(app) if "<brief day=" in json.dumps(c.get("messages", []))]
+    material = calls[0]["messages"][1]["content"]
+    assert material.count("Its page didn't open: these words are all there is.") == 4
+    # That note is for the model. What the user can open says only what the result said.
+    passages = [p["text"] for s in state["latest"]["sources"] for p in s["passages"]]
+    assert passages and not any("didn't open" in text for text in passages)
+    assert "Six laboratories will publish their scores on the same test from March." in passages
 
 
 def world_runtime(app: FastAPI) -> list[dict[str, Any]]:
@@ -466,7 +535,8 @@ async def test_the_setup_starts_from_what_the_user_asked_about(world: World) -> 
 
     await activity.record(store, "m1", "weather", "read", "Denver", "done", None, 1.0)
     state = (await client.get("/api/brief")).json()
-    assert (state["place"], state["topics"]) == ("Denver", ["Kiln Prices This Winter"])
+    # A chat's title is no topic, and one tap would send it to a search engine.
+    assert (state["place"], state["topics"]) == ("Denver", [])
 
 
 def test_the_lock_screen_gets_the_weather_and_the_first_sentence() -> None:

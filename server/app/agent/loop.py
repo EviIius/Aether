@@ -478,9 +478,8 @@ class AgentRun:
     # Loop ----------------------------------------------------------------------------
 
     def tokens(self, loop: ChatRequest) -> int:
-        return sum(
-            int(len(m.content) * self.context.ratio) + 800 * len(m.images) + 4
-            for m in loop.messages
+        return int(loop.characters() * self.context.ratio) + sum(
+            800 * len(m.images) + 4 for m in loop.messages
         )
 
     async def loop(self, force_web: bool) -> None:

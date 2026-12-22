@@ -1079,7 +1079,7 @@
 .topic-stories {
   display: grid;
   gap: 18px;
-  padding: 0 18px 16px;
+  padding: 6px 18px 16px;
 }
 .topic-stories h4 {
   margin-bottom: 3px;
@@ -1194,7 +1194,7 @@
     line-height: 22px;
   }
   .topic-stories {
-    padding: 0 16px 16px;
+    padding: 2px 16px 16px;
   }
   .brief-invite [data-slot="button"] {
     height: 40px;

@@ -109,7 +109,7 @@ async def test_long_transcripts_fit_the_model_window(
         "Long lecture · part 2",
     ]
     parts = int(steps[0].result.rsplit(" ", 1)[1])
-    assert parts > 3  # 160K characters, cut to a third of the model's window.
+    assert parts > 3  # 160K characters, cut to a quarter of the model's window.
     longest = max(len(m["content"]) for m in model_calls(runtime)[-1]["messages"])
     window = run.message.stats.context_length if run.message.stats else None
     assert longest < 0.5 * (window or 8192) / 0.3

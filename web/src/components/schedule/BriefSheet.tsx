@@ -20,9 +20,23 @@ import { ScheduleShell } from "./ScheduleShell";
 import { WhenField } from "./WhenField";
 
 const MOST = 6;
-/** Offered when the user's own chats don't suggest enough. */
-const COMMON = ["World news", "Technology", "Business", "Science", "Sports"];
+/** A start for who hasn't a topic in mind; the news where they live comes second. */
+const COMMON = [
+  "World news",
+  "Business",
+  "Technology",
+  "AI",
+  "Science",
+  "Sports",
+  "Entertainment",
+  "Health",
+];
 const key = (topic: string) => topic.trim().toLowerCase();
+function ideas(place: string) {
+  const town = place.split(",")[0]!.trim();
+  const [first = "", ...others] = COMMON;
+  return [first, ...(town ? [`${town} news`] : []), ...others];
+}
 
 /** What the brief follows: each topic a pill, one field to add another, and a few ideas. */
 function Topics({
@@ -129,12 +143,8 @@ function BriefForm({
     routine?.schedule ?? { days: EVERY_DAY, time: "07:00" },
   );
   const [place, setPlace] = useState(brief.place);
-  const theirs = brief.topics ?? [];
-  const [topics, setTopics] = useState(routine ? theirs : []);
+  const [topics, setTopics] = useState(brief.topics ?? []);
   const [saving, setSaving] = useState(false);
-  // Until it's set up, the server suggests topics from the user's own chats.
-  const own = routine ? [] : theirs;
-  const ideas = [...own, ...COMMON.slice(0, Math.max(0, MOST - own.length))];
   const valid = !!firstRun(when) && (!!place.trim() || topics.length > 0);
   const save = async () => {
     if (!valid || saving) return;
@@ -191,7 +201,7 @@ function BriefForm({
     >
       <section className="schedule-part" aria-label="News">
         <h3>News on</h3>
-        <Topics topics={topics} ideas={ideas} onChange={setTopics} />
+        <Topics topics={topics} ideas={ideas(place)} onChange={setTopics} />
       </section>
       <section className="schedule-part" aria-label="Weather">
         <h3>Weather</h3>

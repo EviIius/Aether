@@ -420,7 +420,7 @@ class Providers:
         order = [p for p in self.values["web.provider_order"] if self.configured(p)]
         if "searxng" in order and not self.fixtures.directory:
             try:
-                rows = await self.ask_searxng(topic, "news")
+                rows = await self.ask_searxng(news.question(topic), "news")
                 fresh = news.recent(rows, NAMES["searxng"], "day")
                 week = news.recent(rows, NAMES["searxng"], "week")
                 if week:

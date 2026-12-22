@@ -21,9 +21,14 @@ const BULLET = /^\s*[-*•]\s+/;
 
 function item(raw: string): BriefItem {
   const text = raw.replace(BULLET, "").trim();
-  const bold = /^\*\*(.+?)\*\*[.:]?\s*([\s\S]*)$/.exec(text);
+  // A small model likes a dash after the headline; the minus of "-5%" stays.
+  const bold =
+    /^\*\*(.+?)\*\*\s*[.:]?\s*(?:[\u2013\u2014]\s*|-\s+)?([\s\S]*)$/.exec(text);
   if (bold)
     return { headline: bold[1]!.replace(/[.:]$/, ""), text: bold[2]!.trim() };
+  // Its headline is still being written.
+  const half = /^\*\*?([^*]*)\*?$/.exec(text);
+  if (half) return { headline: half[1]!.trim(), text: "" };
   // No headline of its own: the first sentence is it.
   const first = /^(.{12,110}?[.!?])\s+([\s\S]+)$/.exec(text);
   return first

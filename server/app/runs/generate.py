@@ -28,7 +28,7 @@ from ..providers.base import (
     Usage,
 )
 from ..schemas import AgentThought, ErrorDetail, ModelInfo, Stats, WebInfo
-from .context import Context
+from .context import Context, learned
 
 if TYPE_CHECKING:
     from .manager import Run, RunManager
@@ -240,11 +240,8 @@ async def generate(
                     stats.prompt_tokens = event.prompt_tokens
                     stats.completion_tokens += event.completion_tokens
                     stats.tokens_estimated = False
-                    chars = sum(len(m.content) for m in request.messages)
-                    if chars and event.prompt_tokens:
-                        ratio = 0.7 * context.ratio + 0.3 * max(
-                            0.05, min(1, event.prompt_tokens / chars)
-                        )
+                    ratio = learned(context.ratio, request, event.prompt_tokens)
+                    if ratio is not None:
                         await manager.store.execute(
                             "INSERT INTO model_prefs(connection_id,model_id,tokens_per_char) "
                             "VALUES ("

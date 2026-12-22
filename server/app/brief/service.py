@@ -75,6 +75,7 @@ TRIES = 2  # Outlets tried per story before its search result has to do.
 STORIES = 3  # Told per topic, as the prompt asks; the model picks them from a few more.
 EARLIER = 5  # How many earlier days' stories aren't told again.
 NOTHING = "Nothing new"
+FRAGMENT = "\nIts page didn't open: these words are all there is.\n\n"
 QUIET = "A quiet day: nothing new on what you follow."
 EMPTY = BriefTopic(topic="")  # Stands for "no topics" where one must have gone wrong.
 
@@ -125,10 +126,25 @@ def first(lines: list[str], count: int = STORIES) -> str:
     return "\n".join(kept).strip()
 
 
+# The dash after a headline, but not the minus of "-5%".
+HEADLINE = re.compile(r"^- \*\*(.+?)\*\*\s*[.:]?\s*(?:[\u2013\u2014]\s*|-\s+)?")
+
+
+def story(line: str) -> str:
+    """A story's line as it's asked for: "- **Headline.** What happened." Small models like a
+    dash or a colon after the headline."""
+    found = HEADLINE.match(line)
+    if not found:
+        return line
+    name = found[1].strip().rstrip(" .:\u2013\u2014-")
+    return f"- **{name}{'' if name.endswith(('?', '!')) else '.'}** {line[found.end() :]}".rstrip()
+
+
 def shape(text: str, topics: list[str], empty: dict[str, str] | None = None) -> str:
     """The model's text in the brief's shape: the lead, then every topic in order under its own
     heading. Repairs what a small model varies (heading levels, bold headings, a title of its
-    own, other bullets, a topic left out, more stories than it was asked for); the words stay
+    own, other bullets, a dash after a headline, a topic left out, more stories than it was
+    asked for); the words stay
     the model's. A topic in `empty` had no stories, so whatever was written about it is
     replaced by why."""
     names = {plain(topic): topic for topic in topics}
@@ -149,7 +165,7 @@ def shape(text: str, topics: list[str], empty: dict[str, str] | None = None) -> 
                 continue
             if bare.startswith("#"):
                 continue  # A title of its own, or a topic nobody asked for: just the words stay.
-        current.append(re.sub(r"^\s*(?:[*•‣]|\d{1,2}[.)])\s+", "- ", line.rstrip()))
+        current.append(story(re.sub(r"^\s*(?:[-*•‣]|\d{1,2}[.)])\s+", "- ", line.rstrip())))
     if not parts and len(topics) == 1:
         # One topic and no heading: what follows the first paragraph is about it.
         blocks = re.split(r"\n\s*\n|\n(?=- )", "\n".join(opening).strip(), maxsplit=1)
@@ -286,25 +302,14 @@ class Briefs:
         )
         return await chats.chat(self.store, chat.id)
 
-    async def suggestions(self) -> tuple[str, list[str]]:
-        """Where to start: the place they last asked the weather for, and what their own
-        recent chats looked up. Both stay here; nothing is searched until they choose."""
+    async def suggestion(self) -> str:
+        """Where to start: the place they last asked the weather for. Topics are theirs to say:
+        a chat's title makes a poor one, and one tap would send it to a search engine."""
         place = await self.store.one(
             "SELECT summary FROM tool_activity WHERE tool='weather' AND status='done' "
             "ORDER BY created_at DESC LIMIT 1"
         )
-        rows = await self.store.rows(
-            "SELECT title FROM chats WHERE title_source!='fallback' AND id NOT IN "
-            "(SELECT chat_id FROM routines) AND EXISTS (SELECT 1 FROM messages "
-            "WHERE chat_id=chats.id AND web_json IS NOT NULL) ORDER BY updated_at DESC LIMIT 20"
-        )
-        topics: list[str] = []
-        for row in rows:
-            title = " ".join(str(row["title"]).split())
-            known = plain(title) in {plain(t) for t in topics}
-            if 3 <= len(title) <= 40 and "weather" not in title.lower() and not known:
-                topics.append(title)
-        return (str(place["summary"]) if place else ""), topics[:6]
+        return str(place["summary"]) if place else ""
 
     async def newest(self) -> dict[str, Any] | None:
         """The edition to show: the latest day's, and of that day's the last one made, unless
@@ -328,8 +333,7 @@ class Briefs:
             sources = await messages.sources(self.store, str(latest["chat_id"]))
             edition = BriefEdition(message=message, sources=sources.get(message.id, []))
         if row is None:
-            place, topics = await self.suggestions()
-            return Brief(place=place, topics=topics, latest=edition)
+            return Brief(place=await self.suggestion(), topics=[], latest=edition)
         settings = BriefSettings.model_validate_json(str(row["brief_json"]))
         return Brief(
             routine=await self.app.state.routines.build(row),
@@ -443,8 +447,11 @@ class Briefs:
             await run.emit("text.delta", {"text": text})
             return
         when = date.fromisoformat(info.day)
+        home = info.weather.place if info.weather else info.place
         material = (
-            f'<brief day="{when:%A, %B} {when.day}, {when.year}">\n'
+            f'<brief day="{when:%A, %B} {when.day}, {when.year}"'
+            + (f' place="{escape(clean(home), quote=True)}"' if home else "")
+            + ">\n"
             + (f"<weather>\n{weather}\n</weather>\n" if weather else "")
             + "\n".join(blocks)
             + "\n</brief>\n\nWrite today's brief."
@@ -524,7 +531,9 @@ class Briefs:
                         one.passages,
                     )
                     topic.sources.append(source.n)
-                    body.append(source_block(source, one.passages))
+                    block = source_block(source, one.passages)
+                    # The user sees the words alone; the model is told how little they are.
+                    body.append(block if one.opened else block.replace("\n\n", FRAGMENT, 1))
                 count = len(topic.sources)
                 topic.problem = "" if count else problem or NOTHING
                 result = f"{count} {'story' if count == 1 else 'stories'}" if count else NOTHING
@@ -592,8 +601,8 @@ class Briefs:
                 if chosen:
                     outlet = page.site_name or text.site_name or desk.host(page.url)
                     return Read(story, page, chosen, outlet, True)
-            page = story.pages[0]
-            words = Passage(source_url=page.url, ord=0, text=page.snippet or page.title)
+            page = next((page for page in story.pages if desk.says(page)), story.pages[0])
+            words = Passage(source_url=page.url, ord=0, text=desk.says(page) or page.title)
             return Read(story, page, [words], page.site_name or desk.host(page.url), False)
 
         return list(await asyncio.gather(*(one(story) for story in stories)))

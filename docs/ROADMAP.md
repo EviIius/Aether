@@ -25,7 +25,7 @@ Aether is moving from a local chat app to a personal agent that runs on the Mac 
 - **Done:** home feed on the new chat: routines that ran in the last day and memory suggestions waiting for a Save. See SPEC §F8–F9.
 - **Done:** routines inside chat: a chat thread with a schedule, with the start of each answer on your phone. Type "every weekday at 7, brief me…" and Aether offers to make it one; Settings › Routines lists them all. See SPEC §F8.
 - **Done (22 December 2026):** *Scheduled*, one page for everything Aether does on its own, with tasks that run once ("remind me tomorrow at 9 to…"), a history of their runs and a second try when one fails; Settings › Routines is gone. See SPEC §F8.
-- **Done (22 December 2026):** the daily brief on Home: the weather and the news on topics you follow, gathered by the host and written by Qwen4. See SPEC §F19. **Next for it:** your calendar, once one is connected (P3 item 7).
+- **Done (22 December 2026):** the daily brief on Home: the weather and the news on topics you follow, gathered by the host and written by Qwen4. See SPEC §F19. No calendar in it: Jake doesn't use one.
 - **Done:** phone notifications over Web Push. See SPEC §F7.
 - **Done:** editable memory: the model suggests, you tap Save (the first approval card), listed and editable in Settings › Memory, local models only by default. See SPEC §F9.
 - **Done:** free search on the Mac (`make searxng`): SearXNG answers alone when it can, so services with quotas are only a backup. Blended providers and reader fallbacks for blocked pages.

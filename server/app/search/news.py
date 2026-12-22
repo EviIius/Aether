@@ -6,8 +6,9 @@ by date, and SearXNG skips an engine that can't when a time range is set. So new
 without one, and each story's own age decides here whether it's recent enough.
 
 What SearXNG 2026.12 returns (checked on the Mac, 22 December 2026):
-- Brave's news engine says "19 hours ago" in `pubdate`; Bing's says "2 days ago | CNET" or
-  "12/1/2026 | IGN" (month first) in `metadata`; `publishedDate` is usually empty for both.
+- Brave's news engine says "19 hours ago" in `pubdate`; Bing's says "2 days ago | CNET",
+  "17h | CNBC" (for a wide topic) or "12/1/2026 | IGN" (month first) in `metadata`;
+  `publishedDate` is usually empty for both.
 - Wikinews answers with years-old stories about something else, dated by their last edit.
 """
 
@@ -22,6 +23,7 @@ from .merge import canonical
 HOURS = {"day": 48, "week": 8 * 24, "month": 32 * 24}
 UNHELPFUL = {"wikinews"}
 AGO = re.compile(r"\b(\d{1,3}|an?)\s+(minute|min|hour|hr|day|week|month|year)s?\s+ago\b", re.I)
+SHORT = re.compile(r"^\s*(\d{1,3})\s?([mhd])\s*(?:\||$)")
 SLASHED = re.compile(r"\b(\d{1,2})/(\d{1,2})/(\d{4})\b")
 MINUTES = {
     "minute": 1,
@@ -32,7 +34,34 @@ MINUTES = {
     "week": 7 * 1440,
     "month": 30 * 1440,
     "year": 365 * 1440,
+    "m": 1,
+    "h": 60,
+    "d": 1440,
 }
+
+
+# Topics so wide that the word alone finds shops and columns with it in their name.
+WIDE = {
+    "business",
+    "economy",
+    "entertainment",
+    "finance",
+    "health",
+    "movies",
+    "music",
+    "politics",
+    "science",
+    "sport",
+    "sports",
+    "tech",
+    "technology",
+    "world",
+}
+
+
+def question(topic: str) -> str:
+    """What to ask the news engines about a topic: "Business" alone finds a shop's opening."""
+    return f"{topic} news" if topic.strip().lower() in WIDE else topic
 
 
 def usable(row: Any) -> bool:
@@ -50,7 +79,7 @@ def published(row: dict[str, Any], now: datetime) -> tuple[datetime, bool] | Non
     """When a story came out, and whether that's known to the minute; None when not said."""
     for key in ("pubdate", "metadata"):
         text = str(row.get(key) or "")
-        if ago := AGO.search(text):
+        if ago := AGO.search(text) or SHORT.match(text):
             count = int(ago[1]) if ago[1].isdigit() else 1
             unit = ago[2].lower()
             return now - timedelta(minutes=count * MINUTES[unit]), MINUTES[unit] <= 60

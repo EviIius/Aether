@@ -158,8 +158,12 @@ for (const width of [390, 1440])
     await sheet.getByRole("button", { name: "Remove Technology" }).click();
     await topic.fill("Data rules for banks");
     // Leaving the field keeps what was typed.
-    await sheet.getByRole("textbox", { name: "Place" }).fill("Denver");
+    await sheet.getByRole("textbox", { name: "Place" }).fill("Denver, CO");
     await expect(sheet.locator(".topic")).toHaveCount(3);
+    // The news where they live is one tap away.
+    await expect(
+      sheet.getByRole("button", { name: "Denver news", exact: true }),
+    ).toBeVisible();
     await clean(page, '[role="dialog"]');
     await start.click();
     await expect(sheet).toBeHidden();

@@ -1278,8 +1278,8 @@ class BriefEdition(BaseModel):
 
 
 class Brief(BaseModel):
-    """The daily brief for Home and its settings. Without a routine, `place` and `topics` are
-    suggestions to start from, taken from the user's own chats."""
+    """The daily brief for Home and its settings. Without a routine, `place` is where the user
+    last asked the weather for, to start from."""
 
     routine: Routine | None = None
     place: str = ""

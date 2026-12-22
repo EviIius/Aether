@@ -53,11 +53,22 @@ def test_a_storys_age_and_publisher_are_read_from_what_the_engines_say() -> None
     assert when(metadata="2 days ago | Example Post") == "2026-12-20"
     assert when(metadata="12/1/2026 | Example Post") == "2026-12-01"
     assert when(metadata="13/40/2026 | Example Post") is None
+    # What Bing says for a wide topic.
+    assert when(metadata="17h | Example Post") == "2026-12-21T19:00+00:00"
+    assert when(metadata="40m | Example Post") == "2026-12-22T11:20+00:00"
+    assert when(metadata="3d | Example Post") == "2026-12-19"
+    assert when(metadata="5G | Example Post") is None and when(metadata="4 many") is None
     assert when(publishedDate="2026-12-21T17:23:02") == "2026-12-21T17:23+00:00"
     assert when(pubdate="2026-11-06 00:00:00", publishedDate="2026-11-06T00:00:00") == "2026-11-06"
     assert when() is None
     assert news.outlet({"metadata": "15 hours ago | Example Wire on MSN"}) == "Example Wire"
     assert news.outlet({"metadata": "Example"}) == "" and news.outlet({}) == ""
+
+
+def test_a_wide_topic_is_asked_about_as_news() -> None:
+    assert news.question("Business") == "Business news"
+    assert news.question("Kiln business") == "Kiln business"
+    assert news.question("World news") == "World news"
 
 
 def test_only_recent_stories_that_say_so_are_kept() -> None:

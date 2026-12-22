@@ -2715,8 +2715,8 @@ export interface components {
         };
         /**
          * Brief
-         * @description The daily brief for Home and its settings. Without a routine, `place` and `topics` are
-         *     suggestions to start from, taken from the user's own chats.
+         * @description The daily brief for Home and its settings. Without a routine, `place` is where the user
+         *     last asked the weather for, to start from.
          */
         Brief: {
             routine?: components["schemas"]["Routine"] | null;
