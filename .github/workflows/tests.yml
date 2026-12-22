@@ -1,0 +1,97 @@
+# Every test, with invented data, on GitHub's own machines. Nothing here knows about the
+# Mac that runs Aether, and no secrets are used. The browser tests are split over ten
+# machines, because one after another they take hours.
+#
+# Left out: tests named @timing (they measure speed, so they need the real Mac: run
+# `npx playwright test --grep @timing` in web/ there) and HEIC pictures (macOS only).
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync --locked
+      - run: uv run python -m playwright install --with-deps chromium
+      - run: uv run ruff check app tests
+      - run: uv run ruff format --check app tests
+      - run: uv run mypy app tests
+      - run: uv run pytest -q
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: uv sync --locked --directory server
+      - run: npm ci --prefix web
+      - run: npm run check --prefix web
+      - run: npm run build --prefix web
+      - name: Contrast, API types, API additions, motion, privacy
+        run: |
+          for check in check_contrast "generate_api_types --check" check_api_additive check_motion privacy_audit; do
+            set -- $check
+            uv run --directory server python "../scripts/$1.py" ${2:-}
+          done
+
+  browser:
+    name: browser (${{ matrix.part }} of 10)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: uv sync --locked --directory server
+      # The server's tests of Aether's own browser use this one; it belongs to Playwright for Python.
+      - run: uv run --directory server python -m playwright install --with-deps chromium
+      - run: npm ci --prefix web
+      - run: npm run build --prefix web
+      - run: npx playwright install chromium
+        working-directory: web
+      - run: npx playwright test --project=chromium --grep-invert @timing --shard=${{ matrix.part }}/10 --retries=1 --reporter=list,github
+        working-directory: web
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: browser-${{ matrix.part }}
+          path: web/test-results
+          retention-days: 7

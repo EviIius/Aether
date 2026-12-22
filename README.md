@@ -26,7 +26,7 @@ The server listens on **127.0.0.1:8787** with one worker. Vite serves the UI on 
 ```sh
 make check       # lint, types, unit/integration tests, coverage, contrast, API types, privacy audit, build
 make e2e-smoke   # tagged browser smoke set, Chromium + iPhone-sized WebKit, fake runtime
-make e2e         # full browser suite
+make e2e         # full browser suite (takes hours; GitHub runs it on every push, in ten parts)
 make api-types   # regenerate the frontend API types after schema edits
 make fmt
 ```

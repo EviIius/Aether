@@ -40,7 +40,7 @@ Jake decides scope. Coding agents (Claude, Codex) build. Ask Jake before you:
 ## How to work
 
 - **Small changes:** one feature or fix per commit or PR, from `main`.
-- **Gates by size:** every change passes `make check` and `make e2e-smoke`. Run `make e2e` before a deploy. Run the evals when a model, prompt or tool changes.
+- **Gates by size:** every change passes `make check`, `make e2e-smoke` and the browser tests of the pages it touches. GitHub runs the full set on every push (`.github/workflows/tests.yml`); look at its result before calling a change done. Tests named `@timing` measure speed and run only on the Mac. Run the evals when a model, prompt or tool changes.
 - **Evidence:** the short report goes in the commit or PR description: what changed, how it was tested, screenshots for UI. `artifacts/` is gitignored; keep evidence on the Mac.
 - **Docs:** update `docs/SPEC.md` when the architecture changes. New specs go in `docs/next/<topic>/`; finished plans move to `docs/archive/`.
 - **Deploy:** `make deploy`, then report what's live and how to roll back (previous build plus database backup).
