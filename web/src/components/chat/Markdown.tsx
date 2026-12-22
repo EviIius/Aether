@@ -84,10 +84,40 @@ export default function Markdown({
         ),
       );
     };
-    makeScrollableFocusable();
-    const observer = new MutationObserver(makeScrollableFocusable);
+    // A table's right edge fades while there's more of it to the right, and only then.
+    const watched = new Set<HTMLElement>();
+    const fade = (scroller: HTMLElement) =>
+      scroller.parentElement?.toggleAttribute(
+        "data-more",
+        scroller.scrollWidth - scroller.clientWidth - scroller.scrollLeft > 2,
+      );
+    const scrolled = (event: Event) => fade(event.currentTarget as HTMLElement);
+    const sizes = new ResizeObserver(() => watched.forEach(fade));
+    const watchTables = () => {
+      for (const scroller of root.querySelectorAll<HTMLElement>(
+        '[data-streamdown="table-wrapper"] > div:has(> table)',
+      )) {
+        if (watched.has(scroller)) continue;
+        watched.add(scroller);
+        scroller.addEventListener("scroll", scrolled, { passive: true });
+        sizes.observe(scroller);
+      }
+      watched.forEach(fade);
+    };
+    const update = () => {
+      makeScrollableFocusable();
+      watchTables();
+    };
+    update();
+    const observer = new MutationObserver(update);
     observer.observe(root, { childList: true, subtree: true });
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      sizes.disconnect();
+      watched.forEach((scroller) =>
+        scroller.removeEventListener("scroll", scrolled),
+      );
+    };
   }, []);
   return (
     <div

@@ -144,8 +144,7 @@ test("5B document context warning follows model switch and removal deletes text"
   ).toBeVisible();
   await page.locator(".composer-context").click();
   const card = page.getByRole("dialog", { name: "Context", exact: true });
-  await expect(card).toContainText(/[\d,]+ of [\d,]+ tokens/);
-  const used = /([\d,]+) of/.exec((await card.textContent())!)![1]!;
+  const used = await card.locator('[data-part="used"] dd').innerText();
   expect(Number(used.replaceAll(",", ""))).toBeGreaterThan(16000);
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Choose model" }).click();

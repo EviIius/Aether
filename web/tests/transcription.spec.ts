@@ -177,10 +177,13 @@ test("T-6 too-large transcript warns; switching model changes budget", async ({
   await expect(page.locator(".attachment-status")).toHaveCount(0);
 });
 /** Open the ring in the message box and read how much it keeps for the answer. */
-async function keptForAnswer(page: Page, tokens: string) {
+async function keptForAnswer(page: Page, tokens: number) {
   await page.locator(".composer-context").click();
   const card = page.getByRole("dialog", { name: "Context", exact: true });
-  await expect(card).toContainText(`${tokens} kept for the answer`);
+  // With the 256 tokens left free for safety: the card's three numbers add up.
+  await expect(card.locator('[data-part="kept"] dd')).toHaveText(
+    (tokens + 256).toLocaleString("en-US"),
+  );
   await page.keyboard.press("Escape");
   await expect(card).toHaveCount(0);
 }
@@ -205,7 +208,7 @@ test("transcript allowance follows user output limits and saved model defaults",
   await expect(page.locator(".attachment-status")).toContainText(
     "this model takes 12,032 after reserving 4,096",
   );
-  await keptForAnswer(page, "4,096");
+  await keptForAnswer(page, 4096);
   await page.screenshot({
     path: `../artifacts/reliability/context-budget/input-reserved-${browserName}.png`,
   });
@@ -216,7 +219,7 @@ test("transcript allowance follows user output limits and saved model defaults",
   await setParameter(page, "Max output tokens", "1024");
   await page.getByRole("button", { name: "Close chat controls" }).click();
   await expect(page.locator(".attachment-status")).toHaveCount(0);
-  await keptForAnswer(page, "1,024");
+  await keptForAnswer(page, 1024);
   await page.screenshot({
     path: `../artifacts/reliability/context-budget/input-adjusted-${browserName}.png`,
   });
@@ -245,7 +248,7 @@ test("transcript allowance follows user output limits and saved model defaults",
   await upload(page, "#fake:words 9000");
   await ready(page);
   await expect(page.locator(".attachment-status")).toHaveCount(0);
-  await keptForAnswer(page, "1,024");
+  await keptForAnswer(page, 1024);
   await request.put("/api/models/prefs", {
     data: {
       connection_id: connection.id,

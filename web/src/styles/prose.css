@@ -258,16 +258,20 @@
 .prose-answer tbody tr:last-child td {
   border-bottom: 0;
 }
-/* More to the right: the edge fades. */
+/* More to the right (Markdown.tsx keeps track): the edge fades. */
 .prose-answer [data-streamdown="table-wrapper"]::after {
   content: "";
   position: absolute;
   top: 0;
   right: 0;
   bottom: 0;
-  width: 14px;
+  width: 28px;
   background: linear-gradient(to left, var(--bg), transparent);
+  opacity: 0;
   pointer-events: none;
+}
+.prose-answer [data-streamdown="table-wrapper"][data-more]::after {
+  opacity: 1;
 }
 @media (max-width: 639px) {
   .prose-answer :is(th, td) {

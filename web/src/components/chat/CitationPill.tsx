@@ -140,7 +140,6 @@ export function CitationPill({
         className="source-popover"
         align="start"
         sideOffset={8}
-        collisionPadding={12}
         onKeyDownCapture={(event) => {
           if (event.key !== "Escape") return;
           event.preventDefault();

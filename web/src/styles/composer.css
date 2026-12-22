@@ -594,10 +594,13 @@
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
+.context-popover.context-popover {
+  width: 300px;
+  padding: 0;
+}
 .context-card {
   display: grid;
-  gap: 10px;
-  width: min(300px, calc(100vw - 32px));
+  gap: 12px;
   padding: 16px;
   font-size: 13px;
   line-height: 18px;
@@ -608,25 +611,90 @@
   line-height: 20px;
   font-weight: 500;
   color: var(--text);
+  text-wrap: balance;
 }
+/* From the left what this chat fills, from the right what's kept for the answer. */
 .context-card-bar {
+  position: relative;
   height: 6px;
   overflow: hidden;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--text) 10%, transparent);
+  background: color-mix(in srgb, var(--text) 9%, transparent);
 }
 .context-card-bar > i {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
   background: var(--brand-fill);
   transform-origin: left;
 }
-.context-card-bar[data-level="high"] > i {
+.context-card-bar > b {
+  position: absolute;
+  inset: 0 0 0 auto;
+  background: color-mix(in srgb, var(--text) 22%, transparent);
+  box-shadow: -2px 0 0 var(--surface);
+}
+.context-card-bar[data-level="high"] > i,
+[data-level="high"] + .context-card-parts > [data-part="used"]::before {
   background: var(--warning);
 }
-.context-card-bar[data-level="over"] > i {
+.context-card-bar[data-level="over"] > i,
+[data-level="over"] + .context-card-parts > [data-part="used"]::before {
   background: var(--danger);
+}
+.context-card-parts {
+  display: grid;
+  gap: 6px;
+}
+.context-card-parts > div {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+}
+.context-card-parts > div::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.context-card-parts > [data-part="used"]::before {
+  background: var(--brand-fill);
+}
+.context-card-parts > [data-part="left"]::before {
+  background: color-mix(in srgb, var(--text) 13%, transparent);
+}
+.context-card-parts > [data-part="kept"]::before {
+  background: color-mix(in srgb, var(--text) 34%, transparent);
+}
+.context-card-parts dd {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.context-card-note {
+  color: var(--text-3);
+}
+.context-sheet .context-card {
+  gap: 16px;
+  padding: 6px 20px
+    calc(24px + var(--safe-area-bottom, env(safe-area-inset-bottom)));
+  font-size: 16px;
+  line-height: 22px;
+}
+.context-sheet .context-card-title {
+  font-size: 17px;
+  line-height: 24px;
+}
+.context-sheet .context-card-bar {
+  height: 10px;
+}
+.context-sheet .context-card-parts {
+  gap: 12px;
+}
+.context-sheet .context-card-note {
+  font-size: 14px;
+  line-height: 20px;
 }
 
 /* Ways to start. */

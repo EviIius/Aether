@@ -1007,7 +1007,6 @@ export function Composer({
                 used={estimatedInput}
                 total={context.context_length}
                 available={budget.available}
-                reserve={budget.reserve}
                 model={model ? modelLabel(model) : undefined}
                 onNewChat={onNewChat}
               />

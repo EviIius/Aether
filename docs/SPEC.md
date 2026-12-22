@@ -2032,7 +2032,7 @@ Rendering rules:
 - **Streamdown** gets `parseIncompleteMarkdown` while streaming, with Shiki themes `github-light-default` / `github-dark-default` loaded lazily and KaTeX enabled.
 - **Code blocks:** one flat panel with the language and a Copy button in its top line; syntax colours come from the highlighter's own variables (`--sdm-c`, `--shiki-dark`), read in `prose.css`.
 - **Links** open in a new tab with `rel="noopener noreferrer"`. Remote images render as links.
-- **Wide tables** scroll horizontally inside a wrapper with a fade edge.
+- **Wide tables** scroll horizontally inside a wrapper whose right edge fades while there's more of the table there, and only then.
 
 ### G4.7 CitationPill and its card
 
@@ -2085,12 +2085,15 @@ Phone
 
 ### G4.10 Details of an answer
 
-Model, speed, tokens, time to the first word, context used, settings sent ("Model's own" if none) and, with web search, the ranking used. Under ⋯ › Details on a computer and at the bottom of the "This answer" sheet on a phone. On a computer, pointing at an answer also shows a small line with its speed at the right of the footer.
+Model, speed, tokens, time to the first word, context used, settings sent ("Model's own" if none) and, with web search, the ranking used. Under ⋯ › Details on a computer and at the bottom of the "This answer" sheet on a phone.
 
 ### G4.11 ContextMeter
 
-- A 17 px ring in the message box, shown once the chat fills 1 % of the context (with its percentage on a computer): `--warning` from 80 %, `--danger` over 100 %. A tap says it in words and numbers, and from 80 % offers *Start a new chat*.
-- Its `aria-label` says the same as the card.
+A small ring in the message box, from 1% on: how much of what the model can hold this chat fills, with its number beside it on a computer (never a part-filled ring alone, which reads as a spinner). Amber from 80%, red when the chat is longer than the model can hold.
+
+A tap says it in words, with a bar and three numbers that add up to the whole: *This chat*, *Left for messages*, *Kept for the answer* (the answer's share plus 256 tokens of safety). From 80% it also says what happens next and offers *Start a new chat*. It's a card beside the ring on a computer and a sheet on a phone.
+
+Popups in general keep 12 px from the edges of the screen (menus 8 px and the phone's safe areas); `tests/popups.spec.ts` checks it.
 
 ### G4.12 ChatSettingsPanel
 
