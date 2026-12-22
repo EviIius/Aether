@@ -412,6 +412,23 @@ button.work-toggle::after {
     background: var(--cite-bg-hover);
   }
 }
+/* In a table it's the site's icon: names there would push the columns apart. */
+.citation-pill[data-small] {
+  gap: 3px;
+  margin-top: -3px;
+  padding: 0;
+  background: none;
+  vertical-align: middle;
+}
+.citation-pill[data-small] > span {
+  overflow: visible;
+}
+.citation-pill[data-small] > small {
+  padding-right: 3px;
+}
+.citation-pill[data-small]::after {
+  inset: -12px -9px;
+}
 
 /* What opens from it. */
 .source-popover.source-popover {

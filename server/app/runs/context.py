@@ -1,4 +1,3 @@
-import re
 from dataclasses import dataclass, field
 from datetime import datetime
 from html import escape
@@ -11,6 +10,9 @@ from ..db.core import Store
 from ..errors import AppError
 from ..providers.base import ChatRequest, ProviderMessage
 from ..schemas import Chat, Message, ModelInfo
+from ..search import citations
+from . import earlier
+from .earlier import Earlier
 
 
 @dataclass
@@ -23,6 +25,7 @@ class Context:
     has_recording: bool = False
     memory: list[str] = field(default_factory=list)  # Facts from memory in the system prompt.
     has_form: bool = False  # A fillable PDF is attached in this branch: offer the form tools.
+    earlier: Earlier = field(default_factory=Earlier)  # What earlier answers cite.
 
 
 def path(messages: list[Message], leaf: str | None) -> list[Message]:
@@ -144,10 +147,16 @@ async def assemble(
             )
     last_users = {m.id for m in [m for m in selected if m.role == "user"][-3:]}
     output = [ProviderMessage("system", system)]
+    cite = await earlier.numbered(store, [m.id for m in selected if m.role == "assistant"])
+    answers: list[tuple[Message, ProviderMessage]] = []
     for m in selected:
         if m.role == "assistant" and m.status in ("error", "interrupted"):
             continue
-        content = re.sub(r"\[\d+\]", "", m.content) if m.role == "assistant" else m.content
+        content = m.content
+        if m.role == "assistant":
+            # Their labels mean nothing under this answer's numbers (see earlier.py). Code
+            # keeps its brackets.
+            content = citations.renumber(content, {}) if m.id in cite else citations.loose(content)
         images: list[bytes] = []
         for attachment in m.attachments:
             row = await store.one("SELECT path FROM attachments WHERE id=?", (attachment.id,))
@@ -185,6 +194,8 @@ async def assemble(
         if m.transcript_of:
             content = await carried(store, m.transcript_of) + content
         output.append(ProviderMessage(cast(Any, m.role), content, images))
+        if m.role == "assistant":
+            answers.append((m, output[-1]))
     maximum = model.context_length or 8192
     reserve = int(params.get("max_tokens") or max(1024, min(8192, maximum * 0.25)))
     available = maximum - reserve - 256
@@ -207,4 +218,15 @@ async def assemble(
         for m in selected
         for a in m.attachments
     )
-    return Context(output, size(), dropped, reserve, ratio, has_recording, facts, has_form)
+    kept = {id(message) for message in output}
+    return Context(
+        output,
+        size(),
+        dropped,
+        reserve,
+        ratio,
+        has_recording,
+        facts,
+        has_form,
+        await earlier.gather(store, [(m, said) for m, said in answers if id(said) in kept], cite),
+    )

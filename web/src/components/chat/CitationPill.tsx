@@ -16,15 +16,19 @@ import type { Source } from "@/lib/api";
 import { focusBack } from "@/lib/focus-back";
 import { sourceName } from "@/lib/source-name";
 import { SourceCards } from "./SourceCards";
+import { SourceIcon } from "./SourceIcon";
 
 /** What a sentence rests on, right behind it: the first source's name, and how many more.
- * On a computer it opens by pointing at it, on a phone as a sheet. */
+ * On a computer it opens by pointing at it, on a phone as a sheet. In a table, where names
+ * would push the columns apart, the site's icon stands for it. */
 export function CitationPill({
   sources,
   sentence,
+  small = false,
 }: {
   sources: Source[];
   sentence: string;
+  small?: boolean;
 }) {
   const phone = useMediaQuery("(max-width: 639px)");
   const finePointer = useMediaQuery("(hover: hover) and (pointer: fine)");
@@ -57,7 +61,7 @@ export function CitationPill({
   }`;
   const words = (
     <>
-      <span>{name}</span>
+      {small ? <SourceIcon source={first} /> : <span>{name}</span>}
       {sources.length > 1 && <small>+{sources.length - 1}</small>}
     </>
   );
@@ -68,6 +72,7 @@ export function CitationPill({
           ref={button}
           type="button"
           className="citation-pill"
+          data-small={small || undefined}
           aria-label={label}
           aria-haspopup="dialog"
           aria-expanded={open}
@@ -110,6 +115,7 @@ export function CitationPill({
           ref={button}
           type="button"
           className="citation-pill"
+          data-small={small || undefined}
           aria-label={label}
           onClick={(event) => {
             // Already open from pointing at it: the click keeps it open.

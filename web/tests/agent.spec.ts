@@ -61,6 +61,33 @@ test("the model searches, reads and cites, with each step listed @smoke", async 
   );
 });
 
+test("a follow-up keeps the sources of the answer it goes on from", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.locator(".composer textarea").fill("Who won the 2021 NBA Finals?");
+  await page.getByRole("button", { name: "Send message" }).click();
+  const answers = page.getByRole("article", { name: "assistant message" });
+  await expect(answers.first()).toContainText("Synthetic agent answer", {
+    timeout: 20_000,
+  });
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  await page.locator(".composer textarea").fill("In one line #agent:again");
+  await page.getByRole("button", { name: "Send message" }).click();
+  const again = answers.nth(1);
+  await expect(again).toContainText("Once more: the Bucks won");
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  // Its label opens the same page, and the made-up "[42]" isn't there.
+  await expect(again.locator(".citation-pill")).toHaveCount(1);
+  await expect(again).not.toContainText("[");
+  await again.locator(".citation-pill").click();
+  await expect(
+    page.getByRole("dialog", { name: "Citation sources" }),
+  ).toContainText("NBA Finals");
+  await page.keyboard.press("Escape");
+  await expect(again.getByRole("button", { name: /1 source/ })).toBeVisible();
+});
+
 test("turning the agent off keeps one search before the answer", async ({
   page,
   request,

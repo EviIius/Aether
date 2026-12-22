@@ -1,5 +1,5 @@
 import { Check, Copy } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { defaultRehypePlugins, Streamdown } from "streamdown";
 import { createCodePlugin } from "@streamdown/code";
@@ -37,9 +37,11 @@ export default function Markdown({
   const feedback = useCopyFeedback();
   const reduceMotion = useReducedMotion();
   const container = useRef<HTMLDivElement>(null);
-  const rendered = sources
-    ? renderCitations(text, sources.length, streaming)
-    : text;
+  const known = useMemo(
+    () => sources?.length && new Set(sources.map((source) => source.n)),
+    [sources],
+  );
+  const rendered = known ? renderCitations(text, known, streaming) : text;
   const figures = flowSources(text);
   const numberOf = (source: string) => figures.indexOf(source) + 1;
   useEffect(() => {
@@ -175,10 +177,14 @@ export default function Markdown({
                   .map(Number)
                   .map((n) => sources.find((s) => s.n === n))
                   .filter((s): s is Source => !!s);
-                const sentence = String(
-                  (props as Record<string, unknown>)["data-sentence"] ?? "",
+                const told = props as Record<string, unknown>;
+                return (
+                  <CitationPill
+                    sources={selected}
+                    sentence={String(told["data-sentence"] ?? "")}
+                    small={"data-cell" in told}
+                  />
                 );
-                return <CitationPill sources={selected} sentence={sentence} />;
               }
               return (
                 <a href={href} target="_blank" rel="noopener noreferrer">

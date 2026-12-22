@@ -109,9 +109,14 @@ def listed(found: list[Claim]) -> str:
     return "\n".join(lines)
 
 
+# A sentence's stop, before or behind its citations.
+STOP = re.compile(r"[.!?…][\"'”’)*]*(?:\s*\[\d+\])*\s*$|\]\s*[.!?…]\s*$")
+FROM_TO_ITSELF = re.compile(r"(\$?\d[\d.,]*)\s?[–-]\s?\1(?![\d.,]*\d)")  # "$2,730–$2,730"
+
+
 def corrected(report: str, found: list[Claim], answer: str, known: set[int]) -> tuple[str, int]:
     """The report with the corrections in a model's answer, and how many there were. A fix
-    without a citation, or one that rewrites everything, isn't taken."""
+    without a citation, one that rewrites everything, or one that spoils a range isn't taken."""
     changes: dict[int, str | None] = {}
     for line in answer.splitlines():
         match = VERDICT.match(line)
@@ -126,6 +131,10 @@ def corrected(report: str, found: list[Claim], answer: str, known: set[int]) -> 
             sound = cites and cites <= known and "\n" not in text
             if claim.row:
                 sound = sound and text.count("|") == claim.text.count("|")
+            elif STOP.search(claim.text) and not STOP.search(text):
+                text += "."
+            if FROM_TO_ITSELF.search(text) and not FROM_TO_ITSELF.search(claim.text):
+                sound = False
             if sound and len(text) < 3 * len(claim.text) + 80 and text != claim.text:
                 changes[int(match[1]) - 1] = text
     for index in sorted(changes, reverse=True):

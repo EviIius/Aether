@@ -16,14 +16,14 @@ class Depth:
     pages: int  # Read for each question.
     rounds: int  # How often it may look for what's still missing.
     extra: int  # Questions such a round may add.
-    words: str  # Of the report.
+    words: str  # Asked of the report; it comes out a little longer.
     seconds: float  # For everything before the writing.
 
 
 DEPTHS: dict[ResearchDepth, Depth] = {
-    "quick": Depth(3, 2, 3, 0, 0, "400 to 700", 180),
-    "standard": Depth(5, 2, 4, 1, 3, "900 to 1,400", 480),
-    "thorough": Depth(7, 3, 6, 2, 4, "1,800 to 2,800", 1500),
+    "quick": Depth(3, 2, 3, 0, 0, "300 to 450", 180),
+    "standard": Depth(5, 2, 4, 1, 3, "700 to 1,000", 480),
+    "thorough": Depth(7, 3, 6, 2, 4, "1,400 to 2,000", 1500),
 }
 QUERIES = 3  # Kept for one question; how many are used is up to the depth.
 LINE = re.compile(

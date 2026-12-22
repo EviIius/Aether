@@ -22,11 +22,18 @@ function filled(image: HTMLImageElement) {
   }
 }
 
+/** Sites that have no icon, so their letter is there at once the next time. */
+const without = new Set<string>();
+
 /** A site's icon in a small white circle, so dark ones show on a dark page; its letter when
  * there is none. */
 export function Favicon({ domain }: { domain: string }) {
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState(() => without.has(domain));
   const [full, setFull] = useState(false);
+  const none = () => {
+    without.add(domain);
+    setFailed(true);
+  };
   return (
     <span
       className="source-icon"
@@ -41,10 +48,10 @@ export function Favicon({ domain }: { domain: string }) {
         <img
           src={"/api/favicon/" + encodeURIComponent(domain)}
           alt=""
-          onError={() => setFailed(true)}
+          onError={none}
           onLoad={(event) => {
             // One pixel is a site's way of having none.
-            if (event.currentTarget.naturalWidth < 4) setFailed(true);
+            if (event.currentTarget.naturalWidth < 4) none();
             else setFull(filled(event.currentTarget));
           }}
         />

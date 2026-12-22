@@ -6,6 +6,7 @@ import json
 import re
 from pathlib import Path
 
+from app.agent.prompt import EARLIER as AGENT_EARLIER
 from app.agent.prompt import FINAL as AGENT_FINAL
 from app.agent.prompt import PROMPT as AGENT
 from app.agent.prompt import RECORDINGS_FIRST as AGENT_RECORDINGS_FIRST
@@ -93,6 +94,7 @@ def test_phase3_prompt_hashes() -> None:
         ensure_ascii=False,
     )
     # Also freeze attachment/date wrapper strings; this conservatively includes error literals.
+    # (22 December 2026: no wrapper changed. Labels are taken out in search/citations.py now.)
     tree = ast.parse((ROOT / "server/app/runs/context.py").read_text())
     function = next(
         n for n in tree.body if isinstance(n, ast.AsyncFunctionDef) and n.name == "assemble"
@@ -132,6 +134,7 @@ def test_phase3_prompt_hashes() -> None:
     )
     # Answers that come as Word or Excel files (6 December 2026): added to the system prompt
     # only when the user's own words ask for a file, so no other prompt changes.
+    # How much a page holds (22 December 2026): "one page" about two reports came out as two.
     values["office/intent.py file lines"] = json.dumps([WORD_LINE, EXCEL_LINE])
     # Notes in Jake's template and drafted flows (7 December 2026): added to the system
     # prompt only when the user's own words ask for notes or a diagram.
@@ -148,11 +151,13 @@ def test_phase3_prompt_hashes() -> None:
     # The daily brief (22 December 2026): added only for its own runs. SPEC §F19.
     values["brief/prompt.py"] = BRIEF
     # Deep research, and a tool picked by name (22 December 2026): only in their own runs.
-    # Tried on Qwen4 with an invented topic; what it found is in SPEC §F20.
+    # Tried on Qwen4 with an invented topic and a real one; what it found is in SPEC §F20.
     values["research/prompts.py"] = json.dumps(
         [research.PLAN, research.NOTES, research.GAPS, research.REPORT, research.CHECK]
     )
     values["agent/prompt.py recordings first"] = AGENT_RECORDINGS_FIRST
+    # Only where earlier answers in the chat cite sources (22 December 2026).
+    values["agent/prompt.py earlier sources"] = AGENT_EARLIER
     match = re.search(
         r"### 6\.2 Prompt.*?```text\n(.*?)\n```",
         (ROOT / "docs/TRANSCRIPTION-SPEC.md").read_text(),

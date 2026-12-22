@@ -5,6 +5,7 @@ import { MessageEditor } from "./MessageEditor";
 import { WorkGroup } from "./WorkGroup";
 import { useFreshRows } from "@/stores/fresh";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { useThreadScroll } from "@/hooks/useThreadScroll";
 import type { AttachmentLocal } from "@/hooks/useUploads";
 import type { AttachmentTray } from "./AttachmentTray";
 import {
@@ -84,6 +85,8 @@ type LiveThreadProps = {
   stage?: string;
   steps?: { label: string; detail: string; status: string }[];
   scrollRef: RefObject<HTMLDivElement | null>;
+  /** For the arrow button: goes to the end, and along with it from there. */
+  endRef?: RefObject<(() => void) | null>;
   onAboveBottomChange: (above: boolean) => void;
   onRegenerate: (message: Message, force?: boolean) => void;
   onStop?: () => void;
@@ -103,6 +106,7 @@ export function LiveThread({
   stage,
   steps,
   scrollRef,
+  endRef,
   onAboveBottomChange,
   onRegenerate,
   onStop,
@@ -130,7 +134,17 @@ export function LiveThread({
 }: LiveThreadProps) {
   const [editing, setEditing] = useState<string | null>(null),
     [draft, setDraft] = useState("");
-  const stick = useRef(true);
+  const column = useRef<HTMLDivElement>(null);
+  const scrolled = useThreadScroll({
+    view: scrollRef,
+    column,
+    messages,
+    steps,
+    pending,
+    end: endRef,
+    onAboveBottomChange,
+    onScrollChange,
+  });
   const handlers = useRef({
     onStop,
     onAnswerNow,
@@ -244,10 +258,6 @@ export function LiveThread({
     window.addEventListener("workbench:edit-last", listener);
     return () => window.removeEventListener("workbench:edit-last", listener);
   }, [messages]);
-  useEffect(() => {
-    if (stick.current && scrollRef.current)
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-  }, [messages, steps, pending, scrollRef]);
   // The models an answer can be tried again with, read when its menu opens.
   const otherModels = useRef(models);
   useEffect(() => {
@@ -265,16 +275,9 @@ export function LiveThread({
         role="log"
         aria-live="off"
         aria-label="Conversation"
-        onScroll={() => {
-          const e = scrollRef.current;
-          if (e) {
-            stick.current = e.scrollHeight - e.clientHeight - e.scrollTop < 80;
-            onAboveBottomChange(!stick.current);
-            onScrollChange?.(e.scrollTop > 0);
-          }
-        }}
+        onScroll={scrolled}
       >
-        <div className="thread-column">
+        <div ref={column} className="thread-column">
           {messages.map((message) => (
             <MessageRow
               key={message.id}

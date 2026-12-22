@@ -13,6 +13,7 @@ from app.errors import AppError
 from app.office import intent
 from app.research import proof
 from app.research.plan import parse
+from app.research.service import clipped
 from app.schemas import Passage, SearchResult, Source
 from app.search.extract import Page
 from tests import invented_pages
@@ -168,6 +169,7 @@ def test_corrections_go_in_and_nothing_else_changes() -> None:
         "2 FIX: It holds 60 litres [7].",  # A source that doesn't exist.
         "2 FIX: " + "It holds 60 litres, " * 20 + "[1].",  # A new paragraph, not a correction.
         "5 FIX: The Alder costs $1,250.50 [1].",  # A table's row has to stay one.
+        "2 FIX: It holds $2,730–$2,730 [1].",  # A range from a number to itself.
         "5 CUT",
         "2 MAYBE",
     ],
@@ -175,6 +177,20 @@ def test_corrections_go_in_and_nothing_else_changes() -> None:
 def test_a_correction_that_isnt_one_is_left_out(line: str) -> None:
     found = proof.claims(REPORT, SOURCES)
     assert proof.corrected(REPORT, found, line, set(SOURCES)) == (REPORT.strip(), 0)
+
+
+def test_a_corrected_sentence_still_ends() -> None:
+    found = proof.claims(REPORT, SOURCES)
+    fix = "2 FIX: It holds 60 litres [1]"
+    text, changed = proof.corrected(REPORT, found, fix, set(SOURCES))
+    assert changed == 1 and "It holds 60 litres [1]. " in text
+
+
+def test_a_finding_ends_with_a_whole_word() -> None:
+    assert clipped("Half of them.", 40) == "Half of them."
+    assert (
+        clipped("Prices fell, and the page says why they did.", 30) == "Prices fell, and the page…"
+    )
 
 
 # A whole run ------------------------------------------------------------------------------
@@ -218,6 +234,15 @@ async def test_a_question_becomes_a_checked_report(world: World) -> None:
     assert writing["messages"][-1]["content"].count("<source ") == 5
     # The check goes on where the report ended, so the pages needn't be read again.
     assert checking["messages"][: len(writing["messages"])] == writing["messages"]
+    # Only planning thinks: the notes, the report and its check are quick.
+    assert "think" not in planning and writing["think"] is False and checking["think"] is False
+
+
+async def test_a_thorough_report_is_thought_over(world: World) -> None:
+    app, client, runtime = world
+    await finish(app, await ask(client, depth="thorough"))
+    *_, writing, checking = model_calls(runtime)
+    assert "think" not in writing and "think" not in checking
 
 
 async def sources(client: httpx.AsyncClient, started: dict[str, Any]) -> list[dict[str, Any]]:

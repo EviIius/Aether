@@ -190,6 +190,7 @@ export function LiveAppShell() {
     setFolderAction(action);
   };
   const scroll = useRef<HTMLDivElement>(null);
+  const toEnd = useRef<(() => void) | null>(null);
   const previousChat = useRef(chatId);
   const bootstrap = useQuery({
     queryKey: ["bootstrap"],
@@ -1269,6 +1270,7 @@ export function LiveAppShell() {
                 stage={runEntry?.[1].stage}
                 steps={runEntry?.[1].steps}
                 scrollRef={scroll}
+                endRef={toEnd}
                 onAboveBottomChange={setAbove}
                 onRegenerate={(m, force) => void regenerate(m, force)}
                 onRegenerateWith={(m, model) =>
@@ -1326,16 +1328,7 @@ export function LiveAppShell() {
                   aria-hidden={!above}
                   aria-label="Scroll to bottom"
                   className="to-bottom"
-                  onClick={() =>
-                    scroll.current?.scrollTo({
-                      top: scroll.current.scrollHeight,
-                      behavior:
-                        matchMedia("(prefers-reduced-motion: reduce)")
-                          .matches || ui.reduceMotion === "always"
-                          ? "instant"
-                          : "smooth",
-                    })
-                  }
+                  onClick={() => toEnd.current?.()}
                 >
                   <ArrowDown />
                 </Button>

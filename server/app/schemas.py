@@ -912,6 +912,7 @@ class StartedData(BaseModel):
     model_id: str
     model_loaded: bool | None
     input_tokens: int = 0  # About how much the model reads before its first word.
+    sources: list[Source] | None = None  # From earlier answers, for the labels it keeps.
 
 
 class DeltaData(BaseModel):

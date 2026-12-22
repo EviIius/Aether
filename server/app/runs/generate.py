@@ -10,6 +10,7 @@ from time import monotonic
 from typing import TYPE_CHECKING, Any
 
 from .. import memory
+from ..agent import prompt as agent_prompt
 from ..agent.loop import Slot, Step
 from ..browser import hint as browser_hint
 from ..browser import sites as browser_sites
@@ -28,6 +29,7 @@ from ..providers.base import (
     Usage,
 )
 from ..schemas import AgentThought, Chat, ErrorDetail, ModelInfo, Stats, WebInfo
+from . import earlier
 from .context import Context, learned
 
 if TYPE_CHECKING:
@@ -290,6 +292,9 @@ async def generate(
             if queued:
                 manager.waiting[conn] -= 1
                 queued = False
+            # The brief and deep research number their own sources from 1.
+            own = bool(run.message.brief or run.message.research)
+            given = [] if own else [source.model_dump() for source in context.earlier.sources]
             await run.emit(
                 "run.started",
                 {
@@ -298,6 +303,7 @@ async def generate(
                     "model_id": model.model_id,
                     "model_loaded": model.loaded,
                     "input_tokens": context.used_tokens,
+                    "sources": given or None,
                 },
             )
             adapter = await manager.registry.adapter(conn)
@@ -383,6 +389,16 @@ async def generate(
                 if manager.agent
                 else []
             )
+            searches = not tools and (
+                bool(chat.library_enabled and manager.library_hook)
+                or bool(manager.web_hook and (chat.web_enabled or force_web))
+            )
+            if context.earlier.sources and not searches:  # A single search numbers from 1.
+                run.earlier = context.earlier.sources
+                for said, labelled in context.earlier.labelled:
+                    said.content = labelled
+                if context.messages[0].role == "system":
+                    context.messages[0].content += "\n\n" + agent_prompt.EARLIER
             if tools and manager.agent:
                 if adapter.capacity and adapter.capacity.busy:
                     await run.emit("run.queued", {"position": 1})
@@ -436,6 +452,7 @@ async def generate(
             )
         if not stats.tokens_per_sec and first:
             stats.tokens_per_sec = stats.completion_tokens / max(0.001, last_delta - first)
+        await earlier.settle(manager.store, run.message, run.earlier)
         if manager.agent:
             await manager.agent.finalize(run)
         if manager.web_finalize:

@@ -25,8 +25,9 @@ const count = (n: number, one: string, many = `${one}s`) =>
 export const questionsOf = (info: Research) => info.questions ?? [];
 
 /** Before the report's first word: the card is open and shows the questions. */
-export const looking = (info: Research) =>
-  ["planned", "looking", "checking"].includes(info.state ?? "planning");
+export const looking = (info: Research, written: boolean) =>
+  ["planned", "looking", "checking"].includes(info.state ?? "planning") ||
+  (info.state === "writing" && !written);
 
 /** What the whole thing is at, for its live line. */
 export function researchNow(info: Research): string {
@@ -111,6 +112,7 @@ export function progress(info: Research): number {
     0,
   );
   const at = 0.04 + 0.9 * (total / questions.length);
+  if (info.state === "writing") return 0.97;
   return info.state === "checking" ? Math.min(at, 0.9) : at;
 }
 

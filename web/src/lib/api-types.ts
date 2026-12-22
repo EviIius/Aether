@@ -2399,7 +2399,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Favicon */
+        /**
+         * Favicon
+         * @description A site's icon, kept on the Mac; 204 when it has none, and the app shows its letter.
+         */
         get: operations["favicon_api_favicon__domain__get"];
         put?: never;
         post?: never;
@@ -5157,6 +5160,8 @@ export interface components {
              * @default 0
              */
             input_tokens: number;
+            /** Sources */
+            sources?: components["schemas"]["Source"][] | null;
         };
         /** StartedEvent */
         StartedEvent: {

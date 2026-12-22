@@ -1,6 +1,6 @@
 /** Tells each citation which sentence it stands behind, so its card can show the part of
- * the source that sentence rests on. A rehype plugin that runs after Streamdown's
- * sanitizing. */
+ * the source that sentence rests on, and whether it's in a table, where it has little
+ * room. A rehype plugin that runs after Streamdown's sanitizing. */
 
 type Node = {
   type: string;
@@ -21,7 +21,7 @@ export function lastSentence(text: string) {
   return open.split(/(?<=[.!?…]["'”’)]*)\s+/).pop() ?? open;
 }
 
-function walk(node: Node, run: { text: string }) {
+function walk(node: Node, run: { text: string }, cell = false) {
   for (const child of node.children ?? []) {
     if (child.type === "text") run.text += child.value ?? "";
     if (child.type !== "element") continue;
@@ -32,10 +32,15 @@ function walk(node: Node, run: { text: string }) {
       child.properties = {
         ...child.properties,
         dataSentence: lastSentence(run.text),
+        ...(cell ? { dataCell: "" } : {}),
       };
     else {
       if (child.tagName === "td" || child.tagName === "br") run.text += " ";
-      walk(child, RUNS.has(child.tagName ?? "") ? { text: "" } : run);
+      walk(
+        child,
+        RUNS.has(child.tagName ?? "") ? { text: "" } : run,
+        cell || child.tagName === "td" || child.tagName === "th",
+      );
     }
   }
 }

@@ -30,7 +30,20 @@ describe("marks in the text", () => {
     ["According to [1], it rose", "According to [cite](#cite-1), it rose"],
     ["- [1]: the first", "- [cite](#cite-1): the first"],
     ["(see the table [1]).", "(see the table [cite](#cite-1))."],
+    // But not every "on" is about the source.
+    [
+      "unless flash attention (`-fa`) is on [1][2]. Ollama",
+      "unless flash attention (`-fa`) is on. [cite](#cite-1-2) Ollama",
+    ],
+    ["It is based on [1].", "It is based on [cite](#cite-1)."],
   ])("%s", (text, shown) => expect(renderCitations(text, 2)).toBe(shown));
+  // An answer keeps the numbers its sources had; the ones it didn't use are gone.
+  it("goes by the sources' numbers, not by how many there are", () => {
+    const known = new Set([2, 7, 11]);
+    expect(renderCitations("Up 0.4% [7][11]. Down [3]. Same [2].", known)).toBe(
+      "Up 0.4%. [cite](#cite-7-11) Down. Same. [cite](#cite-2)",
+    );
+  });
   it("waits for the rest of one that's still arriving", () => {
     for (const tail of [" [", " [1", " [1]", " [1][", " [1], [2", "【1"])
       expect(renderCitations(`It rose${tail}`, 2, true)).toBe("It rose");

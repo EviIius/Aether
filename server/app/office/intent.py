@@ -37,8 +37,9 @@ HOW_TO = re.compile(
 WORD_LINE = (
     "The user wants this as a Word document. Write the document itself in Markdown: start "
     "with a # title, then use ## headings, lists and tables where they help. Put nothing "
-    "before the title or after the document ends. Aether turns your answer into a .docx file "
-    "with a download button."
+    "before the title or after the document ends. A page holds about 400 words, or 250 beside a "
+    "table: when they say how many pages, stay within that. Aether turns your answer into a "
+    ".docx file with a download button."
 )
 EXCEL_LINE = (
     "The user wants this as an Excel workbook. Put the data in Markdown tables, one table per "

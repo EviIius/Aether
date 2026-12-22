@@ -438,11 +438,13 @@ export function Research({
   const phone = useMediaQuery("(max-width: 639px)");
   const live = message.status === "streaming";
   const planned = live && info.state === "planned";
-  const card = live && looking(info);
+  // It folds into one line at the report's first words: before them there'd be nothing else
+  // to look at, and what was found is worth reading meanwhile.
+  const card = live && looking(info, !!message.content.trim());
   const [open, setOpen] = useState(false);
   const [wanted, setWanted] = useState(false);
   const [asked, setAsked] = useState(false);
-  // The card folds into its line when the writing starts, and stays that way.
+  // Once folded it stays that way.
   useEffect(() => setOpen(false), [card]);
   const details = useId();
   const box = useRef<HTMLElement>(null);
@@ -549,7 +551,7 @@ export function Research({
                     ? `${info.pages} ${info.pages === 1 ? "page" : "pages"} read`
                     : "Finding pages"}
                 </span>
-                {onAnswerNow && read && !asked && (
+                {onAnswerNow && read && !asked && info.state !== "writing" && (
                   <Button
                     type="button"
                     variant="ghost"

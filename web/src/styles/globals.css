@@ -343,6 +343,7 @@ input::placeholder {
   scrollbar-gutter: stable;
 }
 .thread-column {
+  position: relative;
   max-width: var(--thread-w);
   width: 100%;
   margin: 0 auto;

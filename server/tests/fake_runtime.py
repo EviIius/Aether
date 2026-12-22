@@ -53,6 +53,15 @@ def agent_script(
         return script_steps[done] if done < len(script_steps) else ([], AGENT_ANSWER)
     if mode == "direct":
         return [], "Synthetic direct answer without tools."
+    if mode in ("again", "againsearch"):  # Goes on from its earlier answers, labels and all.
+        if mode == "againsearch" and done == 0:
+            return call("web_search", {"query": "synthetic finals"}), ""
+        said = "\n".join(
+            str(m.get("content", "")) for m in messages[: users[-1]] if m.get("role") == "assistant"
+        )
+        labels = "".join(dict.fromkeys(re.findall(r"\[\d+\]", said)))
+        more = " The Lakers won before [3]." if mode == "againsearch" else ""
+        return [], f"Once more: the Bucks won {labels}.{more} Nobody won twice [42]."
     if mode == "loop":
         return call("web_search", {"query": f"synthetic loop {done}"}), ""
     if done == 0:

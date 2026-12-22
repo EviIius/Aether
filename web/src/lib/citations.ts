@@ -15,7 +15,12 @@ export function cited(text: string): Set<number> {
   });
   return ids;
 }
-export function normalize(text: string, n: number) {
+/** The sources an answer has: how many, when they are numbered from 1 without a gap, or
+ * their numbers. */
+export type Known = number | ReadonlySet<number>;
+const has = (known: Known, id: number) =>
+  typeof known === "number" ? id >= 1 && id <= known : known.has(id);
+export function normalize(text: string, known: Known) {
   return outsideCode(text, (t) => {
     t = t
       .replace(/【(\d+)(?:†[^】]*)?】/g, "[$1]")
@@ -36,7 +41,7 @@ export function normalize(text: string, n: number) {
           : all,
       )
       .replace(/\s?\[(\d+)\](?!\()/g, (all, id: string) =>
-        +id >= 1 && +id <= n ? all : "",
+        has(known, +id) ? all : "",
       );
     for (;;) {
       const next = t.replace(/\[(\d+)\]\[\1\](?!\()/g, "[$1]");
@@ -51,6 +56,9 @@ const MARKS =
 /** A mark that is a word of its sentence ("according to [1], …") stays where it is. */
 const NOUN =
   /(?:^|[\s(])(?:to|by|per|from|in|see|via|and|or|of|with|at|on|than|like|sources?|both)$/i;
+/** "The light is on [1]." ends there: that "on" isn't about the source. */
+const SWITCHED =
+  /\b(?:is|are|was|were|be|been|being|isn['’]t|it['’]s|turn(?:s|ed)?|switch(?:es|ed)?|leave|left|keep|kept|stays?)\s+on$/i;
 /** Nothing but a list's or quote's mark before it on its line. */
 const LINE_START = /(?:^|\n)[\s>*+\-#|]*(?:\d+[.)]\s*)?$/;
 /** A mark that's still arriving. It waits for the next words, so it never shows as "[1"
@@ -61,8 +69,8 @@ const ARRIVING =
 /** Citations as links, which Markdown.tsx shows as the sources' names. A mark goes after
  * the punctuation it was written before, like a footnote's, neighbours share one, and
  * there's one space before it whatever the model wrote. */
-export function renderCitations(text: string, n: number, streaming = false) {
-  const parts = normalize(text, n).split(code);
+export function renderCitations(text: string, known: Known, streaming = false) {
+  const parts = normalize(text, known).split(code);
   return parts
     .map((part, index) => {
       if (index % 2) return part;
@@ -85,7 +93,7 @@ export function renderCitations(text: string, n: number, streaming = false) {
           const before = whole.slice(0, at);
           // The space after a list's dash is the list's.
           if (LINE_START.test(before)) return `${gap}${link}${stop ?? ""}`;
-          return !stop || NOUN.test(before)
+          return !stop || (NOUN.test(before) && !SWITCHED.test(before))
             ? ` ${link}${stop ?? ""}`
             : `${stop} ${link}`;
         },

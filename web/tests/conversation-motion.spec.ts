@@ -52,7 +52,7 @@ async function rejectLater(page: Page, id: string) {
   return release;
 }
 
-test("existing send paints in one frame, replaces once, stays pinned and never replays @timing", async ({
+test("existing send paints in one frame, replaces once, stays put and never replays @timing", async ({
   page,
   request,
 }) => {
@@ -103,21 +103,20 @@ test("existing send paints in one frame, replaces once, stays pinned and never r
   expect(
     await page.locator("html").getAttribute("data-immediate-animation"),
   ).not.toBe("none");
+  // The question goes to the top of the thread, and stays there while its answer grows.
   const frames = await page.evaluate(async () => {
     const samples: number[] = [];
     for (let i = 0; i < 60; i++)
       await new Promise<void>((resolve) =>
         requestAnimationFrame(() => {
           const thread = document.querySelector('[data-testid="thread"]')!;
-          samples.push(
-            thread.scrollHeight - thread.clientHeight - thread.scrollTop,
-          );
+          samples.push(thread.scrollTop);
           resolve();
         }),
       );
     return samples;
   });
-  expect(Math.max(...frames)).toBeLessThan(80);
+  expect(new Set(frames.slice(-10)).size).toBe(1);
   await expect(page.getByRole("article", { name: "user message" })).toHaveCount(
     1,
   );
@@ -154,7 +153,6 @@ test("existing send paints in one frame, replaces once, stays pinned and never r
     JSON.stringify(
       {
         delay_ms: delay,
-        maximum_bottom_gap: Math.max(...frames),
         frame_count: frames.length,
       },
       null,

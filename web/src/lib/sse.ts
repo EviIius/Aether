@@ -53,6 +53,8 @@ export function attachRun(
   let text = "",
     reasoning = "",
     frame = 0;
+  // Numbers of the sources that earlier answers gave this one: only those it cites stay.
+  let earlier = new Set<number>();
   let closed = false;
   const flush = () => {
     frame = 0;
@@ -112,8 +114,11 @@ export function attachRun(
         schedule();
         return;
       }
-      if (type === "run.started")
+      if (type === "run.started") {
+        const given = data.sources as Source[] | null | undefined;
+        earlier = new Set(given?.map((source) => source.n));
         useRuns.getState().patch(id, {
+          ...(given ? { sources: given } : {}),
           stage:
             data.model_loaded === false
               ? "loading-model"
@@ -121,6 +126,7 @@ export function attachRun(
                 ? `reading:${data.input_tokens}`
                 : "waiting",
         });
+      }
       if (type === "run.queued")
         useRuns
           .getState()
@@ -294,10 +300,9 @@ export function attachRun(
           message,
           ...(sources
             ? {
-                sources: sources.map((source) => ({
-                  ...source,
-                  cited: ids.has(source.n),
-                })),
+                sources: sources
+                  .map((source) => ({ ...source, cited: ids.has(source.n) }))
+                  .filter((source) => source.cited || !earlier.has(source.n)),
               }
             : {}),
           stage: "done",

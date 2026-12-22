@@ -119,6 +119,13 @@ def now() -> datetime:
     return datetime.now(UTC)
 
 
+def clipped(text: str, most: int) -> str:
+    """At most this many characters, and no half words."""
+    if len(text) <= most:
+        return text
+    return text[: most - 1].rsplit(" ", 1)[0].rstrip(" ,;:.–—-") + "…"
+
+
 class Research:
     def __init__(self, app: FastAPI) -> None:
         self.app = app
@@ -227,6 +234,13 @@ class Job:
         await self.write()
         # Told with the finished message.
         info.state, info.finished_at = "done", now().isoformat()
+
+    @property
+    def last(self) -> str | None:
+        """For the report and its check. The notes have done the thinking: with more of it
+        the report takes twice as long, and says more but not better things. Its check finds
+        nearly everything without, in a fifth of the time."""
+        return self.careful if self.info.depth == "thorough" else self.quick
 
     def over(self) -> bool:
         return self.run.answer_now.is_set() or monotonic() > self.deadline
@@ -584,7 +598,8 @@ class Job:
             ):
                 facts.append("- " + bare.lstrip("-• ").strip())
         found.notes = "\n".join(([main] if main else []) + facts)
-        found.shown.finding = main[:300] or (facts[0][2:300] if facts else "Nothing found.")
+        said = main or (proof.CITE.sub("", facts[0][2:]).strip() if facts else "Nothing found.")
+        found.shown.finding = clipped(said, 240)
 
     # Writing ------------------------------------------------------------------------------
 
@@ -647,7 +662,7 @@ class Job:
             ],
             host.request.params,
             self.model.context_length,
-            self.careful,
+            self.last,
         )
         host.info.model_calls += 1
         await host.step(request)
@@ -673,8 +688,7 @@ class Job:
             ],
             request.params,
             request.context_length,
-            # Without thinking it finds nearly everything in a fifth of the time.
-            self.careful if info.depth == "thorough" else self.quick,
+            self.last,
         )
         try:
             answer = await self.quiet(follow)

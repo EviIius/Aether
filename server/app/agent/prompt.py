@@ -59,6 +59,13 @@ _TAIL = (
 
 PROMPT = _INTRO + _WEB + _BASICS + _TAIL
 
+# Added when earlier answers in the chat cite sources that this one can go on from.
+EARLIER = (
+    "Labels like [3] in your earlier answers name sources that still count. When you use such "
+    "a fact again, keep its label, also in a table or a file, and never make up a number. What "
+    "your tools find is numbered after them."
+)
+
 
 def build(names: list[str]) -> str:
     """The preamble for the tools offered; the web set alone gives `PROMPT`.

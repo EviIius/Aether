@@ -9,7 +9,15 @@ from ..db.core import Store
 from ..errors import AppError
 from ..providers.base import ChatRequest
 from ..providers.registry import Registry
-from ..schemas import ActiveRun, Message, MessageTool, ModelInfo, ResearchPlan, RunEvent
+from ..schemas import (
+    ActiveRun,
+    Message,
+    MessageTool,
+    ModelInfo,
+    ResearchPlan,
+    RunEvent,
+    Source,
+)
 from .context import Context
 
 if TYPE_CHECKING:
@@ -34,6 +42,7 @@ class Run:
     again: bool = False  # A scheduled run that gets one more try if it fails.
     tool: MessageTool | None = None  # What the message was sent with.
     plan: Waiting | None = None  # A research plan the user can still change.
+    earlier: list[Source] = field(default_factory=list)  # Sources of the answers it goes on from.
 
     async def emit(self, kind: Any, data: dict[str, Any]) -> None:
         async with self.changed:

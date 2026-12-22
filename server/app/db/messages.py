@@ -1,4 +1,5 @@
 import json
+from collections.abc import Sequence
 from urllib.parse import urlsplit
 
 from ..errors import AppError
@@ -86,13 +87,21 @@ async def list_messages(store: Store, chat_id: str) -> list[Message]:
     ]
 
 
-async def sources(store: Store, chat_id: str) -> dict[str, list[Source]]:
+async def sources(
+    store: Store, chat_id: str, among: Sequence[str] | None = None
+) -> dict[str, list[Source]]:
+    """The sources of a chat's answers, or only of these."""
     out: dict[str, list[Source]] = {}
+    only = ""
+    asked: tuple[str, ...] = (chat_id,)
+    if among is not None:
+        only = f" AND message_id IN ({','.join('?' * len(among))})"
+        asked = (chat_id, *among)
     for r in await store.rows(
         "SELECT message_sources.*,messages.created_at AS source_saved_at "
         "FROM message_sources JOIN messages ON message_i"
-        "d=messages.id WHERE chat_id=? ORDER BY n",
-        (chat_id,),
+        f"d=messages.id WHERE chat_id=?{only} ORDER BY n",
+        asked,
     ):
         cached = await store.one("SELECT fetched_at FROM page_cache WHERE url=?", (r["url"],))
         parsed = Source(
@@ -107,8 +116,8 @@ async def sources(store: Store, chat_id: str) -> dict[str, list[Source]]:
     for r in await store.rows(
         "SELECT message_library_sources.*,messages.created_at AS source_saved_at "
         "FROM message_library_sources JOIN messages ON message_id=messages.id "
-        "WHERE chat_id=? ORDER BY n",
-        (chat_id,),
+        f"WHERE chat_id=?{only} ORDER BY n",
+        asked,
     ):
         parsed = Source(
             n=r["n"],

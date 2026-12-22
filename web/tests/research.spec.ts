@@ -85,6 +85,8 @@ for (const width of [390, 1440])
     await clean(page, ".research");
     // Change the plan: the countdown ends at the first change.
     await expect(card.locator(".research-start i")).toHaveCount(1);
+    // Slow enough to be seen at work.
+    await page.request.post("/tests/research/pace?seconds=0.6");
     await card.getByRole("textbox", { name: "Question 2" }).click();
     await page.keyboard.press("End");
     await page.keyboard.type(" In winter too?");
@@ -101,11 +103,33 @@ for (const width of [390, 1440])
     await card.getByRole("button", { name: "Start", exact: true }).click();
     await expect(card.locator(".research-row")).toHaveCount(3);
     await expect(card).toHaveAttribute("data-state", "looking");
+    // The card stays until the report has words, then it's one line over them.
+    await card.evaluate((el) => {
+      const seen: string[] = [];
+      Object.assign(window, { seen });
+      new MutationObserver(() => {
+        const words = document.querySelector(".prose-answer")?.textContent;
+        seen.push(`${el.hasAttribute("data-card")} ${!!words}`);
+      }).observe(el.closest("article")!, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        characterData: true,
+      });
+    });
 
     // One line over the report, once it's written and checked.
     await expect(card).toHaveAttribute("data-state", "complete", {
       timeout: 20_000,
     });
+    const seen = await page.evaluate(
+      () => (window as unknown as { seen: string[] }).seen,
+    );
+    expect(seen).toContain("true false");
+    // Never an empty page in between, but for the frame that swaps them.
+    expect(
+      seen.filter((state) => state === "false false").length,
+    ).toBeLessThanOrEqual(1);
     const report = page.locator(".prose-answer");
     await expect(report).toContainText("the Larch 250 went 61 km");
     await expect(report).not.toContainText("75 km");

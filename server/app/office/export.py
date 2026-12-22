@@ -7,6 +7,7 @@ from datetime import datetime
 from urllib.parse import quote
 
 from ..schemas import Chat, Message, Source
+from ..search import citations
 from . import docx, xlsx
 from .markdown import Block, Heading, Paragraph, Run, first_heading, parse
 
@@ -18,10 +19,24 @@ def cell(value: str) -> str:
     return value.replace("|", "\\|").replace("\n", " ")
 
 
+def in_order(content: str, sources: list[Source]) -> tuple[str, list[Source]]:
+    """The answer with its sources numbered as they come up, and those sources. An answer
+    keeps the numbers it was written with, which leave gaps where one wasn't used; in a file
+    the list counts 1, 2, 3."""
+    by_number = {source.n: source for source in sources}
+    used = [n for n in citations.in_order(content) if n in by_number]
+    if not used:
+        return content, sources
+    numbers = {n: place for place, n in enumerate(used, 1)}
+    listed = [by_number[n].model_copy(update={"n": numbers[n]}) for n in used]
+    return citations.renumber(content, numbers), listed
+
+
 def with_sources(content: str, sources: list[Source], kind: str) -> str:
     """The answer, followed by its sources: a list for Word, a sheet for Excel."""
     if not sources:
         return content
+    content, sources = in_order(content, sources)
     if kind == "docx":
         lines = []
         for source in sources:

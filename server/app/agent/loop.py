@@ -29,6 +29,7 @@ from ..errors import AppError
 from ..forms.service import Forms
 from ..library.privacy import guard
 from ..providers.base import ChatRequest, ProviderMessage, ToolCall
+from ..runs import earlier
 from ..schemas import (
     AgentInfo,
     AgentStep,
@@ -337,9 +338,14 @@ class AgentRun:
         self.names, self.values, self.step, self.slot = names, values, step, slot
         self.info = AgentInfo(tools=names)
         run.message.agent = self.info
-        self.by_url: dict[str, Source] = {}
-        self.by_document: dict[str, Source] = {}
-        self.by_number: dict[int, Source] = {}  # Web and Library sources share one numbering.
+        # Web and Library sources share one numbering; it goes on from the ones that earlier
+        # answers gave this one (runs/earlier.py), which are saved once they're used.
+        self.by_number: dict[int, Source] = {s.n: s for s in run.earlier}
+        self.by_url = {s.url: s for s in run.earlier if s.kind != "document"}
+        self.by_document = {
+            s.document_id or s.title: s for s in run.earlier if s.kind == "document"
+        }
+        self.unsaved = set(self.by_number)
         self.freshness: dict[str, str] = {}
         self.read: set[str] = set()
         self.failed: dict[str, str] = {}
@@ -383,6 +389,7 @@ class AgentRun:
         """Number a URL the first time a tool returns it. Numbers never change."""
         existing = self.by_url.get(url)
         if existing:
+            await self.take(existing)
             if kind == "page":
                 if existing.kind == "snippet":
                     existing.passages = list(passages)
@@ -437,12 +444,19 @@ class AgentRun:
         self.sources_changed = True
         return source
 
+    async def take(self, source: Source) -> None:
+        """One of an earlier answer's sources that this one's tools came to as well."""
+        if source.n in self.unsaved:
+            self.unsaved.discard(source.n)
+            await earlier.save(self.store, self.run.message, source, False)
+
     async def issue_document(self, found: Source) -> Source:
         """Number a Library file the first time a search returns it; later searches add
         passages to the same number."""
         key = found.document_id or found.title
         existing = self.by_document.get(key)
         if existing:
+            await self.take(existing)
             existing.passages += [p for p in found.passages if p not in existing.passages]
             starts = [v for v in (existing.page_start, found.page_start) if v is not None]
             ends = [v for v in (existing.page_end, found.page_end) if v is not None]
@@ -654,7 +668,7 @@ class AgentRun:
             web = self.run.message.web or WebInfo(status="used")
             web.queries = list(self.queries)
             web.providers = list(self.providers)
-            web.source_count = len(self.by_url)
+            web.source_count = sum(s.n not in self.unsaved for s in self.by_url.values())
             self.run.message.web = web
         await messages.save(self.store, self.run.message)
         index = next(i for i, other in enumerate(self.info.steps) if other is step)

@@ -686,7 +686,7 @@ POST /api/runs/{run_id}/cancel       → 202
 2. **System message.** Use `chat.system_prompt ?? settings.default_system_prompt`, and append `\n\nCurrent date: {Weekday, Month D, YYYY}.` when `include_current_date` is on (local time zone).
 3. **History hygiene:**
    - send assistant `content` only, never `reasoning`;
-   - strip citation markers `[n]` from earlier assistant messages;
+   - strip citation markers `[n]` from earlier assistant messages, never inside code; the latest answers with sources get theirs back under new numbers where this answer can go on from them (E9, *Going on from an answer*);
    - drop `error` and `interrupted` assistant messages;
    - for `stopped` messages, send the partial text.
 4. **Attachments:**
@@ -732,7 +732,7 @@ All endpoints are under `/api`. Request and response bodies are Pydantic models 
 | `GET /settings` · `PATCH /settings` | public settings (secrets as `has_*`) | 1 |
 | `GET /search/status` | → `[{provider, configured, reachable, error?}]` | 2 |
 | `POST /search/test` | `{provider}` → `{ok, results: [{title, url}], ms}` | 2 |
-| `GET /favicons/{domain}` | image bytes, or 404 (the UI falls back to a letter avatar) | 2 |
+| `GET /favicon/{domain}` | image bytes, or 204 (the UI falls back to a letter). `/favicon.ico`, or the icon the site's home page names (never SVG), known by its first bytes; a site without one is asked again after a day | 2 |
 | `GET /_schema/run-event` | → `RunEvent` (exists only so `openapi-typescript` generates the event union) | 1 |
 
 **Message (response shape)**
@@ -872,7 +872,7 @@ Everything in this part ships in Phase 1. UI details are in Part G; this part de
 4. **Stop:** the Send button becomes Stop (square icon) during a run. Esc also stops when the composer is focused.
    - The message keeps its text, its status becomes `stopped` and "Stopped" shows under it.
 5. **Not blocking:** the composer stays editable during a run. Other chats, settings and the sidebar all stay usable, and a different chat can even start its own run (it queues per connection).
-6. **Auto-scroll:** the thread sticks to the bottom only if the user was within 80 px of it. Otherwise a "Jump to latest" button appears (G4.14).
+6. **Where the thread stands** (`hooks/useThreadScroll.ts`, 22 December 2026): opened, a chat shows its end. What you ask glides to the top of the screen, from wherever you were, and its answer grows below it, so nothing moves while you read; a long question shows its last lines and leaves the answer 60% of the screen. When there's more below, an arrow button (G4.14) goes to the end and follows along from there, until you scroll up. Trying again puts the question back at the top; a refused message puts the chat back as it was; the keyboard coming or going doesn't move it. Before that the thread chased the newest line, so the start of a long answer had to be scrolled back to, and a message sent from further up was sent out of sight.
 7. **Reload or reconnect:**
    - on app load, `GET /runs/active` reattaches to any running run in the open chat;
    - when a phone wakes, EventSource reconnects and replays missed events.
@@ -1319,7 +1319,7 @@ Who lost the 2021 NBA Finals? Show a table.
 - remove any literal `</source>` or `</search_results>` from passage text;
 - omit `published` when it's unknown;
 - the stored user message stays the raw text, and the results block is built only for the request;
-- **previous turns' search results are never re-sent.** History carries earlier answers with their citations stripped;
+- **previous turns' search results are never re-sent.** History carries earlier answers with their citations stripped (see *Going on from an answer* for the exception);
 - **no extra instructions beyond the exact generic prompt above.** No topic-specific answer rules or separately appended table/list instructions;
 - generation uses the chat's normal parameters (Part D5). Reasoning is allowed.
 
@@ -1341,7 +1341,10 @@ Who lost the 2021 NBA Finals? Show a table.
    - the pill stands **after** the punctuation the marker was written before, unless the marker is a word of its sentence ("according to [1], …"). While the answer arrives, a marker that isn't finished waits;
    - pointing at it (desktop) or a tap opens a card for each source with the icon, site, day, title, **the part of the page this sentence rests on** (≤ 280 characters, without the page's Markdown and menus) and "Open page";
    - that part is the passage with the most of the sentence's words and numbers (a number counts twice; normalized by √(passage length), ties going to the first), from the sentence where they begin (`excerpt`); each pill knows its own sentence (`lib/cited-sentences.ts`); unit-tested.
-5. **Sources button** beside Copy under the answer: a favicon stack plus "5 sources". It opens the **Sources panel** (G4.8), which lists the queries, provider, timings, the cited sources with "What the model saw" (passages), sources read but not cited, and pages that couldn't be read.
+5. **By number, not by count.** An answer keeps the numbers its sources were given, with gaps where one wasn't used, and the app draws a label for every number its sources have. (Until 22 December 2026 it compared them with how many there were, and dropped the higher ones.) A Word or Excel file numbers them 1, 2, 3 as they come up and lists those.
+   **Going on from an answer** (`runs/earlier.py`, 22 December 2026): "put it in a table" is about facts that have sources already. The three latest answers of the branch that cite some keep their labels in the prompt under new numbers from 1, one line says what they are (`agent/prompt.py EARLIER`), the answer's own results count on from there, and an earlier source it cites is saved with it, passages and all. `run.started` carries them, so labels are drawn from the first word. The single search and Library pipelines number their own passages from 1 and don't get them; nor do the brief and deep research.
+   **In a table** a label is the site's icon, not its name, which pushed columns apart.
+6. **Sources button** beside Copy under the answer: a favicon stack plus "5 sources". It opens the **Sources panel** (G4.8), which lists the queries, provider, timings, the cited sources with "What the model saw" (passages), sources read but not cited, and pages that couldn't be read.
 
 ## E10. Failure behavior
 
@@ -1621,6 +1624,7 @@ Jake asked for answers as Word documents and Excel workbooks, the way other assi
 - **Excel.** Each table becomes a sheet named by the heading above it (made valid and unique), with a bold, shaded, frozen header row, a filter, and columns sized to their contents. Cells are typed as a person expects: `$1,200.00` currency, `(1,234.50)` negative, `12%` a percentage, `2026-12-06` a date, `1,000` a grouped number, plain numbers General; `02134` and numbers longer than 15 digits stay text. A formula keeps its column's number format and is recalculated when the file opens. **Formula safety:** a cell starting with `=` is a formula only if every function is on a list of ordinary spreadsheet functions (SUM, IF, VLOOKUP, PMT and the like) and any sheet it names is in this workbook; links, DDE (`|`), other workbooks (`[…]`) and unknown functions stay as text, so a formula copied from a web page can't run when the file is opened. An answer without tables becomes one "Notes" column. Sources become a Sources sheet.
 - **API.** `GET /api/messages/{id}/download?format=docx|xlsx` (answers only, not while streaming; `Content-Disposition` with the title, `Cache-Control: no-store`); `GET /api/chats/{id}/export?format=docx`.
 - **Not yet.** Charts, images and math in files; PowerPoint; editing an uploaded Word or Excel file in place.
+- **How long a page is (22 December 2026).** "A one-page summary" of two reports came out at 700 to 1,000 words. The Word line now says what a page holds (about 400 words, 250 beside a table); Qwen4 wrote 418 with a table for the same request.
 
 ## F12. Meeting notes (built December 2026)
 
@@ -1771,12 +1775,14 @@ Jake asked for deep research, and for calling a tool by name the way ChatGPT's m
 A question becomes a plan you can change, then a report with a source for every statement, checked against those sources. `server/app/research/`.
 
 - **The host decides, the model does one small job at a time**, without tools: a plan, notes on one question's pages, what's missing, the report, the check. Each has a frozen prompt (`research/prompts.py`) and answers in plain lines, not JSON, so half an answer still reads. Only the report streams; the rest is shown as progress.
-- **The plan** (`plan.py`): a title, which names the chat, and three to seven questions with search words. It waits 15 seconds, then starts by itself; touching it ends the countdown. Change, add or remove questions (ten at most), and choose how deep: **Quick** (3 pages a question, nothing more after that), **Standard** (4 pages, one round of up to 3 more questions) or **Thorough** (6 pages, two rounds of up to 4). A scheduled run doesn't wait. Other chats can use the model while a plan waits.
+- **The plan** (`plan.py`): a title, which names the chat, and three to seven questions with search words. It waits 15 seconds, then starts by itself; touching it ends the countdown. Change, add or remove questions (ten at most), and choose how deep: **Quick** (3 pages a question, nothing more after that, 300 to 450 words), **Standard** (4 pages, one round of up to 3 more questions, 700 to 1,000 words) or **Thorough** (6 pages, two rounds of up to 4, 1,400 to 2,000 words). Qwen4 writes 5 to 20% more than asked. A scheduled run doesn't wait. Other chats can use the model while a plan waits.
 - **Looking** (`service.py`): two questions at a time are searched and read, and noted one after the other. Results several searches agree on, and that are about the question, come first; pages the user linked come before those. A page is opened once and shared by the questions it helps, each taking the passages about itself. A page gets 15 seconds, and one that can't be opened is replaced by the next. Then the model reads the notes and may ask for what's still missing. Each depth has a time limit for all this (3, 8 and 25 minutes).
-- **Writing.** The model gets the notes, then every page they rest on (as many as fit its context, the most cited first), and writes the answer first, then sections, then what's uncertain.
-- **The check** (`proof.py`). The host finds every sentence with a citation and the numbers in it that its sources don't have ("40 cities" isn't in a source that only says 40%), and the model says for each: right, a correction, or cut. It goes on in the same conversation, so the pages aren't read twice. A correction must keep a real citation and stay a sentence (a table's row stays a row); a heading left with nothing under it goes. Measured with Qwen4 on six planted mistakes in a 1,600-word report: all six found without thinking in 18 seconds; with Low thinking also one unbacked "the widest", in 92. So Quick and Standard check without thinking, Thorough with.
+- **Writing.** The model gets the notes, then every page they rest on (as many as fit its context, the most cited first), and writes the answer first, then sections, then what's uncertain. Quick and Standard write without thinking, Thorough with Low.
+  - *What the first real run showed (22 December 2026, "Which open-weight AI models run best on a Mac with 64 GB?", Standard):* 8 questions, 32 pages, 46 statements checked, 6 corrected, 5m 13s. Good, and too much: 1,808 words where 900 to 1,400 were asked, an opening about memory budgets instead of the answer, and 70 of its 149 seconds of writing spent thinking, mostly listing the notes again.
+  - *The same notes and pages again, with the prompt as it is now:* without thinking 996 words in 49 s, its first sentence naming the pick; with Low 1,205 in 100 s, denser and no better. The quick follow-up: 535 words in 24 s, 568 in 47 s with Low. The check, without thinking, put right or cut 7 of 32 statements in 8 s, every slip a careful reader found among them.
+- **The check** (`proof.py`). The host finds every sentence with a citation and the numbers in it that its sources don't have ("40 cities" isn't in a source that only says 40%), and the model says for each: right, a correction, or cut. It goes on in the same conversation, so the pages aren't read twice. A correction must keep a real citation and stay a sentence (a table's row stays a row, a range doesn't run from a number to itself); a heading left with nothing under it goes. Measured with Qwen4 on six planted mistakes in a 1,600-word report: all six found without thinking in 18 seconds; with Low thinking also one unbacked "the widest", in 92. So Quick and Standard check without thinking, Thorough with.
 - **Write it now** uses what's there: pages that were read but not noted go to the writer as they are, and there's no check. **Stop** stops.
-- **On screen** (`components/chat/Research.tsx`): a card with the plan, then each question with what it's at, the sites it read and what was found; when the writing starts it folds into one line over the report ("Read 31 pages in 4m 12s"), which opens on the questions, what was found, and how many statements were checked and corrected. A report with three sections or more has **Contents**. The phone gets a notification when it's done (§F7).
+- **On screen** (`components/chat/Research.tsx`): a card with the plan, then each question with what it's at, the sites it read and what was found; at the report's first words, not before, it folds into one line over the report ("Read 31 pages in 4m 12s"), which opens on the questions, what was found, and how many statements were checked and corrected. A report with three sections or more has **Contents**. The phone gets a notification when it's done (§F7).
 - **Kept** in `messages.research_json` (migration 033); every search and page is also a step in the message's `agent` and a line in Activity.
 - **Privacy.** Only search words and page addresses leave the Mac. The plan is told never to put private things in search words, and a search that repeats eight words of a file or five of a saved memory isn't sent. A chat with a recording, a transcript that was read, or a form can't start research (422 `research_private`); the words stay in the message box.
 - **API.** `POST /api/chats/{id}/messages` with `tool: "research"` and `depth`; `POST /api/runs/{id}/plan` `{questions?, depth?, hold, start}` (202; 409 `research_started`); `answer-now` and `cancel` as for any run. The event `research.updated` carries the whole `ResearchInfo`.
