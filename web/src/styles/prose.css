@@ -2,7 +2,6 @@
   font-family: var(--font-reading);
   font-size: 17px;
   line-height: 28px;
-  max-width: 68ch;
   overflow-wrap: anywhere;
 }
 [data-answer-font="sans"] .prose-answer {
@@ -59,29 +58,10 @@
   font-size: 13px;
   line-height: 21px;
 }
-.prose-answer pre,
-.prose-answer [data-streamdown="code-block"] {
+.prose-answer pre {
   max-width: 100%;
   font-family: var(--font-code);
   font-size: 13px;
-  background: var(--code-bg);
-}
-.prose-answer table {
-  font-family: var(--font-ui);
-  font-size: 14px;
-  line-height: 20px;
-  min-width: 100%;
-}
-.prose-answer th {
-  background: var(--surface-2);
-}
-.prose-answer th,
-.prose-answer td {
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--line);
-  text-align: left;
-  /* Columns are at least as wide as their longest word: "Meeting", never "Meeti ng". */
-  overflow-wrap: break-word;
 }
 .prose-answer blockquote {
   border-left: 2px solid var(--line-strong);
@@ -93,115 +73,181 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.prose-answer [data-streamdown="table-wrapper"] {
-  overflow-x: auto;
-  max-width: 100%;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-}
 .prose-answer > :first-child {
   margin-top: 0;
 }
 
-/* Streamdown's floating controls must remain clickable through their wrapper. */
-.prose-answer [data-streamdown="code-block-actions"] {
-  pointer-events: auto;
-}
+/* ---------- Code ---------- */
 
-/* Streamdown owns parsing; its data attributes own the single code/table surface. */
+/* Streamdown draws these with utility classes the app doesn't ship, so this is their
+   whole look: one quiet surface, the language and Copy on a slim line at the top. */
 .prose-answer [data-streamdown="code-block"] {
-  border: 0;
-  border-radius: var(--radius-md);
-  overflow: hidden;
+  position: relative;
+  display: block;
+  max-width: 100%;
+  margin: 1.15em 0;
   padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 14px;
+  background: var(--code-bg);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 .prose-answer [data-streamdown="code-block-header"] {
-  background: var(--surface-2);
-  border: 0;
-  padding: 8px 14px;
+  display: flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 56px 0 16px;
   font-family: var(--font-ui);
   font-size: 12px;
+  color: var(--text-3);
 }
-.prose-answer [data-streamdown="code-block-body"] {
-  border: 0;
-  border-radius: 0;
-  background: var(--code-bg);
-}
-.prose-answer [data-streamdown="code-block"] pre {
-  border: 0;
-  border-radius: 0;
-  background: var(--code-bg);
+.prose-answer [data-streamdown="code-block-header"] > span {
   margin: 0;
-  padding: 14px;
-}
-.prose-answer [data-streamdown="code-block"] code,
-.prose-answer [data-streamdown="code-block"] code span {
-  background: transparent !important;
-}
-.prose-answer [data-streamdown="code-block-actions"] {
-  position: static;
-  background: transparent;
-}
-.prose-answer [data-streamdown="table"] {
-  border: 0;
-  border-radius: 0;
-}
-.prose-answer [data-streamdown="table-wrapper"] {
-  position: relative;
-  overflow: hidden;
-}
-.prose-answer [data-streamdown="table-wrapper"] > div:has(> table) {
-  overflow-x: auto;
-  border: 0;
-  border-radius: 0;
-}
-.prose-answer [data-streamdown="table-wrapper"]::after {
-  content: "";
-  pointer-events: none;
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: 12px;
-  background: linear-gradient(to left, var(--bg), transparent);
-}
-.prose-answer [data-streamdown="code-block"] {
-  position: relative;
-}
-.prose-answer [data-streamdown="code-block-header"] {
-  min-height: 44px;
-  padding-right: 100px;
-}
-.prose-answer [data-streamdown="code-block-actions"] {
-  position: absolute;
-  top: 0;
-  right: 8px;
-  opacity: 1;
-  min-height: 44px;
-}
-.prose-answer [data-streamdown="table-wrapper"] {
-  padding: 0;
-  gap: 0;
-  background: var(--bg);
 }
 .prose-answer
   [data-streamdown="code-block"]
   > div:has(> [data-streamdown="code-block-actions"]) {
   position: absolute;
-  top: 0;
-  left: auto;
-  right: 0;
-  width: 88px;
-  min-height: 44px;
+  top: 4px;
+  right: 6px;
+  display: block;
 }
 .prose-answer [data-streamdown="code-block-actions"] {
-  border: 0;
-  box-shadow: none;
+  display: flex;
   padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  pointer-events: auto;
 }
 .prose-answer [data-streamdown="code-block-copy-button"] {
-  height: 44px;
-  width: 44px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
   border: 0;
-  background: transparent;
+  border-radius: 8px;
+  color: var(--text-3);
+  background: none;
+}
+.prose-answer [data-streamdown="code-block-copy-button"]:hover {
+  color: var(--text);
+  background: var(--hover-fill);
+}
+.prose-answer [data-streamdown="code-block-body"] {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.prose-answer [data-streamdown="code-block"] pre {
+  margin: 0;
+  padding: 2px 16px 16px;
+  border: 0;
+  background: none;
+  width: max-content;
+  min-width: 100%;
+}
+.prose-answer [data-streamdown="code-block"] pre code {
+  display: block;
+}
+.prose-answer [data-streamdown="code-block"] pre code > span {
+  display: block;
+  min-height: 21px;
+}
+/* The highlighter gives every word its two colours; the theme picks one. */
+.prose-answer [data-streamdown="code-block"] code [style*="--sdm-c"] {
+  color: var(--sdm-c);
+  background: none;
+}
+[data-theme="dark"]
+  .prose-answer
+  [data-streamdown="code-block"]
+  code
+  [style*="--sdm-c"] {
+  color: var(--shiki-dark, var(--sdm-c));
+}
+
+/* ---------- Tables ---------- */
+
+.prose-answer [data-streamdown="table-wrapper"] {
+  position: relative;
+  display: block;
+  max-width: 100%;
+  margin: 1.15em 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: none;
+}
+.prose-answer [data-streamdown="table-wrapper"] > div:has(> table) {
+  /* A long table reads down the page, not inside a small window. */
+  max-height: none !important;
+  overflow: auto hidden;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  scrollbar-width: thin;
+}
+.prose-answer table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 21px;
+}
+.prose-answer :is(th, td) {
+  max-width: 300px;
+  padding: 10px 20px 10px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+  white-space: normal;
+  /* Columns are at least as wide as their longest word: "Meeting", never "Meeti ng". */
+  overflow-wrap: break-word;
+}
+.prose-answer th {
+  padding-top: 4px;
+  border-bottom-color: var(--line-strong);
+  font-weight: 600;
+  background: none;
+}
+.prose-answer tr > :last-child {
+  padding-right: 4px;
+}
+.prose-answer tbody tr:last-child td {
+  border-bottom: 0;
+}
+/* More to the right: the edge fades. */
+.prose-answer [data-streamdown="table-wrapper"]::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 14px;
+  background: linear-gradient(to left, var(--bg), transparent);
+  pointer-events: none;
+}
+@media (max-width: 639px) {
+  .prose-answer :is(th, td) {
+    max-width: 220px;
+  }
+  /* Nothing scrolls up and down inside the page. */
+  .prose-answer [data-streamdown="code-block-body"] {
+    max-height: none !important;
+  }
+  .prose-answer [data-streamdown="code-block-copy-button"] {
+    width: 40px;
+    height: 40px;
+  }
+  .prose-answer
+    [data-streamdown="code-block"]
+    > div:has(> [data-streamdown="code-block-actions"]) {
+    top: 0;
+    right: 4px;
+  }
 }

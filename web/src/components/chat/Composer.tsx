@@ -1,7 +1,9 @@
 import { attachmentIssues } from "@/lib/attachment-issues";
-import { thinkingGlow } from "@/lib/thinking-modes";
+import { thinkingGlow } from "@/lib/thinking";
 import type { PhotoEditor, PhotoSubmission } from "@/hooks/usePhotoEdit";
-import { ToolsMenu } from "./ToolsMenu";
+import { AddMenu } from "./AddMenu";
+import { ContextMeter } from "./ContextMeter";
+import { Starters, STARTER_ICONS, type Starter } from "./Starters";
 import { ToolChips } from "./ToolChips";
 import { fileAccept } from "@/lib/file-kinds";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
@@ -15,7 +17,6 @@ import {
   UnfinishedRecordings,
 } from "./Dictation";
 import { canRecord } from "@/lib/dictation";
-import { chipLabel } from "@/lib/chat-presentation";
 import { forget as forgetRecording } from "@/lib/recording-store";
 import { type AudioUpload } from "./AudioChip";
 import {
@@ -93,7 +94,6 @@ export function Composer({
   onRemove,
   context,
   thinkValue,
-  onThinkChange,
   error,
   suggestions = false,
   transcriptionReady = false,
@@ -114,12 +114,18 @@ export function Composer({
   photoEdit,
   onPhotoFile,
   followupJob,
-  recentPrompts = [],
   onPictureModeChange,
+  picker,
+  phone = false,
+  onNewChat,
 }: {
   onPictureModeChange?: (value: boolean) => void;
   followupJob?: ImageJob;
-  recentPrompts?: string[];
+  /** The model and thinking pill, beside the +. */
+  picker?: React.ReactNode;
+  /** Ways to start go above the message box (phones, where the box is at the bottom). */
+  phone?: boolean;
+  onNewChat?: () => void;
   photoEdit?: PhotoEditor;
   onPhotoFile?: (file: File) => void;
   attachmentFixtures?: React.ComponentProps<typeof AttachmentTray>["fixtures"];
@@ -175,7 +181,6 @@ export function Composer({
   onRemove?: (id: string) => void;
   context?: { used_tokens: number; context_length: number; reserve?: number };
   thinkValue?: string;
-  onThinkChange?: (value: string | null) => void;
 }) {
   const [value, setValue] = useTextDraft(draftKey, starter);
   const [imageValue, setImageValue] = useState(() =>
@@ -367,10 +372,6 @@ export function Composer({
   const estimatedInput = Math.round(
     (context?.used_tokens ?? 0) + value.length * 0.3,
   );
-  const usedShare = context ? estimatedInput / context.context_length : 0;
-  const contextLabel = context
-    ? `${estimatedInput.toLocaleString()} of ${context.context_length.toLocaleString()} total tokens; ${budget.available.toLocaleString()} input allowance; ${budget.reserve.toLocaleString()} reserved for response; 256 safety margin`
-    : "Context usage unavailable";
   const contextWarning =
     files.some((f) => f.document || f.kind === "audio") &&
     context &&
@@ -477,8 +478,91 @@ export function Composer({
         setValue((draft) => (draft === submitted ? "" : draft));
     }
   };
+  const accept = fileAccept(
+    attachmentExtensions,
+    audioExtensions,
+    transcriptionReady,
+  );
+  const begin = (text: string) => {
+    updateDraft(text);
+    textarea.current?.focus();
+  };
+  const starters: Starter[] = recordingReady
+    ? [
+        {
+          label: "Summarize",
+          icon: STARTER_ICONS.summary,
+          onPick: () => begin("Summarize this recording."),
+        },
+        {
+          label: "Action items",
+          icon: STARTER_ICONS.actions,
+          onPick: () => begin("List action items from this recording."),
+        },
+        {
+          label: "Decisions",
+          icon: STARTER_ICONS.decisions,
+          onPick: () => begin("List the decisions from this recording."),
+        },
+      ]
+    : [
+        ...(onWebChange && !webBlocked
+          ? [
+              {
+                label: "Today's news",
+                icon: STARTER_ICONS.news,
+                onPick: () => {
+                  onWebChange(true);
+                  begin(
+                    "What are today's top news stories? Give me the key points with sources.",
+                  );
+                },
+              },
+            ]
+          : []),
+        ...(onAttach
+          ? [
+              {
+                label: "Meeting notes",
+                icon: STARTER_ICONS.notes,
+                onPick: () => {
+                  begin(MEETING_NOTES);
+                  fileInput.current?.click();
+                },
+              },
+            ]
+          : []),
+        ...(transcriptionReady
+          ? [
+              {
+                label: "Transcribe a recording",
+                icon: STARTER_ICONS.audio,
+                onPick: () => fileInput.current?.click(),
+              },
+            ]
+          : []),
+        ...(libraryControl
+          ? [
+              {
+                label: "Ask my files",
+                icon: STARTER_ICONS.files,
+                onPick: () => {
+                  if (libraryControl.reason) setToolsOpen(true);
+                  else {
+                    libraryControl.onToggle(true);
+                    textarea.current?.focus();
+                  }
+                },
+              },
+            ]
+          : []),
+      ];
+  const beginnings = !pictureMode &&
+    (suggestions || recordingReady) &&
+    (!recordingReady || !value) && <Starters items={starters} />;
   return (
     <>
+      {phone && beginnings}
       <form
         data-slot="composer"
         className="composer"
@@ -514,23 +598,20 @@ export function Composer({
             {error}
           </p>
         )}
-        {imageMode && !editing && (
-          <input
-            type="file"
-            multiple
-            hidden
-            ref={fileInput}
-            accept={fileAccept(
-              attachmentExtensions,
-              audioExtensions,
-              transcriptionReady,
-            )}
-            onChange={(e) => {
-              onAttach?.(Array.from(e.target.files ?? []));
-              e.target.value = "";
-            }}
-          />
-        )}
+        <input
+          type="file"
+          multiple
+          hidden
+          className="composer-file-input"
+          ref={fileInput}
+          aria-label="Attach files"
+          disabled={fileCount >= 8}
+          accept={accept}
+          onChange={(event) => {
+            onAttach?.(Array.from(event.target.files ?? []));
+            event.target.value = "";
+          }}
+        />
         {editing && (
           <Suspense fallback={<p role="status">Preparing photo…</p>}>
             <PhotoReferenceTray
@@ -755,58 +836,14 @@ export function Composer({
         <div className="composer-tool-row-main">
           {!pictureMode && (
             <>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <span
-                    className="composer-attach"
-                    title={
-                      fileCount >= 8
-                        ? "8 files is the limit for one message"
-                        : "Attach files · ⌘U"
-                    }
-                  >
-                    <Button
-                      type="button"
-                      variant="outline"
-                      aria-label="Attach files"
-                      aria-hidden={coarse || undefined}
-                      tabIndex={coarse ? -1 : 0}
-                      disabled={fileCount >= 8}
-                      onClick={() => {
-                        if (!coarse) fileInput.current?.click();
-                      }}
-                    >
-                      <Plus />
-                    </Button>
-                    <input
-                      type="file"
-                      multiple
-                      ref={fileInput}
-                      aria-label="Attach files"
-                      className="composer-file-input"
-                      disabled={fileCount >= 8}
-                      accept={fileAccept(
-                        attachmentExtensions,
-                        audioExtensions,
-                        transcriptionReady,
-                      )}
-                      onChange={(e) => {
-                        onAttach?.(Array.from(e.target.files ?? []));
-                        e.target.value = "";
-                      }}
-                    />
-                  </span>
-                </TooltipTrigger>
-                <TooltipContent>
-                  {fileCount >= 8
-                    ? "8 files is the limit for one message"
-                    : "Attach files · ⌘U"}
-                </TooltipContent>
-              </Tooltip>
-              <ToolsMenu
+              <AddMenu
                 open={toolsOpen}
                 onOpenChange={setToolsOpen}
                 buttonRef={toolsButton}
+                accept={onAttach ? accept : undefined}
+                full={fileCount >= 8}
+                onFiles={onAttach}
+                onChooseFiles={() => fileInput.current?.click()}
                 web={web}
                 onWebChange={onWebChange}
                 webBlocked={webBlocked}
@@ -823,9 +860,6 @@ export function Composer({
                   toggleImage();
                   setCreateFresh(true);
                 }}
-                model={model}
-                thinkValue={thinkValue}
-                onThinkChange={onThinkChange}
                 onRecord={
                   onAttach && transcriptionReady && canRecord()
                     ? () => {
@@ -836,15 +870,13 @@ export function Composer({
                 }
                 recording={meeting}
               />
+              {phone && picker}
               <ToolChips
                 web={web && !webBlocked}
                 webDefault={webDefault}
                 webBlocked={webBlocked}
                 library={libraryControl}
-                thinkValue={thinkValue}
-                levels={model?.reasoning?.options}
                 onWebChange={onWebChange}
-                onThinkChange={onThinkChange}
                 openTools={() => setToolsOpen(true)}
                 focusTools={() => toolsButton.current?.focus()}
               />
@@ -966,66 +998,17 @@ export function Composer({
                 {imageStatus?.width ?? 1024}²
               </span>
             )}
-            {!pictureMode && (
-              <>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <span
-                      tabIndex={0}
-                      role="img"
-                      aria-label={contextLabel}
-                      className="composer-context"
-                      data-level={
-                        usedShare > 1
-                          ? "over"
-                          : usedShare >= 0.8
-                            ? "high"
-                            : usedShare < 0.01
-                              ? "empty"
-                              : undefined
-                      }
-                    >
-                      <svg
-                        viewBox="0 0 20 20"
-                        className="size-[18px]"
-                        aria-hidden
-                      >
-                        <circle
-                          cx="10"
-                          cy="10"
-                          r="8"
-                          fill="none"
-                          stroke="var(--line-strong)"
-                          strokeWidth="2"
-                        />
-                        <circle
-                          cx="10"
-                          cy="10"
-                          r="8"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          data-slot="context-ring"
-                          strokeDasharray={`${Math.min(1, usedShare) * 51} 51`}
-                          transform="rotate(-90 10 10)"
-                        />
-                      </svg>
-                      {/* A number, so a part-filled ring never reads as a spinner. */}
-                      {context && usedShare >= 0.01 && (
-                        <span className="composer-context-pct" aria-hidden>
-                          {Math.round(usedShare * 100)}%
-                        </span>
-                      )}
-                    </span>
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    {context
-                      ? contextLabel
-                      : "Choose a model to see context usage"}
-                  </TooltipContent>
-                </Tooltip>
-              </>
+            {!pictureMode && context && (
+              <ContextMeter
+                used={estimatedInput}
+                total={context.context_length}
+                available={budget.available}
+                reserve={budget.reserve}
+                model={model ? modelLabel(model) : undefined}
+                onNewChat={onNewChat}
+              />
             )}
+            {!pictureMode && !phone && picker}
             {!pictureMode && !editing && !imageMode && !running && (
               <DictateButton
                 value={value}
@@ -1119,72 +1102,7 @@ export function Composer({
           </div>
         </div>
       </form>
-      {!pictureMode &&
-        (suggestions || recordingReady) &&
-        (!recordingReady || !value) && (
-          <div
-            data-slot="suggestion-chips"
-            className="mt-4 flex flex-wrap justify-center gap-2"
-          >
-            {(recordingReady
-              ? ["Summarize", "Action items", "Decisions"]
-              : [
-                  ...(onWebChange && !webBlocked ? ["Today's news"] : []),
-                  ...(onAttach ? ["Meeting notes"] : []),
-                  ...(transcriptionReady ? ["Transcribe a recording"] : []),
-                  ...(libraryControl ? ["Ask my files"] : []),
-                  ...recentPrompts.slice(0, 2),
-                ]
-            ).map((label) => (
-              <Button
-                key={label}
-                variant="outline"
-                className="min-h-11 rounded-full bg-surface text-sm"
-                title={label}
-                onClick={() => {
-                  if (!recordingReady && label === "Today's news") {
-                    onWebChange?.(true);
-                    updateDraft(
-                      "What are today's top news stories? Give me the key points with sources.",
-                    );
-                    textarea.current?.focus();
-                    return;
-                  }
-                  if (!recordingReady && label === "Meeting notes") {
-                    updateDraft(MEETING_NOTES);
-                    textarea.current?.focus();
-                    fileInput.current?.click();
-                    return;
-                  }
-                  if (!recordingReady && label === "Transcribe a recording") {
-                    fileInput.current?.click();
-                    return;
-                  }
-                  if (!recordingReady && label === "Ask my files") {
-                    if (libraryControl?.reason) setToolsOpen(true);
-                    else libraryControl?.onToggle(true);
-                    textarea.current?.focus();
-                    return;
-                  }
-                  updateDraft(
-                    recordingReady
-                      ? ({
-                          Summarize: "Summarize this recording.",
-                          "Action items":
-                            "List action items from this recording.",
-                          Decisions: "List the decisions from this recording.",
-                        }[label] ?? "")
-                      : label,
-                  );
-                  if (label === "Search the web") onWebChange?.(true);
-                  textarea.current?.focus();
-                }}
-              >
-                <span className="max-w-52 truncate">{chipLabel(label)}</span>
-              </Button>
-            ))}
-          </div>
-        )}
+      {!phone && beginnings}
     </>
   );
 }

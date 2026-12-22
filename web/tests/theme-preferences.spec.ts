@@ -58,7 +58,10 @@ for (const width of [390, 1440]) {
           }),
         ).toBeVisible();
         await dialog
-          .getByRole("button", { name: "English only", exact: true })
+          .getByRole("combobox", { name: "New-chat greeting" })
+          .click();
+        await page
+          .getByRole("option", { name: "English only", exact: true })
           .click();
         await expect
           .poll(

@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
+import { openModelCard, openModels } from "./helpers";
 
 test("rejected send preserves both source and new-chat drafts across remounts", async ({
   page,
@@ -123,12 +124,7 @@ test("a loaded Library embedding model can be explicitly ejected without changin
   }
   const dialog = page.getByRole("dialog", { name: "Settings", exact: true });
   await dialog.getByRole("button", { name: "Models", exact: true }).click();
-  const card = dialog.locator("div.rounded-lg").filter({
-    has: page.getByRole("heading", {
-      name: "Synthetic Library embedding",
-      exact: true,
-    }),
-  });
+  const card = await openModelCard(dialog, "Synthetic Library embedding");
   await expect(
     card.getByRole("button", { name: "Eject", exact: true }),
   ).toBeEnabled();
@@ -168,7 +164,7 @@ test("long-thinking guidance starts at a minute and Stop reply uses cancellation
   await expect(page.locator('[data-streaming="true"]')).toHaveCount(0);
 });
 
-test("thinking menu says Model default and exposes only reported options", async ({
+test("a model that only thinks or doesn't gets a switch, and saves plain on and off", async ({
   page,
   request,
 }) => {
@@ -184,23 +180,16 @@ test("thinking menu says Model default and exposes only reported options", async
   await expect(
     page.getByRole("button", { name: "Choose model", exact: true }),
   ).toContainText("fake-reasoning");
-  await page.getByRole("button", { name: "Tools", exact: true }).click();
-  const option = page.getByRole("menuitemradio", {
-    name: "Model default",
-    exact: true,
-  });
-  await expect(option).toHaveText("Default");
-  await expect(option).toHaveAttribute("title", "Model default");
-  await expect(option).toHaveAttribute("aria-checked", "true");
+  await openModels(page);
+  await expect(page.getByRole("slider")).toHaveCount(0);
+  const thinks = page.getByRole("switch", { name: "Thinking", exact: true });
+  await expect(thinks).toBeChecked();
+  await thinks.click();
+  await expect(thinks).not.toBeChecked();
+  await page.keyboard.press("Escape");
   await expect(
-    page.getByRole("menuitemradio", { name: "High", exact: true }),
-  ).toHaveCount(0);
-  await page.getByRole("menuitemradio", { name: "On", exact: true }).click();
-  await expect(
-    page.getByRole("menuitemradio", { name: "On", exact: true }),
-  ).toHaveAttribute("aria-checked", "true");
-  await option.click();
-  await expect(option).toHaveAttribute("aria-checked", "true");
+    page.getByRole("button", { name: "Choose model", exact: true }),
+  ).toContainText("No thinking");
 });
 
 test("thinking elapsed excludes retrieval and its Stop reply cancels the active run once", async ({
@@ -303,7 +292,7 @@ test("thinking elapsed excludes retrieval and its Stop reply cancels the active 
   }
 });
 
-test("switching to a non-thinking model leaves a visible way to clear an unsupported saved level", async ({
+test("a saved level the chat's new model doesn't offer is let go when a message is sent", async ({
   page,
   request,
 }) => {
@@ -330,17 +319,6 @@ test("switching to a non-thinking model leaves a visible way to clear an unsuppo
   const field = page.locator(".composer textarea");
   await field.fill("Synthetic question after model switch");
   await page.getByRole("button", { name: "Send message", exact: true }).click();
-  await expect(page.getByRole("alert")).toContainText("thinking level");
-  await expect(field).toHaveValue("Synthetic question after model switch");
-  await page.getByRole("button", { name: "Tools", exact: true }).click();
-  const reset = page.getByRole("menuitemradio", {
-    name: "Model default",
-    exact: true,
-  });
-  await expect(reset).toBeVisible();
-  await expect(page.getByRole("menuitemradio")).toHaveCount(1);
-  await reset.click();
-  await page.keyboard.press("Escape");
   await expect
     .poll(
       async () =>
@@ -348,7 +326,7 @@ test("switching to a non-thinking model leaves a visible way to clear an unsuppo
           .reasoning,
     )
     .toBeNull();
-  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(
     page.getByText("Fake runtime reply.", { exact: false }),
   ).toBeVisible();

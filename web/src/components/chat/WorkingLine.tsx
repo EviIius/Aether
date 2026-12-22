@@ -131,8 +131,8 @@ export function WorkingLine({
         <div className="mt-3 text-sm text-fg-2" data-testid="long-thinking">
           <p role="status">
             Still thinking after a minute. More thinking does not guarantee a
-            better answer. You can stop this reply and choose a lower level in
-            Tools for your next message.
+            better answer. You can stop this reply and choose a lower level
+            beside the model’s name for your next message.
           </p>
           {onStop && (
             <Button variant="outline" onClick={onStop}>

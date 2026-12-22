@@ -44,8 +44,6 @@ for (const theme of ["light", "dark"] as const) {
       await page
         .getByRole("button", { name: "Choose model", exact: true })
         .click();
-      await expect(page.getByPlaceholder("Search models…")).toBeVisible();
-      await page.getByPlaceholder("Search models…").fill("vision");
       await page.getByRole("gridcell", { name: /fake-vision/ }).click();
       await expect(
         page.getByRole("button", { name: "Choose model", exact: true }),
@@ -58,7 +56,7 @@ for (const theme of ["light", "dark"] as const) {
       ).toBeVisible();
       await noOverflow(page);
       await page.getByLabel("Close chat controls").click();
-      await expect(page.getByLabel("Message fake-chat")).toBeVisible();
+      await expect(page.getByLabel("Message fake-vision")).toBeVisible();
     });
   }
   test(`design accessibility ${theme}`, async ({ page }) => {
@@ -157,6 +155,7 @@ test("screenshots at all review sizes and themes (fake runtime)", async ({
     testInfo.project.name !== "chromium",
     "Capture the review set once; WebKit runs the interaction checks.",
   );
+  test.setTimeout(150_000); // The design page loads 24 times.
   await mkdir(evidence, { recursive: true });
   for (const theme of ["light", "dark"] as const) {
     for (const [width, height] of [
@@ -239,8 +238,10 @@ test("keyboard-only fixture walkthrough", async ({ page }, testInfo) => {
   await expect(page.getByLabel("Message fake-chat")).toBeFocused();
   await tabTo("Choose model");
   await page.keyboard.press("Enter");
-  await expect(page.getByPlaceholder("Search models…")).toBeVisible();
-  await tabTo("Search models");
+  // A short list shows no search box, but typing still finds a model.
+  await expect(
+    page.getByRole("combobox", { name: "Search models" }),
+  ).toBeFocused();
   await page.keyboard.type("reasoning");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");

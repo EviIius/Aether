@@ -1,4 +1,9 @@
-import { controlsSaved, settle } from "./helpers";
+import {
+  controlsSaved,
+  openChatControls,
+  openModelCard,
+  settle,
+} from "./helpers";
 import { test, expect } from "@playwright/test";
 
 for (const width of [390, 1440]) {
@@ -38,10 +43,7 @@ for (const width of [390, 1440]) {
           ).json()
         : null;
       await page.goto(chat ? "/c/" + chat.id : "/");
-      if (width >= 640)
-        await page
-          .getByRole("button", { name: "Chat controls", exact: true })
-          .click();
+      if (width >= 640) await openChatControls(page);
       await page
         .getByRole("button", { name: "Choose model", exact: true })
         .click();
@@ -61,7 +63,7 @@ for (const width of [390, 1440]) {
         path: `../artifacts/phase-2/load-selected-${width}-${existing ? "existing" : "new"}-${browserName}.png`,
       });
       if (width < 640)
-        await page.getByRole("button", { name: "Close", exact: true }).click();
+        await page.getByRole("button", { name: "Close model picker" }).click();
       else await page.keyboard.press("Escape");
       await expect(
         page.getByRole("button", { name: "Choose model", exact: true }),
@@ -75,10 +77,7 @@ for (const width of [390, 1440]) {
           (await (await request.get(`/api/chats/${chat.id}`)).json()).chat
             .model_id,
         ).toBe("fake-vision");
-      if (width < 640)
-        await page
-          .getByRole("button", { name: "Chat controls", exact: true })
-          .click();
+      if (width < 640) await openChatControls(page);
       const controls = page.getByRole("region", {
         name: "Chat controls",
       });
@@ -163,9 +162,7 @@ for (const width of [390, 1440]) {
       exact: true,
     });
     await settings.getByRole("button", { name: "Models", exact: true }).click();
-    const card = settings
-      .getByRole("button", { name: "Rename fake-reasoning", exact: true })
-      .locator("../..");
+    const card = await openModelCard(settings, "fake-reasoning");
     await card.getByRole("button", { name: "Load", exact: true }).click();
     await expect(
       card.getByRole("button", { name: "Eject", exact: true }),

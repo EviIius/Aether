@@ -1,4 +1,4 @@
-import { openAttachmentPicker } from "./helpers";
+import { goAhead, openAttachmentPicker, settle } from "./helpers";
 import { test, expect, type APIRequestContext } from "@playwright/test";
 
 // Invented garden files only (server/tests/fixtures/documents/generate.py).
@@ -84,8 +84,8 @@ test("a blank presentation gets slides added, moved and removed", async ({
   await reader.getByRole("button", { name: "Move slide 2 up" }).click();
   await expect(reader.locator(".slide").first()).toContainText("Plots");
   await expect(reader.locator(".reader-status")).toHaveText("In Files");
-  page.once("dialog", (dialog) => void dialog.accept());
   await reader.getByRole("button", { name: "Delete slide 1" }).click();
+  await goAhead(page, "Delete");
   await expect(reader.locator(".slide")).toHaveCount(1);
   await expect(reader.locator(".slide").first()).toContainText("Garden co-op");
   await expect(
@@ -136,10 +136,13 @@ test("files come in by upload, and from any file the reader opens", async ({
   await expect(reader.locator(".reader-name")).toContainText("two-pages.pdf");
   await expect(reader.locator(".pdfViewer .page")).toHaveCount(2);
   await expect(files.getByRole("listitem")).toHaveCount(2);
-  page.once("dialog", (dialog) => void dialog.accept());
   const row = files.getByRole("listitem").filter({ hasText: "two-pages.pdf" });
   await row.getByRole("button", { name: /More for/ }).click();
   await page.getByRole("menuitem", { name: "Delete" }).click();
+  await expect(
+    page.getByRole("alertdialog", { name: "Delete “two-pages.pdf”?" }),
+  ).toBeVisible();
+  await goAhead(page, "Delete");
   await expect(files.getByRole("listitem")).toHaveCount(1);
   await expect(reader).toHaveCount(0);
 });
@@ -151,6 +154,7 @@ test("on a phone, Files is two across and a file opens full screen", async ({
   await page.goto("/files");
   const cards = page.locator(".files-new-card");
   await expect(cards).toHaveCount(4);
+  await settle(page); // The page is still moving into place.
   const [first, second, third] = await Promise.all(
     [0, 1, 2].map(async (i) => (await cards.nth(i).boundingBox())!),
   );

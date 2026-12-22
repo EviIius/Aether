@@ -105,10 +105,7 @@ test("changing to Always closes the selector and leaves Settings usable", async 
   await settings.getByRole("button", { name: "Close settings" }).click();
   await expect(settings).toHaveCount(0);
   await page.getByRole("button", { name: "Choose model", exact: true }).click();
-  const picker = page.getByRole("dialog", {
-    name: "Choose model",
-    exact: true,
-  });
+  const picker = page.getByRole("dialog", { name: "Model", exact: true });
   await expect(picker).toBeVisible();
   expect(
     await picker.evaluate((el) => getComputedStyle(el).animationName),

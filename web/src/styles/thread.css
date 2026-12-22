@@ -1,0 +1,189 @@
+/* The conversation: what you asked, how the answer came about, and what you can do with
+   it. The answer's own type is in prose.css, movement in motion.css. */
+
+.message-row {
+  padding: 12px 0;
+}
+.message-row-user {
+  position: relative;
+  padding: 30px 0 8px;
+}
+.message-row-user:first-child {
+  padding-top: 0;
+}
+.user-bubble {
+  max-width: min(85%, 560px);
+  padding: 10px 16px;
+  border-radius: 20px;
+  background: var(--user-bubble);
+  font-size: 16px;
+  line-height: 24px;
+}
+.answer-model {
+  margin-bottom: 8px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-3);
+}
+
+/* "Thought for 6 s ›": a line, not a box. Its text opens underneath. */
+.thinking-complete {
+  margin-bottom: 10px;
+}
+.thought-line {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-3);
+}
+.thought-line > svg {
+  width: 15px;
+  height: 15px;
+}
+.thought-line[data-state="open"] > svg {
+  transform: rotate(90deg);
+}
+.thought-line:is(:hover, [data-state="open"]) {
+  color: var(--text);
+}
+.thought-text {
+  max-height: 320px;
+  padding: 2px 16px 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-left: 2px solid var(--line-strong);
+  font-size: 14px;
+  line-height: 22px;
+  white-space: pre-wrap;
+  color: var(--text-2);
+}
+
+/* Under a message: small, quiet, and lined up with the text. */
+[data-slot="message-footer"] {
+  margin-top: 6px;
+}
+[data-slot="message-footer"][data-role="user"] {
+  justify-content: flex-end;
+}
+.message-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  margin-left: -7px;
+}
+[data-role="user"] .message-tools {
+  margin-right: -4px;
+}
+.message-tools .icon-button {
+  width: 32px;
+  height: 32px;
+  min-height: 0;
+  border-radius: 8px;
+  color: var(--text-3);
+}
+.message-tools .icon-button svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 1.75;
+}
+.message-tools .icon-button:is(:hover, [data-state="open"]) {
+  color: var(--text);
+  background: var(--hover-fill);
+}
+.message-branch {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+}
+@media (pointer: coarse) {
+  .message-tools {
+    gap: 0;
+    margin-left: -11px;
+  }
+  .message-tools .icon-button {
+    width: 40px;
+    height: 40px;
+  }
+  .message-tools .icon-button svg {
+    width: 19px;
+    height: 19px;
+  }
+  .thought-line {
+    min-height: 40px;
+  }
+}
+/* Actions under a prompt float on precise pointers, so the answer stays close to it. */
+@media (hover: hover) and (pointer: fine) {
+  .message-row-user [data-slot="message-footer"] {
+    position: absolute;
+    right: 0;
+    bottom: 4px;
+    z-index: 1;
+    margin: 0;
+    transform: translateY(100%);
+  }
+}
+
+/* The answer's menu and its facts. */
+.answer-menu {
+  min-width: 220px;
+}
+.answer-facts > div {
+  display: flex;
+  gap: 24px;
+  align-items: baseline;
+  justify-content: space-between;
+  min-height: 0;
+  padding: 7px 10px;
+  font-size: 13px;
+  line-height: 18px;
+}
+.answer-facts dt {
+  flex: none;
+  color: var(--text-3);
+}
+.answer-facts dd {
+  min-width: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.drawer-sheet .answer-facts > div {
+  padding: 13px 16px;
+  font-size: 15px;
+  line-height: 20px;
+}
+
+/* Back to the newest message: in the middle, just above the box. */
+button.to-bottom.to-bottom {
+  position: absolute;
+  top: -46px;
+  left: calc(50% - 18px);
+  width: 36px;
+  height: 36px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--text);
+  background: var(--surface);
+  box-shadow:
+    0 0 0 1px var(--line-strong),
+    0 4px 14px rgb(0 0 0 / 0.16);
+}
+button.to-bottom.to-bottom svg {
+  width: 17px;
+  height: 17px;
+}
+@media (pointer: coarse) {
+  button.to-bottom.to-bottom::before {
+    content: "";
+    position: absolute;
+    inset: -4px;
+  }
+}

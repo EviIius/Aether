@@ -15,6 +15,9 @@ from tests.test_chat import chat_app as chat_app
 FIXTURES = Path(__file__).parent / "fixtures/images"
 
 
+@pytest.mark.skipif(
+    not Path("/usr/bin/sips").exists(), reason="macOS itself converts HEIC pictures"
+)
 @pytest.mark.parametrize(
     ("filename", "mime"),
     [

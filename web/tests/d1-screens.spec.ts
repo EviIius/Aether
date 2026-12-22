@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { fileURLToPath } from "node:url";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { settle } from "./helpers";
+import { openChatControls, openTools, settle } from "./helpers";
 
 /**
  * Checkpoint D1 evidence: every screen, with invented content, at phone and desktop
@@ -230,13 +230,7 @@ const shots: Shot[] = [
     name: "tools-menu",
     run: async (page) => {
       await page.goto(chats.files);
-      await page
-        .locator(".composer")
-        .getByRole("button", { name: "Tools", exact: true })
-        .click();
-      await expect(
-        page.getByRole("menu", { name: "Tools", exact: true }),
-      ).toBeVisible();
+      await openTools(page);
     },
   },
   {
@@ -251,7 +245,7 @@ const shots: Shot[] = [
     name: "chat-controls",
     run: async (page) => {
       await page.goto(chats.files);
-      await page.getByRole("button", { name: "Chat controls" }).first().click();
+      await openChatControls(page);
     },
   },
   {

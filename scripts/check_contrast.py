@@ -10,6 +10,7 @@ from pathlib import Path
 STYLES = Path(__file__).resolve().parents[1] / "web/src/styles"
 CSS = STYLES / "globals.css"
 PALETTES = STYLES / "palettes.css"
+COMPOSER = STYLES / "composer.css"
 
 
 def luminance(hex_color: str) -> float:
@@ -64,8 +65,21 @@ def palette_blocks(css: str) -> dict[str, dict[str, dict[str, str]]]:
     return found
 
 
+def top_level_words(css: str) -> dict[tuple[str, str], str]:
+    """The thinking slider's top colour as text (`--ultra-text`), by palette and mode; "" is
+    what a palette without its own gets."""
+    found: dict[tuple[str, str], str] = {}
+    for palette, dark, block in re.findall(r'^\[data-palette="([\w-]+)"\](\[data-theme="dark"\])?\s*\{([^}]+)\}', css, re.M):
+        if "ultra-text" in tokens(block):
+            found[palette, "dark" if dark else "light"] = tokens(block)["ultra-text"]
+    shared = [tokens(block)["ultra-text"] for block in re.findall(r"^\[data-palette\](?:\[data-theme=\"dark\"\])?\s*\{([^}]+)\}", css, re.M)]
+    found["", "light"], found["", "dark"] = shared
+    return found
+
+
 def main() -> None:
     css = CSS.read_text()
+    words = top_level_words(COMPOSER.read_text())
     blocks = re.findall(r'(?:^:root|^\[data-theme="dark"\])\s*\{([^}]+)\}', css, re.M)
     themes = [tokens(block) for block in blocks[:2]]
     failures: list[str] = []
@@ -89,6 +103,11 @@ def main() -> None:
             theme.update(modes["light"])
             theme.update(modes.get("dark", {}) if mode == "dark" else {})
             count += check(f"{palette}/{mode}", theme, failures)
+            word = words.get((palette, mode), words["", mode])
+            for background in ("surface", "surface-2"):
+                count += 1
+                if (actual := ratio(word, theme[background])) < 4.5:
+                    failures.append(f"{palette}/{mode}: ultra-text/{background} = {actual:.3f}, requires 4.5")
     if failures:
         raise SystemExit("\n".join(failures))
     print(f"Contrast: {count} token pairs passed ({len(palettes)} palettes).")

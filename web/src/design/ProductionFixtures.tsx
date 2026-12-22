@@ -52,6 +52,19 @@ export const fixtureModels: Model[] = [
     context_limit: 16384,
   },
 ];
+/** Enough models for the picker's search and filters. */
+export const manyModels: Model[] = [
+  ...fixtureModels,
+  ...["amber", "birch", "cedar", "delta", "ember", "fjord", "grove"].map(
+    (name, i): Model => ({
+      ...fixtureModels[0],
+      model_id: `fake-${name}`,
+      display_name: `fake-${name}`,
+      loaded: false,
+      context_length: 8192 * (1 + (i % 3)),
+    }),
+  ),
+];
 export type PreviewState =
   | "queued"
   | "loading-model"

@@ -1,13 +1,11 @@
-import { useState, useEffect, useRef, type ComponentProps } from "react";
 import {
-  Brain,
-  Check,
-  ChevronDown,
-  Eye,
-  LoaderCircle,
-  Wrench,
-  X,
-} from "lucide-react";
+  useCallback,
+  useState,
+  useEffect,
+  useRef,
+  type ComponentProps,
+} from "react";
+import { Check, ChevronDown, LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Command,
@@ -25,10 +23,12 @@ import {
   DrawerContent,
   DrawerTitle,
   DrawerDescription,
-  DrawerHeader,
-  DrawerClose,
 } from "@/components/ui/drawer";
+import { ThinkingSlider } from "@/components/chat/ThinkingSlider";
+import { SheetHead } from "./SheetHead";
 import { modelLabel } from "@/lib/chat-presentation";
+import { thinkingGlow, thinkingStops, thinkingTag } from "@/lib/thinking";
+import { focusBack } from "@/lib/focus-back";
 import { modelRows } from "@/lib/model-groups";
 import { useUI } from "@/stores/ui";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
@@ -43,10 +43,15 @@ function GridSearch(props: ComponentProps<"input">) {
 }
 // cmdk fixes listbox/option roles after spreading props. Its asChild slot lets
 // this richer picker use a grid: action buttons are cells, never option descendants.
-function ModelGrid({ children, ...props }: ComponentProps<typeof CommandList>) {
+function ModelGrid({
+  children,
+  tabIndex,
+  ...props
+}: ComponentProps<typeof CommandList>) {
   return (
     <CommandList {...props} asChild>
-      <GridElement>{children}</GridElement>
+      {/* On the element itself: cmdk sets its own over whatever it's given. */}
+      <GridElement tabIndex={tabIndex}>{children}</GridElement>
     </CommandList>
   );
 }
@@ -62,6 +67,31 @@ function ModelChoice({
 }
 export type PickerState =
   "ready" | "loading" | "offline" | "empty" | "loading-model";
+/** With this many models or fewer, the picker is one plain list: no search box (typing
+ * still finds a model on a computer), no filters, no folded variants. */
+const FEW = 8;
+/** What a model is like, in a few plain words under its name. */
+function modelNote(model: import("@/lib/api").Model) {
+  return [
+    model.loaded == null
+      ? "Status unknown"
+      : model.loaded
+        ? "Loaded"
+        : "Not loaded",
+    model.context_length
+      ? `${(model.context_length / 1024).toFixed(0)}K context`
+      : null,
+    model.reasoning ? "thinks" : null,
+    model.vision ? "sees pictures" : null,
+    model.tools ? "uses tools" : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+const choiceValue = (model: import("@/lib/api").Model) =>
+  `${model.display_name} ${model.model_id} ${model.connection_id}`.trim();
+/** The model and how hard it thinks, in one pill in the message box ("Qwen4 35B High").
+ * It opens both choices: a sheet on a phone, a popover on a computer. */
 export function ModelPicker({
   state = "ready",
   models,
@@ -70,8 +100,12 @@ export function ModelPicker({
   connections,
   onModelAction,
   loadingModel,
+  thinkValue,
+  onThinkChange,
 }: {
   loadingModel?: string | null;
+  thinkValue?: string | null;
+  onThinkChange?: (value: string | null) => void;
   state?: PickerState;
   models?: import("@/lib/api").Model[];
   current?: import("@/lib/api").Model;
@@ -79,12 +113,22 @@ export function ModelPicker({
   onChoose?: (model: import("@/lib/api").Model) => void;
   onModelAction?: (model: import("@/lib/api").Model) => Promise<void>;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpenState] = useState(false);
   const [filter, setFilter] = useState("All");
   const [search, setSearch] = useState("");
   const [expanded, setExpanded] = useState<string[]>([]);
+  const setOpen = useCallback((next: boolean) => {
+    // The last search or filter would hide models the next time.
+    if (next) {
+      setSearch("");
+      setFilter("All");
+      setExpanded([]);
+    }
+    setOpenState(next);
+  }, []);
   const [more, setMore] = useState(false);
   const list = useRef<HTMLDivElement>(null);
+  const pill = useRef<HTMLButtonElement>(null);
   const measure = () => {
     const node = list.current;
     setMore(
@@ -122,7 +166,7 @@ export function ModelPicker({
     const show = () => setOpen(true);
     window.addEventListener("workbench:choose-model", show);
     return () => window.removeEventListener("workbench:choose-model", show);
-  }, []);
+  }, [setOpen]);
   const [busy, setBusy] = useState<string | null>(null),
     [elapsed, setElapsed] = useState(0);
   const started = useRef(0);
@@ -159,84 +203,89 @@ export function ModelPicker({
     const timer = setTimeout(() => setLoadedPulse(null), 200);
     return () => clearTimeout(timer);
   }, [loadedPulse]);
+  const loading =
+    loadingModel === (current?.connection_id ?? "") + (current?.model_id ?? "");
+  const tag = onThinkChange
+    ? thinkingTag(current?.reasoning ?? null, thinkValue)
+    : undefined;
+  const thinks =
+    !!onThinkChange && thinkingStops(current?.reasoning ?? null).length > 1;
+  const many = (models?.length ?? 0) > FEW;
   const trigger = (
     <Button
+      ref={pill}
+      type="button"
       variant="ghost"
-      className="h-11 min-w-0 max-w-full gap-2 px-2"
+      className="model-pill"
       aria-label="Choose model"
+      data-loading={loading || undefined}
+      data-glow={
+        tag ? thinkingGlow(current?.reasoning ?? null, thinkValue) : undefined
+      }
       title={
         current?.loaded === false ? "Not loaded · loads on send" : undefined
       }
-      onClick={() => setOpen(true)}
+      onClick={phone ? () => setOpen(true) : undefined}
     >
       <span
         data-slot="model-status"
+        data-loaded={current?.loaded ?? undefined}
         data-loaded-fresh={
           loadedPulse ===
             (current?.connection_id ?? "") + (current?.model_id ?? "") ||
           undefined
         }
-        className="text-success"
         aria-hidden
       >
-        {loadingModel ===
-        (current?.connection_id ?? "") + (current?.model_id ?? "") ? (
-          <LoaderCircle data-activity="spin" className="size-4" />
-        ) : current?.loaded == null ? (
-          ""
-        ) : current.loaded ? (
-          "●"
-        ) : (
-          "○"
-        )}
+        {loading ? <LoaderCircle data-activity="spin" /> : <i />}
       </span>
-      <span className="truncate font-medium">
+      <span className="model-pill-name">
         {current
           ? modelLabel(current)
           : state === "loading"
             ? "Loading models…"
             : "Choose model"}
       </span>
-      {loadingModel && (
-        <span role="status" className="text-xs text-fg-2">
+      {loadingModel ? (
+        <span role="status" className="model-pill-tag">
           Loading… {elapsed}s
         </span>
+      ) : (
+        tag && (
+          <span key={tag} className="model-pill-tag">
+            {tag}
+          </span>
+        )
       )}
-      <span className="hidden text-xs text-fg-3 sm:block">
-        {connections?.find(
-          (connection) => connection.id === current?.connection_id,
-        )?.name ?? ""}
-      </span>
-      <ChevronDown className="size-3 shrink-0" />
     </Button>
   );
   const content = (
     <Command
       shouldFilter={false}
-      className={`min-h-0 flex-1 ${phone ? "model-picker-command overflow-y-auto scroll-pt-14" : ""}`}
+      // The arrow keys start from the model in use, and Enter on its own keeps it.
+      defaultValue={current && choiceValue(current)}
+      className={`min-h-0 flex-1 bg-transparent ${phone ? "model-picker-command" : ""}`}
     >
-      <CommandInput
-        asChild
-        value={search}
-        onValueChange={setSearch}
-        placeholder="Search models…"
-        aria-label="Search models"
-        className={phone ? "pr-14" : undefined}
-      >
-        <GridSearch />
-      </CommandInput>
-      {models && state !== "loading" && (
-        <div
-          role="group"
-          aria-label="Filter models"
-          className="flex shrink-0 flex-wrap gap-1 border-b border-line px-2 py-1"
-        >
+      {(many || !phone) && (
+        <div className={many || search ? undefined : "sr-only"}>
+          <CommandInput
+            asChild
+            value={search}
+            onValueChange={setSearch}
+            placeholder="Search models…"
+            aria-label="Search models"
+          >
+            <GridSearch />
+          </CommandInput>
+        </div>
+      )}
+      {many && models && state !== "loading" && (
+        <div role="group" aria-label="Filter models" className="model-filters">
           {["All", "Loaded", "Vision", "Reasoning", "Tools"].map((label) => (
             <Button
               key={label}
               variant={filter === label ? "secondary" : "ghost"}
               size="sm"
-              className="min-h-11 px-2"
               aria-pressed={filter === label}
               onClick={() => setFilter(label)}
             >
@@ -245,10 +294,14 @@ export function ModelPicker({
           ))}
         </div>
       )}
-      <div
-        className={`relative flex min-h-0 flex-col ${phone ? "shrink-0" : "flex-1"}`}
-      >
-        <ModelGrid ref={list} onScroll={measure} className="min-h-0 flex-1">
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <ModelGrid
+          ref={list}
+          onScroll={measure}
+          className="min-h-0 flex-1"
+          // On a phone the list itself can take the arrow keys.
+          tabIndex={phone ? 0 : -1}
+        >
           {models && state !== "loading" && !available?.length && (
             <div role="row">
               <p role="gridcell" className="p-4 text-sm text-fg-2">
@@ -264,44 +317,39 @@ export function ModelPicker({
                 <div
                   key={id}
                   role="rowgroup"
-                  className="p-1"
+                  className="model-group"
                   aria-label={
                     connections?.find((connection) => connection.id === id)
                       ?.name ?? "Ollama"
                   }
                 >
-                  <div role="row">
-                    <div
-                      role="columnheader"
-                      className="px-2 py-1.5 text-xs font-medium text-fg-2"
-                    >
-                      {connections?.find((connection) => connection.id === id)
-                        ?.name ?? "Ollama"}
+                  {/* One connection needs no heading. */}
+                  {new Set(models.map((model) => model.connection_id)).size >
+                    1 && (
+                    <div role="row">
+                      <div role="columnheader" className="micro-label">
+                        {connections?.find((connection) => connection.id === id)
+                          ?.name ?? "Ollama"}
+                      </div>
                     </div>
-                  </div>
+                  )}
                   {modelRows(
                     (available ?? []).filter(
                       (model) => model.connection_id === id,
                     ),
                     current,
                     expanded,
-                    !!search,
+                    !!search || !many,
                   ).map(
                     ({ model, key: familyKey, count: variants, primary }) => (
                       <div
                         key={model.connection_id + model.model_id}
                         role="row"
-                        className="flex min-w-0 items-center gap-1"
+                        className="model-row"
                       >
                         <ModelChoice
                           data-slot="model-choice"
-                          value={
-                            model.display_name +
-                            " " +
-                            model.model_id +
-                            " " +
-                            model.connection_id
-                          }
+                          value={choiceValue(model)}
                           data-active-model={
                             current?.model_id === model.model_id &&
                             current?.connection_id === model.connection_id
@@ -311,75 +359,27 @@ export function ModelPicker({
                             onChoose?.(model);
                             setOpen(false);
                           }}
-                          className="group min-h-16 min-w-0 flex-1 gap-2"
+                          className="model-choice"
                         >
                           <span
                             aria-hidden
-                            className={
-                              model.loaded ? "text-success" : "text-fg-2"
-                            }
-                          >
-                            {model.loaded == null
-                              ? ""
-                              : model.loaded
-                                ? "●"
-                                : "○"}
+                            className="model-led"
+                            data-loaded={model.loaded || undefined}
+                          />
+                          <span className="min-w-0 flex-1">
+                            <b>{modelLabel(model)}</b>
+                            {search &&
+                              model.display_name !== model.model_id && (
+                                <small className="wrap-anywhere">
+                                  {model.model_id}
+                                </small>
+                              )}
+                            <small>{modelNote(model)}</small>
                           </span>
-                          <div className="min-w-0 flex-1">
-                            <span className="flex flex-wrap items-center gap-2 break-words">
-                              {modelLabel(model)}
-                              {model.reasoning && (
-                                <span className="inline-flex items-center gap-1 text-xs text-fg-2">
-                                  <Brain
-                                    aria-hidden
-                                    className="size-3 shrink-0"
-                                  />
-                                  Thinks
-                                </span>
-                              )}
-                              {model.vision && (
-                                <span className="inline-flex items-center gap-1 text-xs text-fg-2">
-                                  <Eye
-                                    aria-hidden
-                                    className="size-3 shrink-0"
-                                  />
-                                  Sees
-                                </span>
-                              )}
-                              {model.tools && (
-                                <span className="inline-flex items-center gap-1 text-xs text-fg-2">
-                                  <Wrench
-                                    aria-hidden
-                                    className="size-3 shrink-0"
-                                  />
-                                  Tools
-                                </span>
-                              )}
-                            </span>
-                            {model.display_name !== model.model_id && (
-                              <p className="meta break-all">{model.model_id}</p>
-                            )}
-                            <p className="meta">
-                              {[
-                                model.params,
-                                model.quant,
-                                model.context_length
-                                  ? `${(model.context_length / 1024).toFixed(0)}K context`
-                                  : null,
-                                model.loaded == null
-                                  ? "Status unknown"
-                                  : model.loaded
-                                    ? "Loaded"
-                                    : "Not loaded",
-                              ]
-                                .filter(Boolean)
-                                .join(" · ")}
-                            </p>
-                          </div>
                           {current?.model_id === model.model_id &&
                             current?.connection_id === model.connection_id && (
                               <Check
-                                className="model-selected-mark size-4 shrink-0 text-brand"
+                                className="model-selected-mark"
                                 role="img"
                                 aria-label="Selected for chat"
                               />
@@ -388,13 +388,12 @@ export function ModelPicker({
                         <div
                           role="gridcell"
                           aria-label="Model actions"
-                          className="flex shrink-0 flex-col items-center gap-1"
+                          className="model-actions"
                         >
-                          {primary && variants > 1 && (
+                          {many && primary && variants > 1 && (
                             <Button
                               variant="ghost"
                               size="sm"
-                              className="min-h-11 shrink-0"
                               aria-label={`Variants for ${model.family}`}
                               aria-expanded={expanded.includes(familyKey)}
                               onKeyDown={(event) => {
@@ -420,7 +419,6 @@ export function ModelPicker({
                               variant="ghost"
                               size="sm"
                               data-slot="model-action"
-                              className="min-h-11 shrink-0 px-2"
                               disabled={busy !== null || !!loadingModel}
                               aria-label={`${model.loaded ? "Eject" : "Load"} ${modelLabel(model)}`}
                               onKeyDown={(event) => {
@@ -509,15 +507,14 @@ export function ModelPicker({
         {more && (
           <div
             data-slot="model-list-fade"
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-gradient-to-t from-surface to-transparent"
+            className="model-list-fade"
             aria-hidden
           />
         )}
       </div>
-      <div className="shrink-0 border-t border-line p-2">
+      <div className="model-manage">
         <Button
           variant="ghost"
-          className="min-h-11 w-full justify-start"
           onClick={() => {
             setOpen(false);
             useUI.getState().set({ settings: true, settingsPane: "Models" });
@@ -528,32 +525,35 @@ export function ModelPicker({
       </div>
     </Command>
   );
+  const thinking = thinks && (
+    <div className="inset-group model-thinking">
+      <ThinkingSlider
+        reasoning={current!.reasoning}
+        value={thinkValue}
+        onChange={onThinkChange!}
+      />
+    </div>
+  );
   if (phone)
     return (
       <>
-        <div className="min-w-0">{trigger}</div>
+        {trigger}
         <Drawer open={open} onOpenChange={setOpen}>
-          <DrawerContent>
-            <DrawerHeader className="model-picker-heading">
-              <DrawerTitle>Choose model</DrawerTitle>
-              <DrawerDescription>Local models on your Mac</DrawerDescription>
-            </DrawerHeader>
+          <DrawerContent
+            className="drawer-sheet model-sheet"
+            onCloseAutoFocus={focusBack(pill)}
+          >
+            <SheetHead
+              onClose={() => setOpen(false)}
+              closeLabel="Close model picker"
+            >
+              <DrawerTitle>Model</DrawerTitle>
+              <DrawerDescription className="sr-only">
+                Models on your Mac, and how hard this chat thinks
+              </DrawerDescription>
+            </SheetHead>
             {content}
-            <DrawerClose asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Close model picker"
-                className="model-picker-close-compact icon-button absolute right-3 top-6 z-20"
-              >
-                <X />
-              </Button>
-            </DrawerClose>
-            <DrawerClose asChild>
-              <Button variant="ghost" className="model-picker-close-footer m-3">
-                Close
-              </Button>
-            </DrawerClose>
+            {thinking}
           </DrawerContent>
         </Drawer>
       </>
@@ -563,10 +563,12 @@ export function ModelPicker({
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
       <PopoverContent
         aria-label="Choose model"
-        align="start"
-        className="flex max-h-[calc(var(--radix-popover-content-available-height)-var(--spacing))] w-[min(420px,calc(100vw-32px))] flex-col overflow-hidden p-0"
+        align="end"
+        sideOffset={10}
+        className="model-popover flex max-h-[calc(var(--radix-popover-content-available-height)-var(--spacing))] w-[min(420px,calc(100vw-32px))] flex-col overflow-hidden p-0"
       >
         {content}
+        {thinking}
       </PopoverContent>
     </Popover>
   );

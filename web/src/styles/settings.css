@@ -1,0 +1,728 @@
+/* Settings and Chat controls: cards of rows, one layout for every page, and the window
+   they sit in. Movement is in motion.css. */
+
+/* ---------- Rows ---------- */
+
+.inset-group {
+  /* clip alone lets the last row's margin fall outside the group. */
+  display: flow-root;
+  overflow: clip;
+  border-radius: 14px;
+  background: var(--group-bg);
+  box-shadow: 0 0 0 1px var(--line);
+}
+[data-theme="dark"] .inset-group {
+  box-shadow: none;
+}
+.inset-group > * + * {
+  border-top: 1px solid var(--line);
+}
+.inset-group > :is(.ctl-prompt, .ctl-segments) {
+  border-top: 0;
+}
+.inset-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 12px 8px 16px;
+  text-align: left;
+}
+.inset-row-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.inset-row-title {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 450;
+  color: var(--text);
+}
+.inset-row-hint {
+  font-size: 12.5px;
+  line-height: 17px;
+  color: var(--text-3);
+}
+/* Off, but still readable: the control itself is what looks off. */
+.inset-row[data-disabled] .inset-row-title {
+  color: var(--text-2);
+}
+/* A row that is a <dl> group: title and hint stacked, an optional value at the end. */
+.inset-row-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 12px;
+  row-gap: 1px;
+  align-content: center;
+}
+.inset-row-grid > dt {
+  grid-area: 1 / 1;
+}
+.inset-row-grid > .inset-row-hint {
+  grid-area: 2 / 1;
+}
+.inset-row-grid > .inset-row-end {
+  grid-area: 1 / 2 / 3 / 3;
+  align-self: center;
+}
+
+/* ---------- Groups ---------- */
+
+.set-group > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 26px;
+  padding: 0 4px 6px 16px;
+}
+.set-intro {
+  padding: 0 4px;
+  font-size: 14px;
+  line-height: 21px;
+  color: var(--text-2);
+}
+.set-note,
+.set-empty {
+  padding: 8px 16px 0;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--text-3);
+}
+.set-note > b {
+  font-weight: 500;
+  color: var(--text-2);
+}
+.set-end {
+  flex: none;
+  font-size: 13px;
+  color: var(--text-3);
+}
+.set-chevron {
+  flex: none;
+  width: 18px !important;
+  height: 18px !important;
+  color: var(--text-3) !important;
+}
+.set-list {
+  display: grid;
+  gap: 6px;
+  padding: 0 16px 0 32px;
+  list-style: disc;
+  font-size: 13.5px;
+  line-height: 20px;
+  color: var(--text-2);
+}
+.set-form {
+  display: grid;
+  gap: 8px;
+  padding: 12px 4px 0;
+}
+.set-form > label:first-child {
+  padding-left: 12px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.set-more > summary {
+  padding: 8px 16px;
+  font-size: 13px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.set-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+.set-state::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--line-input);
+}
+.set-state[data-on="true"]::before {
+  background: var(--success);
+}
+
+/* A choice shows its value at the end of the row; the whole row opens the list. */
+[data-slot="select-trigger"].set-value {
+  flex: 0 1 auto;
+  gap: 4px;
+  width: auto;
+  min-width: 0;
+  max-width: 60%;
+  height: 36px;
+  min-height: 0;
+  padding: 0 2px 0 8px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--text-2);
+}
+[data-slot="select-trigger"].set-value::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+[data-slot="select-trigger"].set-value:focus-visible {
+  outline: 0;
+}
+.inset-row:has(> .set-value:focus-visible) {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+
+/* Something to type sits at the end of the row, in the row's own colours. */
+.set-field [data-slot="input"] {
+  flex: 0 1 58%;
+  width: auto;
+  min-width: 0;
+  height: 36px;
+  min-height: 0;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  box-shadow: none;
+  text-align: right;
+  color: var(--text-2);
+}
+.set-field [data-slot="input"]:is(:hover, :focus) {
+  color: var(--text);
+  background: var(--hover-fill);
+}
+.set-field [data-slot="input"]::-webkit-inner-spin-button {
+  display: none;
+}
+[data-slot="textarea"].set-text {
+  display: block;
+  min-height: 104px;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  font-size: 14px;
+  line-height: 21px;
+}
+
+/* Anything you type in outside a card looks like a card. */
+.settings-pane
+  :is(
+    [data-slot="input"],
+    [data-slot="textarea"],
+    .library-drop > [data-slot="select-trigger"]
+  ):not(.set-text, .set-field *) {
+  border: 0;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  box-shadow: none;
+}
+/* Buttons in a row stay small; a finger still gets 44 points. */
+.inset-row > [data-slot="button"] {
+  position: relative;
+  flex: none;
+  height: 32px;
+  min-height: 0;
+  padding: 0 12px;
+  border-radius: 9px;
+  font-size: 13px;
+}
+.inset-row > [data-slot="button"]::before {
+  content: "";
+  position: absolute;
+  inset: -6px 0;
+}
+
+/* Two to four choices side by side. The mark that slides is drawn with data-segments. */
+.segmented {
+  display: inline-flex;
+  flex: none;
+  gap: 2px !important;
+  max-width: 100%;
+  padding: 2px;
+  overflow-x: auto;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  scrollbar-width: none;
+}
+.segmented > [data-slot="segmented-choice"] {
+  flex: 1 0 auto;
+  height: 30px;
+  min-height: 0;
+  padding: 0 13px;
+  border: 0 !important;
+  border-radius: 8px;
+  background: transparent !important;
+  box-shadow: none !important;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+.segmented > [data-slot="segmented-choice"][aria-pressed="true"] {
+  color: var(--text);
+}
+
+/* ---------- Models ---------- */
+
+.model-card > .inset-row > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--text-3);
+}
+.model-card > .inset-row[data-state="open"] > svg {
+  transform: rotate(180deg);
+}
+.model-card-body {
+  display: grid;
+  gap: 12px;
+}
+.model-card-body > :is(p, .model-card-actions) {
+  padding: 0 16px 0 36px;
+}
+/* The model's own defaults, as more rows of the same card. */
+.model-card-body .ctl {
+  padding: 0;
+}
+.model-card-body .ctl-head {
+  display: none;
+}
+.model-card-body .ctl-section {
+  margin: 0;
+}
+.model-card-body .micro-label {
+  margin: 0;
+  padding: 14px 16px 4px;
+}
+.model-card-body .ctl .inset-group {
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.model-card-body .ctl-foot {
+  position: static;
+  margin: 8px 0 0;
+  padding: 4px 8px 4px 16px;
+  background: none;
+  box-shadow: none;
+}
+.model-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* ---------- Web search services ---------- */
+
+.search-service .set-field {
+  min-height: 44px;
+  padding-top: 0;
+}
+.search-service-more {
+  padding: 0 16px 14px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--text-3);
+}
+.search-service-more a {
+  color: var(--brand);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.search-service-key {
+  display: grid;
+  gap: 10px;
+}
+.search-service-key > label {
+  display: grid;
+  gap: 6px;
+  color: var(--text-2);
+}
+.search-service-key [data-slot="button"] {
+  justify-self: start;
+  color: var(--text);
+}
+
+/* ---------- Library ---------- */
+
+.library-drop {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  padding: 16px;
+  border: 1.5px dashed var(--line-strong);
+  border-radius: 14px;
+  font-size: 13.5px;
+  line-height: 20px;
+  color: var(--text-2);
+}
+.library-file {
+  display: grid;
+  gap: 4px;
+  padding: 12px 8px 12px 16px;
+  border-radius: 14px;
+  background: var(--group-bg);
+}
+
+/* ---------- Palettes ---------- */
+
+.palette-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+.palette-option {
+  display: flex;
+  flex-direction: column;
+  /* iPhone Safari lays a button's children out at their own width unless told to stretch. */
+  align-items: stretch;
+  gap: 7px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 18px;
+  text-align: center;
+  color: var(--text-2);
+}
+.palette-option[aria-pressed="true"] {
+  color: var(--text);
+}
+.palette-sample {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  width: 100%;
+  height: 72px;
+  padding: 9px;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+.palette-option[aria-pressed="true"] .palette-sample {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.palette-sample > span {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+}
+.palette-sample > .palette-sample-bubble {
+  justify-self: end;
+  width: 46%;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--user-bubble);
+}
+.palette-sample > .palette-sample-text {
+  width: 72%;
+  background: var(--text);
+}
+.palette-sample > .palette-sample-text + .palette-sample-text {
+  width: 48%;
+  background: var(--text-3);
+}
+.palette-sample > .palette-sample-link {
+  width: 34%;
+  background: var(--brand);
+}
+.palette-sample > .palette-sample-send {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--brand-fill);
+}
+
+/* ---------- The window ---------- */
+
+.settings-pane {
+  min-width: 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.settings-pane > * + * {
+  margin-top: 24px;
+}
+.settings-pane > .set-note {
+  margin-top: 0;
+}
+.settings-pane h3 {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+.settings-pane section > h3 {
+  padding-left: 16px;
+}
+.settings-pane legend {
+  padding: 0 0 8px 16px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+@media (min-width: 640px) {
+  [data-slot="dialog-content"].settings-dialog {
+    display: grid;
+    grid-template: auto minmax(0, 1fr) / 224px minmax(0, 1fr);
+    gap: 0;
+    width: calc(100vw - 48px);
+    max-width: 960px;
+    height: min(740px, 88dvh);
+    padding: 0;
+    overflow: hidden;
+    border-radius: 20px;
+    background: linear-gradient(
+      to right,
+      var(--bg-sidebar) 224px,
+      var(--bg) 224px
+    );
+  }
+  .settings-head,
+  .settings-body {
+    display: contents;
+  }
+  .settings-head > span {
+    display: none;
+  }
+  .settings-head > [data-slot="dialog-title"] {
+    grid-area: 1 / 1;
+    padding: 20px 20px 10px 22px;
+    font-size: 16px;
+    line-height: 24px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  .settings-head > .drawer-close {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 1;
+  }
+  .settings-nav {
+    --row-h: 34px;
+    --row-pad: 12px;
+    grid-area: 2 / 1;
+    min-height: 0;
+    padding: 0 10px 16px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  .settings-nav[hidden] {
+    display: none;
+  }
+  .settings-nav .side-row {
+    gap: 11px;
+    font-size: 13.5px;
+  }
+  .settings-nav .side-row > svg {
+    width: 17px;
+    height: 17px;
+  }
+  .settings-nav .side-row[data-starts] {
+    margin-top: 14px;
+  }
+  .settings-pane {
+    grid-area: 1 / 2 / 3 / 3;
+    padding: 22px 32px 40px;
+    scrollbar-width: thin;
+  }
+  /* The title stays while its page scrolls under it, level with Close. */
+  .settings-pane > h2 {
+    position: sticky;
+    top: -22px;
+    z-index: 2;
+    margin-block: -22px 0;
+    padding: 22px 48px 10px 4px;
+    background: linear-gradient(var(--bg) 82%, transparent);
+    font-size: 20px;
+    line-height: 28px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+  }
+  .settings-pane > h2 + * {
+    margin-top: 12px;
+  }
+  .settings-pane > * {
+    max-width: 660px;
+    margin-inline: auto;
+  }
+}
+@media (min-width: 640px) and (pointer: coarse) {
+  .settings-nav {
+    --row-h: 44px;
+  }
+}
+
+/* On a phone Settings is a card over the page, which steps back behind it. Its title sits
+   in the middle, with Back at one end and Close at the other. */
+@media (max-width: 639px) {
+  .ctl-more > button {
+    min-height: 54px;
+    font-size: 16px;
+    font-weight: 400;
+  }
+  .micro-label {
+    font-size: 14px;
+  }
+  .ctl-value,
+  .ctl-segments > button {
+    font-size: 14px;
+  }
+  [data-slot="dialog-content"].settings-dialog {
+    --group-bg: var(--surface);
+    inset: auto 0 0;
+    top: calc(
+      var(--viewport-top, 0px) +
+        max(var(--safe-area-top, env(safe-area-inset-top)), 10px) + 2px
+    );
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    width: 100%;
+    max-width: none;
+    height: auto;
+    max-height: none;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    border-radius: 26px 26px 0 0;
+    background: var(--bg);
+  }
+  /* On its own: the build folds translate into a transform beside it and drops "none". */
+  [data-slot="dialog-content"].settings-dialog {
+    translate: none;
+  }
+  [data-theme="dark"] [data-slot="dialog-content"].settings-dialog {
+    --group-bg: var(--surface-2);
+    background: var(--surface);
+  }
+  .settings-head {
+    display: grid;
+    flex: none;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    align-items: center;
+    min-height: 60px;
+    padding: 4px 8px 0;
+  }
+  .settings-head
+    > :is(.settings-title, [data-slot="dialog-title"]:not(.sr-only)) {
+    overflow: hidden;
+    font-size: 17px;
+    line-height: 24px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .settings-back {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    color: var(--text);
+  }
+  .settings-back > svg {
+    width: 24px;
+    height: 24px;
+  }
+  .settings-body {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+  }
+  .settings-home,
+  .settings-pane {
+    flex: 1;
+    min-height: 0;
+    padding: 8px 16px
+      max(
+        28px,
+        calc(var(--safe-area-bottom, env(safe-area-inset-bottom)) + 16px)
+      );
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .settings-home > * + * {
+    margin-top: 18px;
+  }
+  .settings-pane > h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .settings-pane > h2 + * {
+    margin-top: 0;
+  }
+  .settings-home .drawer-row {
+    padding-right: 12px;
+  }
+  .settings-home .set-end {
+    max-width: 45%;
+    overflow: hidden;
+    font-size: 15px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .palette-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px 12px;
+  }
+  .inset-group {
+    border-radius: 16px;
+  }
+  .inset-row {
+    min-height: 54px;
+  }
+  .inset-row-title {
+    font-size: 16px;
+    line-height: 22px;
+    font-weight: 400;
+  }
+  .inset-row-hint {
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .set-end,
+  [data-slot="select-trigger"].set-value {
+    font-size: 15px;
+  }
+  .set-note,
+  .set-empty {
+    font-size: 13px;
+  }
+  .set-field [data-slot="input"],
+  [data-slot="textarea"].set-text {
+    font-size: 16px;
+  }
+  .segmented > [data-slot="segmented-choice"] {
+    height: 36px;
+    padding: 0 14px;
+    font-size: 14px;
+  }
+  .settings-pane :is(h3, legend) {
+    font-size: 14px;
+  }
+}

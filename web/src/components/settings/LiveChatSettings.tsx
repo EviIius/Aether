@@ -1,14 +1,5 @@
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
-import {
-  Brain,
-  Check,
-  ChevronDown,
-  Scale,
-  Sparkles,
-  Undo2,
-  X,
-  Zap,
-} from "lucide-react";
+import { Check, ChevronDown, Undo2, X } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import {
@@ -35,13 +26,10 @@ import {
   type Params,
   type Preset,
 } from "@/lib/api";
-import { modelLabel, thinkingName } from "@/lib/chat-presentation";
+import { ThinkingSlider } from "@/components/chat/ThinkingSlider";
+import { modelLabel } from "@/lib/chat-presentation";
 import { Autosaver, type SaveState } from "@/lib/autosave";
-import {
-  thinkingMode,
-  thinkingModes,
-  type ThinkingMode,
-} from "@/lib/thinking-modes";
+import { thinkingStops } from "@/lib/thinking";
 import { useUI } from "@/stores/ui";
 import {
   controlsKey,
@@ -63,12 +51,6 @@ type Change = { draft: ControlDraft; undo?: boolean };
 
 const EVERYDAY: SamplingKey[] = ["temperature", "max_tokens"];
 const ADVANCED: SamplingKey[] = ["top_p", "top_k", "seed"];
-const MODE_ICONS: Record<ThinkingMode["id"], typeof Zap> = {
-  quick: Zap,
-  balanced: Scale,
-  deep: Brain,
-  ultra: Sparkles,
-};
 
 /** What each of the three saves sends, to compare a draft with what's saved. */
 const chatPart = (d: ControlDraft) =>
@@ -258,7 +240,7 @@ export function LiveChatSettings({
   const change = (patch: Partial<ControlDraft>, delay?: number | null) =>
     apply({ ...newest.current, ...patch }, delay);
 
-  // Thinking chosen in the composer's Tools menu shows here too.
+  // Thinking chosen in the model picker shows here too.
   const previousReasoning = useRef(sourceReasoning);
   useEffect(() => {
     if (sourceReasoning === previousReasoning.current) return;
@@ -332,10 +314,10 @@ export function LiveChatSettings({
   const params = chatParams(draft);
   const context = Number(draft.context);
   const validContext = contextValid(draft.context);
-  const modes =
-    defaultsOnly || imageOnly ? [] : thinkingModes(model?.reasoning);
-  const mode = thinkingMode(model?.reasoning, draft.reasoning);
-  const levels = model?.reasoning?.options ?? [];
+  const thinks =
+    !defaultsOnly &&
+    !imageOnly &&
+    thinkingStops(model?.reasoning ?? null).length > 1;
   const advancedSet = ADVANCED.filter(
     (name) => draft.values[name] !== undefined,
   ).length;
@@ -398,38 +380,15 @@ export function LiveChatSettings({
       )}
       <div className="ctl-body min-w-0">
         {drawer && modelLine}
-        {modes.length > 0 && (
+        {thinks && (
           <div className="ctl-section">
-            <h3 className="micro-label">Mode</h3>
-            <div
-              className="ctl-modes"
-              data-segments
-              ref={segments}
-              role="group"
-              aria-label="Mode"
-              data-mode={mode?.id}
-            >
-              {modes.map((item) => {
-                const Icon = MODE_ICONS[item.id];
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    aria-pressed={mode?.id === item.id}
-                    onClick={() =>
-                      change({ reasoning: item.level ?? "default" })
-                    }
-                  >
-                    <Icon aria-hidden />
-                    {item.label}
-                  </button>
-                );
-              })}
+            <div className="inset-group">
+              <ThinkingSlider
+                reasoning={model!.reasoning}
+                value={draft.reasoning}
+                onChange={(level) => change({ reasoning: level ?? "default" })}
+              />
             </div>
-            <p className="ctl-note ctl-mode-note" key={mode?.id ?? "custom"}>
-              {mode?.hint ??
-                `Thinking is set to ${thinkingName(draft.reasoning, levels)}, from Tools.`}
-            </p>
           </div>
         )}
         {!defaultsOnly && !imageOnly && (
@@ -466,7 +425,7 @@ export function LiveChatSettings({
                     });
                   }}
                 >
-                  <SelectTrigger aria-label="Preset" className="ctl-select">
+                  <SelectTrigger aria-label="Preset" className="set-value">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>

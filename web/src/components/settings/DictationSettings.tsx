@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Switch } from "@/components/ui/switch";
+import { SettingGroup, SwitchRow } from "./rows";
 import {
   canRecord,
   liveWordsOn,
@@ -14,30 +14,26 @@ export function DictationSettings() {
   const service = !!speechService();
   return (
     <>
-      <p className="text-sm text-fg-2">
+      <p className="set-intro">
         Tap the microphone beside Send to speak instead of typing. To record a
-        meeting, choose Tools › Record a meeting; your Mac transcribes it like
-        any recording.
+        meeting, choose + › Record a meeting; your Mac transcribes it like any
+        recording.
       </p>
-      <label className="flex items-start gap-3 text-sm">
-        <Switch
-          aria-label="Live words while dictating"
+      <SettingGroup
+        label="Dictation"
+        note="On: words appear as you talk, written by this browser’s speech service (Apple’s in Safari, Google’s in Chrome), so your voice goes to that service. Off: Aether records, and your Mac writes the words when you tap stop; nothing leaves your devices. Meeting recordings are always transcribed on your Mac."
+      >
+        <SwitchRow
+          title="Live words while dictating"
+          hint="On this device"
           checked={on}
-          onCheckedChange={(value) => {
+          onChange={(value) => {
             setLiveWords(value);
             setOn(value);
           }}
         />
-        <span>Live words while dictating, on this device</span>
-      </label>
-      <p className="text-xs text-fg-2">
-        Words appear as you talk, written by this browser&apos;s speech service
-        (Apple&apos;s in Safari, Google&apos;s in Chrome), so your voice goes to
-        that service. Off: Aether records, and your Mac writes the words when
-        you tap stop; nothing leaves your devices. Meeting recordings are always
-        transcribed on your Mac.
-      </p>
-      <p className="text-xs text-fg-2" role="status">
+      </SettingGroup>
+      <p className="set-note" role="status">
         {!canRecord()
           ? "This browser can't use the microphone here. It needs Aether's https address."
           : service

@@ -72,17 +72,3 @@ export function recentChats(chats: Chat[]) {
     .sort((a, b) => (b.updated_at ?? "").localeCompare(a.updated_at ?? ""))
     .slice(0, 2);
 }
-
-/** A recent prompt as a chip shows its words, with any address shortened to the site
- * ("https://docs.google.com/forms/d/…" reads "docs.google.com"), and Markdown marks
- * dropped; tapping it still puts the whole prompt in the box. */
-export function chipLabel(prompt: string) {
-  const plain = prompt
-    .replace(/https?:\/\/([^\s/?#]+)[^\s]*/gi, (_, host: string) =>
-      host.replace(/^www\./i, ""),
-    )
-    .replace(/\*\*|__|`/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-  return plain || prompt;
-}

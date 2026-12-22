@@ -107,7 +107,7 @@ function ChatActionContent({
           </AlertDialogDescription>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={() => onApply()}>
+            <AlertDialogAction variant="destructive" onClick={() => onApply()}>
               Delete
             </AlertDialogAction>
           </AlertDialogFooter>

@@ -269,32 +269,12 @@ html [data-slot="drawer-overlay"][data-vaul-overlay][data-state] {
   transition-duration: var(--dur-slow);
   transition-timing-function: var(--ease-sheet);
 }
-@keyframes full-screen-in {
-  from {
-    opacity: 0;
-    transform: translateY(16px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-@keyframes full-screen-out {
-  from {
-    opacity: 1;
-    transform: translateY(0);
-  }
-  to {
-    opacity: 0;
-    transform: translateY(16px);
-  }
-}
 @media (max-width: 639px) {
   [data-slot="dialog-content"].settings-dialog[data-state="open"] {
-    animation: full-screen-in var(--dur-slow) var(--ease-sheet) both;
+    animation: card-in var(--dur-slow) var(--ease-sheet) both;
   }
   [data-slot="dialog-content"].settings-dialog[data-state="closed"] {
-    animation: full-screen-out 240ms var(--ease-in) both;
+    animation: card-out 240ms var(--ease-in) both;
   }
 }
 
@@ -477,24 +457,6 @@ article[data-fresh="true"] {
 [data-slot="history-row"] {
   transition: background-color var(--dur-fast) var(--ease);
 }
-@keyframes selected-bar {
-  from {
-    transform: scaleY(0);
-  }
-  to {
-    transform: scaleY(1);
-  }
-}
-[data-slot="history-row"][data-current="true"]::before {
-  content: "";
-  position: absolute;
-  width: 2px;
-  top: 0;
-  bottom: 0;
-  left: -2px;
-  background: var(--brand);
-  animation: selected-bar var(--dur-med) var(--ease-out);
-}
 [data-slot="run-dot"] {
   animation: breathe 1.2s var(--ease) infinite;
 }
@@ -515,7 +477,7 @@ article[data-fresh="true"] {
   animation: loaded-pulse var(--dur-med) var(--ease);
 }
 /* Width snaps: the 300-message candidate exceeded 18 ms in WebKit. */
-.sidebar-desktop[data-collapsed="false"] header > span {
+.side:not([data-collapsed]) .side-brand {
   animation: opacity-in var(--dur-fast) var(--ease-out);
 }
 ::view-transition-old(root) {
@@ -679,6 +641,27 @@ article[data-fresh="true"] {
 .atelier-mark[data-loop="draw"] .mark-dot {
   animation: mark-dot-drop var(--mark-draw, 1.8s)
     var(--mark-draw-ease, var(--ease-out)) infinite;
+}
+/* On the new-chat page the mark draws itself once and rests. */
+.atelier-mark[data-loop="once"] .mark-a {
+  animation: mark-draw-once 640ms var(--ease-out) both;
+}
+.atelier-mark[data-loop="once"] .mark-dot {
+  animation: mark-dot-land 340ms var(--ease-pop) 300ms both;
+}
+@keyframes mark-draw-once {
+  from {
+    stroke-dasharray: 0 40;
+  }
+  to {
+    stroke-dasharray: 40 0;
+  }
+}
+@keyframes mark-dot-land {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.4);
+  }
 }
 /* TH2 · Each palette's thinking loop. Cobalt keeps the original bob. */
 [data-palette="lime"] .atelier-mark[data-loop="think"] .mark-dot {
@@ -1670,17 +1653,6 @@ html[data-theme-reveal="circle"]::view-transition-new(root) {
 .attachment-status {
   animation: working-in 200ms var(--ease-out) both;
 }
-.composer-switch::before {
-  transition:
-    transform 280ms var(--spring, var(--ease)),
-    background-color 120ms var(--ease);
-}
-.composer-switch {
-  transition: background-color 200ms var(--ease);
-}
-.composer-tool-chip {
-  animation: attachment-in 160ms var(--ease-pop) both;
-}
 .composer {
   transition:
     border-color 120ms var(--ease),
@@ -1788,25 +1760,22 @@ html[data-theme-reveal="circle"]::view-transition-new(root) {
   }
 }
 
-/* Deep thinking: the composer's ring of light sweeps round once when a deep level is
-   chosen, then rests; it keeps turning only while a deep answer is being written, so the
-   loop is an activity indicator. The angle is a registered property (premium.css draws
-   the ring), the one custom property the motion guard lets animate. */
+/* The hardest thinking: the message box's ring of light sweeps round once when that level
+   is chosen, then rests; it keeps turning only while such an answer is being written, so
+   the loop is an activity indicator. The angle is a registered property (composer.css
+   draws the ring), the one custom property the motion guard lets animate. */
 @property --aura-turn {
   syntax: "<angle>";
   initial-value: 0deg;
   inherits: false;
 }
-.composer:is([data-mode="deep"], [data-mode="ultra"])::after {
+.composer[data-mode="ultra"]::after {
   animation:
     aura-in 320ms var(--ease-out) both,
     aura-turn 900ms var(--ease-out) both;
 }
-.composer:is([data-mode="deep"], [data-mode="ultra"])[data-running]::after {
-  animation: aura-turn 2.4s linear infinite;
-}
 .composer[data-mode="ultra"][data-running]::after {
-  animation-duration: 1.6s;
+  animation: aura-turn 1.8s linear infinite;
 }
 @keyframes aura-turn {
   from {
@@ -1831,6 +1800,16 @@ html[data-theme-reveal="circle"]::view-transition-new(root) {
     animation: settings-pop 300ms var(--ease-sheet) both;
   }
 }
+@keyframes card-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes card-out {
+  to {
+    transform: translateY(100%);
+  }
+}
 @keyframes settings-push {
   from {
     opacity: 0;
@@ -1844,16 +1823,6 @@ html[data-theme-reveal="circle"]::view-transition-new(root) {
   }
 }
 
-.composer-context-pct {
-  animation: context-pct-in 200ms var(--ease) both;
-}
-@keyframes context-pct-in {
-  from {
-    opacity: 0;
-    transform: translateX(-3px);
-  }
-}
-
 /* Chat controls: a mode's line slides in under the pill that chose it. */
 .ctl-mode-note {
   animation: mode-note-in 200ms var(--ease-out) both;
@@ -1863,4 +1832,160 @@ html[data-theme-reveal="circle"]::view-transition-new(root) {
     opacity: 0;
     transform: translateY(-3px);
   }
+}
+
+/* Thinking slider: the knob springs to a stop when it's let go; while it's held it follows
+   the finger with no lag. Stars drift through the fill (decorative, so only while the
+   slider is on screen), and the top level throws sparks once and keeps a slow sheen. */
+.think-knob,
+.think-fill {
+  transition:
+    transform 300ms var(--spring),
+    background-color 260ms var(--ease),
+    box-shadow 200ms var(--ease),
+    opacity 200ms var(--ease);
+}
+.think[data-held] :is(.think-knob, .think-fill) {
+  transition:
+    transform 60ms linear,
+    background-color 260ms var(--ease),
+    box-shadow 200ms var(--ease);
+}
+.think-stop {
+  transition: background-color 160ms var(--ease);
+}
+.think-sparks {
+  transition: opacity 260ms var(--ease);
+  animation: think-drift 7s linear infinite;
+}
+.think:is([data-glow="deep"], [data-glow="ultra"]) .think-sparks {
+  animation-duration: 3.2s;
+}
+@keyframes think-drift {
+  to {
+    transform: translateX(-168px);
+  }
+}
+.think[data-glow="ultra"] .think-fill::after {
+  animation: think-sheen 2.8s var(--ease) infinite;
+}
+@keyframes think-sheen {
+  60%,
+  100% {
+    transform: translateX(100%);
+  }
+}
+.think-burst > i {
+  animation: think-burst 640ms var(--ease-out) both;
+}
+@keyframes think-burst {
+  from {
+    opacity: 1;
+    transform: rotate(var(--angle)) translateX(15px);
+  }
+  to {
+    opacity: 0;
+    transform: rotate(var(--angle)) translateX(var(--reach)) scale(0.4);
+  }
+}
+.think-level > b,
+.think-hint > span {
+  animation: think-word 180ms var(--ease-out) both;
+}
+@keyframes think-word {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+/* Message box: the + turns into a close mark, the level beside the model's name changes
+   with a small lift, and Send comes alive when there's something to send. */
+.composer {
+  transition: box-shadow var(--dur-med) var(--ease);
+}
+.composer-add > svg {
+  transition: transform 280ms var(--spring);
+}
+.composer-switch::before {
+  transition:
+    transform 280ms var(--spring),
+    background-color 120ms var(--ease);
+}
+.composer-switch {
+  transition: background-color 200ms var(--ease);
+}
+.composer-send-wrap > [data-slot="button"] {
+  transition:
+    background-color 180ms var(--ease),
+    color 180ms var(--ease),
+    transform 280ms var(--spring);
+}
+.composer-send-wrap > [data-slot="button"]:disabled {
+  transform: scale(0.94);
+}
+.model-pill-tag {
+  animation: think-word 200ms var(--ease-out) both;
+}
+.model-pill[data-loading] .model-pill-name {
+  animation: breathe 1.4s var(--ease) infinite;
+}
+.context-card-bar > i {
+  transition: transform 400ms var(--ease);
+}
+.starters > button {
+  animation: starter-in 320ms var(--ease-out) both;
+}
+.starters > button:nth-child(2) {
+  animation-delay: 40ms;
+}
+.starters > button:nth-child(3) {
+  animation-delay: 80ms;
+}
+.starters > button:nth-child(4) {
+  animation-delay: 120ms;
+}
+@keyframes starter-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* Sidebar: rows answer to the pointer at once; the row's menu button fades in. */
+.side-row,
+.chat-row {
+  transition: background-color var(--dur-fast) var(--ease);
+}
+.chat-row > a {
+  transition: color var(--dur-fast) var(--ease);
+}
+.chat-row > .icon-button,
+.side-group-head .icon-button,
+.side-row > kbd {
+  transition: opacity var(--dur-fast) var(--ease);
+}
+/* On a phone the page moves over as the sidebar slides in, and back with it. */
+@media (max-width: 1023px) {
+  .app-main {
+    transition: transform 240ms var(--ease-in);
+  }
+  .app-shell[data-side-open] .app-main {
+    transform: translateX(min(320px, 82vw));
+    transition: transform var(--dur-slow) var(--ease-sheet);
+  }
+}
+/* Settings on a phone: the page steps back behind the card, and forward when it goes. */
+@media (max-width: 639px) {
+  .app-shell {
+    transition: transform 240ms var(--ease-in);
+  }
+  .app-shell[data-behind] {
+    transform: translateY(6px) scale(0.93);
+    transition: transform var(--dur-slow) var(--ease-sheet);
+  }
+}
+.model-card > .inset-row > svg,
+.thought-line > svg {
+  transition: transform var(--dur-med) var(--ease);
 }

@@ -17,14 +17,14 @@ import { useUI } from "@/stores/ui";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ArrowUp, ChevronDown } from "lucide-react";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
+  FieldRow,
+  SelectRow,
+  SettingGroup,
+  SettingRow,
+  SwitchRow,
+} from "./rows";
 import {
   AlertDialog,
   AlertDialogTrigger,
@@ -170,54 +170,95 @@ export function LiveSettingsPane({
   if (pane === "Connections")
     return (
       <>
-        <p className="text-sm text-fg-2">Ollama runs locally on your Mac.</p>
-        {bootstrap?.connections.map((c) => (
-          <div key={c.id} className="rounded-lg border border-line p-4">
-            <p className="mb-3 text-xs text-fg-2">
-              <span
-                className={c.reachable ? "text-success" : "text-fg-3"}
-                aria-hidden
+        <p className="set-intro">
+          Where your models run. Ollama on this Mac is all most people need.
+        </p>
+        {bootstrap?.connections.map((c) => {
+          const save = (body: unknown) =>
+            void update("/connections/" + c.id, body, "PATCH");
+          return (
+            <SettingGroup
+              key={c.id}
+              label={c.name}
+              note="A change to requests at once applies when the connection is idle."
+            >
+              <SettingRow
+                title={
+                  <span
+                    className="set-state"
+                    data-on={!!c.reachable && c.enabled}
+                  >
+                    {!c.enabled
+                      ? "Disabled"
+                      : c.reachable === false
+                        ? "Offline"
+                        : c.reachable
+                          ? "Connected"
+                          : "Status unknown"}
+                  </span>
+                }
+                hint={[
+                  c.model_count != null ? `${c.model_count} models` : "",
+                  c.latency_ms != null ? `${Math.round(c.latency_ms)} ms` : "",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
               >
-                {c.reachable ? "●" : "○"}
-              </span>{" "}
-              {!c.enabled
-                ? "Disabled"
-                : c.reachable === false
-                  ? "Offline"
-                  : c.reachable
-                    ? "Connected"
-                    : "Status unknown"}
-              {c.model_count != null ? ` · ${c.model_count} models` : ""}
-              {c.latency_ms != null ? ` · ${Math.round(c.latency_ms)} ms` : ""}
-            </p>
-            <Input
-              aria-label={"Connection name for " + c.name}
-              defaultValue={c.name}
-              onBlur={(e) => {
-                if (e.target.value !== c.name)
-                  void update(
-                    "/connections/" + c.id,
-                    { name: e.target.value },
-                    "PATCH",
-                  );
-              }}
-            />
-            <Input
-              className="my-2"
-              aria-label={"URL for " + c.name}
-              defaultValue={c.base_url}
-              onBlur={(e) => {
-                if (e.target.value !== c.base_url)
-                  void update(
-                    "/connections/" + c.id,
-                    { base_url: e.target.value },
-                    "PATCH",
-                  );
-              }}
-            />
-            <div className="my-3 grid grid-cols-2 gap-3">
-              <label className="text-xs text-fg-2">
-                Concurrent requests
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => save({ enabled: !c.enabled })}
+                >
+                  {c.enabled ? "Disable" : "Enable"}
+                </Button>
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button variant="ghost" size="sm" className="text-danger">
+                      Remove
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>Remove connection?</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        Your chats will be kept.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Cancel</AlertDialogCancel>
+                      <AlertDialogAction
+                        variant="destructive"
+                        onClick={() =>
+                          update("/connections/" + c.id, undefined, "DELETE")
+                        }
+                      >
+                        Remove
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              </SettingRow>
+              <FieldRow title="Name">
+                <Input
+                  aria-label={"Connection name for " + c.name}
+                  defaultValue={c.name}
+                  onBlur={(e) => {
+                    if (e.target.value !== c.name)
+                      save({ name: e.target.value });
+                  }}
+                />
+              </FieldRow>
+              <FieldRow title="Address">
+                <Input
+                  aria-label={"URL for " + c.name}
+                  defaultValue={c.base_url}
+                  onBlur={(e) => {
+                    if (e.target.value !== c.base_url)
+                      save({ base_url: e.target.value });
+                  }}
+                />
+              </FieldRow>
+              <FieldRow title="Requests at once">
                 <Input
                   aria-label={"Concurrency for " + c.name}
                   type="number"
@@ -225,81 +266,28 @@ export function LiveSettingsPane({
                   max={8}
                   defaultValue={c.max_concurrent}
                   onBlur={(e) =>
-                    void update(
-                      "/connections/" + c.id,
-                      { max_concurrent: Number(e.target.value) },
-                      "PATCH",
-                    )
+                    save({ max_concurrent: Number(e.target.value) })
                   }
                 />
-              </label>
-              <label className="text-xs text-fg-2">
-                Keep loaded
+              </FieldRow>
+              <FieldRow title="Keep models loaded for">
                 <Input
                   aria-label={"Keep alive for " + c.name}
                   defaultValue={c.keep_alive}
-                  onBlur={(e) =>
-                    void update(
-                      "/connections/" + c.id,
-                      { keep_alive: e.target.value },
-                      "PATCH",
-                    )
-                  }
+                  onBlur={(e) => save({ keep_alive: e.target.value })}
                 />
-              </label>
-            </div>
-            <p className="mb-3 text-xs text-fg-3">
-              Concurrency changes apply when the connection is idle.
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                variant="outline"
-                onClick={() =>
-                  void update(
-                    "/connections/" + c.id,
-                    { enabled: !c.enabled },
-                    "PATCH",
-                  )
-                }
-              >
-                {c.enabled ? "Disable" : "Enable"}
-              </Button>
-              <AlertDialog>
-                <AlertDialogTrigger asChild>
-                  <Button variant="outline" className="text-danger">
-                    Remove
-                  </Button>
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>Remove connection?</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      Your chats will be kept.
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel>Cancel</AlertDialogCancel>
-                    <AlertDialogAction
-                      onClick={() =>
-                        update("/connections/" + c.id, undefined, "DELETE")
-                      }
-                    >
-                      Remove
-                    </AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
-            </div>
-          </div>
-        ))}
-        <label className="block text-sm">
-          Name
-          <Input value={name} onChange={(e) => setName(e.target.value)} />
-        </label>
-        <label className="block text-sm">
-          Runtime URL
-          <Input value={url} onChange={(e) => setUrl(e.target.value)} />
-        </label>
+              </FieldRow>
+            </SettingGroup>
+          );
+        })}
+        <SettingGroup title="Add a connection">
+          <FieldRow title="Name">
+            <Input value={name} onChange={(e) => setName(e.target.value)} />
+          </FieldRow>
+          <FieldRow title="Runtime URL">
+            <Input value={url} onChange={(e) => setUrl(e.target.value)} />
+          </FieldRow>
+        </SettingGroup>
         <Button
           onClick={() =>
             void update("/connections", { name, base_url: url, kind: "ollama" })
@@ -312,32 +300,32 @@ export function LiveSettingsPane({
   if (pane === "Models")
     return (
       <>
-        <label className="block space-y-2 text-sm">
-          <span>Model for new chats</span>
-          <Select
+        <SettingGroup title="New chats">
+          <SelectRow
+            title="Start with"
+            label="Model for new chats"
             value={String(bootstrap?.settings.new_chat_model ?? "last_used")}
-            onValueChange={(value) =>
+            options={[
+              { value: "last_used", label: "Last used model" },
+              { value: "fixed", label: "Always use a model" },
+            ]}
+            onChange={(value) =>
               void update("/settings", { new_chat_model: value }, "PATCH")
             }
-          >
-            <SelectTrigger aria-label="Model for new chats">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="last_used">Last used model</SelectItem>
-              <SelectItem value="fixed">Always use a model</SelectItem>
-            </SelectContent>
-          </Select>
-        </label>
-        {bootstrap?.settings.new_chat_model === "fixed" && (
-          <label className="block space-y-2 text-sm">
-            <span>Default model</span>
-            <Select
+          />
+          {bootstrap?.settings.new_chat_model === "fixed" && (
+            <SelectRow
+              title="Default model"
+              placeholder="Choose model"
               value={JSON.stringify([
                 bootstrap.settings.default_connection_id,
                 bootstrap.settings.default_model_id,
               ])}
-              onValueChange={(value) => {
+              options={models.map((m) => ({
+                value: JSON.stringify([m.connection_id, m.model_id]),
+                label: m.display_name,
+              }))}
+              onChange={(value) => {
                 const [connection_id, model_id] = JSON.parse(value);
                 void update(
                   "/settings",
@@ -348,35 +336,42 @@ export function LiveSettingsPane({
                   "PATCH",
                 );
               }}
-            >
-              <SelectTrigger aria-label="Default model">
-                <SelectValue placeholder="Choose model" />
-              </SelectTrigger>
-              <SelectContent>
-                {models.map((m) => (
-                  <SelectItem
-                    key={m.connection_id + m.model_id}
-                    value={JSON.stringify([m.connection_id, m.model_id])}
-                  >
-                    {m.display_name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </label>
-        )}
-        <label className="block space-y-2 text-sm">
-          <span>Helper model</span>
-          <p className="text-xs text-fg-3">
-            Plans web searches and writes chat titles.
-          </p>
-          <Select
+            />
+          )}
+          <SwitchRow
+            title="Include current date"
+            hint="So a model knows what “today” is."
+            checked={Boolean(bootstrap?.settings.include_current_date)}
+            onChange={(value) =>
+              void update("/settings", { include_current_date: value }, "PATCH")
+            }
+          />
+          <SwitchRow
+            title="Generate chat titles"
+            checked={Boolean(bootstrap?.settings.auto_title)}
+            onChange={(value) =>
+              void update("/settings", { auto_title: value }, "PATCH")
+            }
+          />
+          <SelectRow
+            title="Helper model"
+            hint="Plans web searches and writes chat titles."
             value={
               bootstrap?.settings.utility_model
                 ? JSON.stringify(bootstrap.settings.utility_model)
                 : "current"
             }
-            onValueChange={(value) =>
+            options={[
+              { value: "current", label: "Current chat model" },
+              ...models.map((m) => ({
+                value: JSON.stringify({
+                  connection_id: m.connection_id,
+                  model_id: m.model_id,
+                }),
+                label: m.display_name,
+              })),
+            ]}
+            onChange={(value) =>
               void update(
                 "/settings",
                 {
@@ -385,50 +380,15 @@ export function LiveSettingsPane({
                 "PATCH",
               )
             }
-          >
-            <SelectTrigger aria-label="Helper model">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="current">Current chat model</SelectItem>
-              {models.map((m) => (
-                <SelectItem
-                  key={m.connection_id + m.model_id}
-                  value={JSON.stringify({
-                    connection_id: m.connection_id,
-                    model_id: m.model_id,
-                  })}
-                >
-                  {m.display_name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </label>
-        <label className="flex min-h-11 items-center justify-between gap-3 text-sm">
-          <span>Generate chat titles</span>
-          <Switch
-            aria-label="Generate chat titles"
-            checked={Boolean(bootstrap?.settings.auto_title)}
-            onCheckedChange={(value) =>
-              void update("/settings", { auto_title: value }, "PATCH")
-            }
           />
-        </label>
-        <label className="flex min-h-11 items-center justify-between gap-3 text-sm">
-          <span>Include current date</span>
-          <Switch
-            aria-label="Include current date"
-            checked={Boolean(bootstrap?.settings.include_current_date)}
-            onCheckedChange={(value) =>
-              void update("/settings", { include_current_date: value }, "PATCH")
-            }
-          />
-        </label>
-        <label className="block space-y-2 text-sm">
-          <span>Default system prompt</span>
+        </SettingGroup>
+        <SettingGroup
+          title="Instructions"
+          note="Sent with every chat that doesn’t have its own."
+        >
           <Textarea
             aria-label="Default system prompt"
+            className="set-text"
             defaultValue={String(
               bootstrap?.settings.default_system_prompt ?? "",
             )}
@@ -440,306 +400,294 @@ export function LiveSettingsPane({
               )
             }
           />
-        </label>
-        {(all.data ?? models).map((m) => (
-          <div
-            key={m.connection_id + m.model_id}
-            className="rounded-lg border border-line p-4"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-medium break-words">{m.display_name}</h3>
-              <ModelRename
-                model={m}
-                onSave={(display_name) =>
-                  update(
-                    "/models/prefs",
-                    {
-                      connection_id: m.connection_id,
-                      model_id: m.model_id,
-                      display_name,
-                    },
-                    "PUT",
-                  )
-                }
-              />
-            </div>
-            <p className="mt-2 text-xs text-fg-3 wrap-anywhere">{m.model_id}</p>
-            <p className="model-facts my-3 text-xs text-fg-3">
-              {modelFacts(m).map((fact) => (
-                <Fragment key={fact}>
-                  <span>{fact}</span>{" "}
-                </Fragment>
-              ))}
-            </p>
-            <div className="flex gap-2">
-              <Button
-                variant="outline"
-                disabled={
-                  loading !== null ||
-                  (!m.loaded && (!m.chat_capable || m.hidden))
-                }
-                onClick={() => {
-                  loadingStarted.current = Date.now();
-                  setLoading(m.connection_id + ":" + m.model_id);
-                  void (
-                    onModelAction
-                      ? onModelAction(m)
-                      : update(m.loaded ? "/models/unload" : "/models/load", {
-                          connection_id: m.connection_id,
-                          model_id: m.model_id,
-                        })
-                  ).finally(() => {
-                    void query.invalidateQueries({
-                      queryKey: ["models", ...queryScope, "all"],
-                    });
-                    setLoading(null);
-                  });
-                }}
-              >
-                {loading === m.connection_id + ":" + m.model_id
-                  ? `${m.loaded ? "Ejecting" : "Loading"}… ${elapsed}s`
-                  : m.loaded
-                    ? "Eject"
-                    : "Load"}
-              </Button>
-              <Button
-                variant="ghost"
-                onClick={() =>
-                  void update(
-                    "/models/prefs",
-                    {
-                      connection_id: m.connection_id,
-                      model_id: m.model_id,
-                      hidden: !m.hidden,
-                    },
-                    "PUT",
-                  )
-                }
-              >
-                {m.hidden ? "Show" : "Hide"}
-              </Button>
-            </div>
-            {m.chat_capable && (
-              <Collapsible className="mt-3">
-                <CollapsibleTrigger asChild>
-                  <Button variant="outline">Parameters and context</Button>
-                </CollapsibleTrigger>
-                <CollapsibleContent>
-                  <LiveChatSettings
-                    key={JSON.stringify([m.connection_id, m.model_id])}
-                    model={m}
-                    defaultsOnly
-                    onSave={(_, params) =>
-                      update(
-                        "/models/prefs",
-                        {
-                          connection_id: m.connection_id,
-                          model_id: m.model_id,
-                          params,
-                        },
-                        "PUT",
-                      )
-                    }
-                    onDefaults={(params) =>
-                      update(
-                        "/models/prefs",
-                        {
-                          connection_id: m.connection_id,
-                          model_id: m.model_id,
-                          params,
-                        },
-                        "PUT",
-                      )
-                    }
-                    onContext={(context_length) =>
-                      update(
-                        "/models/prefs",
-                        {
-                          connection_id: m.connection_id,
-                          model_id: m.model_id,
-                          context_length,
-                        },
-                        "PUT",
-                      )
-                    }
+        </SettingGroup>
+        <SettingGroup title="On this Mac">
+          {(all.data ?? models).map((m) => {
+            const id = m.connection_id + ":" + m.model_id;
+            const save = (body: Record<string, unknown>) =>
+              update(
+                "/models/prefs",
+                {
+                  connection_id: m.connection_id,
+                  model_id: m.model_id,
+                  ...body,
+                },
+                "PUT",
+              );
+            return (
+              <Collapsible key={id} className="model-card">
+                <CollapsibleTrigger className="inset-row">
+                  <span
+                    className="model-led"
+                    data-loaded={m.loaded || undefined}
+                    aria-hidden
                   />
+                  <span className="inset-row-text">
+                    <span className="inset-row-title wrap-anywhere">
+                      {m.display_name}
+                    </span>
+                    <small className="inset-row-hint model-facts">
+                      {modelFacts(m).map((fact) => (
+                        <Fragment key={fact}>
+                          <span>{fact}</span>{" "}
+                        </Fragment>
+                      ))}
+                      {m.hidden && <span>Hidden</span>}
+                    </small>
+                  </span>
+                  <ChevronDown aria-hidden />
+                </CollapsibleTrigger>
+                <CollapsibleContent className="model-card-body">
+                  {m.display_name !== m.model_id && (
+                    <p className="inset-row-hint wrap-anywhere">{m.model_id}</p>
+                  )}
+                  <div className="model-card-actions">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={
+                        loading !== null ||
+                        (!m.loaded && (!m.chat_capable || m.hidden))
+                      }
+                      onClick={() => {
+                        loadingStarted.current = Date.now();
+                        setLoading(id);
+                        void (
+                          onModelAction
+                            ? onModelAction(m)
+                            : update(
+                                m.loaded ? "/models/unload" : "/models/load",
+                                {
+                                  connection_id: m.connection_id,
+                                  model_id: m.model_id,
+                                },
+                              )
+                        ).finally(() => {
+                          void query.invalidateQueries({
+                            queryKey: ["models", ...queryScope, "all"],
+                          });
+                          setLoading(null);
+                        });
+                      }}
+                    >
+                      {loading === id
+                        ? `${m.loaded ? "Ejecting" : "Loading"}… ${elapsed}s`
+                        : m.loaded
+                          ? "Eject"
+                          : "Load"}
+                    </Button>
+                    <ModelRename
+                      model={m}
+                      onSave={(display_name) => save({ display_name })}
+                    />
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => void save({ hidden: !m.hidden })}
+                    >
+                      {m.hidden ? "Show" : "Hide"}
+                    </Button>
+                  </div>
+                  {m.chat_capable && (
+                    <LiveChatSettings
+                      key={JSON.stringify([m.connection_id, m.model_id])}
+                      model={m}
+                      defaultsOnly
+                      onSave={(_, params) => save({ params })}
+                      onDefaults={(params) => save({ params })}
+                      onContext={(context_length) => save({ context_length })}
+                    />
+                  )}
                 </CollapsibleContent>
               </Collapsible>
-            )}
-          </div>
-        ))}
+            );
+          })}
+        </SettingGroup>
       </>
     );
   if (pane === "Search")
     return (
       <>
-        <p className="text-sm text-fg-2">
-          Aether asks the first two services that work, in this order, and
-          blends their results. SearXNG on this Mac answers on its own when it
-          comes first, so services with limits are only asked if it fails.
-        </p>
-        {((bootstrap?.settings["web.provider_order"] as string[]) ?? []).map(
-          (provider, i) => (
-            <div
-              className="rounded-lg border border-line p-3"
-              key={provider}
-              draggable
-              onDragStart={(e) =>
-                e.dataTransfer.setData("text/plain", provider)
-              }
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={(e) => {
-                e.preventDefault();
-                const from = e.dataTransfer.getData("text/plain"),
-                  order = [
-                    ...(bootstrap?.settings["web.provider_order"] as string[]),
-                  ];
-                if (!order.includes(from)) return;
-                order.splice(order.indexOf(from), 1);
-                order.splice(i, 0, from);
-                void update(
-                  "/settings",
-                  { "web.provider_order": order },
-                  "PATCH",
-                );
-              }}
-            >
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="min-w-0 flex-1">
-                  {PROVIDER_NAMES[provider] ?? provider}
-                </span>
-                <span className="text-xs text-fg-3">
-                  {searchState(status.data, provider)}
-                </span>
-                <Button
-                  variant="outline"
-                  onClick={() =>
-                    void request<components["schemas"]["SearchTestResult"]>(
-                      "/search/test",
-                      { provider },
-                    ).then((r) =>
-                      toast(
-                        r.ok
-                          ? `${r.ms.toFixed(0)} ms · ${r.results.map((x) => x.title).join(" · ")}`
-                          : r.error,
-                      ),
-                    )
-                  }
-                >
-                  Test
-                </Button>
-                <Button
-                  variant="ghost"
-                  aria-label={`Move ${provider} earlier in the search order`}
-                  disabled={i === 0}
-                  onClick={() => {
-                    const order = [
+        <SettingGroup
+          title="Services"
+          note="Aether asks the first two services that work, in this order, and blends their results. SearXNG on this Mac answers on its own when it comes first, so services with limits are only asked if it fails."
+        >
+          {((bootstrap?.settings["web.provider_order"] as string[]) ?? []).map(
+            (provider, i) => (
+              <div
+                className="search-service"
+                key={provider}
+                draggable
+                onDragStart={(e) =>
+                  e.dataTransfer.setData("text/plain", provider)
+                }
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const from = e.dataTransfer.getData("text/plain"),
+                    order = [
                       ...(bootstrap?.settings[
                         "web.provider_order"
                       ] as string[]),
                     ];
-                    [order[i - 1], order[i]] = [order[i]!, order[i - 1]!];
-                    void update(
-                      "/settings",
-                      { "web.provider_order": order },
-                      "PATCH",
-                    );
-                  }}
+                  if (!order.includes(from)) return;
+                  order.splice(order.indexOf(from), 1);
+                  order.splice(i, 0, from);
+                  void update(
+                    "/settings",
+                    { "web.provider_order": order },
+                    "PATCH",
+                  );
+                }}
+              >
+                <SettingRow
+                  title={PROVIDER_NAMES[provider] ?? provider}
+                  hint={
+                    provider === "exa"
+                      ? "Free, no key. Rate limits apply."
+                      : undefined
+                  }
                 >
-                  ↑
-                </Button>
-              </div>
-              {provider === "searxng" && (
-                <Input
-                  aria-label="SearXNG URL"
-                  defaultValue={String(
-                    bootstrap?.settings["web.searxng_url"] ?? "",
-                  )}
-                  onBlur={(e) =>
-                    void update(
-                      "/settings",
-                      { "web.searxng_url": e.target.value },
-                      "PATCH",
-                    )
-                  }
-                />
-              )}
-              {provider === "ollama" && (
-                <OllamaSearchKey
-                  hasKey={Boolean(
-                    bootstrap?.settings["web.has_ollama_api_key"],
-                  )}
-                  onSave={(key) =>
-                    update("/settings", { "web.ollama_api_key": key }, "PATCH")
-                  }
-                  onRemove={() =>
-                    update("/settings", { "web.ollama_api_key": null }, "PATCH")
-                  }
-                />
-              )}
-              {provider === "exa" && (
-                <p className="mt-2 text-sm text-fg-2">
-                  Free, no key. Rate limits apply.
-                </p>
-              )}
-              {provider === "brave" && (
-                <div className="mt-2 flex flex-wrap items-end gap-2">
-                  <label className="min-w-0 flex-1 text-sm">
-                    Brave API key{" "}
-                    {bootstrap?.settings["web.has_brave_api_key"]
-                      ? "· Key saved"
-                      : ""}
-                    <Input
-                      type="password"
-                      value={brave}
-                      onChange={(e) => setBrave(e.target.value)}
-                    />
-                  </label>
+                  <span className="set-end">
+                    {searchState(status.data, provider)}
+                  </span>
                   <Button
                     variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      void request<components["schemas"]["SearchTestResult"]>(
+                        "/search/test",
+                        { provider },
+                      ).then((r) =>
+                        toast(
+                          r.ok
+                            ? `${r.ms.toFixed(0)} ms · ${r.results.map((x) => x.title).join(" · ")}`
+                            : r.error,
+                        ),
+                      )
+                    }
+                  >
+                    Test
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`Move ${provider} earlier in the search order`}
+                    disabled={i === 0}
                     onClick={() => {
+                      const order = [
+                        ...(bootstrap?.settings[
+                          "web.provider_order"
+                        ] as string[]),
+                      ];
+                      [order[i - 1], order[i]] = [order[i]!, order[i - 1]!];
                       void update(
                         "/settings",
-                        { "web.brave_api_key": brave || null },
+                        { "web.provider_order": order },
                         "PATCH",
                       );
-                      setBrave("");
                     }}
                   >
-                    Save key
+                    <ArrowUp aria-hidden />
                   </Button>
-                </div>
-              )}
-              {searchTrouble(status.data, provider) && (
-                <p className="mt-2 text-sm text-fg-2" role="status">
-                  {searchTrouble(status.data, provider)}
-                </p>
-              )}
-            </div>
-          ),
-        )}
-        <label className="flex min-h-11 items-start gap-3 text-sm">
-          <Switch
-            className="mt-1"
+                </SettingRow>
+                {searchTrouble(status.data, provider) && (
+                  <p className="search-service-more" role="status">
+                    {searchTrouble(status.data, provider)}
+                  </p>
+                )}
+                {provider === "searxng" && (
+                  <FieldRow title="Address">
+                    <Input
+                      aria-label="SearXNG URL"
+                      defaultValue={String(
+                        bootstrap?.settings["web.searxng_url"] ?? "",
+                      )}
+                      onBlur={(e) =>
+                        void update(
+                          "/settings",
+                          { "web.searxng_url": e.target.value },
+                          "PATCH",
+                        )
+                      }
+                    />
+                  </FieldRow>
+                )}
+                {provider === "ollama" && (
+                  <OllamaSearchKey
+                    hasKey={Boolean(
+                      bootstrap?.settings["web.has_ollama_api_key"],
+                    )}
+                    onSave={(key) =>
+                      update(
+                        "/settings",
+                        { "web.ollama_api_key": key },
+                        "PATCH",
+                      )
+                    }
+                    onRemove={() =>
+                      update(
+                        "/settings",
+                        { "web.ollama_api_key": null },
+                        "PATCH",
+                      )
+                    }
+                  />
+                )}
+                {provider === "brave" && (
+                  <div className="search-service-more search-service-key">
+                    <label>
+                      Brave API key{" "}
+                      {bootstrap?.settings["web.has_brave_api_key"]
+                        ? "· Key saved"
+                        : ""}
+                      <Input
+                        type="password"
+                        value={brave}
+                        onChange={(e) => setBrave(e.target.value)}
+                      />
+                    </label>
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        void update(
+                          "/settings",
+                          { "web.brave_api_key": brave || null },
+                          "PATCH",
+                        );
+                        setBrave("");
+                      }}
+                    >
+                      Save key
+                    </Button>
+                  </div>
+                )}
+              </div>
+            ),
+          )}
+        </SettingGroup>
+        <SettingGroup title="In chats">
+          <SwitchRow
+            title="Search on for new chats"
+            hint="Models with tools search only when a question needs it. Turn it off in a chat from the + menu; that chat shows “Web off”. Chats with a recording don’t search unless you allow it."
             checked={Boolean(bootstrap?.settings["web.default_on"])}
-            onCheckedChange={(value) =>
+            onChange={(value) =>
               void update("/settings", { "web.default_on": value }, "PATCH")
             }
           />
-          <span>
-            Search on for new chats
-            <small className="block text-xs text-fg-3">
-              Models with tools search only when a question needs it. Turn it
-              off in a chat from Tools; that chat shows “Web off”. Chats with a
-              recording don't search unless you allow it.
-            </small>
-          </span>
-        </label>
-        <label className="flex min-h-11 items-start gap-3 text-sm">
-          <Switch
-            className="mt-1"
+          <SwitchRow
+            title="Let the model search and read on its own"
+            hint="Models that use tools decide when to search, which pages to read and when to answer. Steps show under the answer, and every step is listed in Activity. Off: one search before each answer."
+            checked={bootstrap?.settings["agent.enabled"] !== false}
+            onChange={(value) =>
+              void update("/settings", { "agent.enabled": value }, "PATCH")
+            }
+          />
+          <SwitchRow
+            title="Read blocked pages through your search service"
+            hint="When a site blocks Aether, Ollama or Exa reads the page instead. Only pages from search results, never links you paste."
             checked={bootstrap?.settings["web.reader_fallback"] !== false}
-            onCheckedChange={(value) =>
+            onChange={(value) =>
               void update(
                 "/settings",
                 { "web.reader_fallback": value },
@@ -747,119 +695,74 @@ export function LiveSettingsPane({
               )
             }
           />
-          <span>
-            Read blocked pages through your search service
-            <small className="block text-xs text-fg-3">
-              When a site blocks Aether, Ollama or Exa reads the page instead.
-              Only pages from search results, never links you paste.
-            </small>
-          </span>
-        </label>
-        <label className="flex min-h-11 items-start gap-3 text-sm">
-          <Switch
-            className="mt-1"
-            checked={bootstrap?.settings["agent.enabled"] !== false}
-            onCheckedChange={(value) =>
-              void update("/settings", { "agent.enabled": value }, "PATCH")
-            }
-          />
-          <span>
-            Let the model search and read on its own
-            <small className="block text-xs text-fg-3">
-              Models that use tools decide when to search, which pages to read
-              and when to answer. Steps show under the answer, and every step is
-              listed in Activity. Off: one search before each answer.
-            </small>
-          </span>
-        </label>
-        <label className="block text-sm">
-          Sources per answer
-          <Select
+        </SettingGroup>
+        <SettingGroup title="Results">
+          <SelectRow
+            title="Sources per answer"
             value={String(bootstrap?.settings["web.max_sources"] ?? 6)}
-            onValueChange={(v) =>
+            options={[4, 6, 8].map((n) => ({
+              value: String(n),
+              label: String(n),
+            }))}
+            onChange={(v) =>
               void update(
                 "/settings",
                 { "web.max_sources": Number(v) },
                 "PATCH",
               )
             }
-          >
-            <SelectTrigger aria-label="Sources per answer">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {[4, 6, 8].map((n) => (
-                <SelectItem key={n} value={String(n)}>
-                  {n}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </label>
-        <label className="block text-sm">
-          Ranking model
-          <Select
+          />
+          <SelectRow
+            title="Ranking model"
+            placeholder="Off"
             value={
               bootstrap?.settings["web.embedding"]
                 ? JSON.stringify(bootstrap.settings["web.embedding"])
                 : "off"
             }
-            onValueChange={(v) =>
+            options={[
+              { value: "off", label: "Off · keyword ranking" },
+              ...(all.data ?? [])
+                .filter((m) => m.embedding)
+                .map((m) => ({
+                  value: JSON.stringify({
+                    connection_id: m.connection_id,
+                    model_id: m.model_id,
+                  }),
+                  label: m.display_name,
+                })),
+            ]}
+            onChange={(v) =>
               void update(
                 "/settings",
                 { "web.embedding": v === "off" ? null : JSON.parse(v) },
                 "PATCH",
               )
             }
-          >
-            <SelectTrigger aria-label="Ranking model">
-              <SelectValue placeholder="Off" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="off">Off · keyword ranking</SelectItem>
-              {(all.data ?? [])
-                .filter((m) => m.embedding)
-                .map((m) => (
-                  <SelectItem
-                    key={m.connection_id + m.model_id}
-                    value={JSON.stringify({
-                      connection_id: m.connection_id,
-                      model_id: m.model_id,
-                    })}
-                  >
-                    {m.display_name}
-                  </SelectItem>
-                ))}
-            </SelectContent>
-          </Select>
-        </label>
-        <label className="block text-sm">
-          Keep fetched pages for
-          <Select
+          />
+          <SelectRow
+            title="Keep fetched pages for"
             value={String(bootstrap?.settings["web.page_cache_days"] ?? 7)}
-            onValueChange={(v) =>
+            options={[1, 7, 30].map((n) => ({
+              value: String(n),
+              label: n === 1 ? "1 day" : `${n} days`,
+            }))}
+            onChange={(v) =>
               void update(
                 "/settings",
                 { "web.page_cache_days": Number(v) },
                 "PATCH",
               )
             }
-          >
-            <SelectTrigger aria-label="Keep fetched pages for">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {[1, 7, 30].map((n) => (
-                <SelectItem key={n} value={String(n)}>
-                  {n} days
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </label>
-        <label className="block text-sm">
-          Blocked sites
+          />
+        </SettingGroup>
+        <SettingGroup
+          title="Blocked sites"
+          note="One address per line. Aether never searches or reads these."
+        >
           <Textarea
+            aria-label="Blocked sites"
+            className="set-text"
             defaultValue={(
               (bootstrap?.settings["web.blocked_domains"] as string[]) ?? []
             ).join("\n")}
@@ -876,15 +779,17 @@ export function LiveSettingsPane({
               )
             }
           />
-        </label>
+        </SettingGroup>
       </>
     );
   if (pane === "Shortcuts")
     return (
       <>
         {SHORTCUTS.map(([group, rows]) => (
-          <section key={group} className="space-y-2">
-            <h3 className="font-medium">{group}</h3>
+          <section key={group} className="set-group" aria-label={group}>
+            <header>
+              <h3>{group}</h3>
+            </header>
             <dl className="inset-group">
               {rows.map(([keys, action]) => (
                 <div key={action} className="inset-row">
@@ -904,7 +809,7 @@ export function LiveSettingsPane({
   if (pane === "About")
     return (
       <>
-        <p className="text-sm text-fg-2">
+        <p className="set-intro">
           Private chat and web search, hosted on your Mac. Access from your
           phone through Tailscale.
         </p>
@@ -1145,6 +1050,7 @@ export function DataPane({ preview = false }: { preview?: boolean }) {
           <AlertDialogFooter>
             <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
             <AlertDialogAction
+              variant="destructive"
               disabled={confirmation !== "DELETE" || busy}
               onClick={async (event) => {
                 event.preventDefault();

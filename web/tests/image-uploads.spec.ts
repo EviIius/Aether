@@ -4,6 +4,9 @@ import { mkdir, readFile } from "node:fs/promises";
 import AxeBuilder from "@axe-core/playwright";
 import { settle } from "./helpers";
 
+const mac = process.platform === "darwin";
+const HEIC = "HEIC pictures are converted by macOS itself";
+
 test.beforeEach(async ({ page, request }) => {
   const connection = (await (await request.get("/api/connections")).json())[0];
   await request.patch("/api/settings", {
@@ -23,6 +26,7 @@ test.beforeEach(async ({ page, request }) => {
 test("image chooser accepts PNG, JPEG, WebP, GIF, HEIC and renamed HEIC", async ({
   page,
 }) => {
+  test.skip(!mac, HEIC);
   const heic = await readFile(
     "../server/tests/fixtures/images/fake-synthetic.heic",
   );
@@ -195,6 +199,7 @@ test("unreadable image gives useful upload feedback", async ({ page }) => {
 test("HEIC paste and drop share the chooser normalization path", async ({
   page,
 }) => {
+  test.skip(!mac, HEIC);
   const bytes = [
     ...(await readFile("../server/tests/fixtures/images/fake-synthetic.heic")),
   ];
@@ -254,6 +259,7 @@ test("HEIC paste and drop share the chooser normalization path", async ({
 test("synthetic upload chip and failure stay accessible in both themes and widths", async ({
   page,
 }, info) => {
+  test.skip(!mac, HEIC);
   const folder = "../artifacts/image-upload-heic/screenshots";
   await mkdir(folder, { recursive: true });
   for (const theme of ["light", "dark"]) {

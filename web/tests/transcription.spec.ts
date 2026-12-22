@@ -176,6 +176,14 @@ test("T-6 too-large transcript warns; switching model changes budget", async ({
   ).toContainText("fake-vision");
   await expect(page.locator(".attachment-status")).toHaveCount(0);
 });
+/** Open the ring in the message box and read how much it keeps for the answer. */
+async function keptForAnswer(page: Page, tokens: string) {
+  await page.locator(".composer-context").click();
+  const card = page.getByRole("dialog", { name: "Context", exact: true });
+  await expect(card).toContainText(`${tokens} kept for the answer`);
+  await page.keyboard.press("Escape");
+  await expect(card).toHaveCount(0);
+}
 test("transcript allowance follows user output limits and saved model defaults", async ({
   page,
   request,
@@ -197,10 +205,7 @@ test("transcript allowance follows user output limits and saved model defaults",
   await expect(page.locator(".attachment-status")).toContainText(
     "this model takes 12,032 after reserving 4,096",
   );
-  await expect(page.locator(".composer [role=img]")).toHaveAttribute(
-    "aria-label",
-    /4,096 reserved for response/,
-  );
+  await keptForAnswer(page, "4,096");
   await page.screenshot({
     path: `../artifacts/reliability/context-budget/input-reserved-${browserName}.png`,
   });
@@ -211,10 +216,7 @@ test("transcript allowance follows user output limits and saved model defaults",
   await setParameter(page, "Max output tokens", "1024");
   await page.getByRole("button", { name: "Close chat controls" }).click();
   await expect(page.locator(".attachment-status")).toHaveCount(0);
-  await expect(page.locator(".composer [role=img]")).toHaveAttribute(
-    "aria-label",
-    /15,104 input allowance; 1,024 reserved/,
-  );
+  await keptForAnswer(page, "1,024");
   await page.screenshot({
     path: `../artifacts/reliability/context-budget/input-adjusted-${browserName}.png`,
   });
@@ -243,10 +245,7 @@ test("transcript allowance follows user output limits and saved model defaults",
   await upload(page, "#fake:words 9000");
   await ready(page);
   await expect(page.locator(".attachment-status")).toHaveCount(0);
-  await expect(page.locator(".composer [role=img]")).toHaveAttribute(
-    "aria-label",
-    /1,024 reserved/,
-  );
+  await keptForAnswer(page, "1,024");
   await request.put("/api/models/prefs", {
     data: {
       connection_id: connection.id,

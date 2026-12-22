@@ -32,6 +32,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { ApiError, type FileInfo } from "@/lib/api";
+import { ask } from "@/lib/ask";
 import {
   closeReader,
   docs,
@@ -195,9 +196,12 @@ export function ReaderBody({
 
   const revert = async () => {
     if (
-      !window.confirm(
-        "Go back to the original? Your edited copy is removed and can't be brought back.",
-      )
+      !(await ask({
+        title: "Go back to the original?",
+        text: "Your edited copy is removed and can't be brought back.",
+        confirm: "Go back",
+        danger: true,
+      }))
     )
       return;
     await files.revert(fileRef);
@@ -318,7 +322,7 @@ export function ReaderBody({
               )}
             </DropdownMenuContent>
           </DropdownMenu>
-          <IconButton label="Close the file" onClick={closeReader}>
+          <IconButton label="Close the file" onClick={() => void closeReader()}>
             <X />
           </IconButton>
         </span>
@@ -386,7 +390,7 @@ export function ReaderPanel({ closing = false }: { closing?: boolean }) {
       label="File"
       title={shown.name}
       closeLabel="Close the file"
-      onClose={closeReader}
+      onClose={() => void closeReader()}
       widthKey="aether-reader-panel-w"
       share={0.55}
       closing={closing}
@@ -402,7 +406,7 @@ export function ReaderPanel({ closing = false }: { closing?: boolean }) {
 export function ReaderSheet() {
   const reader = useUI((ui) => ui.reader);
   return (
-    <Sheet open={!!reader} onOpenChange={(open) => !open && closeReader()}>
+    <Sheet open={!!reader} onOpenChange={(open) => !open && void closeReader()}>
       <SheetContent
         showCloseButton={false}
         className="reader-sheet w-full max-w-none gap-0 p-0 sm:max-w-3xl"

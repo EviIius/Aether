@@ -172,9 +172,9 @@ test("Durable Images: close, reconnect, version, exports and removal @smoke", as
   await page.getByRole("button", { name: "Remove files", exact: true }).click();
   await expect(
     page.getByRole("region", { name: "Image storage" }),
-  ).toContainText("1 saved images");
+  ).toContainText("1 saved image ");
   await page.reload();
   await expect(
     page.getByRole("region", { name: "Image storage" }),
-  ).toContainText("1 saved images");
+  ).toContainText("1 saved image ");
 });

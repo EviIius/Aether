@@ -48,7 +48,7 @@ for (const width of [390, 1440]) {
 }
 
 for (const palette of ["lime", "ember"] as const) {
-  test(`${palette}: complete greeting including name and glow fits 4.5 seconds`, async ({
+  test(`${palette}: complete greeting including name and glow fits 4.5 seconds @timing`, async ({
     page,
   }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });

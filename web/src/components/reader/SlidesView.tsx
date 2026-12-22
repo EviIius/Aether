@@ -17,6 +17,7 @@ import {
   type SlidesModel,
   type WordRun,
 } from "@/lib/files";
+import { ask } from "@/lib/ask";
 import type { EditorProps } from "./Reader";
 import {
   diffParagraphs,
@@ -228,8 +229,15 @@ export default function SlidesView({
             <IconButton
               label={`Delete slide ${current + 1}`}
               disabled={busy || count <= 1}
-              onClick={() => {
-                if (!window.confirm(`Delete slide ${current + 1}?`)) return;
+              onClick={async () => {
+                if (
+                  !(await ask({
+                    title: `Delete slide ${current + 1}?`,
+                    confirm: "Delete",
+                    danger: true,
+                  }))
+                )
+                  return;
                 void restructure(
                   { op: "delete_slide", slide: current },
                   Math.max(0, current - 1),

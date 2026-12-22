@@ -1,5 +1,4 @@
-import { webTool } from "./helpers";
-import { settle } from "./helpers";
+import { closeTools, settle, webTool } from "./helpers";
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { mkdir } from "node:fs/promises";
@@ -17,6 +16,7 @@ for (const width of [390, 1440])
       await page.goto("/");
       await expect(await webTool(page)).toBeVisible();
       await (await webTool(page)).click();
+      await closeTools(page);
       await page
         .locator(".composer textarea")
         .fill("Who lost the 2021 NBA Finals? Show a table.");
@@ -110,7 +110,7 @@ for (const width of [390, 1440])
       ).toBeVisible();
     });
 
-test("search activity appears within 300ms and collapses after completion", async ({
+test("search activity appears within 300ms and collapses after completion @timing", async ({
   page,
   request,
 }) => {

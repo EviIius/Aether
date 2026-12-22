@@ -1,4 +1,9 @@
-import { setParameter, controlsSaved } from "./helpers";
+import {
+  controlsSaved,
+  openChatControls,
+  openModelCard,
+  setParameter,
+} from "./helpers";
 import {
   test,
   expect,
@@ -31,8 +36,7 @@ async function setup(page: Page, request: APIRequestContext, width = 390) {
   ).toContainText("fake-chat");
   return conn;
 }
-const open = (page: Page) =>
-  page.getByRole("button", { name: "Chat controls", exact: true }).click();
+const open = openChatControls;
 const controls = (page: Page) =>
   page.getByRole("region", { name: "Chat controls", exact: true });
 const close = (page: Page) =>
@@ -216,6 +220,7 @@ test("5A model name dialog, dual-name picker search and reset", async ({
   await page.keyboard.press("Control+,");
   const settings = page.getByRole("dialog", { name: "Settings", exact: true });
   await settings.getByRole("button", { name: "Models", exact: true }).click();
+  await openModelCard(settings, "fake-chat");
   await settings
     .getByRole("button", { name: "Rename fake-chat", exact: true })
     .click();
@@ -229,6 +234,9 @@ test("5A model name dialog, dual-name picker search and reset", async ({
   await expect(
     page.getByRole("button", { name: "Choose model" }),
   ).toContainText("Synthetic Display");
+  // A phone shows the search box only for a long list of models; a computer always takes
+  // typing.
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole("button", { name: "Choose model" }).click();
   await page.getByPlaceholder("Search models…").fill("fake-chat");
   await expect(
@@ -247,9 +255,20 @@ test("5A model name dialog, dual-name picker search and reset", async ({
       .locator('[data-slot="model-choice"]')
       .filter({ hasText: "Synthetic Display" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await page.keyboard.press("Escape");
+  // It opens on the model in use, without the last search: Enter alone changes nothing.
+  const pill = page.getByRole("button", { name: "Choose model" });
+  await pill.click();
+  await expect(page.getByPlaceholder("Search models…")).toHaveValue("");
+  await expect(
+    page.locator('[data-slot="model-choice"][data-active-model="true"]'),
+  ).toHaveAttribute("data-selected", "true");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("grid", { name: "Models" })).toHaveCount(0);
+  await expect(pill).toContainText("Synthetic Display");
   await page.keyboard.press("Control+,");
   await settings.getByRole("button", { name: "Models", exact: true }).click();
+  await openModelCard(settings, "Synthetic Display");
   await settings
     .getByRole("button", { name: "Rename Synthetic Display", exact: true })
     .click();

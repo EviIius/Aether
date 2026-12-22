@@ -177,8 +177,8 @@ test("message alignment, single code/table surfaces and inline rename", async ({
     line: getComputedStyle(el).lineHeight,
   }));
   expect(css.border).toBe("0px");
-  expect(css.size).toBe("15px");
-  expect(css.line).toBe("23px");
+  expect(css.size).toBe("16px");
+  expect(css.line).toBe("24px");
   const code = page.locator('[data-streamdown="code-block"]').first();
   await code.scrollIntoViewIfNeeded();
   await settle(page);

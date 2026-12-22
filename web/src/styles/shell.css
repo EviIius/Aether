@@ -1,0 +1,469 @@
+/* The frame around every screen: the sidebar and the bar at the top.
+   Movement is in motion.css. */
+
+/* ---------- Sidebar ---------- */
+
+.sidebar-desktop {
+  display: none;
+  flex-shrink: 0;
+  width: var(--sidebar-w);
+  background: var(--bg-sidebar);
+}
+.sidebar-desktop[data-collapsed="true"] {
+  width: var(--sidebar-rail-w);
+}
+@media (min-width: 1024px) {
+  .sidebar-desktop {
+    display: block;
+  }
+}
+.side {
+  --row-h: 36px;
+  --row-pad: 12px;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  padding: 0 8px;
+  background: var(--bg-sidebar);
+}
+.side-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: var(--topbar-h);
+  padding-left: var(--row-pad);
+}
+.side-brand {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-reading);
+  font-size: 21px;
+  line-height: 28px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+.side-head .icon-button {
+  color: var(--text-3);
+}
+.side-lists {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.side-places {
+  flex: none;
+  padding-bottom: 8px;
+}
+/* A place, or anything that looks like one: an icon, a word, room for a count. */
+.side-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: var(--row-h);
+  padding: 0 var(--row-pad);
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 20px;
+  text-align: left;
+  color: var(--text);
+  cursor: pointer;
+}
+.side-row > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.75;
+  color: var(--text-2);
+}
+.side-row > span:not(.waiting-count) {
+  flex: 1;
+  min-width: 0;
+}
+.side-row[aria-current="page"] {
+  background: var(--select-fill);
+}
+/* Search is a place until you type in it. */
+.side-search {
+  cursor: text;
+}
+.side-search input {
+  flex: 1;
+  min-width: 0;
+  height: var(--row-h);
+  padding: 0;
+  border: 0;
+  background: none;
+  outline: none;
+  font: inherit;
+  color: inherit;
+}
+.side-search input::placeholder {
+  color: var(--text);
+  opacity: 1;
+}
+.side-search:focus-within {
+  background: var(--select-fill);
+}
+.side-search:focus-within input::placeholder {
+  color: var(--text-3);
+}
+.side-search kbd {
+  flex: none;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  color: var(--text-3);
+}
+.side-search button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-right: -4px;
+  border-radius: 50%;
+  color: var(--text-3);
+}
+.side-search button > svg {
+  width: 16px;
+  height: 16px;
+}
+/* The lists scroll under a soft edge. */
+.side-scroll {
+  flex: 1;
+  min-height: 0;
+  padding-bottom: 20px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+}
+.side-scroll:hover {
+  scrollbar-color: color-mix(in srgb, var(--text) 18%, transparent) transparent;
+}
+[data-slot="history-group"] {
+  padding: 18px var(--row-pad, 12px) 6px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--text-3);
+}
+.side-group-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+.side-group-head .icon-button {
+  width: 28px;
+  height: 28px;
+  min-height: 0;
+  margin-right: 4px;
+  color: var(--text-3);
+}
+.chat-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: var(--row-h);
+  border-radius: 10px;
+}
+.chat-row > a {
+  flex: 1;
+  min-width: 0;
+  padding: 0 var(--row-pad, 12px);
+  overflow: hidden;
+  font-size: 14px;
+  line-height: var(--row-h);
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--text) 84%, var(--bg-sidebar));
+  /* A long title fades out instead of ending in dots. */
+  mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent);
+}
+.chat-row[data-current] {
+  background: var(--select-fill);
+}
+.chat-row[data-current] > a {
+  color: var(--text);
+}
+.chat-row .icon-button {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  min-height: 0;
+  margin-right: 2px;
+  color: var(--text-3);
+}
+.chat-row > [data-slot="run-dot"] {
+  margin-right: 8px;
+}
+.chat-folder {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: var(--row-h);
+  padding: 0 0 0 var(--row-pad, 12px);
+  font-size: 14px;
+  line-height: 20px;
+  text-align: left;
+}
+.chat-folder > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.75;
+  color: var(--text-2);
+}
+.chat-folder > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-folder > small {
+  font-size: 12px;
+  color: var(--text-3);
+}
+/* Chats in a folder line up with its name. */
+.chat-folder-list .chat-row > a {
+  padding-left: calc(var(--row-pad, 12px) + 30px);
+}
+.side-foot {
+  flex: none;
+  padding: 6px 0 10px;
+}
+.waiting-count {
+  flex: none;
+}
+
+@media (hover: hover) {
+  .side-row:hover:not([aria-current="page"], :focus-within),
+  .chat-row:hover:not([data-current]) {
+    background: var(--hover-fill);
+  }
+  .chat-row:hover > a {
+    color: var(--text);
+  }
+  /* The menu button shows on the row you're on, and the title makes room for it. */
+  .chat-row > .icon-button {
+    position: absolute;
+    right: 0;
+    opacity: 0;
+  }
+  .chat-row:is(:hover, :focus-within) > .icon-button,
+  .chat-row > .icon-button[data-state="open"] {
+    opacity: 1;
+  }
+  .chat-row:is(:hover, :focus-within) > a {
+    mask-image: linear-gradient(
+      to right,
+      #000 calc(100% - 64px),
+      transparent calc(100% - 34px)
+    );
+  }
+  .chat-row:is(:hover, :focus-within)
+    > :is([role="img"], [data-slot="run-dot"]) {
+    margin-right: 38px;
+  }
+  .chat-row > [role="img"] {
+    margin-right: 10px;
+  }
+  .side-group-head .icon-button {
+    opacity: 0;
+  }
+  .side-folders:hover .side-group-head .icon-button,
+  .side-group-head .icon-button:focus-visible {
+    opacity: 1;
+  }
+  .side-row:not(:hover, :focus-within) > kbd {
+    opacity: 0;
+  }
+}
+
+/* Folded to a strip of icons. */
+.side[data-collapsed] {
+  align-items: center;
+  padding: 0;
+}
+.side[data-collapsed] .side-head {
+  padding: 0;
+}
+.side[data-collapsed] .side-places {
+  display: grid;
+  gap: 2px;
+}
+.side[data-collapsed] .side-row {
+  position: relative;
+  justify-content: center;
+  width: 40px;
+  padding: 0;
+}
+.side[data-collapsed] .icon-button {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  color: var(--text-2);
+}
+
+/* The slide-over on a phone or tablet: larger, with the two things you reach for most
+   at the bottom, by the thumb. */
+.side[data-over] {
+  --row-h: 46px;
+  position: relative;
+  padding: 0 10px;
+}
+.side[data-over] .side-head {
+  height: 60px;
+  padding-left: 14px;
+}
+.side[data-over] .side-brand {
+  font-size: 28px;
+  line-height: 36px;
+}
+.side[data-over]
+  :is(.side-row, .side-search input, .chat-row > a, .chat-folder) {
+  font-size: 16px;
+}
+.side[data-over] .side-row > svg,
+.side[data-over] .chat-folder > svg {
+  width: 21px;
+  height: 21px;
+}
+.side[data-over] :is(.side-row, .chat-folder) {
+  gap: 14px;
+}
+.side[data-over] [data-slot="history-group"] {
+  padding-top: 22px;
+  font-size: 13px;
+}
+.side[data-over] .chat-row > a {
+  color: var(--text);
+}
+.side[data-over] .chat-row .icon-button {
+  width: 44px;
+  height: 44px;
+  margin-right: -4px;
+  opacity: 0.7;
+}
+.side[data-over] .side-group-head .icon-button {
+  width: 44px;
+  height: 32px;
+  margin-right: -4px;
+}
+.side[data-over] .chat-folder-list .chat-row > a {
+  padding-left: calc(var(--row-pad) + 35px);
+}
+.side[data-over] .side-search kbd {
+  display: none;
+}
+.side[data-over] .side-scroll {
+  padding-bottom: 96px;
+  mask-image: none;
+}
+.side[data-over] .side-foot {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 36px 14px
+    max(14px, var(--safe-area-bottom, env(safe-area-inset-bottom)));
+  background: linear-gradient(
+    to top,
+    var(--side-foot, var(--bg-sidebar)) 55%,
+    color-mix(in srgb, var(--side-foot, var(--bg-sidebar)) 0%, transparent)
+  );
+  pointer-events: none;
+}
+.side[data-over] .side-foot > * {
+  pointer-events: auto;
+}
+.side-settings.icon-button {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 9%, var(--bg-sidebar));
+}
+.side-settings > svg {
+  width: 21px !important;
+  height: 21px !important;
+  stroke-width: 1.75;
+}
+[data-slot="button"].side-new {
+  height: 48px;
+  gap: 10px;
+  padding: 0 20px 0 18px;
+  border-radius: 999px;
+  font-size: 16px;
+  font-weight: 500;
+}
+[data-slot="button"].side-new > svg {
+  width: 19px;
+  height: 19px;
+}
+
+/* ---------- Top bar ---------- */
+
+.topbar {
+  gap: 2px;
+  padding: 0 12px 0 20px;
+}
+.topbar-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.topbar-title-input {
+  flex: 1;
+  max-width: 420px;
+  height: 36px;
+  margin-right: auto;
+}
+.topbar .icon-button {
+  color: var(--text-2);
+}
+.topbar .icon-button:is(:hover, [aria-pressed="true"], [data-state="open"]) {
+  color: var(--text);
+}
+@media (max-width: 1023px) {
+  .topbar {
+    padding: 0 8px;
+    gap: 0;
+  }
+  .topbar .icon-button {
+    color: var(--text);
+  }
+  .topbar .icon-button svg {
+    width: 21px;
+    height: 21px;
+    stroke-width: 1.75;
+  }
+  .topbar-title {
+    padding: 0 6px;
+    font-size: 16px;
+    line-height: 22px;
+  }
+}
+[data-slot="sheet-content"].side-over {
+  width: min(320px, 82vw);
+  max-width: none;
+  border: 0;
+  background: var(--bg-sidebar);
+}
+@media (min-width: 640px) {
+  [data-slot="sheet-content"].side-over {
+    width: 320px;
+  }
+}

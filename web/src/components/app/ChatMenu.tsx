@@ -1,7 +1,17 @@
 import type { FolderAction } from "./FolderDialog";
 import type { Folder } from "@/lib/api";
-import type { Dispatch, SetStateAction } from "react";
-import { Ellipsis } from "lucide-react";
+import type { Dispatch, ReactNode, SetStateAction } from "react";
+import {
+  CalendarClock,
+  Ellipsis,
+  FileBraces,
+  FileDown,
+  FolderInput,
+  PenLine,
+  Pin,
+  PinOff,
+  Trash2,
+} from "lucide-react";
 import { toast } from "sonner";
 import type { Chat } from "@/lib/api";
 import { useUI } from "@/stores/ui";
@@ -30,6 +40,8 @@ export function ChatMenu({
   setAction,
   routine,
   onRoutine,
+  first,
+  marked = false,
 }: {
   folders?: Folder[];
   onFolderAction?: (action: FolderAction) => void;
@@ -40,21 +52,33 @@ export function ChatMenu({
   /** Whether this chat is a routine, and how to make or edit one. */
   routine?: boolean;
   onRoutine?: () => void;
+  /** Items to put above the chat's own. */
+  first?: ReactNode;
+  /** A dot on the button: something in the menu needs a look. */
+  marked?: boolean;
 }) {
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <IconButton label={`Actions for ${chat.title}`}>
+        <IconButton label={`Actions for ${chat.title}`} className="relative">
           <Ellipsis />
+          {marked && (
+            <span
+              aria-hidden="true"
+              className="absolute right-1 top-1 size-1.5 rounded-full bg-brand"
+            />
+          )}
         </IconButton>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
+        {first}
         <DropdownMenuItem
           onSelect={() => {
             ui.set({ sidebar: false });
             setAction({ chat, kind: "rename" });
           }}
         >
+          <PenLine />
           Rename
         </DropdownMenuItem>
         <DropdownMenuItem
@@ -71,35 +95,15 @@ export function ChatMenu({
               });
           }}
         >
+          {chat.pinned ? <PinOff /> : <Pin />}
           {chat.pinned ? "Unpin" : "Pin"}
         </DropdownMenuItem>
-        {onRoutine && (
-          <DropdownMenuItem
-            onSelect={() => {
-              ui.set({ sidebar: false });
-              onRoutine();
-            }}
-          >
-            {routine ? "Edit routine…" : "Repeat on a schedule…"}
-          </DropdownMenuItem>
-        )}
-        {(["md", "json"] as const).map((format) => (
-          <DropdownMenuItem
-            key={format}
-            onSelect={() => {
-              ui.set({ sidebar: false });
-              setAction({
-                chat,
-                kind: format === "md" ? "export-md" : "export-json",
-              });
-            }}
-          >
-            Export {format === "md" ? "Markdown" : "JSON"}
-          </DropdownMenuItem>
-        ))}
         {onFolderAction && (
           <DropdownMenuSub>
-            <DropdownMenuSubTrigger>Move to folder</DropdownMenuSubTrigger>
+            <DropdownMenuSubTrigger>
+              <FolderInput />
+              Move to folder
+            </DropdownMenuSubTrigger>
             <DropdownMenuPortal>
               <DropdownMenuSubContent className="max-h-72 max-w-[calc(100vw-2rem)] overflow-y-auto">
                 {folders.map((folder) => (
@@ -139,6 +143,33 @@ export function ChatMenu({
           </DropdownMenuSub>
         )}
         <DropdownMenuSeparator />
+        {onRoutine && (
+          <DropdownMenuItem
+            onSelect={() => {
+              ui.set({ sidebar: false });
+              onRoutine();
+            }}
+          >
+            <CalendarClock />
+            {routine ? "Edit routine…" : "Repeat on a schedule…"}
+          </DropdownMenuItem>
+        )}
+        {(["md", "json"] as const).map((format) => (
+          <DropdownMenuItem
+            key={format}
+            onSelect={() => {
+              ui.set({ sidebar: false });
+              setAction({
+                chat,
+                kind: format === "md" ? "export-md" : "export-json",
+              });
+            }}
+          >
+            {format === "md" ? <FileDown /> : <FileBraces />}
+            Export {format === "md" ? "Markdown" : "JSON"}
+          </DropdownMenuItem>
+        ))}
+        <DropdownMenuSeparator />
         <DropdownMenuItem
           variant="destructive"
           onSelect={() => {
@@ -146,6 +177,7 @@ export function ChatMenu({
             setAction({ chat, kind: "delete" });
           }}
         >
+          <Trash2 />
           Delete
         </DropdownMenuItem>
       </DropdownMenuContent>

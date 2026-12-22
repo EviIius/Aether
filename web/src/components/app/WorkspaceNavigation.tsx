@@ -1,6 +1,6 @@
-import { createContext, useContext } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
-import { Files, Inbox } from "lucide-react";
+import { Files, Inbox, SquarePen } from "lucide-react";
 import { waitingLabel } from "@/lib/inbox";
 import { IconButton } from "./IconButton";
 
@@ -12,83 +12,87 @@ export const WorkspaceContext = createContext<{
 }>({ chatPath: "/" });
 export const useWorkspace = () => useContext(WorkspaceContext);
 
+/** The places at the top of the sidebar: one flat list, each an icon and a word. */
 export function WorkspaceNavigation({
   collapsed = false,
   close,
+  newChat,
+  search,
 }: {
   collapsed?: boolean;
   close?: () => void;
+  /** Where New chat goes. Left out in the slide-over, which has its own button for it. */
+  newChat?: string;
+  search?: ReactNode;
 }) {
   const { pathname } = useLocation();
   const navigation = useWorkspace();
   const waiting = navigation.waiting ?? 0;
+  const filesOpen = pathname === "/files" || pathname.startsWith("/files/");
+  const place = (label: string, link: ReactNode) =>
+    collapsed ? (
+      <IconButton key={label} label={label} asChild>
+        {link}
+      </IconButton>
+    ) : (
+      <div key={label}>{link}</div>
+    );
   return (
-    <nav aria-label="Workspace" className="mb-4 space-y-1">
-      {waiting > 0 &&
-        (collapsed ? (
-          <IconButton
-            label={waitingLabel(waiting)}
-            asChild
-            className="waiting-nav border-l-2 border-transparent hover:bg-surface-2"
+    <nav aria-label="Workspace" className="side-places">
+      {newChat &&
+        place(
+          "New chat",
+          <Link
+            to={newChat}
+            onClick={close}
+            aria-label="New chat"
+            className="side-row"
           >
-            <Link to="/" onClick={close} data-slot="waiting-link">
-              <Inbox className="size-4 shrink-0" />
+            <SquarePen aria-hidden />
+            {!collapsed && <span>New chat</span>}
+          </Link>,
+        )}
+      {search}
+      {waiting > 0 &&
+        place(
+          waitingLabel(waiting),
+          <Link
+            to="/"
+            onClick={close}
+            data-slot="waiting-link"
+            aria-label={waitingLabel(waiting)}
+            className="side-row waiting-nav"
+          >
+            <Inbox aria-hidden />
+            {collapsed ? (
               <span className="waiting-dot" aria-hidden>
                 {waiting > 9 ? "9+" : waiting}
               </span>
-            </Link>
-          </IconButton>
-        ) : (
-          <div>
-            <Link
-              to="/"
-              onClick={close}
-              data-slot="waiting-link"
-              aria-label={waitingLabel(waiting)}
-              className="flex min-h-11 items-center gap-3 rounded-md border-l-2 border-transparent px-3 text-sm font-medium hover:bg-surface-2 lg:min-h-10"
-            >
-              <Inbox className="size-4 shrink-0" />
-              <span className="flex-1">Waiting for you</span>
-              <span className="waiting-count" aria-hidden>
-                {waiting.toLocaleString()}
-              </span>
-            </Link>
-          </div>
-        ))}
+            ) : (
+              <>
+                <span>Waiting for you</span>
+                <span className="waiting-count" aria-hidden>
+                  {waiting.toLocaleString()}
+                </span>
+              </>
+            )}
+          </Link>,
+        )}
       {/* Pictures live in their chats; the page that lists them all is under
           Settings › Data (Jake, 21 December 2026). */}
-      {[{ path: "/files", label: "Files", Icon: Files }].map(
-        ({ path, label, Icon }) => {
-          const active = pathname === path || pathname.startsWith(path + "/");
-          const style = active
-            ? "border-brand bg-surface-3"
-            : "border-transparent hover:bg-surface-2";
-          const link = (
-            <Link
-              to={path}
-              aria-label={label}
-              state={navigation}
-              onClick={close}
-              aria-current={active ? "page" : undefined}
-              className={`flex min-h-11 items-center gap-3 rounded-md border-l-2 px-3 text-sm font-medium lg:min-h-10 ${style}`}
-            >
-              <Icon className="size-4 shrink-0" />
-              {!collapsed && label}
-            </Link>
-          );
-          return collapsed ? (
-            <IconButton
-              key={path}
-              label={label}
-              asChild
-              className={`border-l-2 ${style}`}
-            >
-              {link}
-            </IconButton>
-          ) : (
-            <div key={path}>{link}</div>
-          );
-        },
+      {place(
+        "Files",
+        <Link
+          to="/files"
+          aria-label="Files"
+          state={navigation}
+          onClick={close}
+          aria-current={filesOpen ? "page" : undefined}
+          className="side-row"
+        >
+          <Files aria-hidden />
+          {!collapsed && <span>Files</span>}
+        </Link>,
       )}
     </nav>
   );

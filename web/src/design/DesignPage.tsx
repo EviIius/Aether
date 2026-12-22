@@ -34,9 +34,11 @@ import {
   MessagePreview,
   FixtureChatSettings,
   fixtureModels,
+  manyModels,
   type PreviewState,
 } from "./ProductionFixtures";
 import { Composer } from "@/components/chat/Composer";
+import { FixturePicker } from "./FixturePicker";
 import { Welcome } from "@/components/app/Welcome";
 import { Sidebar, type SidebarState } from "@/components/app/Sidebar";
 import { ModelPicker, type PickerState } from "@/components/app/ModelPicker";
@@ -91,6 +93,7 @@ const ChatImagesPreview = lazy(() => import("./ChatImagesPreview"));
 const PhotoEditingPreview = lazy(() => import("./PhotoEditingPreview"));
 const WorkingPreview = lazy(() => import("./WorkingPreview"));
 const ThemesPreview = lazy(() => import("./ThemesPreview"));
+const ThinkingPreview = lazy(() => import("./ThinkingPreview"));
 const Markdown = lazy(() => import("@/components/chat/Markdown"));
 const LibraryAnswersPreview = lazy(() => import("./LibraryAnswersPreview"));
 const ChatStatePreview = lazy(() => import("./ChatStatePreview"));
@@ -129,6 +132,12 @@ export function DesignPage() {
     return (
       <Suspense fallback={<p>Loading themes…</p>}>
         <ThemesPreview />
+      </Suspense>
+    );
+  if (new URLSearchParams(location.search).has("thinking"))
+    return (
+      <Suspense fallback={<p>Loading the thinking slider…</p>}>
+        <ThinkingPreview />
       </Suspense>
     );
   if (new URLSearchParams(location.search).has("indicator"))
@@ -451,6 +460,10 @@ export function DesignPage() {
               />
             </div>
           ))}
+          <div className="design-card">
+            <h3 className="mb-3 font-medium">many models</h3>
+            <ModelPicker models={manyModels} current={manyModels[0]} />
+          </div>
         </div>
       </section>
       <section aria-labelledby="sidebar-states" className="mb-8">
@@ -523,6 +536,7 @@ export function DesignPage() {
         <div className="space-y-4">
           <Composer
             model={fixtureModels[0]}
+            picker={<FixturePicker />}
             context={{ used_tokens: 6200, context_length: 16384 }}
             suggestions
             onWebChange={() => {}}

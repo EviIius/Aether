@@ -11,6 +11,7 @@ import { Composer } from "@/components/chat/Composer";
 import { MessageRow } from "@/components/chat/LiveThread";
 import { WorkingLine } from "@/components/chat/WorkingLine";
 import { GreetingChoice } from "@/components/settings/PalettePicker";
+import { FixturePicker } from "./FixturePicker";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
@@ -359,10 +360,11 @@ export default function ThemesPreview() {
               <section className="empty-chat" aria-label="New chat">
                 <PaletteScene />
                 <AnimatedGreeting replay={replay} always />
-                <Composer model={fixtureModels[0]} suggestions />
-                <p className="mt-4 text-center text-xs text-fg-3">
-                  Your models. Your Mac.
-                </p>
+                <Composer
+                  model={fixtureModels[0]}
+                  picker={<FixturePicker />}
+                  suggestions
+                />
               </section>
             ) : (
               <div className="theme-lab-thread" ref={thread}>

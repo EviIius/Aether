@@ -22,7 +22,8 @@ export function ModelRename({
   return (
     <>
       <Button
-        variant="outline"
+        variant="ghost"
+        size="sm"
         aria-label={`Rename ${model.display_name}`}
         onClick={() => {
           setName(

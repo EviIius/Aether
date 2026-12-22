@@ -23,11 +23,10 @@ import { HistoryList } from "./HistoryList";
 import { EmptyState } from "./EmptyState";
 import { HomeFeed } from "./HomeFeed";
 import { Panels } from "./Panels";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Outlet, useLocation, useMatch, useNavigate } from "react-router";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Link, Outlet, useLocation, useMatch, useNavigate } from "react-router";
 import {
   useQuery,
-  useQueries,
   useQueryClient,
   useInfiniteQuery,
   keepPreviousData,
@@ -35,11 +34,16 @@ import {
 import {
   AppWindow,
   ArrowDown,
-  PanelLeftOpen,
   SlidersHorizontal,
+  SquarePen,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu";
+import { MenuLines } from "./MenuLines";
 import { CommandPalette } from "./CommandPalette";
 import { resolvedTheme } from "@/lib/theme";
 import { ChatActionDialog } from "./ChatActionDialog";
@@ -72,11 +76,7 @@ import {
 import type { components } from "@/lib/api-types";
 import { detachTranscription, attachRun } from "@/lib/sse";
 import { latestLeaf, visiblePath } from "@/lib/tree";
-import {
-  followupImage,
-  modelLabel,
-  recentChats,
-} from "@/lib/chat-presentation";
+import { followupImage, modelLabel } from "@/lib/chat-presentation";
 import { useTranscripts } from "@/stores/transcripts";
 import { usePreferenceSync } from "@/hooks/usePreferenceSync";
 import { useAppEntrance } from "@/hooks/useAppEntrance";
@@ -296,21 +296,6 @@ export function LiveAppShell() {
     getNextPageParam: (last) => last.next_cursor ?? undefined,
   });
   const historyItems = history.data?.pages.flatMap((page) => page.items) ?? [];
-  const recent = useQueries({
-    queries: recentChats(historyItems).map((chat) => ({
-      queryKey: ["chat", chat.id],
-      queryFn: () => api<Detail>(`/chats/${chat.id}`),
-      enabled: !chatId && !workspace,
-    })),
-  });
-  const recentPrompts = [
-    ...new Set(
-      recent.flatMap((result) => {
-        const first = result.data?.messages.find((row) => row.role === "user");
-        return first?.content.trim() ? [first.content] : [];
-      }),
-    ),
-  ];
   const detect = useQuery({
     queryKey: ["detect"],
     queryFn: () =>
@@ -509,6 +494,15 @@ export function LiveAppShell() {
     ...sendState,
   });
   const chatParams = detail.data?.chat.params ?? effectiveDraftParams;
+  const thinkValue = chatParams.reasoning as string | undefined;
+  const setThinking = (reasoning: string | null) => {
+    const params = { ...chatParams, reasoning };
+    if (chatId) void mutate("/chats/" + chatId, { params }, "PATCH");
+    else {
+      setDraftOverridden(true);
+      setDraftParams(params);
+    }
+  };
   const imageStatus = useQuery({
     queryKey: ["image-status"],
     queryFn: () => api<components["schemas"]["ImageStatus"]>("/images/status"),
@@ -699,7 +693,6 @@ export function LiveAppShell() {
             detail.data?.chat.current_leaf_id ?? null,
           ),
         )}
-        recentPrompts={recentPrompts}
         onImageCommandApplied={(key) =>
           setImageCommand((saved) =>
             saved?.command.key === key ? undefined : saved,
@@ -801,15 +794,26 @@ export function LiveAppShell() {
               }
             : undefined
         }
-        thinkValue={chatParams.reasoning as string | undefined}
-        onThinkChange={(value) => {
-          const p = { ...chatParams, reasoning: value };
-          if (chatId) void mutate("/chats/" + chatId, { params: p }, "PATCH");
-          else {
-            setDraftOverridden(true);
-            setDraftParams(p);
-          }
-        }}
+        thinkValue={thinkValue}
+        picker={
+          <ModelPicker
+            state={
+              models.isLoading || bootstrap.isLoading ? "loading" : "ready"
+            }
+            models={models.data ?? []}
+            connections={bootstrap.data?.connections}
+            current={current}
+            onChoose={(model) => void changeModel(model)}
+            loadingModel={loadingModel}
+            onModelAction={(model) =>
+              model.loaded ? operateModel(model, true) : changeModel(model)
+            }
+            thinkValue={thinkValue}
+            onThinkChange={setThinking}
+          />
+        }
+        phone={phone}
+        onNewChat={() => navigate("/")}
         web={detail.data?.chat.web_enabled ?? web}
         onWebChange={
           bootstrap.data?.features.web_search ? toggleWeb : undefined
@@ -902,9 +906,18 @@ export function LiveAppShell() {
       }
       return next;
     });
-  const menu = (chat: Chat) => (
+  const browserOn = bootstrap.data?.settings["browser.enabled"] === true;
+  // On a computer the sidebar folds to a strip that has its own button.
+  const openSidebar = !desktop && (
+    <IconButton label="Open sidebar" onClick={() => ui.set({ sidebar: true })}>
+      <MenuLines />
+    </IconButton>
+  );
+  const menu = (chat: Chat, first?: ReactNode) => (
     <ChatMenu
       chat={chat}
+      first={first}
+      marked={!!first && controlsStuck}
       ui={ui}
       mutate={mutate}
       setAction={setAction}
@@ -914,9 +927,11 @@ export function LiveAppShell() {
       onRoutine={() => routineUI.edit(chat)}
     />
   );
-  const list = (
+  const list = (over = false) => (
     <HistoryList
+      over={over}
       search={search}
+      settled={search === debounced && !history.isPlaceholderData}
       setSearch={setSearch}
       history={history}
       historyItems={
@@ -985,9 +1000,14 @@ export function LiveAppShell() {
           : undefined,
       }}
     >
-      <div className="app-shell" data-app-entry={entering || undefined}>
+      <div
+        className="app-shell"
+        data-app-entry={entering || undefined}
+        data-side-open={(ui.sidebar && !desktop) || undefined}
+        data-behind={(ui.settings && phone) || undefined}
+      >
         <aside className="sidebar-desktop" data-collapsed={ui.collapsed}>
-          <Sidebar collapsed={ui.collapsed} history={list} />
+          <Sidebar collapsed={ui.collapsed} history={list()} />
         </aside>
         {folderAction && (
           <Suspense fallback={null}>
@@ -1047,54 +1067,14 @@ export function LiveAppShell() {
           )}
           {workspace ? (
             <header className="topbar">
-              {(!desktop || ui.collapsed) && (
-                <IconButton
-                  label="Open sidebar"
-                  onClick={() =>
-                    ui.set(desktop ? { collapsed: false } : { sidebar: true })
-                  }
-                >
-                  <PanelLeftOpen />
-                </IconButton>
-              )}
-              <span className="text-sm font-medium">
-                {pathname === "/files" ? "Files" : "Images"}
-              </span>
+              {openSidebar}
+              {/* These pages carry their own large title. */}
+              <span className="topbar-title" />
             </header>
           ) : (
             <header data-scrolled={scrolled || undefined} className="topbar">
-              <div className="flex min-w-0 flex-1 items-center">
-                {(!desktop || ui.collapsed) && (
-                  <IconButton
-                    label="Open sidebar"
-                    onClick={() =>
-                      ui.set(desktop ? { collapsed: false } : { sidebar: true })
-                    }
-                  >
-                    <PanelLeftOpen />
-                  </IconButton>
-                )}
-                <ModelPicker
-                  state={
-                    models.isLoading || bootstrap.isLoading
-                      ? "loading"
-                      : "ready"
-                  }
-                  models={models.data ?? []}
-                  connections={bootstrap.data?.connections}
-                  current={current}
-                  onChoose={(model) => {
-                    void changeModel(model);
-                  }}
-                  loadingModel={loadingModel}
-                  onModelAction={(model) =>
-                    model.loaded
-                      ? operateModel(model, true)
-                      : changeModel(model)
-                  }
-                />
-              </div>
-              {detail.data && (
+              {openSidebar}
+              {detail.data ? (
                 <ChatTitle
                   key={detail.data.chat.id}
                   title={detail.data.chat.title}
@@ -1102,32 +1082,75 @@ export function LiveAppShell() {
                     mutate("/chats/" + detail.data!.chat.id, { title }, "PATCH")
                   }
                 />
+              ) : (
+                <span className="topbar-title" />
               )}
               {routineUI.chip(detail.data?.chat.id)}
-              {bootstrap.data?.settings["browser.enabled"] === true && (
-                <IconButton
-                  label="Aether's browser"
-                  aria-pressed={ui.browser}
-                  onClick={() => ui.set({ browser: !ui.browser })}
-                >
-                  <AppWindow />
-                </IconButton>
+              {phone && detail.data ? (
+                <>
+                  {/* A phone has room for two buttons beside the title: the rest is in the
+                      chat's own menu. */}
+                  <IconButton label="New chat" asChild>
+                    <Link to="/">
+                      <SquarePen />
+                    </Link>
+                  </IconButton>
+                  {menu(
+                    detail.data.chat,
+                    <>
+                      <DropdownMenuItem
+                        onSelect={() => ui.set({ panel: true })}
+                      >
+                        <SlidersHorizontal />
+                        Chat controls
+                        {controlsStuck && (
+                          <span className="ml-auto text-xs text-fg-3">
+                            Not saved
+                          </span>
+                        )}
+                      </DropdownMenuItem>
+                      {browserOn && (
+                        <DropdownMenuItem
+                          onSelect={() => ui.set({ browser: true })}
+                        >
+                          <AppWindow />
+                          Aether’s browser
+                        </DropdownMenuItem>
+                      )}
+                      <DropdownMenuSeparator />
+                    </>,
+                  )}
+                </>
+              ) : (
+                <>
+                  {browserOn && (
+                    <IconButton
+                      label="Aether's browser"
+                      aria-pressed={ui.browser}
+                      onClick={() => ui.set({ browser: !ui.browser })}
+                    >
+                      <AppWindow />
+                    </IconButton>
+                  )}
+                  <IconButton
+                    label="Chat controls"
+                    className="relative"
+                    onClick={() => ui.set({ panel: !ui.panel })}
+                  >
+                    <SlidersHorizontal />
+                    {controlsStuck && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute right-1 top-1 size-1.5 rounded-full bg-brand"
+                      />
+                    )}
+                    {controlsStuck && (
+                      <span className="sr-only">Not saved</span>
+                    )}
+                  </IconButton>
+                  {detail.data && menu(detail.data.chat)}
+                </>
               )}
-              <IconButton
-                label="Chat controls"
-                className="relative"
-                onClick={() => ui.set({ panel: !ui.panel })}
-              >
-                <SlidersHorizontal />
-                {controlsStuck && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute right-1 top-1 size-1.5 rounded-full bg-brand"
-                  />
-                )}
-                {controlsStuck && <span className="sr-only">Not saved</span>}
-              </IconButton>
-              {detail.data && menu(detail.data.chat)}
             </header>
           )}
           {workspace ? (
@@ -1154,7 +1177,11 @@ export function LiveAppShell() {
               }
             />
           ) : !chatId ? (
-            <EmptyState composer={composer} feed={<HomeFeed />} />
+            <EmptyState
+              composer={composer}
+              feed={<HomeFeed />}
+              docked={phone}
+            />
           ) : (
             <RoutineRuns.Provider value={routineUI.runIds}>
               <LiveThread
@@ -1233,7 +1260,7 @@ export function LiveAppShell() {
                   tabIndex={above ? 0 : -1}
                   aria-hidden={!above}
                   aria-label="Scroll to bottom"
-                  className="absolute -top-12 right-6 size-11 rounded-full border border-line bg-surface text-fg"
+                  className="to-bottom"
                   onClick={() =>
                     scroll.current?.scrollTo({
                       top: scroll.current.scrollHeight,
@@ -1282,11 +1309,19 @@ export function LiveAppShell() {
           wide={wide}
           phone={phone}
           panel={panel}
-          list={list}
+          list={list(true)}
           chat={!workspace}
         />
         <SettingsDialog
           searchEnabled={Boolean(bootstrap.data?.features.web_search)}
+          values={{
+            Models: current ? modelLabel(current) : undefined,
+            Memory:
+              bootstrap.data?.settings["memory.enabled"] === false
+                ? "Off"
+                : "On",
+            Websites: browserOn ? "On" : "Off",
+          }}
           renderPane={(pane) => (
             <Suspense fallback={<Loading label="Loading settings…" />}>
               <LiveSettingsPane

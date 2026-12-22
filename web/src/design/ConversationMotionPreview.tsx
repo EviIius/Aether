@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Composer } from "@/components/chat/Composer";
 import { LiveThread } from "@/components/chat/LiveThread";
 import { ModelPicker } from "@/components/app/ModelPicker";
+import { FixturePicker } from "./FixturePicker";
 import { ChatList } from "@/components/app/ChatList";
 import { EmptyState } from "@/components/app/EmptyState";
 import { useFreshRows } from "@/stores/fresh";
@@ -180,7 +181,11 @@ export function ConversationMotionPreview() {
           return true;
         }}
       />
-      <EmptyState composer={<Composer model={model} suggestions />} />
+      <EmptyState
+        composer={
+          <Composer model={model} picker={<FixturePicker />} suggestions />
+        }
+      />
     </section>
   );
 }

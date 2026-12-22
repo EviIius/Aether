@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
+import { SettingGroup, SwitchRow } from "./rows";
 import { api, type MemoryItem } from "@/lib/api";
 
 function when(iso: string) {
@@ -177,8 +177,8 @@ export function MemoryPane({
     if (await act(() => api("/memory", { text }))) setText("");
   };
   return (
-    <div className="space-y-6">
-      <p className="text-sm text-fg-2">
+    <>
+      <p className="set-intro">
         Facts and preferences Aether keeps for every chat and routine. Add one
         here, or say “remember that…” in a chat: Aether suggests the fact, and
         it's saved only when you tap Save. Change or remove anything here.
@@ -255,38 +255,21 @@ export function MemoryPane({
           </p>
         )}
       </section>
-      <section className="space-y-3" aria-labelledby="memory-use">
-        <h3 id="memory-use" className="font-medium">
-          Use
-        </h3>
-        <label className="flex min-h-11 items-start gap-3 text-sm">
-          <Switch
-            className="mt-1"
-            checked={enabled}
-            onCheckedChange={onEnabledChange}
-          />
-          <span>
-            Use memory in chats
-            <small className="block text-xs text-fg-3">
-              Off keeps your list but stops sending it to models.
-            </small>
-          </span>
-        </label>
-        <label className="flex min-h-11 items-start gap-3 text-sm">
-          <Switch
-            className="mt-1"
-            checked={local}
-            disabled={!enabled}
-            onCheckedChange={onLocalChange}
-          />
-          <span>
-            Only with models on this Mac
-            <small className="block text-xs text-fg-3">
-              Cloud models don't see your memory unless you turn this off.
-            </small>
-          </span>
-        </label>
-      </section>
-    </div>
+      <SettingGroup title="Use">
+        <SwitchRow
+          title={"Use memory in chats"}
+          hint={"Off keeps your list but stops sending it to models."}
+          checked={enabled}
+          onChange={onEnabledChange}
+        />
+        <SwitchRow
+          title={"Only with models on this Mac"}
+          hint={"Cloud models don't see your memory unless you turn this off."}
+          checked={local}
+          disabled={!enabled}
+          onChange={onLocalChange}
+        />
+      </SettingGroup>
+    </>
   );
 }

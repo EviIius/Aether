@@ -107,7 +107,7 @@ for (const width of [390, 1440]) {
   }
 }
 
-test("Aero complete greeting stays within 4.5 seconds including name", async ({
+test("Aero complete greeting stays within 4.5 seconds including name @timing", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });

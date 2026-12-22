@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Composer } from "@/components/chat/Composer";
+import { ModelPicker } from "@/components/app/ModelPicker";
 import { Button } from "@/components/ui/button";
 import type { Attachment, Model } from "@/lib/api";
 import type { AudioUpload } from "@/components/chat/AudioChip";
@@ -372,7 +373,19 @@ export default function AttachmentsPreview() {
           onScope: setScope,
         }}
         thinkValue={think}
-        onThinkChange={(v) => setThink(v ?? undefined)}
+        picker={
+          <ModelPicker
+            models={[base, vision]}
+            current={
+              state === "unsupported thinking"
+                ? { ...base, reasoning: null }
+                : model
+            }
+            onChoose={(m) => setModel(m as typeof vision)}
+            thinkValue={think}
+            onThinkChange={(v) => setThink(v ?? undefined)}
+          />
+        }
       />
     </div>
   );

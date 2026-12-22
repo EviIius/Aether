@@ -69,8 +69,7 @@ export default function PresetsPane({
   };
   return (
     <>
-      <h2 className="text-lg font-medium">Presets</h2>
-      <p className="text-sm text-fg-2">
+      <p className="set-intro">
         Copy a system prompt and sampling values into a chat. Existing chats
         keep their own copy.
       </p>
@@ -189,6 +188,7 @@ export default function PresetsPane({
           <AlertDialogFooter>
             <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
             <AlertDialogAction
+              variant="destructive"
               disabled={busy}
               onClick={async (e) => {
                 e.preventDefault();

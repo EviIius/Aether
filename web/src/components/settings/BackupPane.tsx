@@ -50,7 +50,7 @@ export function BackupPane({
       } · ${data.count} kept · ${(data.bytes / 1024 ** 2).toFixed(1)} MB`
     : "";
   return (
-    <section aria-label="Database backups" className="space-y-2">
+    <section aria-label="Database backups" className="set-group">
       <h3 className="font-medium">Automatic backups</h3>
       <div className="inset-group">
         <div className="inset-row">
@@ -107,7 +107,7 @@ export function BackupPane({
           {error || data?.warning}
         </p>
       )}
-      <p className="px-1 text-xs text-fg-3">
+      <p className="set-note">
         Seven copies kept on your Mac. Attachment files are not included;
         restore instructions are in the README on your Mac.
       </p>

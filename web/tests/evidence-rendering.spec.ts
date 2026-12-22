@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { existsSync } from "node:fs";
 import { readFile, mkdir } from "node:fs/promises";
 import { settle } from "./helpers";
 
@@ -8,12 +9,10 @@ for (const width of [390, 1440]) {
     request,
     browserName,
   }) => {
-    const fixture = JSON.parse(
-      await readFile(
-        "../artifacts/reliability/evidence-v10/synthetic-rendering.json",
-        "utf8",
-      ),
-    );
+    const saved =
+      "../artifacts/reliability/evidence-v10/synthetic-rendering.json";
+    test.skip(!existsSync(saved), "Made by an evaluation run, not in the repo");
+    const fixture = JSON.parse(await readFile(saved, "utf8"));
     const connection = (
       await (await request.get("/api/connections")).json()
     )[0];

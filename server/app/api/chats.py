@@ -100,11 +100,18 @@ async def listing(
         else:
             sql += " AND folder_id=?"
             params.append(folder)
-    if q.strip():
-        terms = re.findall(r"\w+", q)
-        if terms:
-            sql += " AND id IN (SELECT chat_id FROM chat_search WHERE chat_search MATCH ?)"
-            params.append(" AND ".join('"' + term + '"' for term in terms))
+    q = q.strip()
+    # The words as typed, anywhere in a title or a message ("wateri" is no whole word yet).
+    typed = "%" + re.sub(r"([\\%_])", r"\\\1", q) + "%"
+    terms = re.findall(r"\w+", q)
+    if terms:
+        sql += (
+            " AND (id IN (SELECT chat_id FROM chat_search WHERE chat_search MATCH ?)"
+            " OR title LIKE ? ESCAPE '\\' OR EXISTS (SELECT 1 FROM messages"
+            " WHERE chat_id=chats.id AND content LIKE ? ESCAPE '\\'))"
+        )
+        # Each word also finds the words that start with it, in any order.
+        params += [" AND ".join('"' + term + '"*' for term in terms), typed, typed]
     if cursor:
         try:
             position = json.loads(base64.urlsafe_b64decode(cursor))
@@ -119,8 +126,9 @@ async def listing(
     if q:
         for item in items:
             row = await store.one(
-                "SELECT content FROM messages WHERE chat_id=? AND content LIKE ? LIMIT 1",
-                (item.id, "%" + q + "%"),
+                "SELECT content FROM messages WHERE chat_id=? AND content LIKE ? ESCAPE '\\'"
+                " LIMIT 1",
+                (item.id, typed),
             )
             item.snippet = str(row["content"])[:160] if row else None
     next_cursor = None

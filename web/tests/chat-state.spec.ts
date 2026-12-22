@@ -2,7 +2,14 @@ import { test, expect, type APIRequestContext } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { mkdir, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { controlsSaved, setParameter, settle } from "./helpers";
+import {
+  controlsSaved,
+  openChatControls,
+  openModels,
+  setParameter,
+  setThinking,
+  settle,
+} from "./helpers";
 const directory = "../artifacts/design-critique-b-20261025/browser";
 const png = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a/f8AAAAASUVORK5CYII=",
@@ -353,9 +360,7 @@ test("one Save retains reasoning, saves only changed scopes, and retries a parti
     return route.continue();
   });
   await page.goto(`/c/${chat.id}`);
-  await page
-    .getByRole("button", { name: "Chat controls", exact: true })
-    .click();
+  await openChatControls(page);
   const controls = page.getByRole("region", { name: "Chat controls" });
   await expect(
     controls.getByRole("combobox", { name: "Reasoning" }),
@@ -405,7 +410,7 @@ test("one Save retains reasoning, saves only changed scopes, and retries a parti
   });
 });
 
-test("feature starters invoke the existing picker and Library paths, reuse recent prompts, and keep Max's wire value", async ({
+test("feature starters invoke the existing picker and Library paths, and the slider keeps Max's wire value", async ({
   page,
 }) => {
   let modelRequests = 0;
@@ -435,14 +440,9 @@ test("feature starters invoke the existing picker and Library paths, reuse recen
   await expect(
     page.getByText("Library chosen · preview only", { exact: true }),
   ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Plan a synthetic workshop.", exact: true })
-    .click();
-  await expect(composer.locator("textarea")).toHaveValue(
-    "Plan a synthetic workshop.",
-  );
-  await composer.getByRole("button", { name: "Tools", exact: true }).click();
-  await page.getByRole("menuitemradio", { name: "Max", exact: true }).click();
+  await expect(composer.locator("textarea")).toHaveValue("");
+  await openModels(page);
+  await setThinking(page, "Max");
   await expect(
     page.getByText("Thinking value: xhigh · preview only", { exact: true }),
   ).toBeVisible();
@@ -491,14 +491,14 @@ for (const width of [390, 1440])
         expect(pageErrors).toEqual([]);
         if (state === "variants") {
           const choices = page.locator('[data-slot="model-choice"]');
-          await expect(choices).toHaveCount(2);
+          await expect(choices).toHaveCount(8);
           await page
             .getByRole("button", { name: "Variants for synthetic-family" })
             .click();
-          await expect(choices).toHaveCount(3);
+          await expect(choices).toHaveCount(9);
           await expect(
             choices.filter({ hasText: "Synthetic 16K variant" }),
-          ).toContainText("Sees");
+          ).toContainText("sees pictures");
           const search = page.getByRole("combobox", { name: "Search models" });
           await search.fill("synthetic-other");
           await expect(choices).toHaveCount(1);
@@ -511,8 +511,11 @@ for (const width of [390, 1440])
             .locator(".design-page")
             .getByRole("button", { name: "Choose model", exact: true })
             .click();
-          await page.getByRole("combobox", { name: "Search models" }).fill("");
-          await expect(choices).toHaveCount(3);
+          // Opened again, it starts fresh: no search left over, variants folded.
+          await expect(
+            page.getByRole("combobox", { name: "Search models" }),
+          ).toHaveValue("");
+          await expect(choices).toHaveCount(8);
         }
         if (state === "followup") {
           const card = page.locator('[data-slot="image-followup"]');

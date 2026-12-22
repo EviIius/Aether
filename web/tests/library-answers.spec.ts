@@ -1,4 +1,4 @@
-import { openTools, webTool, libraryTool } from "./helpers";
+import { addMenu, closeTools, webTool, libraryTool } from "./helpers";
 import { test, expect, type APIRequestContext } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { mkdir } from "node:fs/promises";
@@ -92,6 +92,7 @@ for (const width of [390, 1440])
         "aria-checked",
         "false",
       );
+      await closeTools(page);
       await page
         .getByRole("button", { name: "Choose Library collections" })
         .click();
@@ -175,23 +176,26 @@ test("7B Library touch targets and reasoning toolbar fit at 320 pixels", async (
   });
   await page.setViewportSize({ width: 320, height: 900 });
   await page.goto("/");
-  await openTools(page);
-  await expect(
-    page.getByRole("menuitemradio", { name: "Model default", exact: true }),
-  ).toBeVisible();
   await (await libraryTool(page)).click();
   await expect(await libraryTool(page)).toBeChecked();
-  await page.keyboard.press("Escape");
-  for (const name of ["Tools", "Attach files"]) {
-    const control =
-      name === "Attach files" &&
-      (await page.locator("input.composer-file-input").isVisible())
-        ? page.locator("input.composer-file-input")
-        : page.getByRole("button", { name, exact: true });
+  await closeTools(page);
+  for (const name of ["Add files and tools", "Choose model"]) {
+    const control = page.getByRole("button", { name, exact: true });
     const box = await control.boundingBox();
     expect(box).not.toBeNull();
-    expect(box!.width).toBeGreaterThanOrEqual(44);
-    expect(box!.height).toBeGreaterThanOrEqual(44);
+    // Drawn at 40 points; the tap area round it reaches 44.
+    expect(box!.width).toBeGreaterThanOrEqual(40);
+    expect(box!.height).toBeGreaterThanOrEqual(40);
+    expect(
+      await page.evaluate(
+        ({ x, y, name }) =>
+          document
+            .elementFromPoint(x, y)
+            ?.closest("button")
+            ?.getAttribute("aria-label") === name,
+        { x: box!.x + box!.width / 2, y: box!.y - 1.5, name },
+      ),
+    ).toBe(true);
     expect(box!.x).toBeGreaterThanOrEqual(0);
     expect(box!.x + box!.width).toBeLessThanOrEqual(320);
   }
@@ -225,10 +229,8 @@ test("7B disabled Library can be turned off; missing files and failure notices",
   await page.goto("/");
   const library = await libraryTool(page);
   await expect(library).toHaveAttribute("aria-disabled", "true");
-  await expect(
-    page.getByRole("menu", { name: "Tools", exact: true }),
-  ).toContainText("Choose an embedding model");
-  await page.keyboard.press("Escape");
+  await expect(addMenu(page)).toContainText("Choose an embedding model");
+  await closeTools(page);
   const conn = (await (await request.get("/api/connections")).json())[0];
   const item = await (
     await request.post("/api/chats", {

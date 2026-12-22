@@ -106,7 +106,7 @@ async function assertExit(
   return elapsed;
 }
 for (const width of [390, 1440]) {
-  test(`overlay entrances and exits ${width}`, async ({ page }) => {
+  test(`overlay entrances and exits ${width} @timing`, async ({ page }) => {
     await setup(page, width);
     const evidence = [];
     for (const [name, slot] of cases) {

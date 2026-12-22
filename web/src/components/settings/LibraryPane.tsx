@@ -9,7 +9,7 @@ import { fileRef, openFile, readable } from "@/lib/files";
 import { useUI } from "@/stores/ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
+import { SelectRow, SettingGroup, SwitchRow } from "./rows";
 import {
   Dialog,
   DialogContent,
@@ -126,12 +126,29 @@ export function LibraryView({
           Library needs SQLite extension support. Chat is still available.
         </p>
       )}
-      <label className="block space-y-2">
-        <span>Embedding model</span>
-        <Select
+      <SettingGroup
+        label="How the Library reads"
+        note={
+          !embeddingModels.length
+            ? "Add an embedding model in Ollama, then choose it here."
+            : data.embedding
+              ? `${String(data.embedding.dim)} dimensions. Changing the model means re-indexing your files.`
+              : undefined
+        }
+      >
+        <SelectRow
+          title="Embedding model"
+          placeholder="Choose an embedding model"
           value={selected}
           disabled={busy || !data.available}
-          onValueChange={(v) =>
+          options={[
+            { value: "none", label: "Choose an embedding model" },
+            ...embeddingModels.map((m) => ({
+              value: JSON.stringify([m.connection_id, m.model_id]),
+              label: m.display_name,
+            })),
+          ]}
+          onChange={(v) =>
             setDialog({
               kind: "model",
               model:
@@ -140,75 +157,31 @@ export function LibraryView({
                 ) ?? null,
             })
           }
-        >
-          <SelectTrigger
-            className="min-h-11 w-full"
-            aria-label="Embedding model"
-          >
-            <SelectValue placeholder="Choose an embedding model" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="none">Choose an embedding model</SelectItem>
-            {embeddingModels.map((m) => (
-              <SelectItem
-                key={JSON.stringify([m.connection_id, m.model_id])}
-                value={JSON.stringify([m.connection_id, m.model_id])}
-              >
-                {m.display_name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </label>
-      {!embeddingModels.length && (
-        <p className="text-sm text-fg-3">
-          Add an embedding model in Ollama, then choose it here.
-        </p>
-      )}
-      {data.embedding && (
-        <p className="text-xs text-fg-3">
-          {String(data.embedding.dim)} dimensions · Changes require re-indexing
-          your files.
-        </p>
-      )}
-      <label className="flex min-h-11 items-center gap-3 text-sm">
-        <Switch
-          aria-label="Only send library text to local models"
+        />
+        <SwitchRow
+          title="Only send library text to local models"
           checked={data.requires_local}
           disabled={busy}
-          onCheckedChange={(v) =>
+          onChange={(v) =>
             void mutate("/settings", { "library.requires_local": v }, "PATCH")
           }
         />
-        Only send library text to local models
-      </label>
-      <label className="flex min-h-11 items-start gap-3 text-sm">
-        <Switch
-          className="mt-1"
-          aria-label="Let the model look in your Library on its own"
+        <SwitchRow
+          title="Let the model look in your Library on its own"
+          hint="Models that use tools can search these files when a question needs them, in any chat, and cite what they find. Each search is listed in Activity."
           checked={data.agent_tool !== false}
           disabled={busy}
-          onCheckedChange={(v) =>
+          onChange={(v) =>
             void mutate("/settings", { "agent.library": v }, "PATCH")
           }
         />
-        <span>
-          Let the model look in your Library on its own
-          <small className="block text-xs text-fg-3">
-            Models that use tools can search these files when a question needs
-            them, in any chat, and cite what they find. Each search is listed in
-            Activity.
-          </small>
-        </span>
-      </label>
-      <p className="text-sm text-fg-3">
-        Turn on Library beside Web search in the composer to answer from these
-        files with citations. Library turns off web search for that message.
+      </SettingGroup>
+      <p className="set-note">
+        To answer from these files with citations, turn on Library in the
+        message box’s + menu. Library turns off web search for that message.
       </p>
-      <details>
-        <summary className="cursor-pointer py-3 text-sm">
-          Embedding prefixes
-        </summary>
+      <details className="set-more">
+        <summary>Embedding prefixes</summary>
         <div className="space-y-3">
           {(["document", "query"] as const).map((kind) => (
             <label className="block space-y-2" key={kind}>
@@ -241,7 +214,7 @@ export function LibraryView({
       </details>
       <section
         aria-label="Add Library files"
-        className="rounded-lg border border-dashed border-line p-4 space-y-3"
+        className="library-drop"
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault();
@@ -252,7 +225,7 @@ export function LibraryView({
             );
         }}
       >
-        <p className="text-sm text-fg-2">
+        <p>
           Drop PDF, Word, Markdown, text or HTML files here. Up to 100 MB each;
           selectable text only.
         </p>
@@ -361,7 +334,7 @@ export function LibraryView({
         {data.documents.map((d) => (
           <article
             key={d.id}
-            className="rounded-lg border border-line p-3 space-y-2"
+            className="library-file"
             aria-label={`Library file ${d.filename}`}
           >
             <div className="flex items-start justify-between gap-2">

@@ -84,7 +84,7 @@ The theme: robustness and reach, so Aether can replace the other tabs.
    - **Done (20 December 2026):** Files in the sidebar: blank documents, spreadsheets and presentations, uploads, and copies kept from the reader, saved in place; slides added, moved and deleted. See SPEC §F17.
    - **Next:** rows and columns added and deleted (with formula references moved), and the model editing a file with Jake's OK (a write tool, so it's his call first).
 3. **Dictation and meeting recording (Jake, 16 December 2026, after trouble with his meeting recorders).**
-   - **Done (16 December 2026):** the microphone beside Send (live words from the browser's speech service, or the Mac writes them), and Tools › Record a meeting on the phone or computer, transcribed on the Mac like any recording. The transcription engine is unchanged (rule 3); these are new ways to hand it audio. See SPEC §F18.
+   - **Done (16 December 2026):** the microphone beside Send (live words from the browser's speech service, or the Mac writes them), and + › Record a meeting on the phone or computer, transcribed on the Mac like any recording. The transcription engine is unchanged (rule 3); these are new ways to hand it audio. See SPEC §F18.
    - **Done (20 December 2026):** a meeting recording the page closed on is kept in the browser and offered next time.
 4. **Projects.** Chats, collections, routines, memory and instructions grouped per project, each with its own defaults.
 5. **Across your meetings.** People, decisions and action items pulled out of transcripts into a timeline you can ask ("what did we decide about the vendor last month?"), with links back to the moment in the recording.

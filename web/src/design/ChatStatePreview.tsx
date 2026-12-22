@@ -208,10 +208,19 @@ export default function ChatStatePreview() {
           previewImages
           model={model}
           thinkValue={think}
-          onThinkChange={(value) => {
-            setThink(value ?? undefined);
-            setAction(`Thinking value: ${value ?? "default"} · preview only`);
-          }}
+          picker={
+            <ModelPicker
+              models={[model]}
+              current={model}
+              thinkValue={think}
+              onThinkChange={(value) => {
+                setThink(value ?? undefined);
+                setAction(
+                  `Thinking value: ${value ?? "default"} · preview only`,
+                );
+              }}
+            />
+          }
           imageStatus={{
             available: true,
             editing_available: true,
@@ -228,10 +237,6 @@ export default function ChatStatePreview() {
             setAction("Files chosen · preview only");
           }}
           onPhotoFile={() => setAction("Photo chosen · preview only")}
-          recentPrompts={[
-            "Plan a synthetic workshop.",
-            "Compare two invented options.",
-          ]}
           libraryControl={{
             enabled: false,
             onToggle: () => setAction("Library chosen · preview only"),
@@ -259,6 +264,15 @@ export default function ChatStatePreview() {
               model_id: "other",
               display_name: "Synthetic second family",
             },
+            // Variants fold together once a list is long enough to need it.
+            ...["three", "four", "five", "six", "seven", "eight"].map(
+              (name) => ({
+                ...model,
+                family: `${name}-family`,
+                model_id: `synthetic-${name}`,
+                display_name: `Synthetic family ${name}`,
+              }),
+            ),
           ]}
           onChoose={() => setAction("Model selected · preview only")}
         />

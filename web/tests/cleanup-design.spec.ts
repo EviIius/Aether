@@ -25,6 +25,7 @@ const states = [
 for (const width of [390, 1440])
   for (const theme of ["light", "dark"])
     test(`6A design ${width} ${theme}`, async ({ page, browserName }) => {
+      test.setTimeout(120_000); // One page load and one audit for each state.
       await page.setViewportSize({ width, height: 900 });
       const dir = "../artifacts/phase-6/6a";
       await mkdir(dir, { recursive: true });

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { ChevronRight, Ellipsis, FolderClosed, Plus } from "lucide-react";
+import { Ellipsis, FolderClosed, FolderOpen, Plus } from "lucide-react";
 import { api, type Chat, type Folder } from "@/lib/api";
 import type { components } from "@/lib/api-types";
 import { Button } from "@/components/ui/button";
@@ -41,14 +41,9 @@ export function FoldersGroup({
   fixture?: Chat[] | "loading" | "error";
 }) {
   return (
-    <section aria-label="Folders">
-      <div className="flex items-center justify-between pl-3">
-        <h2
-          data-slot="history-group"
-          className="text-[11px] uppercase tracking-wide text-fg-3"
-        >
-          Folders
-        </h2>
+    <section aria-label="Folders" className="side-folders">
+      <div className="side-group-head">
+        <h2 data-slot="history-group">Folders</h2>
         <IconButton
           label="New folder"
           onClick={() => onAction({ kind: "create" })}
@@ -66,7 +61,7 @@ export function FoldersGroup({
           </Button>
         </p>
       ) : !folders.length ? (
-        <p className="px-3 pb-3 text-xs text-fg-3">No folders yet</p>
+        <p className="px-3 pb-2 text-xs text-fg-3">No folders yet</p>
       ) : (
         folders.map((folder) => (
           <FolderRow
@@ -109,20 +104,16 @@ function FolderRow({
     : (chats.data?.pages.flatMap((page) => page.items) ?? []);
   return (
     <Collapsible open={open} onOpenChange={setOpen}>
-      <div className="flex min-h-11 items-center rounded-md hover:bg-surface-2">
+      <div className="chat-row">
         <CollapsibleTrigger asChild>
           <button
             type="button"
             aria-label={`Folder ${folder.name}, ${folder.count} chats`}
-            className="flex min-h-11 min-w-0 flex-1 items-center gap-2 px-3 text-left text-sm"
+            className="chat-folder"
           >
-            <ChevronRight
-              className={`size-4 shrink-0 ${open ? "rotate-90" : ""}`}
-              aria-hidden
-            />
-            <FolderClosed className="size-4 shrink-0" aria-hidden />
-            <span className="flex-1 truncate">{folder.name}</span>
-            <span className="text-xs text-fg-3">{folder.count}</span>
+            {open ? <FolderOpen aria-hidden /> : <FolderClosed aria-hidden />}
+            <span>{folder.name}</span>
+            <small>{folder.count}</small>
           </button>
         </CollapsibleTrigger>
         <DropdownMenu modal={false}>
@@ -146,7 +137,7 @@ function FolderRow({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      <CollapsibleContent className="pl-3">
+      <CollapsibleContent className="chat-folder-list">
         {fixture === "loading" || (!fixture && chats.isPending) ? (
           <p role="status" className="p-3 text-sm text-fg-2">
             Loading folder chats…

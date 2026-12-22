@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
+import { SettingGroup, SwitchRow } from "./rows";
 import { api } from "@/lib/api";
 import {
   environment,
@@ -144,8 +144,8 @@ export function NotificationsPane({
       if (!result.sent) throw new Error("No device is set up yet.");
     }, "Test sent");
   return (
-    <div className="space-y-6">
-      <p className="text-sm text-fg-2">
+    <>
+      <p className="set-intro">
         Get a notification on your phone when a long answer is ready. It's
         encrypted for your device: Apple's or Google's push service delivers it
         but can't read it.
@@ -214,70 +214,38 @@ export function NotificationsPane({
           <p className="text-sm text-fg-3">No devices yet.</p>
         )}
       </section>
-      <section className="space-y-3" aria-labelledby="notify-when">
-        <h3 id="notify-when" className="font-medium">
-          Notify me when
-        </h3>
-        <label className="flex min-h-11 items-start gap-3 text-sm">
-          <Switch
-            className="mt-1"
-            checked={answers}
-            onCheckedChange={onAnswersChange}
-          />
-          <span>
-            An answer takes longer than 20 seconds
-            <small className="block text-xs text-fg-3">
-              Not while Aether is on that device's screen.
-            </small>
-          </span>
-        </label>
-        <label className="flex min-h-11 items-start gap-3 text-sm">
-          <Switch
-            className="mt-1"
-            checked={routines}
-            onCheckedChange={onRoutinesChange}
-          />
-          <span>
-            A routine runs
-            <small className="block text-xs text-fg-3">
-              With the start of its answer, so a morning brief reads from the
-              lock screen.
-            </small>
-          </span>
-        </label>
-        <label className="flex min-h-11 items-start gap-3 text-sm">
-          <Switch
-            className="mt-1"
-            checked={notes}
-            onCheckedChange={onNotesChange}
-          />
-          <span>
-            Meeting notes are ready
-            <small className="block text-xs text-fg-3">
-              When Aether has written notes from a new recording.
-            </small>
-          </span>
-        </label>
-      </section>
-      <section className="space-y-3" aria-labelledby="notify-icon">
-        <h3 id="notify-icon" className="font-medium">
-          On the app icon
-        </h3>
-        <label className="flex min-h-11 items-start gap-3 text-sm">
-          <Switch
-            className="mt-1"
-            checked={badge}
-            onCheckedChange={onBadgeChange}
-          />
-          <span>
-            Count what's waiting for you
-            <small className="block text-xs text-fg-3">
-              Memory suggestions, form values to review and new meeting notes,
-              on Aether's Home Screen icon.
-            </small>
-          </span>
-        </label>
-      </section>
-    </div>
+      <SettingGroup title="Notify me when">
+        <SwitchRow
+          title={"An answer takes longer than 20 seconds"}
+          hint={"Not while Aether is on that device's screen."}
+          checked={answers}
+          onChange={onAnswersChange}
+        />
+        <SwitchRow
+          title={"A routine runs"}
+          hint={
+            "With the start of its answer, so a morning brief reads from the lock screen."
+          }
+          checked={routines}
+          onChange={onRoutinesChange}
+        />
+        <SwitchRow
+          title={"Meeting notes are ready"}
+          hint={"When Aether has written notes from a new recording."}
+          checked={notes}
+          onChange={onNotesChange}
+        />
+      </SettingGroup>
+      <SettingGroup title="On the app icon">
+        <SwitchRow
+          title={"Count what's waiting for you"}
+          hint={
+            "Memory suggestions, form values to review and new meeting notes, on Aether's Home Screen icon."
+          }
+          checked={badge}
+          onChange={onBadgeChange}
+        />
+      </SettingGroup>
+    </>
   );
 }

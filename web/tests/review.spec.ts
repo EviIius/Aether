@@ -1,4 +1,9 @@
-import { webTool, openSettingsPane } from "./helpers";
+import {
+  addMenu,
+  openChatControls,
+  openSettingsPane,
+  webTool,
+} from "./helpers";
 import { settle } from "./helpers";
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
@@ -54,9 +59,7 @@ for (const width of [390, 1440])
         page.getByRole("button", { name: "Stop generating" }),
       ).not.toBeVisible();
       await shot("reasoning-chat");
-      await page
-        .getByRole("button", { name: "Chat controls", exact: true })
-        .click();
+      await openChatControls(page);
       await expect(
         page.getByRole("spinbutton", { name: "Context length" }),
       ).toBeVisible();
@@ -104,7 +107,9 @@ for (const width of [390, 1440])
       await page.keyboard.press("Control+,");
       const dialog = page.getByRole("dialog", { name: "Settings" });
       await openSettingsPane(dialog, "Connections");
-      await expect(dialog.getByText(/● Connected/)).toBeVisible();
+      await expect(
+        dialog.getByText("Connected", { exact: true }),
+      ).toBeVisible();
       await shot("settings-connections");
       await openSettingsPane(dialog, "Models");
       await shot("settings-models");
@@ -209,9 +214,7 @@ for (const width of [390, 1440])
       await page
         .getByRole("button", { name: "Ask my files", exact: true })
         .click();
-      await expect(
-        page.getByRole("menu", { name: "Tools", exact: true }),
-      ).toBeVisible();
+      await expect(addMenu(page)).toBeVisible();
       await expect(page.locator(".composer textarea")).toHaveValue("");
       const searchTool = await webTool(page);
       await searchTool.click();

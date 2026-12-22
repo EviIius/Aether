@@ -1,8 +1,15 @@
-export function AtelierMark({ think = false }: { think?: boolean }) {
+export function AtelierMark({
+  think = false,
+  once = false,
+}: {
+  think?: boolean;
+  /** Draw itself one time, then rest: for the new-chat page. */
+  once?: boolean;
+}) {
   return (
     <svg
       className="atelier-mark"
-      data-loop={think ? "think" : "draw"}
+      data-loop={once ? "once" : think ? "think" : "draw"}
       viewBox="0 0 24 24"
       width="18"
       height="18"

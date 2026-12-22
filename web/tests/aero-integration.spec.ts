@@ -3,7 +3,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fakeAppURL } from "../test-runtime";
-import { settle } from "./helpers";
+import { closeTools, openTools, settle } from "./helpers";
 import { measureMaterialContrast } from "./material-contrast";
 
 const evidence = resolve("../artifacts/themes/aero-integration-20261024");
@@ -87,9 +87,9 @@ for (const width of [390, 1440]) {
         );
         await audit(page, `${browserName}-${theme}-${width}-scene-middle-fake`);
         await page.emulateMedia({ reducedMotion: "reduce" });
-        await page.getByRole("button", { name: "Tools", exact: true }).click();
+        await openTools(page);
         await audit(page, `${browserName}-${theme}-${width}-tools-fake`);
-        await page.keyboard.press("Escape");
+        await closeTools(page);
         await page
           .locator(".composer textarea")
           .fill("Synthetic Aero integration check");
@@ -133,7 +133,7 @@ for (const width of [390, 1440]) {
   }
 }
 
-test("Aero animated new-chat frame diagnostic", async ({
+test("Aero animated new-chat frame diagnostic @timing", async ({
   page,
   browserName,
 }) => {

@@ -161,7 +161,7 @@ for (const width of [390, 1440]) {
     const picker = page
       .locator(".design-card")
       .filter({
-        has: page.getByRole("heading", { name: "ready", exact: true }),
+        has: page.getByRole("heading", { name: "many models", exact: true }),
       })
       .first();
     await picker
@@ -197,7 +197,7 @@ for (const width of [390, 1440]) {
       "fake-chat",
     );
     await filters.getByRole("button", { name: "All", exact: true }).click();
-    await expect(page.locator('[data-slot="model-choice"]')).toHaveCount(3);
+    await expect(page.locator('[data-slot="model-choice"]')).toHaveCount(10);
     await page
       .getByRole("combobox", { name: "Search models", exact: true })
       .fill("fake-vision");
@@ -234,26 +234,11 @@ for (const width of [320, 390]) {
     await page
       .getByRole("button", { name: "Choose model", exact: true })
       .click();
-    const drawer = page.getByRole("dialog", {
-      name: "Choose model",
-      exact: true,
-    });
+    const drawer = page.getByRole("dialog", { name: "Model", exact: true });
     await expect(drawer).toBeVisible();
-    const search = drawer.getByRole("combobox", {
-      name: "Search models",
-      exact: true,
-    });
-    await search.fill("fake-vision");
     const option = drawer.getByRole("gridcell", { name: /^fake-vision/ });
     await option.scrollIntoViewIfNeeded();
     await expect(option).toBeInViewport({ ratio: 0.99 });
-    const command = await drawer.locator('[data-slot="command"]').boundingBox();
-    const row = await option.boundingBox();
-    expect(row!.y).toBeGreaterThanOrEqual(command!.y + 56);
-    expect(row!.y + row!.height).toBeLessThanOrEqual(
-      command!.y + command!.height + 1,
-    );
-    await expect(search).toBeInViewport({ ratio: 0.99 });
     const close = drawer.getByRole("button", {
       name: "Close model picker",
       exact: true,

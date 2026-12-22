@@ -1,4 +1,4 @@
-import { setParameter } from "./helpers";
+import { openChatControls, setParameter } from "./helpers";
 import { test, expect } from "@playwright/test";
 
 for (const width of [390, 1440]) {
@@ -30,8 +30,7 @@ for (const width of [390, 1440]) {
     await expect(
       page.getByRole("button", { name: "Choose model" }),
     ).toContainText("fake-chat");
-    const open = () =>
-      page.getByRole("button", { name: "Chat controls", exact: true }).click();
+    const open = () => openChatControls(page);
     const close = () =>
       page.getByRole("button", { name: "Close chat controls" }).click();
     await open();

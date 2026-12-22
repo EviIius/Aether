@@ -52,8 +52,9 @@ test("Composer image acceptance retry preserves seed/key, saving and unsent chat
     exact: true,
   });
   const target = await createImage.boundingBox();
-  expect(target?.width).toBeGreaterThanOrEqual(44);
-  expect(target?.height).toBeGreaterThanOrEqual(44);
+  // A menu row for a mouse; phones get a sheet with taller ones.
+  expect(target?.width).toBeGreaterThanOrEqual(200);
+  expect(target?.height).toBeGreaterThanOrEqual(36);
   await createImage.click();
   await expect(message).not.toBeVisible();
   await expect(

@@ -23,10 +23,23 @@ function Tooltip({
   return <TooltipPrimitive.Root data-slot="tooltip" {...props} />;
 }
 
+/** A tip shows under the pointer, or when the keyboard brings you to its button; not when
+ * a panel that just opened hands the focus to its close button. */
 function TooltipTrigger({
+  onFocus,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
-  return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" {...props} />;
+  return (
+    <TooltipPrimitive.Trigger
+      data-slot="tooltip-trigger"
+      onFocus={(event) => {
+        onFocus?.(event);
+        if (!event.currentTarget.matches(":focus-visible"))
+          event.preventDefault();
+      }}
+      {...props}
+    />
+  );
 }
 
 function TooltipContent({

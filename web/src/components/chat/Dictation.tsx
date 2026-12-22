@@ -25,6 +25,14 @@ import {
   speechService,
   transcribeClip,
 } from "@/lib/dictation";
+import { ask } from "@/lib/ask";
+
+const DISCARD = {
+  title: "Discard this recording?",
+  text: "It can't be brought back.",
+  confirm: "Discard",
+  danger: true,
+};
 
 type Phase =
   | { kind: "idle" }
@@ -340,12 +348,8 @@ export function MeetingRecorder({
     onClose();
   };
 
-  const discard = () => {
-    if (
-      seconds > 10 &&
-      !window.confirm("Discard this recording? It can't be brought back.")
-    )
-      return;
+  const discard = async () => {
+    if (seconds > 10 && !(await ask(DISCARD))) return;
     recording?.cancel();
     setRecording(null);
     onClose();
@@ -387,7 +391,7 @@ export function MeetingRecorder({
           size="icon"
           variant="ghost"
           aria-label="Discard the recording"
-          onClick={discard}
+          onClick={() => void discard()}
         >
           <Trash2 />
         </Button>
@@ -477,14 +481,8 @@ export function UnfinishedRecordings({
                 type="button"
                 variant="ghost"
                 size="sm"
-                onClick={() => {
-                  if (
-                    !preview &&
-                    !window.confirm(
-                      "Discard this recording? It can't be brought back.",
-                    )
-                  )
-                    return;
+                onClick={async () => {
+                  if (!preview && !(await ask(DISCARD))) return;
                   void forget(row.id);
                   setRows((old) => old.filter((item) => item.id !== row.id));
                 }}

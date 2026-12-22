@@ -5,7 +5,6 @@ import {
   Settings,
   SquarePen,
   Ellipsis,
-  MessageSquare,
 } from "lucide-react";
 import { Link } from "react-router";
 import { useUI } from "@/stores/ui";
@@ -15,6 +14,8 @@ import { fixtureTitles } from "@/design/fixtures";
 import config from "../../../../shared/config.json";
 import { WorkspaceNavigation } from "./WorkspaceNavigation";
 export type SidebarState = "ready" | "loading" | "empty" | "search" | "error";
+/** Places, then chats. Beside the chat on a computer (or a strip of icons), and a
+ * slide-over on a phone or tablet, where New chat and Settings sit by the thumb. */
 export function Sidebar({
   collapsed = false,
   state = "ready",
@@ -23,150 +24,157 @@ export function Sidebar({
 }: {
   collapsed?: boolean;
   state?: SidebarState;
+  /** Closes the slide-over; only given there. */
   close?: () => void;
   history?: import("react").ReactNode;
 }) {
   const { set } = useUI();
-  return (
-    <div className="flex h-full min-h-0 flex-col bg-sidebar-bg p-2">
-      <header className="flex h-11 shrink-0 items-center gap-1">
-        <IconButton
-          label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          onClick={() => (close ? close() : set({ collapsed: !collapsed }))}
-        >
-          {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
-        </IconButton>
-        {!collapsed && (
-          <span className="sidebar-brand min-w-0 flex-1">
-            {config.APP_NAME}
-          </span>
-        )}
-        {!collapsed && (
-          <IconButton label="New chat" asChild>
-            <Link
-              to={history !== undefined ? "/" : "/design/chat"}
-              onClick={close}
+  const newChat = history !== undefined ? "/" : "/design/chat";
+  const openSettings = () => {
+    set({ settings: true });
+    close?.();
+  };
+  const toggle = (
+    <IconButton
+      label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+      onClick={() => (close ? close() : set({ collapsed: !collapsed }))}
+    >
+      {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
+    </IconButton>
+  );
+  if (collapsed)
+    return (
+      <div className="side" data-collapsed="">
+        <header className="side-head">{toggle}</header>
+        <WorkspaceNavigation
+          collapsed
+          close={close}
+          newChat={newChat}
+          search={
+            <IconButton
+              label="Search chats"
+              onClick={() => {
+                set({ command: true });
+                close?.();
+              }}
             >
-              <SquarePen />
-            </Link>
-          </IconButton>
-        )}
-      </header>
-      {collapsed ? (
-        <IconButton label="New chat" asChild>
-          <Link to={history !== undefined ? "/" : "/design/chat"}>
-            <SquarePen />
-          </Link>
-        </IconButton>
-      ) : null}
-      {collapsed && (
-        <Button
-          variant="ghost"
-          className={
-            collapsed
-              ? "icon-button"
-              : "mb-5 h-11 justify-start gap-3 text-fg-2"
+              <Search />
+            </IconButton>
           }
-          onClick={() => {
-            set({ command: true });
-            close?.();
-          }}
-          aria-label="Search chats"
-        >
-          <Search className="size-4" />
-          {!collapsed && (
-            <>
-              <span className="flex-1 text-left">Search chats</span>
-              <kbd className="meta kbd-hint">⌘K</kbd>
-            </>
-          )}
-        </Button>
-      )}
-      <nav aria-label="Chat history" className="min-h-0 flex-1 overflow-y-auto">
-        {(collapsed || history === undefined) && (
-          <WorkspaceNavigation collapsed={collapsed} close={close} />
-        )}
-        {!collapsed && (
+        />
+        <nav aria-label="Chat history" className="side-scroll" />
+        <footer className="side-foot">
+          <IconButton label="Settings" onClick={openSettings}>
+            <Settings />
+          </IconButton>
+        </footer>
+      </div>
+    );
+  return (
+    <div className="side" data-over={close ? "" : undefined}>
+      <header className="side-head">
+        <span className="side-brand">{config.APP_NAME}</span>
+        {toggle}
+      </header>
+      <nav aria-label="Chat history" className="side-lists">
+        {history !== undefined ? (
+          history
+        ) : (
           <>
-            {history !== undefined ? (
-              history
-            ) : state === "loading" ? (
-              <div
-                className="space-y-3 p-2"
-                role="status"
-                aria-label="Loading chats"
-              >
-                <div className="skeleton h-9" />
-                <div className="skeleton h-9" />
-              </div>
-            ) : state === "empty" ? (
-              <p className="p-3 text-fg-2">No chats yet</p>
-            ) : state === "error" ? (
-              <div className="p-3 text-danger">
-                Couldn’t load chats<Button variant="ghost">Retry</Button>
-              </div>
-            ) : (
-              <>
-                <p className="px-3 py-2 text-[11px] tracking-[.06em] text-fg-3">
-                  {state === "search" ? "SEARCH RESULTS" : "TODAY"}
-                </p>
-                {fixtureTitles.map((title, index) => (
-                  <div
-                    key={title}
-                    className={`group flex min-h-11 items-center rounded-md ${index === 0 ? "border-l-2 border-brand bg-surface-3" : "hover:bg-surface-2"}`}
-                  >
-                    <Link
-                      to="/design/chat/fixture"
-                      onClick={close}
-                      className="min-w-0 flex-1 truncate px-3 py-2 text-sm"
-                    >
-                      {state === "search" ? (
-                        <>
-                          <mark className="bg-brand-soft text-fg">
-                            {title.split(" ")[0]}
-                          </mark>
-                          {title.slice(title.indexOf(" "))}
-                        </>
-                      ) : (
-                        title
-                      )}
-                    </Link>
-                    <span className="px-2 text-fg-2" aria-hidden="true">
-                      <Ellipsis className="size-4" />
-                    </span>
-                  </div>
-                ))}
-                <p className="mt-5 px-3 py-2 text-[11px] tracking-[.06em] text-fg-3">
-                  YESTERDAY
-                </p>
-                <Link
-                  to="/design/chat/fixture"
-                  className="flex min-h-11 items-center gap-3 rounded-md px-3 hover:bg-surface-2"
-                  onClick={close}
-                >
-                  <MessageSquare className="size-4" />A fresh perspective
-                </Link>
-              </>
-            )}
+            <WorkspaceNavigation
+              close={close}
+              newChat={close ? undefined : newChat}
+            />
+            <div className="side-scroll">
+              <FixtureHistory state={state} close={close} />
+            </div>
           </>
         )}
       </nav>
-      <footer className="sidebar-foot shrink-0 border-t border-line pt-2">
-        <Button
-          variant="ghost"
-          className={
-            collapsed ? "icon-button" : "h-11 w-full justify-start gap-3"
-          }
-          aria-label="Settings"
-          onClick={() => {
-            set({ settings: true });
-            close?.();
-          }}
-        >
-          <Settings className="size-4" />
-          {!collapsed && "Settings"}
-        </Button>
+      <footer className="side-foot">
+        {close ? (
+          <>
+            <IconButton
+              label="Settings"
+              className="side-settings"
+              onClick={openSettings}
+            >
+              <Settings />
+            </IconButton>
+            <Button asChild className="side-new">
+              <Link to={newChat} onClick={close} aria-label="New chat">
+                <SquarePen aria-hidden />
+                New chat
+              </Link>
+            </Button>
+          </>
+        ) : (
+          <button
+            type="button"
+            className="side-row"
+            aria-label="Settings"
+            onClick={openSettings}
+          >
+            <Settings aria-hidden />
+            <span>Settings</span>
+          </button>
+        )}
       </footer>
     </div>
+  );
+}
+/** Invented chats for the design pages. */
+function FixtureHistory({
+  state,
+  close,
+}: {
+  state: SidebarState;
+  close?: () => void;
+}) {
+  if (state === "loading")
+    return (
+      <div className="space-y-3 p-2" role="status" aria-label="Loading chats">
+        <div className="skeleton h-9" />
+        <div className="skeleton h-9" />
+      </div>
+    );
+  if (state === "empty") return <p className="p-3 text-fg-2">No chats yet</p>;
+  if (state === "error")
+    return (
+      <div className="p-3 text-danger">
+        Couldn’t load chats<Button variant="ghost">Retry</Button>
+      </div>
+    );
+  const row = (title: string, current = false) => (
+    <div
+      key={title}
+      data-slot="history-row"
+      data-current={current || undefined}
+      className="chat-row"
+    >
+      <Link to="/design/chat/fixture" onClick={close}>
+        {state === "search" ? (
+          <>
+            <mark className="bg-brand-soft text-fg">{title.split(" ")[0]}</mark>
+            {title.slice(title.indexOf(" "))}
+          </>
+        ) : (
+          title
+        )}
+      </Link>
+      <span className="icon-button grid place-items-center" aria-hidden="true">
+        <Ellipsis className="size-4" />
+      </span>
+    </div>
+  );
+  return (
+    <>
+      <p data-slot="history-group">
+        {state === "search" ? "Search results" : "Today"}
+      </p>
+      {fixtureTitles.map((title, index) => row(title, index === 0))}
+      <p data-slot="history-group">Yesterday</p>
+      {row("A fresh perspective")}
+    </>
   );
 }

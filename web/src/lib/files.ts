@@ -1,5 +1,6 @@
 import { api, ApiError, type FileInfo } from "./api";
 import type { components } from "./api-types";
+import { ask } from "./ask";
 import { useUI } from "@/stores/ui";
 
 /** A reader reference: which file, as the server knows it (server/app/files/service.py). */
@@ -17,24 +18,29 @@ export type Doc = components["schemas"]["Doc"];
 /** Whether the open file has changes not yet saved (the reader keeps this up to date). */
 export const readerState = { unsaved: false };
 
-function leave() {
-  if (!readerState.unsaved) return true;
-  if (!window.confirm("Close without saving your changes?")) return false;
-  readerState.unsaved = false;
-  return true;
+async function giveUpChanges() {
+  const yes = await ask({
+    title: "Close without saving?",
+    text: "Your changes to this file will be lost.",
+    confirm: "Close",
+    danger: true,
+  });
+  if (yes) readerState.unsaved = false;
+  return yes;
 }
 
 /** Open a file in the reader: beside the chat on a computer, full screen on a phone. */
-export function openFile(ref: string, name: string) {
+export async function openFile(ref: string, name: string) {
   const open = useUI.getState().reader;
   if (open?.ref === ref) return;
-  if (!leave()) return;
+  if (readerState.unsaved && !(await giveUpChanges())) return;
   useUI.getState().set({ reader: { ref, name } });
 }
 
 /** Close the reader, asking first if there are unsaved changes. */
-export function closeReader() {
-  if (leave()) useUI.getState().set({ reader: null });
+export async function closeReader() {
+  if (readerState.unsaved && !(await giveUpChanges())) return;
+  useUI.getState().set({ reader: null });
 }
 
 const READABLE = new Set([

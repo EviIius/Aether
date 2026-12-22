@@ -1,4 +1,4 @@
-import { openAttachmentPicker } from "./helpers";
+import { goAhead, openAttachmentPicker } from "./helpers";
 import {
   test,
   expect,
@@ -58,6 +58,14 @@ test("Word opens as a page beside the chat, edits save to a copy @smoke", async 
   await page.keyboard.press("End");
   await page.keyboard.type(" Added by Avery.");
   await expect(reader.locator(".reader-status")).toHaveText("Unsaved changes");
+  // Closing asks first, and Cancel keeps the file open with its changes.
+  await reader.getByRole("button", { name: "Close the file" }).click();
+  await page
+    .getByRole("alertdialog", { name: "Close without saving?" })
+    .getByRole("button", { name: "Cancel" })
+    .click();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(reader.locator(".reader-status")).toHaveText("Unsaved changes");
   await page.keyboard.press("ControlOrMeta+s");
   await expect(reader.locator(".reader-status")).toHaveText("Your edited copy");
   await expect(
@@ -67,9 +75,9 @@ test("Word opens as a page beside the chat, edits save to a copy @smoke", async 
     reader.getByRole("link", { name: "Download garden (edited).docx" }),
   ).toBeVisible();
   // Back to the original removes the copy.
-  page.once("dialog", (dialog) => void dialog.accept());
   await reader.getByRole("button", { name: "More for this file" }).click();
   await page.getByRole("menuitem", { name: "Back to the original" }).click();
+  await goAhead(page, "Go back");
   await expect(reader.locator(".reader-status")).toHaveText("Original");
   await expect(
     reader.locator(".word-page p", { hasText: "Added by Avery." }),

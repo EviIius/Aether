@@ -23,7 +23,7 @@ import {
 } from "@/components/ui/collapsible";
 import { checkName, transcriptionSummary } from "@/lib/transcription-status";
 import { GlossaryEditor } from "./GlossaryEditor";
-import { Switch } from "@/components/ui/switch";
+import { SettingGroup, SettingRow, SwitchRow } from "./rows";
 export function TranscriptionSettings({
   bootstrap,
   fixture,
@@ -188,11 +188,14 @@ export function TranscriptionSettings({
       {status.isError && !fixture && (
         <p role="alert">Couldn't check the transcription engine.</p>
       )}
-      <label className="flex items-center gap-3 text-sm">
-        <Switch
-          aria-label="Keep web search off in chats with a recording"
+      <SettingGroup
+        title="Recordings"
+        note="Audio is normally removed after its transcript is saved. Text, timestamps and JSON outputs stay available, and failed recordings are kept for Retry. To transcribe again after removal, upload the original again."
+      >
+        <SwitchRow
+          title="Keep web search off in chats with a recording"
           checked={bootstrap?.settings["transcription.block_web"] !== false}
-          onCheckedChange={(value) => {
+          onChange={(value) => {
             if (fixture) return;
             void api(
               "/settings",
@@ -207,13 +210,10 @@ export function TranscriptionSettings({
             );
           }}
         />
-        <span>Keep web search off in chats with a recording</span>
-      </label>
-      <label className="flex items-center gap-3 text-sm">
-        <Switch
-          aria-label="Keep original audio after transcription"
+        <SwitchRow
+          title="Keep original audio after transcription"
           checked={bootstrap?.settings["transcription.keep_audio"] === true}
-          onCheckedChange={(value) => {
+          onChange={(value) => {
             if (fixture) return;
             void api(
               "/settings",
@@ -225,42 +225,40 @@ export function TranscriptionSettings({
             );
           }}
         />
-        <span>Keep original audio after transcription</span>
-      </label>
-      <p className="text-xs text-fg-2">
-        Off by default: audio is removed after the transcript is saved. Text,
-        timestamps and JSON outputs stay available. Failed recordings are kept
-        for Retry. To transcribe again after removal, upload the original again.
-      </p>
-      <div className="space-y-3 rounded-lg border border-line p-3">
-        <h3 className="text-sm font-medium">Stored audio</h3>
-        <p className="text-xs text-fg-2">
-          {fixture
-            ? "2 audio files · 128 MB"
-            : storage.data
-              ? `${storage.data.files} audio files · ${(storage.data.bytes / 1024 ** 2).toLocaleString(undefined, { maximumFractionDigits: 1 })} MB`
-              : storage.isError
-                ? "Couldn't check stored audio."
-                : "Checking stored audio…"}
-        </p>
-        <Button
-          variant="outline"
-          disabled={
-            !fixture &&
-            (!storage.data || storage.data.files <= storage.data.active_files)
+      </SettingGroup>
+      <SettingGroup
+        label="Stored audio"
+        note="Clearing keeps all transcripts and chats. Audio currently being transcribed is skipped. Your original files on your phone or computer are unaffected."
+      >
+        <SettingRow
+          title="Stored audio"
+          hint={
+            fixture
+              ? "2 audio files · 128 MB"
+              : storage.data
+                ? `${storage.data.files} audio files · ${(storage.data.bytes / 1024 ** 2).toLocaleString(undefined, { maximumFractionDigits: 1 })} MB`
+                : storage.isError
+                  ? "Couldn't check stored audio."
+                  : "Checking stored audio…"
           }
-          onClick={() => {
-            setClearError("");
-            setClearOpen(true);
-          }}
         >
-          Clear stored audio
-        </Button>
-        <p className="text-xs text-fg-3">
-          Keeps all transcripts and chats. Audio currently being transcribed is
-          skipped. Your original files on your phone or computer are unaffected.
-        </p>
-      </div>
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label="Clear stored audio"
+            disabled={
+              !fixture &&
+              (!storage.data || storage.data.files <= storage.data.active_files)
+            }
+            onClick={() => {
+              setClearError("");
+              setClearOpen(true);
+            }}
+          >
+            Clear…
+          </Button>
+        </SettingRow>
+      </SettingGroup>
       <AlertDialog
         open={clearOpen}
         onOpenChange={(open) => {
@@ -285,6 +283,7 @@ export function TranscriptionSettings({
           <AlertDialogFooter>
             <AlertDialogCancel disabled={isClearing}>Cancel</AlertDialogCancel>
             <AlertDialogAction
+              variant="destructive"
               disabled={isClearing}
               onClick={(event) => {
                 event.preventDefault();
@@ -300,7 +299,7 @@ export function TranscriptionSettings({
       {data?.configured && (
         <GlossaryEditor preview={fixture ? "ready" : undefined} />
       )}
-      <p className="text-xs text-fg-3">
+      <p className="set-note">
         Transcription stays on your Mac. Transcripts use your local Ollama
         model.
       </p>

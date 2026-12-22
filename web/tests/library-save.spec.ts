@@ -53,14 +53,19 @@ test("an answer saves into the Library, once @smoke", async ({
       .last(),
   ).toBeVisible();
 
-  const save = page.getByRole("button", { name: "Save to Library" }).last();
-  await save.click();
+  const openSave = async () => {
+    await page.getByRole("button", { name: "More actions" }).last().click();
+    await page.getByRole("menuitem", { name: "Save to Library" }).click();
+  };
+  await openSave();
   const menu = page.getByRole("menu", { name: "Save to Library" });
   await expect(menu.getByRole("menuitem", { name: "Unfiled" })).toBeVisible();
   const briefs = menu.getByRole("menuitem", { name: "Invented briefs" });
   await expect(briefs).toBeVisible();
   const violations = (
-    await new AxeBuilder({ page }).include('[role="menu"]').analyze()
+    await new AxeBuilder({ page })
+      .include('[role="menu"][aria-label="Save to Library"]')
+      .analyze()
   ).violations;
   expect(violations).toEqual([]);
   await briefs.click();
@@ -76,8 +81,8 @@ test("an answer saves into the Library, once @smoke", async ({
   expect(saved.collection_id).toBe(collection.id);
 
   // The same answer again: said, not saved twice.
-  await expect(page.getByRole("menu")).toBeHidden();
-  await save.click();
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await openSave();
   await page
     .getByRole("menu", { name: "Save to Library" })
     .getByRole("menuitem", { name: "Unfiled" })

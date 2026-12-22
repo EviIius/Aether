@@ -1,7 +1,4 @@
 @import "tailwindcss";
-@source "../../../node_modules/streamdown/dist/*.js"; /* paths are relative to this CSS file */
-@source "../../../node_modules/@streamdown/code/dist/*.js";
-@source "../../../node_modules/@streamdown/math/dist/*.js";
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 :root {
@@ -92,7 +89,7 @@
   --sidebar-w: 272px;
   --sidebar-rail-w: 56px;
   --topbar-h: 52px;
-  --thread-w: 768px;
+  --thread-w: 736px;
   --panel-w: 360px;
 }
 
@@ -330,15 +327,6 @@ input::placeholder {
   flex-direction: column;
 }
 
-.sidebar-desktop {
-  width: var(--sidebar-w);
-  flex-shrink: 0;
-  display: none;
-  background: var(--bg-sidebar);
-}
-.sidebar-desktop[data-collapsed="true"] {
-  width: var(--sidebar-rail-w);
-}
 .topbar {
   height: var(--topbar-h);
   flex-shrink: 0;
@@ -365,37 +353,6 @@ input::placeholder {
   padding: 12px 24px
     max(16px, var(--safe-area-bottom, env(safe-area-inset-bottom)));
 }
-.composer {
-  max-width: var(--thread-w);
-  width: 100%;
-  margin: 0 auto;
-  padding: 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-composer);
-  background: var(--surface);
-  box-shadow: var(--shadow-composer);
-}
-.composer:focus-within {
-  border-color: var(--line-input);
-  box-shadow:
-    0 0 0 4px color-mix(in srgb, var(--line-strong) 35%, transparent),
-    var(--shadow-composer);
-}
-.composer textarea {
-  resize: none;
-  width: 100%;
-  min-height: 48px;
-  max-height: min(200px, calc(var(--viewport-h, 100dvh) * 0.4));
-  border: 0;
-  background: none;
-  outline: none;
-  padding: 0;
-  font-size: 16px;
-  line-height: 24px;
-}
-.composer textarea:focus-visible {
-  outline: none;
-}
 .empty-chat {
   flex: 1;
   min-height: 0;
@@ -407,7 +364,7 @@ input::placeholder {
      feed loading below never move the composer. */
   justify-content: flex-start;
   container-type: size;
-  padding: max(24px, calc(50cqh - 176px)) 24px 24px;
+  padding: max(24px, calc(50cqh - 222px)) 24px 24px;
   position: relative;
   isolation: isolate;
 }
@@ -418,7 +375,7 @@ input::placeholder {
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background: radial-gradient(60% 42% at 50% 36%, var(--aura), transparent 72%);
+  background: radial-gradient(64% 52% at 50% 44%, var(--aura), transparent 74%);
 }
 /* Midnight: a still field of faint stars. */
 [data-palette="midnight"] .empty-chat::after {
@@ -444,10 +401,11 @@ input::placeholder {
 }
 .greeting {
   font-family: var(--font-reading);
-  font-size: 32px;
-  line-height: 40px;
+  font-size: 34px;
+  line-height: 42px;
+  letter-spacing: -0.01em;
   /* One fixed line: other scripts' fonts (おはよう, 좋은 아침) have taller line boxes. */
-  height: 40px;
+  height: 42px;
   flex: none;
   white-space: nowrap;
   margin: 0 auto 28px;
@@ -511,85 +469,6 @@ input::placeholder {
   );
 }
 /* TH1 · Palette picker. Each sample carries its own data-palette and data-theme. */
-.palette-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
-  gap: 10px;
-}
-.palette-option {
-  display: flex;
-  flex-direction: column;
-  /* iPhone Safari lays a button's children out at their own width unless told to stretch. */
-  align-items: stretch;
-  gap: 8px;
-  min-width: 0;
-  padding: 8px 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  color: var(--text);
-  text-align: left;
-}
-.palette-option[aria-pressed="true"] {
-  border-color: var(--brand);
-  box-shadow: 0 0 0 1px var(--brand);
-}
-.palette-sample {
-  position: relative;
-  display: grid;
-  width: 100%;
-  align-content: start;
-  gap: 6px;
-  height: 68px;
-  padding: 9px;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--bg);
-}
-.palette-sample > span {
-  display: block;
-  height: 6px;
-  border-radius: 3px;
-}
-.palette-sample > .palette-sample-bubble {
-  justify-self: end;
-  width: 46%;
-  height: 12px;
-  border-radius: 999px;
-  background: var(--user-bubble);
-}
-.palette-sample > .palette-sample-text {
-  width: 72%;
-  background: var(--text);
-}
-.palette-sample > .palette-sample-text + .palette-sample-text {
-  width: 48%;
-  background: var(--text-3);
-}
-.palette-sample > .palette-sample-link {
-  width: 34%;
-  background: var(--brand);
-}
-.palette-sample > .palette-sample-send {
-  position: absolute;
-  right: 8px;
-  bottom: 8px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: var(--brand-fill);
-}
-.palette-name {
-  font-weight: 500;
-  padding-inline: 2px;
-}
-.palette-blurb {
-  padding-inline: 2px;
-  color: var(--text-2);
-  font-size: 12px;
-  line-height: 16px;
-}
 .chat-panel {
   width: var(--panel-w);
   flex-shrink: 0;
@@ -626,11 +505,6 @@ input::placeholder {
   background: var(--surface-2);
   border-radius: var(--radius-sm);
 }
-@media (min-width: 1024px) {
-  .sidebar-desktop {
-    display: block;
-  }
-}
 @media (max-width: 639px) {
   input,
   textarea,
@@ -648,16 +522,10 @@ input::placeholder {
     padding: 8px 12px
       max(12px, var(--safe-area-bottom, env(safe-area-inset-bottom)));
   }
-  .composer {
-    padding: 10px;
-  }
   .greeting {
-    font-size: 26px;
-    line-height: 34px;
-    height: 34px;
-  }
-  .empty-chat {
-    padding: max(16px, calc(50cqh - 188px)) 16px 16px;
+    font-size: 28px;
+    line-height: 36px;
+    height: 36px;
   }
   .design-page {
     padding: 24px 16px 60px;
@@ -665,20 +533,10 @@ input::placeholder {
   .design-card {
     padding: 18px;
   }
-  [data-slot="dialog-content"].settings-dialog {
-    inset: auto 0 auto 0;
-    top: var(--viewport-top, 0px);
-    transform: none;
-    max-width: none;
-    width: 100%;
-    height: min(var(--viewport-h, 100dvh), 100dvh);
-    border-radius: 0;
-    padding: calc(16px + var(--safe-area-top, env(safe-area-inset-top))) 20px
-      calc(16px + var(--safe-area-bottom, env(safe-area-inset-bottom)));
-  }
   [data-slot="button"],
   [data-slot="select-trigger"],
-  [data-slot="dropdown-menu-item"] {
+  [data-slot="dropdown-menu-item"],
+  [data-slot="dropdown-menu-sub-trigger"] {
     min-height: 44px;
   }
 }
@@ -697,10 +555,6 @@ input::placeholder {
   height: 44px;
 }
 @media (max-width: 639px) {
-  [data-slot="dialog-content"].settings-dialog {
-    translate: none;
-    max-height: none;
-  }
   .prose-answer button:not(.citation-pill) {
     min-width: 44px;
     min-height: 44px;
@@ -838,20 +692,6 @@ html
 }
 
 /* Phase 4D: production component presentation; motion remains in motion.css. */
-.user-bubble {
-  max-width: 85%;
-  padding: 10px 14px;
-  border-radius: var(--radius-lg);
-  background: var(--user-bubble);
-  font-size: 15px;
-  line-height: 23px;
-}
-[data-slot="message-footer"][data-role="user"] {
-  justify-content: flex-end;
-}
-[data-slot="message-footer"] {
-  margin-top: 8px;
-}
 [data-slot="message-stats"] .meta {
   font-size: 11px;
   line-height: 16px;
@@ -885,39 +725,7 @@ html
 .topbar {
   position: relative;
 }
-.topbar-title,
-.topbar-title-input {
-  display: none;
-}
-@media (min-width: 768px) {
-  .topbar-title,
-  .topbar-title-input {
-    display: block;
-    position: absolute;
-    left: 50%;
-    transform: translateX(-50%);
-    width: min(28%, 280px);
-    text-align: center;
-    z-index: 1;
-  }
-  .topbar-title {
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    font-size: 13px;
-    color: var(--text-2);
-  }
-}
 @media (hover: hover) and (pointer: fine) {
-  [data-slot="history-row"] {
-    min-height: 36px;
-    height: 36px;
-  }
-  [data-slot="history-row"] .icon-button {
-    height: 36px;
-    min-height: 36px;
-    width: 36px;
-  }
   [data-slot="message-footer"][data-role="user"] [data-slot="message-actions"],
   [data-slot="message-footer"][data-role="assistant"]:not([data-last="true"])
     [data-slot="message-actions"],
@@ -939,17 +747,6 @@ html
     padding-right: 52px;
   }
 }
-.history-search [data-slot="input"] {
-  background: var(--surface-2);
-  border: 0;
-}
-
-@media (min-width: 768px) {
-  .topbar:has(.topbar-title, .topbar-title-input) > div:first-child {
-    max-width: calc(36% - 20px);
-    margin-right: auto;
-  }
-}
 
 /* Keep long menus scrollable inside the visible, safe viewport, including the keyboard. */
 [data-slot="dropdown-menu-content"] {
@@ -967,159 +764,11 @@ html
 
 /* Leave room for suggestions when the phone keyboard reduces the visual viewport.
    Keep the dialog's accessible title while the search field is in use. */
-html[data-compact-viewport] .model-picker-heading {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-  border: 0;
-}
-.model-picker-close-compact {
-  display: none;
-}
-html[data-compact-viewport] .model-picker-close-compact {
-  display: inline-flex;
-}
-html[data-compact-viewport] .model-picker-close-footer {
-  display: none;
-}
-.model-picker-command [data-slot="command-input-wrapper"] {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  background: var(--popover);
-}
 
 /* AT-A: the upload tray and quiet, single-row composer controls. */
 :root {
   --media-control-bg: rgb(0 0 0 / 0.62);
   --media-control-fg: #ffffff;
-}
-.composer-tool-row-main {
-  display: flex;
-  align-items: center;
-  flex-wrap: nowrap;
-  gap: 8px;
-  min-width: 0;
-}
-.composer-attach {
-  position: relative;
-  display: inline-flex;
-  flex: none;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  overflow: hidden;
-}
-.composer-attach > button {
-  width: 100%;
-  height: 100%;
-  padding: 0;
-  border-radius: 50%;
-  border-color: var(--line-strong);
-  color: var(--text-2);
-}
-.composer-file-input {
-  display: none;
-}
-.composer-attach:focus-within {
-  outline: 2px solid var(--brand);
-  outline-offset: 2px;
-}
-.composer-tools {
-  height: 36px;
-  border-radius: 999px;
-  gap: 6px;
-  padding: 0 12px 0 10px;
-  border-color: var(--line-strong);
-  color: var(--text-2);
-  font-size: 13px;
-}
-.composer-tools svg,
-.composer-tool-chip svg {
-  width: 16px;
-  height: 16px;
-  flex: none;
-}
-.composer-active-tools {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 6px;
-}
-.composer-tool-chip {
-  display: inline-flex;
-  flex: none;
-  height: 32px;
-  align-items: center;
-  gap: 2px;
-  padding: 0 3px 0 8px;
-  border-radius: 999px;
-  background: var(--brand-soft);
-  color: var(--brand);
-}
-.composer-tool-chip > button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  font-size: 12px;
-}
-.composer-tool-chip > button:last-child {
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-}
-.composer-tool-chip .library-scope-chip {
-  width: auto;
-  height: auto;
-  padding: 0;
-  color: inherit;
-  background: transparent;
-}
-.composer-tool-chip .library-scope-chip > svg:last-child {
-  width: 10px;
-}
-.composer-tool-chip .chip-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 130px;
-  white-space: nowrap;
-}
-.composer-tool-chip > button:hover {
-  background: color-mix(in srgb, var(--brand) 10%, transparent);
-}
-.composer-send-tools {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-left: auto;
-  flex-shrink: 0;
-}
-.composer-context {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  min-width: 32px;
-  height: 36px;
-  color: var(--text-3);
-}
-.composer-context[data-level="high"] {
-  color: var(--warning);
-}
-.composer-context[data-level="over"] {
-  color: var(--danger);
-}
-.composer-context-pct {
-  font-family: var(--font-code);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
 }
 .composer-send-wrap {
   display: inline-flex;
@@ -1138,142 +787,6 @@ html[data-compact-viewport] .model-picker-close-footer {
   fill: none;
   stroke: currentColor;
   stroke-width: 1.5px;
-}
-.composer-tools-menu {
-  display: flex;
-  flex-direction: column;
-  width: min(340px, calc(100vw - 24px));
-  /* Tall enough for five tools and one row of thinking levels, so nothing scrolls
-     under the Thinking row unless the screen is short. */
-  max-height: min(
-    440px,
-    var(--radix-dropdown-menu-content-available-height),
-    calc(
-      var(--viewport-h, 100dvh) -
-        var(--safe-area-top, env(safe-area-inset-top)) -
-        var(--safe-area-bottom, env(safe-area-inset-bottom)) - 16px
-    )
-  );
-  padding: 6px;
-  overflow: hidden;
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-lg);
-}
-.composer-tools-heading {
-  flex: none;
-  padding: 4px 10px 6px;
-  font-size: 12px;
-  color: var(--text-2);
-}
-.composer-tools-actions {
-  min-height: 0;
-  overflow-y: auto;
-  /* On a short screen the list scrolls; the fade says there's more. */
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent);
-  overscroll-behavior: contain;
-  scroll-padding-block: 4px;
-  scrollbar-width: thin;
-}
-.composer-tool-row {
-  min-height: 48px;
-  gap: 10px;
-  padding: 6px 10px;
-}
-.composer-tool-row > svg {
-  width: 18px;
-  height: 18px;
-}
-.composer-tool-row > span.pointer-events-none {
-  display: none;
-}
-.composer-tool-row > span:not(.pointer-events-none) {
-  flex: 1;
-  min-width: 0;
-}
-.composer-tool-row b {
-  display: block;
-  font-size: 13px;
-  font-weight: 500;
-}
-.composer-tool-row small {
-  display: block;
-  font-size: 11px;
-  line-height: 1.35;
-  color: var(--text-3);
-}
-.composer-switch {
-  display: inline-flex;
-  width: 28px;
-  height: 16px;
-  border-radius: 999px;
-  padding: 2px;
-  background: var(--surface-3);
-  flex: none;
-}
-.composer-switch::before {
-  content: "";
-  display: block;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--text-3);
-}
-.composer-switch[data-on="true"] {
-  background: var(--brand-fill);
-}
-.composer-switch[data-on="true"]::before {
-  background: var(--on-brand-fill);
-  transform: translateX(12px);
-}
-.composer-thinking {
-  flex: none;
-  margin-top: 4px;
-  padding: 8px 4px 2px;
-  border-top: 1px solid var(--line);
-}
-.composer-thinking-label {
-  padding: 0 4px 8px;
-  font-size: 12px;
-  color: var(--text-2);
-}
-.composer-thinking-levels {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));
-  gap: 3px;
-  padding: 4px;
-  background: var(--surface-2);
-  border-radius: var(--radius-md);
-}
-.composer-thinking-levels [role="menuitemradio"] {
-  min-width: 0;
-  min-height: 36px;
-  justify-content: center;
-  padding: 7px 5px;
-  font-size: 11px;
-  white-space: nowrap;
-}
-@media (max-width: 639px), (pointer: coarse) {
-  .composer-thinking-levels [role="menuitemradio"] {
-    min-height: 44px;
-  }
-}
-.composer-thinking-levels [role="menuitemradio"] > span {
-  display: none;
-}
-.composer-thinking-levels [data-state="checked"] {
-  background: var(--brand-soft);
-  color: var(--brand);
-}
-/* The model's own default level says so, in words, under its label. */
-.composer-thinking-levels [data-default] {
-  flex-direction: column;
-  gap: 0;
-  line-height: 1.15;
-}
-.composer-thinking-default {
-  font-size: 11px;
-  letter-spacing: 0.02em;
-  opacity: 0.7;
 }
 .composer-note {
   max-width: var(--thread-w);
@@ -1608,64 +1121,7 @@ html[data-compact-viewport] .model-picker-close-footer {
     opacity: 1;
   }
 }
-@media (pointer: coarse) {
-  .composer-attach {
-    width: 44px;
-    height: 44px;
-  }
-  .composer-file-input {
-    display: block;
-    position: absolute;
-    inset: 0;
-    opacity: 0;
-    width: 100%;
-    height: 100%;
-    cursor: pointer;
-  }
-}
 @media (max-width: 639px) {
-  .composer {
-    padding: 10px;
-  }
-  .composer textarea {
-    min-height: 30px;
-  }
-  .composer-tool-row-main {
-    gap: 4px;
-  }
-  .composer-attach,
-  .composer-tools {
-    width: 44px;
-    height: 44px;
-    padding: 0;
-    justify-content: center;
-  }
-  .composer-tools > span,
-  .composer-tool-chip .chip-label,
-  .composer-tool-chip .library-scope-chip > svg:last-child {
-    display: none;
-  }
-  .composer-active-tools {
-    gap: 4px;
-  }
-  .composer-tool-chip {
-    height: 36px;
-    padding: 0 2px 0 7px;
-    gap: 0;
-  }
-  .composer-tool-chip > button {
-    gap: 0;
-  }
-  .composer-tool-chip > button:last-child {
-    width: 30px;
-    height: 30px;
-  }
-  .composer-send-tools {
-    gap: 4px;
-  }
-  .composer-context {
-    min-width: 24px;
-  }
   .attachment-presence {
     --attachment-width: 208px;
   }
@@ -1688,42 +1144,6 @@ html[data-compact-viewport] .model-picker-close-footer {
     overflow: hidden;
     text-overflow: ellipsis;
   }
-}
-.composer-tools:hover,
-.composer-tools[data-state="open"] {
-  color: var(--text);
-  background: var(--surface-2);
-}
-.composer-tool-chip > button:first-child {
-  height: 100%;
-}
-@media (max-width: 639px) {
-  .composer-tool-chip > button:first-child {
-    width: 30px;
-    justify-content: center;
-  }
-}
-@media (max-width: 359px) {
-  .composer-tool-row-main,
-  .composer-active-tools,
-  .composer-send-tools {
-    gap: 0;
-  }
-  .composer-tool-chip {
-    padding: 0 1px 0 3px;
-  }
-  .composer-tool-chip > button:first-child {
-    width: 22px;
-  }
-}
-
-.composer-file-input::file-selector-button {
-  width: 100%;
-  height: 100%;
-  padding: 0;
-  margin: 0;
-  border: 0;
-  font-size: 0;
 }
 
 /* Attachments AT-B: stable sent boxes, clipboard note and chat-only drop surface. */
@@ -1922,24 +1342,6 @@ html[data-compact-viewport] .model-picker-close-footer {
   overflow: hidden;
 }
 
-/* Keep a prompt visually attached to its answer. Actions float on precise pointers. */
-.message-row-user {
-  position: relative;
-  padding-bottom: 0;
-}
-@media (hover: hover) and (pointer: fine) {
-  .message-row-user [data-slot="message-footer"] {
-    position: absolute;
-    right: 0;
-    bottom: 0;
-    transform: translateY(100%);
-    z-index: 1;
-  }
-}
-.message-row:not(.message-row-user) + .message-row-user {
-  padding-top: calc(var(--spacing) * 12);
-}
-
 /* Keyboard hints (⌘K) mean nothing on a touch screen. */
 @media (pointer: coarse) {
   kbd.kbd-hint {
@@ -1950,19 +1352,6 @@ html[data-compact-viewport] .model-picker-close-footer {
 @media (max-width: 639px) {
   [data-slot="stats-line"] {
     display: none;
-  }
-}
-/* On a phone the Settings sections scroll sideways: fade both ends so it shows. */
-@media (max-width: 639px) {
-  .settings-nav {
-    mask-image: linear-gradient(
-      90deg,
-      transparent,
-      #000 16px,
-      #000 calc(100% - 16px),
-      transparent
-    );
-    scrollbar-width: none;
   }
 }
 .loading-rows {

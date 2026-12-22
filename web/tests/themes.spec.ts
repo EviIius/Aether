@@ -108,7 +108,7 @@ test("reduced motion shows the English greeting at once", async ({ page }) => {
   );
 });
 
-test("the greeting plays five languages and lands on English inside 4.5 s", async ({
+test("the greeting plays five languages and lands on English inside 4.5 s @timing", async ({
   page,
 }) => {
   await open(page, "no-preference");
@@ -211,8 +211,8 @@ test("Settings › Appearance picks a palette from its own swatch", async ({
   await option.click();
   await expect(option).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("html")).toHaveAttribute("data-palette", "orchid");
-  await page.getByRole("button", { name: "English only", exact: true }).click();
-  await expect(
-    page.getByRole("button", { name: "English only", exact: true }),
-  ).toHaveAttribute("aria-pressed", "true");
+  const greeting = page.getByRole("combobox", { name: "New-chat greeting" });
+  await greeting.click();
+  await page.getByRole("option", { name: "English only", exact: true }).click();
+  await expect(greeting).toHaveText("English only");
 });

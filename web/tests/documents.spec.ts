@@ -142,12 +142,12 @@ test("5B document context warning follows model switch and removal deletes text"
   await expect(
     page.getByRole("button", { name: "Chat controls", exact: true }).last(),
   ).toBeVisible();
-  const tokens = await page
-    .locator(".composer [role=img]")
-    .getAttribute("aria-label");
-  expect(Number(tokens?.split(" ")[0]?.replaceAll(",", ""))).toBeGreaterThan(
-    16000,
-  );
+  await page.locator(".composer-context").click();
+  const card = page.getByRole("dialog", { name: "Context", exact: true });
+  await expect(card).toContainText(/[\d,]+ of [\d,]+ tokens/);
+  const used = /([\d,]+) of/.exec((await card.textContent())!)![1]!;
+  expect(Number(used.replaceAll(",", ""))).toBeGreaterThan(16000);
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Choose model" }).click();
   await page
     .locator('[data-slot="model-choice"]')

@@ -1,17 +1,18 @@
-import { Button } from "@/components/ui/button";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { resolvedAppearance } from "@/lib/appearance";
 import type { GreetingMode } from "@/lib/greetings";
-import { PALETTES } from "@/lib/palettes";
+import { PALETTES, paletteById } from "@/lib/palettes";
 import { useUI } from "@/stores/ui";
+import { SelectRow } from "./rows";
 
 /** TH1 · Each swatch renders in its own palette, in the mode it would open in. */
 export function PalettePicker() {
   const ui = useUI();
   const systemDark = useMediaQuery("(prefers-color-scheme: dark)");
+  const current = paletteById(ui.palette);
   return (
-    <fieldset>
-      <legend className="mb-2 font-medium">Palette</legend>
+    <fieldset className="set-group">
+      <legend>Palette</legend>
       <div className="palette-grid">
         {PALETTES.map((palette) => (
           <button
@@ -35,13 +36,14 @@ export function PalettePicker() {
               <span className="palette-sample-send" />
             </span>
             <span className="palette-name">{palette.name}</span>
-            <span className="palette-blurb">{palette.description}</span>
           </button>
         ))}
       </div>
-      <p className="mt-3 text-xs text-fg-3">
-        The Home Screen icon may keep its previous appearance. Changing the
-        palette still updates the app.
+      <p className="set-note" aria-live="polite">
+        <b>{current.name}.</b> {current.description}
+        {!current.modes.includes("light") &&
+          " Always dark; your theme comes back when you pick another palette."}{" "}
+        The Home Screen icon may keep its earlier look.
       </p>
     </fieldset>
   );
@@ -56,26 +58,14 @@ const GREETING_LABELS: Record<GreetingMode, string> = {
 export function GreetingChoice() {
   const ui = useUI();
   return (
-    <fieldset>
-      <legend className="mb-2 font-medium">New-chat greeting</legend>
-      <div className="flex flex-wrap gap-2">
-        {(Object.keys(GREETING_LABELS) as GreetingMode[]).map((greeting) => (
-          <Button
-            key={greeting}
-            variant={greeting === ui.greeting ? "secondary" : "outline"}
-            data-slot="segmented-choice"
-            className="min-h-11"
-            aria-pressed={greeting === ui.greeting}
-            onClick={() => ui.set({ greeting })}
-          >
-            {GREETING_LABELS[greeting]}
-          </Button>
-        ))}
-      </div>
-      <p className="mt-2 text-xs text-fg-3">
-        Plays once when you start a new chat, then settles on English. Reduce
-        motion shows the English line only.
-      </p>
-    </fieldset>
+    <SelectRow
+      title="New-chat greeting"
+      hint="Plays once in a new chat, then settles on English."
+      value={ui.greeting}
+      options={(Object.keys(GREETING_LABELS) as GreetingMode[]).map(
+        (value) => ({ value, label: GREETING_LABELS[value] }),
+      )}
+      onChange={(greeting) => ui.set({ greeting: greeting as GreetingMode })}
+    />
   );
 }

@@ -1,4 +1,5 @@
 import { test, expect, type APIRequestContext } from "@playwright/test";
+import { goAhead, toolAction } from "./helpers";
 
 // Chromium's fake microphone (a steady beep) stands in for a real one, and the fake
 // transcription engine writes invented words.
@@ -130,8 +131,7 @@ test("a meeting records here, then attaches for the Mac to transcribe", async ({
   page,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Tools" }).click();
-  await page.getByRole("menuitem", { name: "Record a meeting" }).click();
+  await (await toolAction(page, "Record a meeting")).click();
   const bar = page.getByRole("group", { name: "Recording a meeting" });
   await expect(bar).toBeVisible();
   await expect(bar).toContainText("Recording");
@@ -158,15 +158,14 @@ test("on a phone the recorder fits and the mic sits by send", async ({
   const dictate = page.getByRole("button", { name: "Dictate", exact: true });
   await expect(dictate).toBeVisible();
   const mic = await dictate.boundingBox();
-  expect(mic!.width).toBeGreaterThanOrEqual(44);
-  await page.getByRole("button", { name: "Tools" }).click();
-  await page.getByRole("menuitem", { name: "Record a meeting" }).click();
+  // Drawn at 40 points; the tap area round it reaches 44.
+  expect(mic!.width).toBeGreaterThanOrEqual(40);
+  await (await toolAction(page, "Record a meeting")).click();
   const bar = page.getByRole("group", { name: "Recording a meeting" });
   await expect(bar).toBeVisible();
   const box = await bar.boundingBox();
   expect(box!.x).toBeGreaterThanOrEqual(0);
   expect(box!.x + box!.width).toBeLessThanOrEqual(390);
-  page.once("dialog", (dialog) => void dialog.accept());
   await bar.getByRole("button", { name: "Discard the recording" }).click();
   await expect(bar).toHaveCount(0);
   await expect(page.locator("[data-slot=audio-chip]")).toHaveCount(0);
@@ -178,8 +177,7 @@ test("a meeting the page closed on is kept and can still be attached", async ({
 }) => {
   page.on("dialog", (dialog) => void dialog.accept());
   await page.goto("/");
-  await page.getByRole("button", { name: "Tools" }).click();
-  await page.getByRole("menuitem", { name: "Record a meeting" }).click();
+  await (await toolAction(page, "Record a meeting")).click();
   const bar = page.getByRole("group", { name: "Recording a meeting" });
   // Pieces are kept every 4 seconds.
   await expect(bar).toContainText(/0:0[6-9]/, { timeout: 15000 });
@@ -209,8 +207,7 @@ test("a meeting the page closed on is kept and can still be attached", async ({
 test("an unfinished meeting can be let go", async ({ page }) => {
   page.on("dialog", (dialog) => void dialog.accept());
   await page.goto("/");
-  await page.getByRole("button", { name: "Tools" }).click();
-  await page.getByRole("menuitem", { name: "Record a meeting" }).click();
+  await (await toolAction(page, "Record a meeting")).click();
   await expect(
     page.getByRole("group", { name: "Recording a meeting" }),
   ).toContainText(/0:0[6-9]/, { timeout: 15000 });
@@ -219,6 +216,7 @@ test("an unfinished meeting can be let go", async ({ page }) => {
     name: "Unfinished meeting recording",
   });
   await kept.getByRole("button", { name: "Discard" }).click();
+  await goAhead(page, "Discard");
   await expect(kept).toHaveCount(0);
   await page.reload();
   await expect(page.locator(".composer textarea")).toBeVisible();

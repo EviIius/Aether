@@ -24,6 +24,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { IconButton } from "@/components/app/IconButton";
+import { ask } from "@/lib/ask";
 import { fileSize } from "@/lib/file-kinds";
 import { docs, files, openFile, readable, type Doc } from "@/lib/files";
 import { useUI } from "@/stores/ui";
@@ -143,7 +144,14 @@ export function FilesPage({ fixture }: { fixture?: Doc[] }) {
   };
 
   const remove = async (item: Doc) => {
-    if (!window.confirm(`Delete “${item.name}”? It can't be brought back.`))
+    if (
+      !(await ask({
+        title: `Delete “${item.name}”?`,
+        text: "It can't be brought back.",
+        confirm: "Delete",
+        danger: true,
+      }))
+    )
       return;
     try {
       if (reader?.ref === item.ref) useUI.getState().set({ reader: null });
@@ -158,7 +166,7 @@ export function FilesPage({ fixture }: { fixture?: Doc[] }) {
 
   return (
     <section
-      className="files-page min-h-0 flex-1 overflow-y-auto bg-bg px-4 py-6 pb-[max(24px,env(safe-area-inset-bottom))] lg:px-8"
+      className="files-page min-h-0 flex-1 overflow-y-auto bg-bg px-4 pt-2 pb-[max(24px,env(safe-area-inset-bottom))] lg:px-8 lg:pt-6"
       aria-label="Files"
       data-dropping={dropping || undefined}
       onDragOver={(event) => {

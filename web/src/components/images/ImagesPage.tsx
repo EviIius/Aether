@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { ArrowLeft, ImageIcon } from "lucide-react";
+import { ArrowLeft, ImageIcon, ImagePlus } from "lucide-react";
 import { api } from "@/lib/api";
 import { usePreferenceSync } from "@/hooks/usePreferenceSync";
 import type { components } from "@/lib/api-types";
@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { FileSaveDialog } from "@/components/app/FileSaveDialog";
 import { IconButton } from "@/components/app/IconButton";
+import { Choices } from "@/components/settings/rows";
 import { imageSeeds } from "@/lib/image-seeds";
 import { blockedByLoadedModel, unloadChatModels } from "@/lib/model-room";
 import { clearPhotoInputs } from "@/hooks/usePhotoEdit";
@@ -22,6 +23,15 @@ type Snapshot = components["schemas"]["ImageSnapshot"];
 type Status = components["schemas"]["ImageStatus"];
 type Change = components["schemas"]["ImageChange"];
 const active = new Set(["queued", "preparing", "running", "cancelling"]);
+const STATES: Record<string, string | undefined> = {
+  queued: "Waiting",
+  preparing: "Getting ready",
+  running: "Being made",
+  cancelling: "Cancelling",
+  cancelled: "Cancelled",
+  failed: "Didn’t work",
+  interrupted: "Interrupted",
+};
 export function bytes(value: number) {
   return value >= 1e9
     ? `${(value / 1e9).toFixed(2)} GB`
@@ -154,7 +164,7 @@ export function ImagesWorkspace({
         embedded
           ? "bg-bg"
           : inShell
-            ? "min-h-0 flex-1 overflow-y-auto bg-bg px-4 py-6 pb-[max(24px,env(safe-area-inset-bottom))] lg:px-8"
+            ? "min-h-0 flex-1 overflow-y-auto bg-bg px-4 pt-2 pb-[max(24px,env(safe-area-inset-bottom))] lg:px-8 lg:pt-6"
             : "h-dvh overflow-y-auto bg-bg px-4 pb-[max(24px,env(safe-area-inset-bottom))] pt-[max(16px,env(safe-area-inset-top))]"
       }
       aria-label={embedded ? "Create images here" : "Images"}
@@ -174,7 +184,7 @@ export function ImagesWorkspace({
               </Link>
             </IconButton>
           ) : null}
-          <h1 className="flex-1 text-xl font-semibold">Images</h1>
+          <h1 className="flex-1 text-2xl font-medium tracking-tight">Images</h1>
           {embedded && (
             <Link
               to="/images"
@@ -183,7 +193,13 @@ export function ImagesWorkspace({
               Gallery
             </Link>
           )}
-          <span className="text-xs text-fg-3" role="status">
+          {/* Worth a word only when something is wrong. */}
+          <span
+            className={
+              connection === "Connected" ? "sr-only" : "text-xs text-fg-3"
+            }
+            role="status"
+          >
             {preview ? "Design preview" : connection}
           </span>
         </header>
@@ -325,10 +341,27 @@ export function ImagesView({
   );
   return (
     <>
-      <div className="mb-5 flex items-center justify-between gap-3">
-        <p className="text-sm text-fg-2">Images from your chats.</p>
-        <Button className="h-11" onClick={() => navigate("/?image=1")}>
-          New image
+      <div
+        className="images-bar"
+        role="group"
+        aria-label="Which images to show"
+      >
+        <Choices
+          value={filter}
+          options={[
+            { value: "all", label: "All" },
+            { value: "active", label: "In progress" },
+            { value: "saved", label: "Saved" },
+          ]}
+          onChange={setFilter}
+        />
+        <Button
+          className="images-new"
+          aria-label="New image"
+          onClick={() => navigate("/?image=1")}
+        >
+          <ImagePlus />
+          <span>New image</span>
         </Button>
       </div>
       {status && !status.available && (
@@ -341,12 +374,136 @@ export function ImagesView({
           {notice}
         </p>
       )}
+      {!visible.length && (
+        <p className="py-10 text-center text-fg-2">
+          {jobs.length
+            ? "No images in this view."
+            : "Pictures you make in chats show up here. They keep going when you close the app."}
+        </p>
+      )}
+      <section className="image-grid" aria-label="Image jobs">
+        {visible.map((job) => (
+          <article key={job.id} data-job-id={job.id} className="image-tile">
+            {job.image_bytes ? (
+              <button
+                type="button"
+                className="image-tile-picture"
+                aria-label={`Open ${job.prompt}`}
+                onClick={() => setDetail(job)}
+              >
+                {preview ? (
+                  <ImageIcon className="size-12 text-fg-3" aria-hidden />
+                ) : (
+                  <img
+                    src={`/api/images/jobs/${job.id}/output/png`}
+                    alt=""
+                    loading="lazy"
+                  />
+                )}
+              </button>
+            ) : (
+              <div
+                className="image-tile-picture"
+                data-active={active.has(job.state) || undefined}
+              >
+                <span>
+                  {job.stage}
+                  {job.state === "running" && job.stage === "Generating image"
+                    ? ` · ${job.completed_steps} of ${job.steps} steps`
+                    : ""}
+                </span>
+              </div>
+            )}
+            <p className="image-tile-prompt">{job.prompt}</p>
+            <p className="image-tile-meta">
+              {[
+                STATES[job.state],
+                job.parent_id && "Additional version",
+                job.image_bytes && bytes(job.image_bytes + job.metadata_bytes),
+                job.state === "complete" &&
+                  !job.image_bytes &&
+                  "Saved image files removed.",
+                job.origin?.deleted && "From a deleted chat",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+            {job.error && <p className="image-tile-error">{job.error}</p>}
+            {job.origin && !job.origin.deleted && (
+              <Link
+                className="image-tile-chat"
+                to={`/c/${job.origin.chat_id}#m-${job.origin.message_id}`}
+              >
+                From {job.origin.title ?? "chat"}
+              </Link>
+            )}
+            <div className="image-tile-actions">
+              {active.has(job.state) && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={job.state === "cancelling"}
+                  onClick={() => void action(job, "cancel")}
+                >
+                  Cancel
+                </Button>
+              )}
+              {job.state === "failed" &&
+                job.mode !== "edit" &&
+                blockedByLoadedModel(job.error) && (
+                  <Button
+                    size="sm"
+                    disabled={busy}
+                    onClick={() =>
+                      void unloadChatModels()
+                        .then(() => action(job, "retry"))
+                        .catch(() =>
+                          setNotice("Couldn't unload the chat model."),
+                        )
+                    }
+                  >
+                    Unload chat model and retry
+                  </Button>
+                )}
+              {["failed", "interrupted", "cancelled"].includes(job.state) && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={
+                    busy ||
+                    (job.mode === "edit" &&
+                      (!job.reference?.available ||
+                        !job.origin ||
+                        job.origin.deleted))
+                  }
+                  onClick={() => void action(job, "retry")}
+                >
+                  {job.mode === "edit" ? "Open chat to retry" : "Retry"}
+                </Button>
+              )}
+              {!!job.image_bytes && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setSaving(job)}
+                >
+                  Save
+                </Button>
+              )}
+              <Button variant="ghost" size="sm" onClick={() => setDetail(job)}>
+                Details
+              </Button>
+            </div>
+          </article>
+        ))}
+      </section>
       {storage && !embedded && (
         // One line by default; the ledger and the bulk removals fold away.
         <section aria-label="Image storage" className="my-5">
           <details className="image-storage rounded-xl border border-line">
             <summary className="flex min-h-11 cursor-pointer items-center gap-2 px-4 py-2 font-medium">
-              {storage.outputs} saved images ·{" "}
+              {storage.outputs} saved{" "}
+              {storage.outputs === 1 ? "image" : "images"} ·{" "}
               {bytes(storage.image_bytes + storage.metadata_bytes)}
               <span className="ml-auto text-sm font-normal text-fg-2">
                 Storage
@@ -401,156 +558,6 @@ export function ImagesView({
           </details>
         </section>
       )}
-      <div className="my-5 flex flex-wrap gap-2" aria-label="Image job filters">
-        {[
-          ["all", "All jobs"],
-          ["active", "In progress"],
-          ["saved", "Saved images"],
-        ].map(([value, label]) => (
-          <Button
-            key={value}
-            className="h-11"
-            variant={filter === value ? "default" : "outline"}
-            aria-pressed={filter === value}
-            onClick={() => setFilter(value)}
-          >
-            {label}
-          </Button>
-        ))}
-      </div>
-      {!visible.length && (
-        <p className="py-10 text-center text-fg-2">
-          {jobs.length
-            ? "No images in this view."
-            : "Your images will appear here. Accepted jobs keep running when you close the phone."}
-        </p>
-      )}
-      <section
-        className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
-        aria-label="Image jobs"
-      >
-        {visible.map((job) => (
-          <article
-            key={job.id}
-            data-job-id={job.id}
-            className="min-w-0 overflow-hidden rounded-xl border border-line bg-surface"
-          >
-            {job.image_bytes ? (
-              preview ? (
-                <div
-                  className="flex aspect-square items-center justify-center bg-surface-2"
-                  role="img"
-                  aria-label="Synthetic image placeholder"
-                >
-                  <ImageIcon className="size-12 text-fg-3" />
-                </div>
-              ) : (
-                <img
-                  src={`/api/images/jobs/${job.id}/output/png`}
-                  alt={job.prompt}
-                  loading="lazy"
-                  className="aspect-square w-full object-contain"
-                />
-              )
-            ) : (
-              <div className="flex aspect-[3/2] items-center justify-center bg-surface-2 px-4 text-center text-fg-2">
-                <span>
-                  {job.stage}
-                  {job.state === "running" && job.stage === "Generating image"
-                    ? ` · ${job.completed_steps} of ${job.steps} steps`
-                    : ""}
-                </span>
-              </div>
-            )}
-            <div className="p-4">
-              <p className="line-clamp-3 break-words text-sm">{job.prompt}</p>
-              <p className="mt-2 text-xs text-fg-3">
-                {job.state}
-                {job.parent_id ? " · Additional version" : ""}
-                {job.image_bytes
-                  ? ` · ${bytes(job.image_bytes + job.metadata_bytes)}`
-                  : ""}
-              </p>
-              {job.origin &&
-                (job.origin.deleted ? (
-                  <p className="mt-2 text-xs text-fg-3">From a deleted chat</p>
-                ) : (
-                  <Link
-                    className="mt-2 flex min-h-11 items-center text-sm text-brand"
-                    to={`/c/${job.origin.chat_id}#m-${job.origin.message_id}`}
-                  >
-                    From {job.origin.title ?? "chat"}
-                  </Link>
-                ))}
-              {job.error && (
-                <p className="mt-3 text-sm text-danger">{job.error}</p>
-              )}
-              {job.state === "complete" && !job.image_bytes && (
-                <p className="mt-2 text-sm text-fg-2">
-                  Saved image files removed.
-                </p>
-              )}
-              <div className="mt-3 flex flex-wrap gap-2">
-                {active.has(job.state) && (
-                  <Button
-                    className="h-11"
-                    variant="outline"
-                    disabled={job.state === "cancelling"}
-                    onClick={() => void action(job, "cancel")}
-                  >
-                    Cancel
-                  </Button>
-                )}
-                {job.state === "failed" &&
-                  job.mode !== "edit" &&
-                  blockedByLoadedModel(job.error) && (
-                    <Button
-                      className="h-11"
-                      disabled={busy}
-                      onClick={() =>
-                        void unloadChatModels()
-                          .then(() => action(job, "retry"))
-                          .catch(() =>
-                            setNotice("Couldn't unload the chat model."),
-                          )
-                      }
-                    >
-                      Unload chat model and retry
-                    </Button>
-                  )}
-                {["failed", "interrupted", "cancelled"].includes(job.state) && (
-                  <Button
-                    className="h-11"
-                    variant="outline"
-                    disabled={
-                      busy ||
-                      (job.mode === "edit" &&
-                        (!job.reference?.available ||
-                          !job.origin ||
-                          job.origin.deleted))
-                    }
-                    onClick={() => void action(job, "retry")}
-                  >
-                    {job.mode === "edit" ? "Open chat to retry" : "Retry"}
-                  </Button>
-                )}
-                {!!job.image_bytes && (
-                  <Button className="h-11" onClick={() => setSaving(job)}>
-                    Save
-                  </Button>
-                )}
-                <Button
-                  className="h-11"
-                  variant="outline"
-                  onClick={() => setDetail(job)}
-                >
-                  Details
-                </Button>
-              </div>
-            </div>
-          </article>
-        ))}
-      </section>
       {saving && (
         <FileSaveDialog
           title="Save image"
@@ -585,6 +592,13 @@ export function ImagesView({
           </DialogDescription>
           {detail && (
             <>
+              {!!detail.image_bytes && !preview && (
+                <img
+                  className="image-detail"
+                  src={`/api/images/jobs/${detail.id}/output/png`}
+                  alt={detail.prompt}
+                />
+              )}
               <p className="break-words whitespace-pre-wrap text-sm">
                 {detail.prompt}
               </p>

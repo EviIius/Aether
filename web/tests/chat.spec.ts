@@ -1,4 +1,9 @@
-import { openSettingsPane, setParameter, settle } from "./helpers";
+import {
+  openModelCard,
+  openSettingsPane,
+  setParameter,
+  settle,
+} from "./helpers";
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -153,7 +158,7 @@ test("long answer completes beyond 90 seconds; idle timeout keeps partial", asyn
       .content.length,
   ).toBeGreaterThan(0);
 });
-test("100 tokens/s render frame trace", async ({ page }) => {
+test("100 tokens/s render frame trace @timing", async ({ page }) => {
   const cdp =
     test.info().project.name === "chromium"
       ? await page.context().newCDPSession(page)
@@ -211,7 +216,10 @@ test("100 tokens/s render frame trace", async ({ page }) => {
   expect(sorted[Math.floor(sorted.length * 0.5)]).toBeLessThan(20);
 });
 
-test("first-token render delay under 150ms", async ({ page, request }) => {
+test("first-token render delay under 150ms @timing", async ({
+  page,
+  request,
+}) => {
   await page.addInitScript(() => {
     const listener = new MutationObserver(() => {
       if (
@@ -276,9 +284,7 @@ test("preferences and model defaults persist after reload", async ({
   await settings
     .getByRole("button", { name: "Appearance", exact: true })
     .click();
-  await settings
-    .getByPlaceholder("Your name (optional)")
-    .fill("Preference test");
+  await settings.getByPlaceholder("Your name").fill("Preference test");
   await settings.getByRole("button", { name: "Sans · Geist" }).click();
   await expect
     .poll(
@@ -286,11 +292,11 @@ test("preferences and model defaults persist after reload", async ({
     )
     .toBe("Preference test");
   await openSettingsPane(settings, "Models");
-  await settings
-    .getByRole("button", { name: "Parameters and context" })
-    .first()
-    .click();
-  await setParameter(settings, "Temperature", "0.35");
+  await setParameter(
+    await openModelCard(settings, "fake-chat"),
+    "Temperature",
+    "0.35",
+  );
   await expect
     .poll(async () => {
       const catalog = await (

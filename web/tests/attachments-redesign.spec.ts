@@ -3,108 +3,104 @@ import { fakeAppURL } from "../test-runtime";
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { mkdir, writeFile } from "node:fs/promises";
-import { settle, enterImageMode } from "./helpers";
+import {
+  addMenu,
+  closeTools,
+  enterImageMode,
+  libraryTool,
+  openAttachmentPicker,
+  openTools,
+  settle,
+} from "./helpers";
 const dir = "../artifacts/attachments/at-a/browser";
 test.use({ video: "on" });
-test("native attachment input covers the touch button and desktop dialog/shortcut use one combined accept", async ({
+test("files come from the phone's own picker, the menu or ⌘U, all taking the same kinds", async ({
   page,
 }) => {
-  await page.goto("/design?attachments");
-  const input = page.locator("input.composer-file-input");
-  await expect(input).toHaveAttribute(
-    "accept",
-    "image/*,.heic,.heif,.pdf,.docx,.txt,.csv,.wav,.m4a",
-  );
-  const coarse = await page.evaluate(
-    () => matchMedia("(pointer: coarse)").matches,
-  );
-  if (coarse) {
-    await input.scrollIntoViewIfNeeded();
-    const box = await input.boundingBox();
-    expect(box!.width).toBe(44);
-    expect(box!.height).toBe(44);
-    expect(
-      await page.evaluate(
-        ({ x, y }) => document.elementFromPoint(x, y)?.tagName,
-        { x: box!.x + box!.width / 2, y: box!.y + box!.height / 2 },
-      ),
-    ).toBe("INPUT");
-    const picker = page.waitForEvent("filechooser");
-    await input.click();
-    await (await picker).setFiles([]);
-  } else {
-    let picker = page.waitForEvent("filechooser");
-    await page
-      .getByRole("button", { name: "Attach files", exact: true })
-      .click();
-    await (await picker).setFiles([]);
-    picker = page.waitForEvent("filechooser");
-    await page.keyboard.press("Control+u");
-    await (await picker).setFiles([]);
-  }
-  await expect(
-    page.getByRole("menuitem", { name: "Add image", exact: true }),
-  ).toHaveCount(0);
-});
-test("Tools keeps switches open, reports actual thinking levels, and chips turn off with focus return @smoke", async ({
-  page,
-}) => {
+  const accept = "image/*,.heic,.heif,.pdf,.docx,.txt,.csv,.wav,.m4a";
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/design?attachments");
-  const tools = page.getByRole("button", { name: "Tools", exact: true });
+  await page
+    .getByRole("button", { name: "Preview empty", exact: true })
+    .click();
+  await openTools(page);
+  // On a phone each row is a real file input under the words, so the tap itself opens
+  // the picker (Safari ignores a picker opened any later).
+  const files = addMenu(page).getByRole("group", { name: "Files" });
+  await expect(files.getByLabel("Photos and files")).toHaveAttribute(
+    "accept",
+    accept,
+  );
+  await expect(files.getByLabel("Take a photo")).toHaveAttribute(
+    "capture",
+    "environment",
+  );
+  for (const row of ["Photos and files", "Take a photo"]) {
+    const picker = page.waitForEvent("filechooser");
+    await files.getByText(row, { exact: true }).click();
+    await (await picker).setFiles([]);
+    await expect(addMenu(page)).toBeVisible();
+  }
+  await closeTools(page);
+
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await expect(page.locator("input.composer-file-input")).toHaveAttribute(
+    "accept",
+    accept,
+  );
+  await (await openAttachmentPicker(page)).setFiles([]);
+  await expect(addMenu(page)).toHaveCount(0);
+  const picker = page.waitForEvent("filechooser");
+  await page.keyboard.press("Control+u");
+  await (await picker).setFiles([]);
+});
+test("the + menu keeps its switches open, chips turn off, and focus comes back @smoke", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await page.goto("/design?attachments");
+  await page
+    .getByRole("button", { name: "Preview empty", exact: true })
+    .click();
+  const tools = page.getByRole("button", {
+    name: "Add files and tools",
+    exact: true,
+  });
   await tools.focus();
   await page.keyboard.press("Enter");
-  await page
-    .getByRole("menuitemcheckbox", { name: "Library", exact: true })
-    .click();
-  await expect(
-    page.getByRole("menuitemcheckbox", { name: "Library", exact: true }),
-  ).toBeChecked();
-  await page.getByRole("menuitemradio", { name: "Max", exact: true }).click();
-  await expect(
-    page.getByRole("menuitemradio", { name: "Max", exact: true }),
-  ).toBeChecked();
+  const library = page.getByRole("menuitemcheckbox", {
+    name: "Library",
+    exact: true,
+  });
+  await library.click();
+  await expect(library).toBeChecked();
   await page.keyboard.press("Escape");
   await expect(tools).toBeFocused();
   const box = await tools.boundingBox(),
     send = await page
       .getByRole("button", { name: "Send message", exact: true })
       .boundingBox();
-  expect(Math.abs(box!.y - send!.y)).toBeLessThan(5);
   expect(
-    await page
-      .locator(".composer textarea")
-      .evaluate((el) => getComputedStyle(el).fontSize),
-  ).toBe("16px");
-  await page
-    .getByRole("button", { name: "Use model default thinking", exact: true })
-    .click();
-  await expect(tools).toBeFocused();
-  await expect(
-    page.getByRole("button", { name: "Think · Max", exact: true }),
-  ).toHaveCount(0);
+    Math.abs(box!.y + box!.height / 2 - send!.y - send!.height / 2),
+  ).toBeLessThan(2);
   await page
     .getByRole("button", { name: "Turn Library off", exact: true })
     .click();
   await expect(tools).toBeFocused();
-  await tools.focus();
   await page.keyboard.press("Space");
-  await expect(
-    page.getByRole("menu", { name: "Tools", exact: true }),
-  ).toBeVisible();
+  await expect(addMenu(page)).toBeVisible();
   await page.keyboard.press("Home");
+  await expect(
+    page.getByRole("menuitem", { name: /^Add files/ }),
+  ).toBeFocused();
   await page.keyboard.press("ArrowDown");
-  await expect(
-    page.getByRole("menuitemcheckbox", { name: "Library", exact: true }),
-  ).toBeFocused();
-  await page.keyboard.press("ArrowUp");
-  await expect(
-    page.getByRole("menuitemcheckbox", { name: "Search the web", exact: true }),
-  ).toBeFocused();
+  const web = page.getByRole("menuitemcheckbox", {
+    name: "Search the web",
+    exact: true,
+  });
+  await expect(web).toBeFocused();
   await page.keyboard.press("Space");
-  await expect(
-    page.getByRole("menuitemcheckbox", { name: "Search the web", exact: true }),
-  ).toBeChecked();
+  await expect(web).toBeChecked();
   await page
     .getByRole("menuitem", { name: "Create image", exact: true })
     .click();
@@ -116,6 +112,37 @@ test("Tools keeps switches open, reports actual thinking levels, and chips turn 
     .getByRole("button", { name: "Leave image mode", exact: true })
     .click();
   await expect(tools).toBeVisible();
+});
+test("on a phone the + opens a sheet, switches stay open and focus comes back", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/design?attachments");
+  await page
+    .getByRole("button", { name: "Preview empty", exact: true })
+    .click();
+  const tools = page.getByRole("button", {
+    name: "Add files and tools",
+    exact: true,
+  });
+  await (await libraryTool(page)).click();
+  await expect(await libraryTool(page)).toBeChecked();
+  await closeTools(page);
+  await expect(tools).toBeFocused();
+  expect(
+    await page
+      .locator(".composer textarea")
+      .evaluate((el) => getComputedStyle(el).fontSize),
+  ).toBe("16px");
+  await page
+    .getByRole("button", { name: "Turn Library off", exact: true })
+    .click();
+  await expect(tools).toBeFocused();
+  await enterImageMode(page);
+  await expect(
+    page.getByRole("textbox", { name: "Image prompt", exact: true }),
+  ).toBeVisible();
+  await expect(tools).toHaveCount(0);
 });
 test("retained photos warn and block sending until a reported vision model is selected", async ({
   page,
@@ -178,7 +205,7 @@ test("tray photos use the existing viewer without generation actions; cards prev
 });
 for (const width of [390, 1440])
   for (const theme of ["light", "dark"])
-    test(`attachment states and Tools axe ${width} ${theme}`, async ({
+    test(`attachment states and + menu axe ${width} ${theme}`, async ({
       page,
     }, info) => {
       await page.setViewportSize({ width, height: 1000 });
@@ -216,8 +243,7 @@ for (const width of [390, 1440])
       await page
         .getByRole("button", { name: "Preview empty", exact: true })
         .click();
-      await page.getByRole("button", { name: "Tools", exact: true }).click();
-      await settle(page);
+      await openTools(page);
       const axe = await new AxeBuilder({ page }).analyze();
       expect(
         axe.violations.filter((v) =>

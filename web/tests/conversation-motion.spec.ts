@@ -52,7 +52,7 @@ async function rejectLater(page: Page, id: string) {
   return release;
 }
 
-test("existing send paints in one frame, replaces once, stays pinned and never replays", async ({
+test("existing send paints in one frame, replaces once, stays pinned and never replays @timing", async ({
   page,
   request,
 }) => {
@@ -212,16 +212,23 @@ for (const mode of [
           })
           .click();
         await expect(page).toHaveURL(`/c/${other.id}`);
+        // The address changes a moment before the page does.
+        await expect(
+          page
+            .getByRole("article")
+            .filter({ hasText: "Synthetic second chat seed" })
+            .first(),
+        ).toBeVisible();
       } else {
         await page
           .getByRole("button", { name: "Open sidebar", exact: true })
           .click();
         await page
           .getByRole("dialog", { name: "Chat history" })
-          .getByRole("banner")
           .getByRole("link", { name: "New chat", exact: true })
           .click();
         await expect(page).toHaveURL(/\/$/);
+        await expect(page.getByRole("heading", { name: /Good/ })).toBeVisible();
       }
       await composer.fill("Synthetic draft in another chat");
     } else if (mode !== "restore") {
@@ -450,7 +457,12 @@ test("model status pulse is based on a successful load, not initial cached state
     name: "Conversation motion",
     exact: true,
   });
-  const status = preview.locator('[data-slot="model-status"]');
+  await expect(preview).toBeVisible({ timeout: 15_000 });
+  // The page shows a second message box with another model.
+  const pill = page
+    .locator('[aria-label="Conversation motion"] [aria-label="Choose model"]')
+    .filter({ hasText: "fake-chat" });
+  const status = pill.locator('[data-slot="model-status"]');
   await expect(status).not.toHaveAttribute("data-loaded-fresh", "true");
   await status.evaluate((element) =>
     new MutationObserver(() => {
@@ -458,9 +470,7 @@ test("model status pulse is based on a successful load, not initial cached state
         document.documentElement.dataset.pulseSeen = "true";
     }).observe(element, { attributes: true }),
   );
-  await preview
-    .getByRole("button", { name: "Choose model", exact: true })
-    .click();
+  await pill.click();
   await page
     .getByRole("button", { name: "Eject fake-chat", exact: true })
     .click();
@@ -471,17 +481,10 @@ test("model status pulse is based on a successful load, not initial cached state
     .getByRole("button", { name: "Load fake-chat", exact: true })
     .click();
   await expect(page.locator("html")).toHaveAttribute("data-pulse-seen", "true");
-  await page
-    .locator('[aria-label="Conversation motion"] [data-slot="model-status"]')
-    .waitFor();
-  await expect(
-    page.locator(
-      '[aria-label="Conversation motion"] [data-slot="model-status"]',
-    ),
-  ).not.toHaveAttribute("data-loaded-fresh", "true");
+  await expect(status).not.toHaveAttribute("data-loaded-fresh", "true");
 });
 
-test("sidebar candidate width motion keeps the existing 300-message frame budget", async ({
+test("sidebar candidate width motion keeps the existing 300-message frame budget @timing", async ({
   page,
   request,
 }) => {
@@ -509,7 +512,7 @@ test("sidebar candidate width motion keeps the existing 300-message frame budget
     });
     await page
       .getByRole("button", {
-        name: collapsed ? "Collapse sidebar" : "Open sidebar",
+        name: collapsed ? "Collapse sidebar" : "Expand sidebar",
         exact: true,
       })
       .click();

@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { mkdir, writeFile } from "node:fs/promises";
-import { settle } from "./helpers";
+import { closeTools, openTools, settle } from "./helpers";
 const states = [
   "PDF",
   "Scanned form",
@@ -49,9 +49,10 @@ for (const width of [390, 1440])
           );
         if (state.startsWith("document_"))
           await expect(
-            page
-              .locator(".composer")
-              .getByRole("button", { name: "Tools", exact: true }),
+            page.locator(".composer").getByRole("button", {
+              name: "Add files and tools",
+              exact: true,
+            }),
           ).toBeDisabled();
         await settle(page);
         const scan = await new AxeBuilder({ page }).analyze();
@@ -68,8 +69,7 @@ for (const width of [390, 1440])
           await page.getByRole("button", { name: "Close document" }).click();
       }
       await page.getByRole("button", { name: "PDF", exact: true }).click();
-      await page.getByRole("button", { name: "Tools", exact: true }).click();
-      await settle(page);
+      await openTools(page);
       const menuScan = await new AxeBuilder({ page }).analyze();
       expect(
         menuScan.violations.filter((v) =>
@@ -81,7 +81,7 @@ for (const width of [390, 1440])
         fullPage: true,
       });
       results.push({ state: "Add menu", seriousCritical: 0 });
-      await page.keyboard.press("Escape");
+      await closeTools(page);
       await writeFile(
         `${out}/design-axe-${width}-${theme}-${browserName}-fake.json`,
         JSON.stringify(results, null, 2),

@@ -1,4 +1,4 @@
-import { openSettingsPane, openTools, settle } from "./helpers";
+import { openSettingsPane, settle } from "./helpers";
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { mkdir } from "node:fs/promises";
@@ -51,39 +51,31 @@ for (const width of [320, 390, 768, 1440]) {
             ),
           );
         });
+      const picker = page.locator(
+        width < 640
+          ? '[data-slot="drawer-content"]'
+          : '[data-slot="popover-content"]',
+      );
+      await expect(picker).toBeInViewport({ ratio: 1 });
       if (width < 640)
         await expect(
-          page.getByRole("button", { name: "Close", exact: true }),
+          page.getByRole("button", { name: "Close model picker" }),
         ).toBeInViewport({ ratio: 1 });
+      await expect(
+        page.getByRole("button", { name: "Manage models…", exact: true }),
+      ).toBeInViewport({ ratio: 1 });
+      // The search box appears only once there are enough models to need it, but the
+      // keyboard finds one from the start on a computer.
       const search = page.getByRole("combobox", { name: "Search models" });
-      await search.focus();
-      // Compare one layout snapshot; a bottom sheet can move between separate reads.
-      const bounds = await search.evaluate((input) => {
-        const wrapper = input.closest('[data-slot="command-input-wrapper"]')!;
-        const list = wrapper.parentElement!.querySelector(
-          '[data-slot="command-list"]',
-        )!;
-        const a = input.getBoundingClientRect(),
-          b = wrapper.getBoundingClientRect(),
-          c = list.getBoundingClientRect();
-        return {
-          inputTop: a.top,
-          inputBottom: a.bottom,
-          wrapperTop: b.top,
-          wrapperBottom: b.bottom,
-          listTop: c.top,
-        };
-      });
-      expect(bounds.inputTop).toBeGreaterThanOrEqual(bounds.wrapperTop);
-      expect(bounds.inputBottom).toBeLessThanOrEqual(bounds.wrapperBottom);
-      expect(bounds.wrapperBottom).toBeLessThanOrEqual(bounds.listTop + 1);
+      if (width < 640) await expect(search).toHaveCount(0);
+      else await expect(search).toBeFocused();
       await mkdir("../artifacts/phase-2", { recursive: true });
       await settle(page);
       await page.screenshot({
         path: `../artifacts/phase-2/review-picker-${width}-${theme}.png`,
       });
       if (width < 640)
-        await page.getByRole("button", { name: "Close", exact: true }).click();
+        await page.getByRole("button", { name: "Close model picker" }).click();
       else await page.keyboard.press("Escape");
       await page
         .getByRole("button", { name: "Chat controls", exact: true })
@@ -242,16 +234,9 @@ for (const width of [390, 1440]) {
     await page.getByRole("button", { name: "Choose model" }).click();
     const selected = page.getByRole("gridcell", { name: /fake-reasoning/ });
     await expect(selected).toContainText("Loaded");
-    if (width < 640)
-      await page.getByRole("button", { name: "Close", exact: true }).click();
-    else await page.keyboard.press("Escape");
-    await openTools(page);
-    await expect(
-      page.getByRole("menuitemradio", { name: "On", exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("menuitemradio", { name: "Off", exact: true }),
-    ).toBeVisible();
-    await page.getByRole("menuitemradio", { name: "Off", exact: true }).click();
+    const thinks = page.getByRole("switch", { name: "Thinking", exact: true });
+    await expect(thinks).toBeChecked();
+    await thinks.click();
+    await expect(thinks).not.toBeChecked();
   });
 }

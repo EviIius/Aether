@@ -109,10 +109,15 @@ async function syntheticChat(
     if (path === "/transcription/status")
       return respond({ ready: false, audio_extensions: [] });
     if (path === "/images/status") return respond({ available: false });
+    if (path === "/inbox") return respond({ items: [], count: 0 });
     if (
-      ["/folders", "/presets", "/runs/active", "/attachments/pending"].includes(
-        path,
-      )
+      [
+        "/folders",
+        "/presets",
+        "/routines",
+        "/runs/active",
+        "/attachments/pending",
+      ].includes(path)
     )
       return respond([]);
     throw new Error(`Unexpected synthetic request: ${path}`);

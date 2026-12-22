@@ -24,6 +24,7 @@ import {
   type RunResponse,
 } from "@/lib/api";
 import { errorCopy } from "@/lib/errors";
+import { offersThinking } from "@/lib/thinking";
 import { attachRun } from "@/lib/sse";
 import { useFreshRows } from "@/stores/fresh";
 export function useSendState(chatId?: string) {
@@ -151,9 +152,25 @@ export function useSend({
         if (draftOverridden)
           await api(
             "/chats/" + id,
-            { params: draftParams, system_prompt: draftPrompt },
+            {
+              params: offersThinking(current.reasoning, draftParams.reasoning)
+                ? draftParams
+                : { ...draftParams, reasoning: null },
+              system_prompt: draftPrompt,
+            },
             "PATCH",
           );
+      } else if (
+        chat &&
+        !offersThinking(current.reasoning, chat.params?.reasoning)
+      ) {
+        // The chat's model changed to one without this level: let the new one decide,
+        // rather than have the message refused.
+        chat = await api<Chat>(
+          "/chats/" + id,
+          { params: { ...chat.params, reasoning: null } },
+          "PATCH",
+        );
       }
       const response = await api<RunResponse>("/chats/" + id + "/messages", {
         content: text,

@@ -1,8 +1,7 @@
 import type { ReactNode } from "react";
-import { X } from "lucide-react";
 import { useUI } from "@/stores/ui";
 import { Sidebar } from "./Sidebar";
-import { IconButton } from "./IconButton";
+import { SheetHead } from "./SheetHead";
 import {
   Sheet,
   SheetContent,
@@ -13,7 +12,6 @@ import {
   Drawer,
   DrawerContent,
   DrawerTitle,
-  DrawerHeader,
   DrawerDescription,
 } from "@/components/ui/drawer";
 export function Panels({
@@ -41,7 +39,7 @@ export function Panels({
       <Sheet open={ui.sidebar} onOpenChange={(sidebar) => ui.set({ sidebar })}>
         <SheetContent
           side="left"
-          className="w-[min(320px,90vw)] p-0"
+          className="side-over p-0"
           showCloseButton={false}
         >
           <SheetTitle className="sr-only">Chat history</SheetTitle>
@@ -55,20 +53,16 @@ export function Panels({
         !wide &&
         (phone ? (
           <Drawer open={ui.panel} onOpenChange={(panel) => ui.set({ panel })}>
-            <DrawerContent className="overflow-clip">
-              <DrawerHeader className="relative shrink-0 px-14">
-                <IconButton
-                  label="Close chat controls"
-                  className="absolute right-3 top-2"
-                  onClick={() => ui.set({ panel: false })}
-                >
-                  <X />
-                </IconButton>
+            <DrawerContent className="drawer-sheet">
+              <SheetHead
+                onClose={() => ui.set({ panel: false })}
+                closeLabel="Close chat controls"
+              >
                 <DrawerTitle>Chat controls</DrawerTitle>
-                <DrawerDescription>
+                <DrawerDescription className="sr-only">
                   How this chat thinks and answers
                 </DrawerDescription>
-              </DrawerHeader>
+              </SheetHead>
               <div className="min-h-0 overflow-y-auto">{panel}</div>
             </DrawerContent>
           </Drawer>

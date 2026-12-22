@@ -3,7 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fakeAppURL } from "../test-runtime";
-import { settle } from "./helpers";
+import { closeTools, openTools, settle } from "./helpers";
 import { measureMaterialContrast } from "./material-contrast";
 
 const evidence = resolve("../artifacts/aero-blur-fix/browser");
@@ -98,7 +98,7 @@ for (const width of [390, 1440]) {
         expect(styles.every((href) => !href.includes("/src/"))).toBe(true);
         const composer = await assertGlass(page, ".composer");
         const topbar = await assertGlass(page, ".topbar");
-        if (width === 1440) await assertGlass(page, ".bg-sidebar-bg");
+        if (width === 1440) await assertGlass(page, ".sidebar-desktop .side");
         await page
           .getByRole("textbox", { name: "Image prompt", exact: true })
           .fill(syntheticPrompt);
@@ -115,15 +115,17 @@ for (const width of [390, 1440]) {
         ).toHaveJSProperty("naturalWidth", 1024);
         expect(syntheticImageResponses).toBeGreaterThan(0);
         await page.getByRole("button", { name: "Leave image mode" }).click();
-        await page.getByRole("button", { name: "Tools", exact: true }).click();
+        await openTools(page);
         const tools = await assertGlass(
           page,
-          '[data-slot="dropdown-menu-content"]',
+          width === 390
+            ? '[data-slot="drawer-content"]'
+            : '[data-slot="dropdown-menu-content"]',
           true,
         );
         const prefix = `${browserName}-${theme}-${width}`;
         const toolsContrast = await audit(page, `${prefix}-tools-fake`);
-        await page.keyboard.press("Escape");
+        await closeTools(page);
         await page.goto(fakeAppURL + "/images");
         await expect(
           page

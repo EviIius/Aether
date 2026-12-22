@@ -59,24 +59,16 @@ export function ChatList({
         previous = heading;
         return (
           <div key={chat.id}>
-            {grouped && show && (
-              <p
-                data-slot="history-group"
-                className="mt-4 px-3 py-2 text-[11px] tracking-wide text-fg-3 uppercase"
-              >
-                {heading}
-              </p>
-            )}
+            {grouped && show && <p data-slot="history-group">{heading}</p>}
             <div
               data-slot="history-row"
               data-current={selected === chat.id || undefined}
-              className={`relative flex min-h-11 items-center rounded-md ${selected === chat.id ? "border-l-2 border-brand bg-surface-3" : "hover:bg-surface-2"}`}
+              className="chat-row"
             >
               <Link
                 to={"/c/" + chat.id}
                 aria-label={chat.title}
                 onClick={onOpen}
-                className="min-w-0 flex-1 truncate px-3 py-2 text-sm"
               >
                 <ChatTitle title={chat.title} />
                 {search && chat.folder_name && (
@@ -95,14 +87,15 @@ export function ChatList({
               )}
               {routineChats.includes(chat.id) && (
                 <AlarmClock
-                  className="size-4 shrink-0 text-fg-3"
+                  className="size-3.5 shrink-0 text-fg-3"
                   role="img"
                   aria-label="Routine"
                 />
               )}
-              {chat.pinned && (
+              {/* Under the Pinned heading, the heading says it. */}
+              {chat.pinned && (!grouped || search) && (
                 <Pin
-                  className="size-4 shrink-0 text-brand"
+                  className="size-3.5 shrink-0 text-fg-3"
                   role="img"
                   aria-label="Pinned chat"
                 />

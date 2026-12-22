@@ -1,6 +1,12 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { controlsSaved, openSettingsPane, settle } from "./helpers";
+import {
+  controlsSaved,
+  openModels,
+  openSettingsPane,
+  setThinking,
+  settle,
+} from "./helpers";
 
 /** The fake models, with Qwen4's thinking levels (High is its own everyday level). */
 async function qwen4(page: Page) {
@@ -27,55 +33,61 @@ const open = async (page: Page) => {
 };
 
 for (const width of [390, 1440])
-  test(`modes follow the model's own levels, light the composer and undo ${width} @smoke`, async ({
+  test(`the thinking slider offers the model's own levels, lights up at the top and undoes ${width} @smoke`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 844 });
     await qwen4(page);
     const composer = page.locator(".composer");
+    // By its class: behind the phone's sheet it's hidden from assistive technology.
+    const pill = page.locator(".model-pill");
+    await expect(pill).toContainText("High");
     const panel = await open(page);
-    const modes = panel.getByRole("group", { name: "Mode" });
-    await expect(modes.getByRole("button")).toHaveText([
-      "Quick",
-      "Balanced",
-      "Deep",
-      "Ultra",
-    ]);
-    const mode = (name: string) => modes.getByRole("button", { name });
-    await expect(mode("Balanced")).toHaveAttribute("aria-pressed", "true");
-    await expect(composer).not.toHaveAttribute("data-mode");
-
-    await mode("Deep").click();
-    await expect(panel.getByText(/Thinks longer/)).toBeVisible();
+    const slider = panel.getByRole("slider", { name: "Thinking" });
+    await expect(slider).toHaveAttribute("aria-valuemax", "5");
+    await expect(slider).toHaveAttribute(
+      "aria-valuetext",
+      "High, model default",
+    );
+    await setThinking(panel, "Extra high");
+    await expect(panel.getByText(/Takes its time/)).toBeVisible();
     await controlsSaved(panel);
+    await expect(pill).toContainText("Extra high");
     await expect(composer).toHaveAttribute("data-mode", "deep");
-    await mode("Ultra").click();
-    await expect(composer).toHaveAttribute("data-mode", "ultra");
-    // Taps in quick succession: the last one stands.
-    await mode("Quick").click();
-    await mode("Balanced").click();
-    await mode("Ultra").click();
-    await controlsSaved(panel);
-    await expect(composer).toHaveAttribute("data-mode", "ultra");
+
+    // Dragging snaps to a level; the last one is the model's hardest.
     await settle(page);
+    const rail = (await slider.boundingBox())!;
+    const y = rail.y + rail.height / 2;
+    await page.mouse.move(rail.x + rail.width * 0.8, y);
+    await page.mouse.down();
+    await page.mouse.move(rail.x + rail.width * 0.4, y, { steps: 6 });
+    await page.mouse.move(rail.x + rail.width - 6, y, { steps: 8 });
+    await expect(slider).toHaveAttribute("aria-valuetext", "Max");
+    await page.mouse.up();
+    await expect(composer).toHaveAttribute("data-mode", "ultra");
+    await controlsSaved(panel);
+    await settle(page);
+
     const undo = panel.getByRole("button", { name: "Undo", exact: true });
     while (await undo.isVisible()) {
       await undo.click();
       await settle(page);
     }
-    await expect(mode("Balanced")).toHaveAttribute("aria-pressed", "true");
+    await expect(slider).toHaveAttribute(
+      "aria-valuetext",
+      "High, model default",
+    );
     await expect(composer).not.toHaveAttribute("data-mode");
     await page.getByRole("button", { name: "Close chat controls" }).click();
 
-    // A level between modes, chosen in Tools: no mode claims it, and the line says so.
-    await page.getByRole("button", { name: "Tools", exact: true }).click();
-    await page.getByRole("menuitemradio", { name: "Low" }).click();
+    // The same slider sits under the models, and both show the same level.
+    await openModels(page);
+    await setThinking(page, "Low");
     await page.keyboard.press("Escape");
+    await expect(pill).toContainText("Low");
     await open(page);
-    await expect(modes.locator('[aria-pressed="true"]')).toHaveCount(0);
-    await expect(
-      panel.getByText("Thinking is set to Low, from Tools."),
-    ).toBeVisible();
+    await expect(slider).toHaveAttribute("aria-valuetext", "Low");
   });
 
 test("a switch springs across and its knob stays on the track", async ({
@@ -201,8 +213,8 @@ for (const [palette, theme] of [
     try {
       await qwen4(page);
       const panel = await open(page);
-      for (const mode of ["Balanced", "Deep", "Ultra"]) {
-        await panel.getByRole("button", { name: mode, exact: true }).click();
+      for (const level of ["High", "Extra high", "Max"]) {
+        await setThinking(panel, level);
         await panel.getByRole("button", { name: /^Temperature/ }).hover();
         await settle(page);
         const audit = await new AxeBuilder({ page })
@@ -210,7 +222,7 @@ for (const [palette, theme] of [
           .analyze();
         expect(
           audit.violations.map((v) => [v.id, v.nodes.map((n) => n.html)]),
-          mode,
+          level,
         ).toEqual([]);
       }
     } finally {

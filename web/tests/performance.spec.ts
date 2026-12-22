@@ -2,7 +2,7 @@ import { fakeAppURL } from "../test-runtime";
 import { test, expect } from "@playwright/test";
 import { writeFile, mkdir } from "node:fs/promises";
 for (const palette of ["cobalt", "aero"] as const) {
-  test(`${palette}: 300 messages scroll and only the streaming row renders at 100 tokens per second`, async ({
+  test(`${palette}: 300 messages scroll and only the streaming row renders at 100 tokens per second @timing`, async ({
     page,
     request,
   }) => {
@@ -48,9 +48,10 @@ for (const palette of ["cobalt", "aero"] as const) {
       await expect
         .poll(
           async () =>
+            // Never saved on a fresh database: the default is Cobalt.
             (await (await request.get("/api/settings")).json())[
               "appearance.palette"
-            ],
+            ] ?? "cobalt",
         )
         .toBe(palette);
       const frames = await page.evaluate(async () => {

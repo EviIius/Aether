@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { settle } from "./helpers";
 
 test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
 
@@ -31,17 +32,19 @@ test("touch composer accepts typing before and after mobile overlays", async ({
   };
   await typeByTouch();
   await page.getByRole("button", { name: "Choose model" }).tap();
-  await page.getByRole("button", { name: "Close", exact: true }).tap();
+  await page.getByRole("button", { name: "Close model picker" }).tap();
   await typeByTouch();
   await page.getByRole("button", { name: "Chat controls", exact: true }).tap();
   await page.getByRole("button", { name: "Close chat controls" }).tap();
   await typeByTouch();
+  await page.getByRole("button", { name: "Add files and tools" }).tap();
+  const sheet = page.getByRole("dialog", { name: "Add to chat" });
+  await settle(page);
   const chooser = page.waitForEvent("filechooser");
-  await page.locator("input.composer-file-input").tap();
+  await sheet.getByText("Photos and files", { exact: true }).tap();
   await (await chooser).setFiles([]);
-  await expect(
-    page.getByRole("menu", { name: "Add attachment", exact: true }),
-  ).toHaveCount(0);
+  await sheet.getByRole("button", { name: "Close", exact: true }).tap();
+  await expect(sheet).toHaveCount(0);
   await typeByTouch();
   await composer.tap();
   await page.keyboard.type("Synthetic mobile request");

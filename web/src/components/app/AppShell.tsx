@@ -25,6 +25,7 @@ import { Button } from "@/components/ui/button";
 import { Sidebar } from "./Sidebar";
 import { IconButton } from "./IconButton";
 import { TopBar } from "./TopBar";
+import { ModelPicker } from "./ModelPicker";
 import { SettingsDialog } from "@/components/settings/SettingsDialog";
 import {
   FixtureChatSettings as ChatSettingsPanel,
@@ -68,12 +69,24 @@ export function AppShell({ children }: { children?: ReactNode }) {
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
   }, [navigate, ui]);
+  const [model, setModel] = useState(fixtureModels[0]);
+  const [thinking, setThinking] = useState<string | null>(null);
   const composer = (
     <Composer
       autoFocus={Boolean(message) && !empty}
       key={starter}
       starter={starter}
-      model={fixtureModels[0]}
+      model={model}
+      thinkValue={thinking ?? undefined}
+      picker={
+        <ModelPicker
+          models={fixtureModels}
+          current={model}
+          onChoose={setModel}
+          thinkValue={thinking}
+          onThinkChange={setThinking}
+        />
+      }
       context={{ used_tokens: 6200, context_length: 16384 }}
       onSend={(text) => {
         setMessage(text);

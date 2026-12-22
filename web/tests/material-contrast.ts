@@ -28,7 +28,11 @@ export async function measureMaterialContrast(
         if (
           !el ||
           !node.textContent?.trim() ||
-          el.closest("script,style,svg,[disabled],[aria-hidden=true]")
+          // The greeting is drawn letter by letter, so screen readers get their own
+          // copy; the drawn one is what has to be readable over the scene.
+          el.closest(
+            "script,style,svg,[disabled],[aria-hidden=true]:not(.greeting-line)",
+          )
         )
           continue;
         const style = getComputedStyle(el);

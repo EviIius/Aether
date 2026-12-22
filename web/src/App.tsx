@@ -4,6 +4,7 @@ const queryClient = new QueryClient({
 });
 import { Outlet } from "react-router";
 import { Toaster } from "sonner";
+import { AskHost } from "@/components/app/AskHost";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/components/app/ThemeProvider";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
@@ -15,6 +16,7 @@ export default function App() {
       <ThemeProvider>
         <TooltipProvider>
           <Outlet />
+          <AskHost />
           <Toaster
             // In the Mac app the browser sits on the right, drawn above the page.
             position={

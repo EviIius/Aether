@@ -43,12 +43,14 @@ test("asking for Word and Excel gives the answer files to download @smoke", asyn
   );
   expect((await docx.body()).subarray(0, 2).toString()).toBe("PK");
 
-  await page.getByRole("button", { name: "Download answer" }).last().click();
+  await page.getByRole("button", { name: "More actions" }).last().click();
   const menu = page.getByRole("menu");
   await expect(
-    menu.getByRole("menuitem", { name: "Word document (.docx)" }),
+    menu.getByRole("menuitem", { name: "Download as Word document" }),
   ).toBeVisible();
-  const excel = menu.getByRole("menuitem", { name: "Excel workbook (.xlsx)" });
+  const excel = menu.getByRole("menuitem", {
+    name: "Download as Excel workbook",
+  });
   await expect(excel).toHaveAttribute(
     "href",
     /\/api\/messages\/.+\/download\?format=xlsx$/,

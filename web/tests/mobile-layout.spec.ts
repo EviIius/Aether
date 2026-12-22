@@ -92,11 +92,15 @@ for (const width of [320, 390, 768, 1440]) {
     await page.getByRole("button", { name: "Close chat controls" }).click();
     await page.getByRole("button", { name: "Choose model" }).click();
     if (phone) {
-      const search = page.getByRole("combobox", { name: "Search models" });
-      await expect(search).not.toBeFocused();
+      // A few models need no search box, so the phone's keyboard never opens here.
+      await expect(
+        page.getByRole("combobox", { name: "Search models" }),
+      ).toHaveCount(0);
       await page.setViewportSize({ width, height: 480 });
-      await search.focus();
-      const close = page.getByRole("button", { name: "Close", exact: true });
+      const close = page.getByRole("button", {
+        name: "Close model picker",
+        exact: true,
+      });
       await expect(close).toBeInViewport({ ratio: 1 });
       await page
         .locator('[data-slot="drawer-content"]')
@@ -164,11 +168,14 @@ test("drawer follows the panned visual viewport above the keyboard @smoke", asyn
   await expect
     .poll(async () => (await drawer.boundingBox())!.y)
     .toBeGreaterThanOrEqual(143);
-  const close = page.getByRole("button", { name: "Close", exact: true });
+  const close = page.getByRole("button", {
+    name: "Close model picker",
+    exact: true,
+  });
   const bounds = await close.boundingBox();
   expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(542);
   await expect(
-    page.getByRole("combobox", { name: "Search models" }),
+    page.getByRole("gridcell", { name: /fake-chat/ }).first(),
   ).toBeVisible();
   await close.click();
 });

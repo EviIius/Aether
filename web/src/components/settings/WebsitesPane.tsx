@@ -3,7 +3,7 @@ import { Globe, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
+import { SettingGroup, SwitchRow } from "./rows";
 import { api, type BrowserSite } from "@/lib/api";
 import { useUI } from "@/stores/ui";
 
@@ -73,52 +73,47 @@ export function WebsitesPane({
     }
   };
   return (
-    <div className="space-y-6">
-      <p className="text-sm text-fg-2">
+    <>
+      <p className="set-intro">
         Aether can fill in forms on websites you list, in its own browser
         (running on your Mac, not your everyday Chrome; you see it here). It
         reads a page's fields, drafts values with their sources, and types only
         what you approve. You press every button yourself.
       </p>
-      <label className="flex min-h-11 items-start gap-3 text-sm">
-        <Switch
-          className="mt-1"
+      <SettingGroup
+        label="Aether's browser"
+        note={
+          desktop
+            ? "The browser lives in the Aether app on your Mac: one browser, one set of sign-ins. From your phone it works while the app is open there."
+            : undefined
+        }
+      >
+        <SwitchRow
+          title={"Let Aether fill forms on these sites"}
+          hint={
+            "Off: the browser doesn't open, and the model can't read pages."
+          }
           checked={enabled}
-          onCheckedChange={onEnabledChange}
+          onChange={onEnabledChange}
         />
-        <span>
-          Let Aether fill forms on these sites
-          <small className="block text-xs text-fg-3">
-            Off: the browser doesn't open, and the model can't read pages.
-          </small>
-        </span>
-      </label>
-      {desktop ? (
-        <p className="text-xs text-fg-3">
-          The browser lives in the Aether app on your Mac: one browser, one set
-          of sign-ins. From your phone it works while the app is open there.
-        </p>
-      ) : (
-        <label className="flex min-h-11 items-start gap-3 text-sm">
-          <Switch
-            className="mt-1"
+
+        {!desktop && (
+          <SwitchRow
+            title={"Also show the browser in a window on the Mac"}
+            hint={
+              "Off: you see and use it here in Aether (Show the page), from any device. On: it also opens as “Google Chrome for Testing” on the Mac, for a site that won't sign you in without a window."
+            }
             checked={showWindow}
             disabled={!enabled}
-            onCheckedChange={onShowWindowChange}
+            onChange={onShowWindowChange}
           />
-          <span>
-            Also show the browser in a window on the Mac
-            <small className="block text-xs text-fg-3">
-              Off: you see and use it here in Aether (Show the page), from any
-              device. On: it also opens as “Google Chrome for Testing” on the
-              Mac, for a site that won't sign you in without a window.
-            </small>
-          </span>
-        </label>
-      )}
+        )}
+      </SettingGroup>
 
-      <section className="space-y-2">
-        <h3 className="font-medium">Your sites</h3>
+      <div className="set-group" role="group" aria-label="Your sites">
+        <header>
+          <h3>Your sites</h3>
+        </header>
         {sites.length > 0 ? (
           <div className="inset-group">
             {sites.map((s) => (
@@ -151,10 +146,10 @@ export function WebsitesPane({
             ))}
           </div>
         ) : (
-          <p className="text-sm text-fg-3">No sites yet.</p>
+          <p className="set-empty">No sites yet.</p>
         )}
         <form
-          className="space-y-2"
+          className="set-form"
           onSubmit={(event) => {
             event.preventDefault();
             void add();
@@ -194,11 +189,17 @@ export function WebsitesPane({
             Include the site's other subdomains (for a separate sign-in page)
           </label>
         </form>
-      </section>
+      </div>
 
-      <section className="space-y-2">
-        <h3 className="font-medium">What Aether never does</h3>
-        <ul className="list-disc space-y-1 pl-5 text-sm text-fg-2">
+      <div
+        className="set-group"
+        role="group"
+        aria-label="What Aether never does"
+      >
+        <header>
+          <h3>What Aether never does</h3>
+        </header>
+        <ul className="set-list">
           <li>
             Press a button that finishes something (submit, pay, file, sign,
             agree, delete) without asking you first, even when you tap it.
@@ -224,7 +225,7 @@ export function WebsitesPane({
           your password goes to the page and nowhere else. Every page read,
           value typed from a draft and button pressed is listed in Activity.
         </p>
-      </section>
-    </div>
+      </div>
+    </>
   );
 }

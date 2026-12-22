@@ -102,6 +102,30 @@ async def test_live_stream_history_reasoning_defaults_and_ftS(
     ][-1]["content"]
 
 
+async def test_history_search_finds_chats_while_the_word_is_still_being_typed(
+    chat_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],
+) -> None:
+    app, client, _ = chat_app
+    run = await finish(app, await start(client, "How often do the 100% wool blankets need airing?"))
+    chat = run.message.chat_id
+    await client.patch(f"/api/chats/{chat}", json={"title": "Watering plan for the spring beds"})
+
+    async def found(q: str) -> list[str]:
+        items = (await client.get("/api/chats", params={"q": q})).json()["items"]
+        return [item["id"] for item in items]
+
+    # Every step of typing the title's first word, words in any order, and the message.
+    for q in ["w", "wat", "water", "wateri", "waterin", "watering", "beds spr", "WATERING PL"]:
+        assert await found(q) == [chat], q
+    for q in ["blank", "blanke", "wool blankets", "100% wool"]:
+        assert await found(q) == [chat], q
+    # Signs with a meaning in SQL are only signs here.
+    for q in ["tractor", "w_ter", "100% cotton", 'spring" OR "x']:
+        assert await found(q) == [], q
+    items = (await client.get("/api/chats", params={"q": "wool"})).json()["items"]
+    assert "wool blankets" in items[0]["snippet"]
+
+
 async def test_branching_context_settings_and_preferences(
     chat_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],
 ) -> None:

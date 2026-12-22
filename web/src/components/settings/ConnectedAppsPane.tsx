@@ -1,6 +1,6 @@
 import { Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
+import { SettingGroup, SwitchRow } from "./rows";
 import { CopyFeedback } from "@/components/chat/CopyFeedback";
 import { useCopyFeedback } from "@/hooks/useCopyFeedback";
 
@@ -61,29 +61,25 @@ export function ConnectedAppsPane({
 }) {
   const tailnet = tailnetEndpoint(origin);
   return (
-    <div className="space-y-6">
-      <p className="text-sm text-fg-2">
+    <>
+      <p className="set-intro">
         Claude and other AI apps can read your recordings' transcripts through
         Aether's MCP server: list them, search them and read them. They can't
         change anything or see your chats, and every read is listed in Activity.
       </p>
-      <label className="flex min-h-11 items-start gap-3 text-sm">
-        <Switch
-          className="mt-1"
+      <SettingGroup label="Reading transcripts">
+        {" "}
+        <SwitchRow
+          title={"Let connected apps read transcripts"}
+          hint={"Off: apps stay connected, but every read is refused."}
           checked={enabled}
-          onCheckedChange={onEnabledChange}
+          onChange={onEnabledChange}
         />
-        <span>
-          Let connected apps read transcripts
-          <small className="block text-xs text-fg-3">
-            Off: apps stay connected, but every read is refused.
-          </small>
-        </span>
-      </label>
-      <section className="space-y-3" aria-labelledby="connect-claude-desktop">
-        <h3 id="connect-claude-desktop" className="font-medium">
-          Claude's desktop app
-        </h3>
+      </SettingGroup>
+      <section className="set-group" aria-labelledby="connect-claude-desktop">
+        <header>
+          <h3 id="connect-claude-desktop">Claude's desktop app</h3>
+        </header>
         <ol className="list-decimal space-y-2 pl-5 text-sm text-fg-2">
           <li>
             On the Mac that runs Aether, open Terminal in the Aether folder and
@@ -96,10 +92,10 @@ export function ConnectedAppsPane({
         </ol>
         <CopyLine label="Terminal command" value="make connect-claude" />
       </section>
-      <section className="space-y-3" aria-labelledby="connect-other-apps">
-        <h3 id="connect-other-apps" className="font-medium">
-          Claude Code, VS Code and Codex
-        </h3>
+      <section className="set-group" aria-labelledby="connect-other-apps">
+        <header>
+          <h3 id="connect-other-apps">Claude Code, VS Code and Codex</h3>
+        </header>
         <p className="text-sm text-fg-2">
           Add an HTTP MCP server named “aether” with this address.
         </p>
@@ -111,26 +107,16 @@ export function ConnectedAppsPane({
           />
         )}
       </section>
-      <section className="space-y-3" aria-labelledby="aether-reads-transcripts">
-        <h3 id="aether-reads-transcripts" className="font-medium">
-          Aether's own model
-        </h3>
-        <label className="flex min-h-11 items-start gap-3 text-sm">
-          <Switch
-            className="mt-1"
-            checked={agent}
-            onCheckedChange={onAgentChange}
-          />
-          <span>
-            Let Aether's model read your transcripts
-            <small className="block text-xs text-fg-3">
-              Models on this Mac that use tools can list, search and read your
-              recordings when a question needs them. Once one is read, web
-              search stays off in that chat.
-            </small>
-          </span>
-        </label>
-      </section>
-    </div>
+      <SettingGroup title="Aether’s own model">
+        <SwitchRow
+          title={"Let Aether's model read your transcripts"}
+          hint={
+            "Models on this Mac that use tools can list, search and read your recordings when a question needs them. Once one is read, web search stays off in that chat."
+          }
+          checked={agent}
+          onChange={onAgentChange}
+        />
+      </SettingGroup>
+    </>
   );
 }

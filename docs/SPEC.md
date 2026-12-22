@@ -843,9 +843,9 @@ Everything in this part ships in Phase 1. UI details are in Part G; this part de
 
 ## D2. Models and the model picker
 
-1. **Model picker** (top bar; G4.3):
-   - lists every non-hidden chat model, grouped by connection, with search;
-   - each row shows the display name, a meta line (params · quant · context), capability icons (vision, reasoning, tools) and a loaded dot;
+1. **Model picker** (in the message box; G4.3):
+   - lists every non-hidden chat model, grouped by connection when there's more than one, with search;
+   - each row shows the display name, a loaded dot and one plain line: loaded or not, context, and what the model can do (thinks, sees pictures, uses tools);
    - choosing a model sets the **current chat's** model. With no chat yet, it becomes the model for the next new chat.
 2. **Loaded state:**
    - a solid green dot plus "Loaded" (and memory, if known) means loaded;
@@ -917,7 +917,7 @@ The composer also shows a compact **Think** control when the model supports reas
 - 50 chats per page, with infinite scroll.
 - **Each row:** the title (truncated, with a tooltip showing the full title). A streaming chat shows a subtle pulsing dot.
   - The hover (desktop) or long-press (touch) menu has Rename · Pin/Unpin · Export Markdown · Export JSON · Delete.
-- **Search** (top of sidebar): searches titles and content with FTS, debounced 200 ms. Results show the title plus a highlighted snippet, and Enter opens the top result.
+- **Search** (top of sidebar): searches titles and content with FTS, debounced 200 ms. It finds chats while a word is still being typed: each word matches words that start with it, and the text as typed matches anywhere in a title or message. Results show the title plus a highlighted snippet, and Enter opens the top result.
 - **New chat:** button at the top, `mod+Shift+O`, or the top-bar button when the sidebar is collapsed.
   - A new chat isn't saved until its first message is sent. No empty "New chat" rows.
 
@@ -1724,7 +1724,7 @@ Jake asked on 11 December for a reader and editor for "Word, Excel, PDF, everyth
 Jake asked on 16 December, after trouble with the recorders he uses for meetings, for dictation on the phone first, then on the computer: both speaking into the message box and recording meetings in Aether. For live words he chose "whatever is best and how Claude does it".
 
 - **Dictate** (the microphone beside Send). Where the browser has a speech service (`SpeechRecognition`: Apple's in Safari on iPhone and Mac, Google's in Chrome and Edge), words appear in the message box as Jake talks, after whatever was already typed, and settle as he goes; it listens until he taps stop (phones stop after a pause, so it starts again by itself). Where there is no service, or it fails as unavailable (some Chromium builds), or *Live words while dictating* is off for this device (Settings › Transcription, kept in the browser), Aether records instead and the Mac writes the words when he taps stop: the clip goes up as a recording, the transcription engine writes it (F12's engine, unchanged), the words are added to the message box and the clip is removed. Escape stops without keeping anything.
-- **Record a meeting** (Tools › *Record a meeting*, shown when the transcription engine is ready and the device can record). A bar over the composer shows the time, a live level, Pause and Resume, Discard and *Stop and transcribe*; the browser asks for the microphone the first time. It keeps the screen awake while it records (the Screen Wake Lock API, taken again when Aether comes back to the front), warns before the page closes, and records in pieces every 4 seconds. Stopping attaches the recording ("Meeting 2026-12-16 14.05.webm"; `.m4a` from Safari) like any other: it is transcribed on the Mac and offers *Summarize*, *Action items* and *Decisions*.
+- **Record a meeting** (+ › *Record a meeting*, shown when the transcription engine is ready and the device can record). A bar over the composer shows the time, a live level, Pause and Resume, Discard and *Stop and transcribe*; the browser asks for the microphone the first time. It keeps the screen awake while it records (the Screen Wake Lock API, taken again when Aether comes back to the front), warns before the page closes, and records in pieces every 4 seconds. Stopping attaches the recording ("Meeting 2026-12-16 14.05.webm"; `.m4a` from Safari) like any other: it is transcribed on the Mac and offers *Summarize*, *Action items* and *Decisions*.
 - **Privacy.** Live words send the voice to the browser's speech service (Apple or Google), which Jake accepted on 16 December; Settings says so and turns it off per device. Dictation that is recorded, and every meeting recording, stays between the device and the Mac. Recording needs https or localhost (Tailscale's https address on the phone). Audio follows F12's storage rule (removed after the transcript unless *Keep original audio* is on).
 - **A meeting the page closed on (built 20 December 2026).** While it records, each 4-second piece is also kept in the browser (IndexedDB, as bytes, so Safari keeps it too). If the page closes, crashes or reloads mid-meeting, the composer offers it next time: *A meeting recording wasn't finished* (time recorded, when it started) with *Attach* (everything up to the last few seconds) or *Discard* (asks). A recording handed to the upload is kept until it shows up as an attachment, then let go; one not back for a week is let go. Nothing is kept for dictation clips.
 - **Not yet.** Live words during a meeting recording, and dictating into image prompts.
@@ -1745,10 +1745,10 @@ Jake asked on 16 December, after trouble with the recorders he uses for meetings
   - Context meter.
   - A real settings panel for sampling and system prompt.
 - **Rules:**
-  1. Content first. No decorative gradients, glows, emoji or illustration. One exception, asked for by Jake on 21 December ("like when ChatGPT goes into ultra mode"): a ring of light round the composer while a deep thinking level is chosen.
+  1. Content first. No decorative gradients, glows, emoji or illustration. One exception, asked for by Jake on 21 December ("like when ChatGPT goes into ultra mode"): the thinking slider lights up as it rises, and the composer wears a thin edge of light on the model's top level. A new chat also has a faint wash of the palette's colour behind the message box.
   2. Use hairline borders and soft shadows only for floating layers (composer, popovers, dialogs).
   3. Each screen has one primary action.
-  4. Motion is functional and brief. Small elements take at most 200 ms, except springy controls (switches, the segmented pill, slider thumbs), which take up to 300 ms so the overshoot reads; large surfaces (sheets, drawers, sidebar and side panel, a Settings section on a phone) at most 320 ms. Only activity indicators loop (the deep-thinking ring sweeps once when chosen and turns only while a deep answer is written). Animate opacity and transform; exceptions are collapsible height, sidebar width, context-ring stroke-dasharray and the deep-thinking ring's registered angle (`--aura-turn`), which `scripts/check_motion.py` allows for that one animation. Remove all animation and transitions for system reduced motion and Appearance › Reduce motion › Always. Motion lives in `web/src/styles/motion.css`, selected by data attributes; components carry no animation utility classes.
+  4. Motion is functional and brief. Small elements take at most 200 ms, except springy controls (switches, the segmented pill, slider thumbs), which take up to 300 ms so the overshoot reads; large surfaces (sheets, drawers, sidebar and side panel, a Settings section on a phone) at most 320 ms. On a new chat the greeting plays and Aether's mark draws itself once (640 ms). Only activity indicators loop (the composer's edge of light sweeps once when the top level is chosen and turns only while such an answer is written; the slider's sparks drift only on that level). Animate opacity and transform; exceptions are collapsible height, sidebar width, context-ring stroke-dasharray and the deep-thinking ring's registered angle (`--aura-turn`), which `scripts/check_motion.py` allows for that one animation. Remove all animation and transitions for system reduced motion and Appearance › Reduce motion › Always. Motion lives in `web/src/styles/motion.css`, selected by data attributes; components carry no animation utility classes.
   5. Status color is always paired with an icon or word.
   6. Metadata (stats, sizes, IDs) is muted and set in tabular figures; IDs use the monospace face.
 
@@ -1760,16 +1760,24 @@ Jake asked on 16 December, after trouble with the recorders he uses for meetings
 - *iPhone fields.* iPhone Safari zoomed into any field under 16 px when tapped, which cut the search box's focus ring and pushed the chat list off screen. Fields are 16 px on phones, the page can't zoom on iPhone and iPad (`theme-init.js` sets `maximum-scale=1`, which stops the zoom on tap; Safari still lets you pinch to zoom), and focus rings draw inside fields so a scrolling list never clips them. The search box's magnifier turns brand-coloured while typing and its ⌘K hint hides.
 - *Settings on a phone* opens on a grouped list (Engine, Assistant, Voice, Look and feel, System), like iOS Settings; a section slides in over it with a Back button and slides back out. Computers keep the list beside the section, which now keeps the chosen row fully in view.
 - *Choices* (Theme, Answer font, Text size, Status words, context sizes, thinking levels) are segmented controls with one pill that springs to the chosen option (`web/src/lib/segments.ts`, a ref callback that watches only its own group).
-- *Switches* are 40 × 24 with a white thumb that springs across and stretches while pressed; the Tools menu's drawn switches match one size down. *Sliders* have a lit track and a thumb that grows while dragged.
-- *Deep thinking* (any level above the model's own default) puts a ring of light round the composer: it sweeps round once when chosen, then rests, and turns while a deep answer is written. The model's top level (Ultra, below) is brighter, with a halo. On Qwen4, High is the everyday level, so the light starts at Extra high.
+- *Switches* are 40 × 24 with a white thumb that springs across and stretches while pressed; the + menu's drawn switches match one size down. *Sliders* have a lit track and a thumb that grows while dragged.
+- *Deep thinking* first put a ring of light round the composer at every level above the model's own default. Since that night only the model's top level does (see "After the app comparison").
 - *The context ring* stays faint until the chat has something in it, so an empty ring no longer reads as an unticked radio button; it fills smoothly and its percentage slides in.
 
 **Chat controls and quieter settings (21 December 2026, evening).** Replaces §D5's footer and §G4.12's layout.
-- *Modes.* Chat controls open with up to four choices, **Quick**, **Balanced**, **Deep** and **Ultra**, built from the thinking levels the model itself offers (`web/src/lib/thinking-modes.ts`): its lowest level, its own default, the next level above that, and its top level. Qwen4 has all four (Off, High, Extra high, Max); a model with fewer levels shows fewer, and one that doesn't think shows none. The line underneath says what the choice does. Tools › Thinking is the same setting, with every level. "Max context" from the UI plan was dropped: Qwen4 already runs at its full 64K, and context sizes have their own control.
+- *Modes.* The four choices that opened Chat controls for an evening (Quick, Balanced, Deep, Ultra) became the thinking slider below, which shows every level the model offers. "Max context" from the UI plan was dropped: Qwen4 already runs at its full 64K, and context sizes have their own control.
 - *Values, not switches.* Each parameter is a row with its value (*Default*, or the number, lit); a tap opens a slider, a number field and *Use model default*. Temperature and Max output tokens show first; Top P, Top K and Seed are under *Advanced sampling*. Nothing is sent for a row left at Default (D-AC4 stands). *Own instructions* is off until this chat has its own system prompt.
 - *Changes save themselves* (`web/src/lib/autosave.ts`): a tap or a released slider at once, typing after 0.9 s or when the field is left, a typed context length only when the field is left or on Enter (half a number would be a valid, tiny context). One save runs at a time and the newest value wins. The footer says *Saving…*, *Saved*, *Couldn't save* (with *Try again*) or which value to fix, and **Undo** steps back through up to 20 saved changes while the panel is open. A value that can't be saved is kept with its chat and model, and marks the toolbar button. The same panel under Settings › Models works the same way.
 - *Settings › Transcription* starts with a status card: *Ready* and one plain line (the model, voice detection, glossary terms). The paths and versions are folded into *System diagnostics*; anything that needs attention shows on the card. Looks only: the engine, recording and the glossary are untouched (Jake approved the card on 21 December).
 - *Images* is out of the sidebar. Pictures stay in the chats that made them; the page that lists them all, with its storage controls, opens from Settings › Data › Pictures, or ⌘K.
+
+**After the app comparison (21 December 2026, night).** Jake sent screenshots of Aether and the Claude app and asked for a comparison with the other AI apps, on phones and computers, and for the good ideas to be taken over. ChatGPT, Claude, Gemini, Grok, Perplexity, Kimi, Qwen, Z.ai and Meta AI were looked at on both sizes. What they share, and what Aether now does:
+- *One box for everything about the next message.* The model and how hard it thinks sit in the message box as one pill ("Qwen4 35B High"), next to Send on a computer and next to the + on a phone. The + holds files, where answers come from (web, Library) and things to make. The top bar keeps the title and what belongs to the whole chat.
+- *A thinking slider* (`ThinkingSlider.tsx`, `lib/thinking.ts`) in the model picker and in Chat controls: one stop for each level the model itself offers (Qwen4: Off, Low, Medium, High, Extra high, Max), the model's own level ringed, a knob that clings to the stops while dragged and springs into place, a colour that rises from the palette's fill to its `--ultra`, sparks past the middle, and a small burst at the top. A model that only thinks or doesn't gets a switch. A level saved for one model that the next one doesn't offer is dropped when a message is sent, instead of the message being refused.
+- *On a phone* the message box is always at the bottom, also in a new chat; menus and pickers are sheets that slide up, with a grabber, a centred title and a round close button; the side menu pushes the page aside and has Settings and New chat at the bottom, by the thumb; Settings is a card over the page, whose list shows the current model and palette and whether Memory and Websites are on.
+- *On a computer* the side menu is a flat list (New chat, Search, Waiting for you, Files, then chats under small sentence-case headings) whose buttons appear on the row you point at; the conversation column is as wide as the message box (736 px); the picker opens from the pill; Settings is one frame with the list on the left.
+- *A quieter conversation.* Under an answer: Copy, Regenerate and ⋯. Everything else (Word and Excel files, Save to Library, another model, what the model reported) is under ⋯. "Thought for 6 s" is a line that opens, not a box. The model's name shows over answers only when more than one model answered in the chat.
+- *Not taken over:* tab bars along the bottom of the phone (ChatGPT and Claude added them in November; Aether has one main place), the page inset as a rounded panel (Qwen, Z.ai), rotating headlines (Meta AI), and logos, marks or anything that would make Aether look like one of these products.
 
 ## G2. Tokens (`web/src/styles/globals.css`): the only place colors exist
 
@@ -1898,17 +1906,17 @@ Fonts are self-hosted in `web/public/fonts` (copied from `legacy/src/agenticrag/
 |---|---|---|---|---|
 | Answer body | Newsreader (or Geist if "Answer font: Sans") | 17/28 px (M), 16/26 (S), 19/31 (L) | 400 | assistant prose |
 | Answer H1/H2/H3 | same family | 24/32 · 20/28 · 17/26 | 600 | |
-| User message | Geist | 15/23 | 400 | bubble |
+| User message | Geist | 16/24 | 400 | bubble |
 | UI base | Geist | 14/20 | 400 / 500 | controls, lists |
 | UI small | Geist | 13/18 | 400 | menus, secondary |
 | Meta | Geist, `tabular-nums` | 12/16 | 400 | stats, timestamps, sizes |
 | Code | Geist Mono | 13.5/21 | 400 | blocks and inline |
 | Greeting | Newsreader | 32/40 (desktop), 26/34 (phone) | 400 | empty state only |
 
-- Prose measure ≤ 68ch.
+- The answer column is as wide as the message box: `--thread-w`, 736 px.
 - Paragraph spacing 0.8em; list item spacing 0.35em; headings get 1.4em above and 0.5em below.
 - Inline code: `--code-bg`, radius 4, padding 0.1em 0.35em, 0.9em size.
-- Tables: Geist 14/20, a hairline row divider, a header row on `--surface-2`, and horizontal scroll inside a rounded wrapper.
+- Tables: Geist, open (hairlines between rows, a slightly stronger one under the header, no box), and horizontal scroll with a fade when they're wider than the column.
 - Blockquote: a 2 px `--line-strong` left rule in `--text-2`.
 - The full prose rules live in `prose.css`, written for `.prose-answer`. **Don't** use `@tailwindcss/typography`.
 
@@ -1929,57 +1937,57 @@ Every component below must appear on `/design` in every listed state, in both th
 
 ```text
 ┌─────────────────────────┐
-│ ◧  Workbench        ✎   │  ← collapse toggle · app name · New chat (icon)
-│ ⌕  Search chats   ⌘K    │
+│ Aether               ◧  │  ← the name in the reading face · fold to icons
+│ ✎  New chat             │
+│ ⌕  Search        ⌘K     │  ← a row until you type in it
+│ ⊙  Waiting for you   2  │  ← only when something waits
+│ ▤  Files                │
 │                         │
-│ PINNED                  │  ← 11px caps label, --text-3, letter-spacing .06em
+│ Folders              +  │  ← 12px, sentence case, --text-3
+│ ▢  Garden co-op      4  │
+│ Pinned                  │
 │  Trip planning          │
-│ TODAY                   │
-│ ▌NBA Finals 2021     ⋯  │  ← current: --surface-3 bg + 2px --brand left bar
+│ Today                   │
+│ ▌NBA Finals 2021     ⋯  │  ← current: --select-fill, no bar
 │  Ollama vs LM Studio  ● │  ← ● = streaming in that chat
-│ YESTERDAY               │
-│  …                      │
-│─────────────────────────│
-│ ⚙ Settings              │
+│ ⚙  Settings             │
 └─────────────────────────┘
 ```
 
-- **Rows** are 36 px high (44 px on touch). The title is UI-base, truncated with an ellipsis.
-  - **Hover:** `--surface-2` and the ⋯ button appears.
-  - **Focus:** a 2 px ring, inset.
-- The **collapsed rail** (56 px) shows icons only: toggle, new chat, search, settings. Each has a tooltip.
+- **Rows** are 36 px high, 14 px text, radius 10. A long title fades out at the end. Hover: `--hover-fill`, and the ⋯ button appears; focus: a 2 px ring, inset.
+- The **folded strip** (56 px) shows icons only, each with a tooltip.
+- **On a phone or tablet** the same list slides over from the left (46 px rows, 16 px text) and the page moves aside with it. ⋯ is always shown. At the bottom: a round Settings button and a "New chat" pill.
 - **States to show on `/design`:** loading (skeleton rows), empty ("No chats yet"), search results with highlighted snippets, error ("Couldn't load chats · Retry").
 
-### G4.3 ModelPicker (top bar, left of center)
+### G4.3 ModelPicker (in the message box)
 
 ```text
-Trigger:  [● Qwen3 30B A3B   Ollama ⌄]     (● loaded · ○ not loaded · none = unknown)
+Pill:  (Qwen4 35B  High)      name in --text, the thinking level after it, quieter;
+                              its colour rises with the level
 
-Popover (420px, max-height 60vh):
+Picker (420px popover above the pill; a "Model" sheet on phones):
 ┌──────────────────────────────────────────────┐
-│ ⌕ Search models                               │
-│ OLLAMA · 127.0.0.1:11434                      │
-│ ● Qwen3 30B A3B                     👁 🧠  ⏏  │  ← hover shows Eject/Load
-│   30.5B · Q4_K_M · 32K ctx · 18.6 GB loaded   │
-│ ○ Gemma 4 12B                       👁       │
-│   12B · MLX · 128K ctx                        │
-│ LM STUDIO · 127.0.0.1:1234                    │
-│ ○ gpt-oss 20B                       🧠 🔧     │
+│ ● Qwen4 35B                                ✓ │  ← ● = loaded · Load/Eject on hover
+│   Loaded · 64K context · thinks · uses tools │
+│   Gemma 4 26B                                │
+│   Not loaded · 128K context · sees pictures  │
+│ Manage models…                               │
 │──────────────────────────────────────────────│
-│ Manage models…                                │
+│ Thinking                        High default │
+│ ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓(●)───────────              │
+│ How much this model thinks by itself.        │
 └──────────────────────────────────────────────┘
 ```
 
-- **Capability icons** (lucide): Eye (vision), Brain (reasoning), Wrench (tools; informational until Part F).
-  - Each has a tooltip and an `aria-label` ("Accepts images").
-- **Keyboard:** typing filters; ↑/↓ moves; Enter selects; Esc closes. Built on shadcn `Command` inside a `Popover`, and a `Drawer` on phones.
-- **States:** loading (skeleton), connection offline (the group header shows "Offline · Retry" and its rows are disabled), no models ("No models on this connection. Pull one with `ollama pull …`"), loading a model (spinner + "Loading… 12 s").
+- **Up to 8 models** it's one plain list: on a computer, typing still finds a model (the box appears once there's text in it); a phone's keyboard never opens. **More than 8** adds a search box, filters (Loaded, Vision, Reasoning, Tools) and folds variants of one family together.
+- **Keyboard:** it opens on the model in use with an empty search, so Enter on its own changes nothing; typing filters; ↑/↓ moves; Enter selects; Esc closes; ←/→, Home and End move the slider.
+- **States:** loading (skeleton), connection offline (a line naming the connection), no models, loading a model (spinner in the pill and "Loading… 12s").
+- **ThinkingSlider:** see §G1, "After the app comparison". `role="slider"` with the level's name as its value text; "Model decides" when the model names no level of its own.
 
 ### G4.4 TopBar
 
-- **Left:** sidebar toggle (only when the sidebar is collapsed or on mobile), then the ModelPicker.
-- **Center:** the chat title, editable on double-click; truncated; hidden on phones.
-- **Right:** Chat settings (sliders icon; toggles G4.12) and a ⋯ menu (Rename, Pin, Export, Delete).
+- **Computer:** the chat's title at the left (double-click renames it), then *Aether's browser*, *Chat controls* and ⋯ at the right.
+- **Phone, in a chat:** menu, title, New chat, ⋯. The ⋯ sheet starts with *Chat controls* and *Aether's browser*. On Home there's no title; browser and Chat controls stay as buttons.
 - 52 px high, no border until the thread is scrolled (then a hairline appears).
 
 ### G4.5 UserMessage
@@ -1998,7 +2006,7 @@ No bubble. Full width of the thread column. Top to bottom:
 3. **Answer** (`.prose-answer` via Streamdown)
 4. **Notices** (search failed / uncited) as a muted inline note with an icon
 5. **Sources row** (Phase 2)
-6. **Footer:** actions (Copy · Regenerate ⌄ · BranchNav · Info) on the left, and the StatsLine on the right (hover on desktop)
+6. **Footer:** Copy · Regenerate · ⋯ · BranchNav, small and quiet. ⋯ (a menu on a computer, the "This answer" sheet on a phone) has Download as Word document, Download as Excel workbook (when there's a table), Save to Library, Try another model and Details (G4.10)
 
 | State | Visual |
 |---|---|
@@ -2015,7 +2023,7 @@ No bubble. Full width of the thread column. Top to bottom:
 Rendering rules:
 
 - **Streamdown** gets `parseIncompleteMarkdown` while streaming, with Shiki themes `github-light-default` / `github-dark-default` loaded lazily and KaTeX enabled.
-- **Code blocks:** a header with the language label and a Copy button (shows "Copied" ✓ for 1.5 s); max-height 480 px with "Show more".
+- **Code blocks:** one flat panel with the language and a Copy button in its top line; syntax colours come from the highlighter's own variables (`--sdm-c`, `--shiki-dark`), read in `prose.css`.
 - **Links** open in a new tab with `rel="noopener noreferrer"`. Remote images render as links.
 - **Wide tables** scroll horizontally inside a wrapper with a fade edge.
 
@@ -2050,68 +2058,58 @@ Failed:          ⚠ Web search failed (DuckDuckGo rate-limited). Answered witho
 ### G4.9 Composer
 
 ```text
+Computer
 ┌───────────────────────────────────────────────────────────────┐
-│ [▣ chart.png ✕] [📄 notes.md ✕]                                │  ← attachment chips (if any)
-│ Message Qwen3 30B A3B…                                         │  ← textarea, autosize 1–12 lines (max 40vh)
-│                                                               │
-│ (+)  (🌐 Search)  (🧠 Think ⌄)                    ◔   (↑)       │
+│ [▣ chart.png ✕] [📄 notes.md ✕]                                │  ← attachments (if any)
+│ Message…                                                      │  ← 16px, grows to 200px (max 40vh)
+│ (+) (Library ✕)                   ◔  (Qwen4 35B High)  (🎙) (↑) │
 └───────────────────────────────────────────────────────────────┘
+Phone
+┌───────────────────────────────────────┐
+│ Message…                              │
+│ (+) (Qwen4 35B High)       ◔ (🎙) (↑) │   chips get a line of their own above
+└───────────────────────────────────────┘
 ```
 
-- **Container:** `--surface`, a 1 px `--line-strong` outline, `--shadow-composer`, radius `--radius-xl`, max-width `--thread-w`, 16 px inner padding.
-  - **Focus-within:** the outline becomes `--line-input`, plus a 3 px `--brand-soft` ring.
-- **(+):** a menu with "Add image" (disabled with a reason if the model lacks vision) and "Add text file".
-- **Search toggle (Phase 2):** a pill button with `aria-pressed`. On: `--brand-soft` background, `--brand` text and icon. Off: `--text-2`. Its tooltip reflects the state.
-- **Think:** shown only for reasoning models. It's a small dropdown (Off/On or Low/Medium/High) and shows the current value.
-- **ContextMeter:** an 18 px ring (G4.11) with a tooltip.
-- **Send:** a 36 px round button, `--brand` / `--on-brand`, arrow-up icon. Disabled: `--surface-3` with the icon in `--text-3`. While running it becomes **Stop** (square icon, `--text` on `--surface-3`, with a "Stop generating" tooltip and Esc hint).
-- **Placeholder:** "Message {model display name}…". With no model: "Choose a model to start", and focusing it opens the ModelPicker.
-- **Drag and drop:** a dashed brand outline overlay over the thread reading "Drop images or text files".
-- **Font size:** 16 px minimum on phones so iOS doesn't zoom.
+- **Container:** `--surface`, a 1 px outline, `--shadow-composer`, radius `--radius-composer`, max-width `--thread-w`. Focus-within tints the outline with the brand colour. On the model's top level (`data-mode="ultra"`) it wears a thin edge of light.
+- **(+)** "Add files and tools": *Add files* (⌘U), *Search the web*, *Library*, *Record a meeting*, *Create image*, *Edit photo*. Switches keep the menu open. On a phone it's the "Add to chat" sheet, which also has *Take a photo*; its file rows are real file inputs, so the tap itself opens the phone's picker.
+- **Chips** show only what differs from a new chat's defaults (web on, web off, Library on) and turn it off.
+- **Round buttons** (+, microphone, Send) are 36 px on a computer and 40 px on a phone, with a tap area of at least 44 px. Send becomes **Stop** while an answer is written.
+- **Starters** in a new chat: three or four, under the box on a computer, above it on a phone.
+- **Placeholder:** "Message…". With no model: "Choose a model to begin…".
+- **Drag and drop:** a dashed brand outline over the thread.
+- **Font size:** 16 px, so iOS doesn't zoom.
 
-### G4.10 StatsLine and Info
+### G4.10 Details of an answer
 
-- Meta text: `Qwen3 30B A3B · 61.2 tok/s · 512 tokens · 0.8 s to first token`, plus `· Stopped` or `· Output limit reached` when applicable.
-- The **Info** popover shows every field from §C9 `stats` and the parameters sent ("Model defaults" if none).
+Model, speed, tokens, time to the first word, context used, settings sent ("Model's own" if none) and, with web search, the ranking used. Under ⋯ › Details on a computer and at the bottom of the "This answer" sheet on a phone. On a computer, pointing at an answer also shows a small line with its speed at the right of the footer.
 
 ### G4.11 ContextMeter
 
-- An 18 px SVG ring with a 2 px track `--line` and a fill:
-  - `--text-3` below 80%;
-  - `--warning` from 80 to 95%;
-  - `--danger` above 95%.
-- Tooltip: "6.2K of 16K tokens", plus "· earlier messages will be left out" at ≥ 90%.
-- `role="img"` with an `aria-label` repeating the tooltip text.
+- A 17 px ring in the message box, shown once the chat fills 1 % of the context (with its percentage on a computer): `--warning` from 80 %, `--danger` over 100 %. A tap says it in words and numbers, and from 80 % offers *Start a new chat*.
+- Its `aria-label` says the same as the card.
 
 ### G4.12 ChatSettingsPanel
 
-- A right panel (`--panel-w`), a drawer on a phone. Header "Chat controls" with a close button. Groups: **Mode**, **This chat** (preset, own instructions), **Answers** (with *Advanced sampling*), **Context length**, **Every chat with this model**. Rows, modes and saving as described in §G1, "Chat controls and quieter settings".
+- A right panel (`--panel-w`), a drawer on a phone. Header "Chat controls" with a close button. Groups: the **Thinking** slider, **This chat** (preset, own instructions), **Answers** (with *Advanced sampling*), **Context length**, **Every chat with this model**. Rows and saving as described in §G1, "Chat controls and quieter settings".
 - Footer: what's saved, **Undo**, and "Reset to model defaults".
 
 ### G4.13 SettingsDialog
 
-- A large Dialog (920 × 640 max) on desktop, full screen on phones.
-- A left nav lists: **Connections · Models · Search (Phase 2) · Appearance · Data · Shortcuts · About**.
-- **Appearance:**
-  - Theme: System / Light / Dark;
-  - Answer font: Serif (Newsreader) / Sans (Geist);
-  - Text size: S / M / L;
-  - Reduce motion: follow system / always;
-  - "What should Workbench call you?" (greeting name).
-  - **No** accent or font zoo.
-- **Data:** export all chats (one JSON file), "Import chats from Chat & Web 0.5" (Phase 3) and "Delete all chats" (AlertDialog, type DELETE to confirm).
-- **About:** version, data folder path and the connection summary.
+- **Computer:** one frame (up to 960 × 740) with the list of sections at the left, in groups (Engine, Assistant, Voice, Look and feel, System), and the open section at the right under its title.
+- **Phone:** a card over the page, which steps back behind it. It opens on the list, with the current model, palette, and whether Memory and Websites are on at the end of their rows; a section slides in with a Back button.
+- Every section is built from the same pieces (`components/settings/rows.tsx`): `SettingGroup` (a card of rows under a small heading, with a note below), `SwitchRow`, `SelectRow`, `FieldRow`, `SettingRow` and `Choices` (two to four options side by side).
+- **Models** are cards that open: load or eject, rename, hide, and the model's own defaults.
 
 ### G4.14 Small pieces
 
-- **ScrollToBottom:** a 32 px round floating button above the composer with a down arrow.
+- **ScrollToBottom:** a 36 px round button centred above the composer, with a down arrow.
 - **EmptyState** (new chat):
-  - **Layout:** the composer is vertically centered.
-  - **Greeting** above it (Newsreader): "Good evening, Jake" by local time, or "Good evening" with no name.
-  - **Suggestion chips** below it (UI-small, `--surface` with a hairline): **Explain**, **Write**, **Code**, **Search the web** (only if search is available). Clicking one inserts a starter like "Explain " and focuses the composer.
-  - **No hard-coded topics.**
+  - **Layout:** on a computer the greeting, the message box and the starters are centred together; on a phone the greeting sits in the middle of the page and the message box at the bottom.
+  - **Greeting** (Newsreader): Aether's mark, then "Good evening, Jake" by local time, or "Good evening" with no name.
+  - **Starters** insert the beginning of a question and focus the composer. **No hard-coded topics.**
 - **Toasts (sonner):** bottom-center on phones, bottom-right on desktop. Used only for transient confirmations ("Copied", "Model loaded"); errors that need action stay inline.
-- **AlertDialog:** destructive confirmations. **Never** native `confirm()`.
+- **AlertDialog:** destructive confirmations, with a red button. **Never** native `confirm()`: code that needs a yes or no calls `ask()` (`lib/ask.ts`), which one host in `App.tsx` shows.
 - **Skeletons:** shimmer in `--surface-2` (static when motion is reduced).
 
 ## G5. Screens (all need `/design` coverage and screenshots)

@@ -28,6 +28,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import type { Message, Source, WebRead, Model, Bootstrap } from "@/lib/api";
 import { MessageActions } from "./MessageActions";
+import { OtherModels } from "./MoreActions";
 import { AnswerFiles } from "./AnswerFiles";
 import { RecordingReference } from "./RecordingReference";
 import { StatsLine } from "./StatsLine";
@@ -194,6 +195,12 @@ export function LiveThread({
       ),
     [messages],
   );
+  const mixedModels =
+    new Set(
+      messages
+        .filter((row) => row.role === "assistant" && row.model)
+        .map((row) => row.model!.connection_id + row.model!.model_id),
+    ).size > 1;
   const [announcement, setAnnouncement] = useState("");
   const last = [...messages]
     .reverse()
@@ -242,8 +249,13 @@ export function LiveThread({
     if (stick.current && scrollRef.current)
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
   }, [messages, steps, pending, scrollRef]);
+  // The models an answer can be tried again with, read when its menu opens.
+  const otherModels = useRef(models);
+  useEffect(() => {
+    otherModels.current = models;
+  }, [models]);
   return (
-    <>
+    <OtherModels.Provider value={otherModels}>
       <p className="sr-only" role="status">
         {announcement}
       </p>
@@ -269,7 +281,12 @@ export function LiveThread({
               key={message.id}
               message={message}
               lastAssistant={last?.id === message.id}
-              continueBlocked={continueBlocked}
+              showModel={mixedModels}
+              // What only some rows need goes only to those: a model loading or an answer
+              // starting must not draw a long chat again.
+              continueBlocked={
+                replyState(message) ? continueBlocked : undefined
+              }
               replyImages={
                 message.role === "user" && message.kind === "image"
                   ? (messages.find(
@@ -287,9 +304,13 @@ export function LiveThread({
               sources={sources?.[message.id]}
               reads={reads?.[message.id]}
               renderSources={renderSources}
-              selectedModel={selectedModel}
-              models={models}
-              connections={connections}
+              selectedModel={
+                message.attachments?.length || message.kind === "image"
+                  ? selectedModel
+                  : undefined
+              }
+              models={message.error ? models : undefined}
+              connections={message.error ? connections : undefined}
               attachmentLocal={
                 message.attachments?.length ? attachmentLocal : undefined
               }
@@ -312,7 +333,7 @@ export function LiveThread({
           )}
         </div>
       </div>
-    </>
+    </OtherModels.Provider>
   );
 }
 
@@ -353,7 +374,7 @@ function OptimisticRow({
           if (event.target === event.currentTarget)
             useFreshRows.getState().clear(message.id);
         }}
-        className="min-w-0 py-4"
+        className="message-row message-row-user min-w-0"
       >
         <h2 className="sr-only">You said</h2>
         <Attachments
@@ -383,6 +404,8 @@ type MessageRowProps = Omit<
   threadImages?: ImageJob[];
   replyImages?: ImageJob[];
   lastAssistant?: boolean;
+  /** Name the model above the answer: for chats where more than one has answered. */
+  showModel?: boolean;
   sources?: Source[];
   reads?: WebRead[];
   editing: string | null;
@@ -395,6 +418,7 @@ export const MessageRow = memo(function MessageRow({
   threadImages,
   onImageIteration,
   lastAssistant = true,
+  showModel = false,
   position,
   all,
   stage,
@@ -431,7 +455,7 @@ export const MessageRow = memo(function MessageRow({
   const content = (
     <article
       aria-label={`${message.role} message`}
-      className={`message-row min-w-0 py-4 ${message.role === "user" ? "message-row-user" : ""}`}
+      className={`message-row min-w-0 ${message.role === "user" ? "message-row-user" : ""}`}
       data-fresh={fresh || undefined}
       onAnimationEnd={(event) => {
         if (event.target === event.currentTarget)
@@ -539,9 +563,9 @@ export const MessageRow = memo(function MessageRow({
               Earlier messages are outside the model's context window
             </p>
           ) : null}
-          <p className="mb-4 text-xs text-fg-3 break-all">
-            {message.model ? modelLabel(message.model) : "Assistant"}
-          </p>
+          {showModel && message.model && (
+            <p className="answer-model">{modelLabel(message.model)}</p>
+          )}
           {!message.reasoning && (
             <WorkingLine
               id={message.id}
@@ -704,7 +728,6 @@ export const MessageRow = memo(function MessageRow({
             <div data-slot="message-actions">
               <MessageActions
                 message={message}
-                models={models}
                 onRegenerateWith={(m) => onRegenerateWith?.(message, m)}
                 messages={all}
                 onEdit={() => {

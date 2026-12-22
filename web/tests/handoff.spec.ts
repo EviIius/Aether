@@ -1,4 +1,4 @@
-import { webTool } from "./helpers";
+import { closeTools, webTool } from "./helpers";
 import { fakeAppURL } from "../test-runtime";
 import { test, expect } from "@playwright/test";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -45,11 +45,12 @@ test.beforeEach(async ({ request }) => {
   });
 });
 
-test("cold new-chat handoff preserves a completed SSE answer before and after a late fetch", async ({
+test("cold new-chat handoff preserves a completed SSE answer before and after a late fetch @timing", async ({
   page,
 }) => {
   await page.goto("/");
   await (await webTool(page)).click();
+  await closeTools(page);
   let captured = false;
   let release!: () => void;
   const hold = new Promise<void>((resolve) => {

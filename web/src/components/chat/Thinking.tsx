@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Brain, ChevronDown } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import {
   Collapsible,
   CollapsibleContent,
@@ -47,11 +47,7 @@ export function Thinking({
     <Collapsible
       open={open}
       onOpenChange={setOpen}
-      className={
-        live
-          ? "thinking-live mb-4"
-          : "thinking-complete mb-4 w-fit max-w-full rounded-lg border border-line"
-      }
+      className={live ? "thinking-live mb-4" : "thinking-complete"}
     >
       <WorkingLine
         id={id}
@@ -75,14 +71,13 @@ export function Thinking({
         onStop={onStop}
       />
       {!live && (
-        <CollapsibleTrigger className="flex min-h-11 w-full items-center gap-2 px-3 text-sm text-fg-2">
-          <Brain className="size-4" />
+        <CollapsibleTrigger className="thought-line">
           <span>
             {(duration ?? observedDuration) == null
               ? "Thought process"
               : `Thought for ${Math.round((duration ?? observedDuration!) / 1000)} s`}
           </span>
-          <ChevronDown className="ml-auto size-4" />
+          <ChevronRight aria-hidden />
         </CollapsibleTrigger>
       )}
       <CollapsibleContent
@@ -96,7 +91,7 @@ export function Thinking({
           following.current =
             el.scrollHeight - el.clientHeight - el.scrollTop < 40;
         }}
-        className="max-h-72 overflow-y-auto whitespace-pre-wrap px-4 pb-4 text-sm leading-6 text-fg-2"
+        className="thought-text"
       >
         {text}
       </CollapsibleContent>
