@@ -12,6 +12,7 @@ from ddgs import DDGS
 
 from ..db.core import Store
 from ..schemas import SearchResult, SearchStatus
+from . import news
 from .extract import Page
 from .fixtures import Fixtures
 from .merge import canonical
@@ -301,7 +302,6 @@ class Providers:
             raise ValueError(NAMES[provider] + " is not configured")
         if self.limited(provider):
             raise ValueError(NAMES[provider] + " is rate-limited; waiting for retry time")
-        time_range = {} if freshness == "any" else {"time_range": freshness}
         try:
             if provider == "exa":
                 out = await exa_search(query, freshness)
@@ -328,6 +328,8 @@ class Providers:
 
                 async with asyncio.timeout(8):
                     out = await asyncio.to_thread(search)
+            elif provider == "searxng":
+                out = await self.searxng(query, freshness)
             else:
                 async with httpx.AsyncClient(timeout=8, trust_env=False) as client:
                     if provider == "ollama":
@@ -347,22 +349,6 @@ class Providers:
                             raise RateLimited(problem(NAMES[provider], 402), str(UNPAID))
                         if response.status_code != 200:
                             raise ValueError(problem(NAMES[provider], response.status_code))
-                    elif provider == "searxng":
-                        response = await client.get(
-                            str(self.values["web.searxng_url"]).rstrip("/") + "/search",
-                            params={
-                                "q": query,
-                                "format": "json",
-                                "categories": "general",
-                                "safesearch": "0",
-                                "language": "en",
-                                **time_range,
-                            },
-                        )
-                        if response.status_code == 403:
-                            raise ValueError(
-                                "SearXNG JSON output is disabled (add json to search.formats)"
-                            )
                     else:
                         fresh = {} if freshness == "any" else {"freshness": "p" + freshness[0]}
                         response = await client.get(
@@ -375,16 +361,9 @@ class Providers:
                     raw = response.json()
                     rows = (
                         raw.get("results", [])
-                        if provider in ("searxng", "ollama")
+                        if provider == "ollama"
                         else raw.get("web", {}).get("results", [])
                     )
-                    if provider == "searxng" and not rows and raw.get("unresponsive_engines"):
-                        reasons = "; ".join(
-                            str(engine[0]) + ": " + str(engine[1])
-                            for engine in raw["unresponsive_engines"]
-                            if isinstance(engine, list) and len(engine) >= 2
-                        )
-                        raise ValueError("SearXNG engines unavailable: " + reasons[:160])
                     out = [
                         SearchResult(
                             url=r["url"],
@@ -409,6 +388,60 @@ class Providers:
             if reason == str(exc):
                 raise
             raise ValueError(reason) from exc
+
+    async def searxng(self, query: str, freshness: str) -> list[SearchResult]:
+        """SearXNG's general results and, for something recent, its news engines' stories."""
+        moment = datetime.now(UTC)
+
+        async def general() -> list[SearchResult]:
+            rows = await self.ask_searxng(query, "general", freshness)
+            return [news.result(row, NAMES["searxng"], moment) for row in rows]
+
+        async def stories() -> list[SearchResult]:
+            if freshness not in news.HOURS:
+                return []
+            rows = await self.ask_searxng(query, "news")
+            return news.recent(rows, NAMES["searxng"], freshness, moment)
+
+        pages, found = await asyncio.gather(general(), stories(), return_exceptions=True)
+        if isinstance(found, BaseException):
+            found = []  # The general results stand on their own.
+        if isinstance(pages, BaseException):
+            if not found:
+                raise pages
+            pages = []
+        return blend([batch for batch in (found, pages) if batch])[:10]
+
+    async def ask_searxng(
+        self, query: str, category: str, freshness: str = "any"
+    ) -> list[dict[str, Any]]:
+        """The rows of one SearXNG category that have a real address (`news.usable`)."""
+        async with httpx.AsyncClient(timeout=8, trust_env=False) as client:
+            response = await client.get(
+                str(self.values["web.searxng_url"]).rstrip("/") + "/search",
+                params={
+                    "q": query,
+                    "format": "json",
+                    "categories": category,
+                    "safesearch": "0",
+                    "language": "en",
+                    **({} if freshness == "any" else {"time_range": freshness}),
+                },
+            )
+        if response.status_code == 403:
+            raise ValueError("SearXNG JSON output is disabled (add json to search.formats)")
+        if response.status_code != 200:
+            raise ValueError(problem(NAMES["searxng"], response.status_code))
+        raw = response.json()
+        rows = [row for row in raw.get("results", []) if news.usable(row)]
+        if not rows and raw.get("unresponsive_engines"):
+            reasons = "; ".join(
+                str(engine[0]) + ": " + str(engine[1])
+                for engine in raw["unresponsive_engines"]
+                if isinstance(engine, list) and len(engine) >= 2
+            )
+            raise ValueError("SearXNG engines unavailable: " + reasons[:160])
+        return rows
 
     @staticmethod
     def explain(provider: str, exc: Exception) -> str:

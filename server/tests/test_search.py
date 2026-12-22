@@ -649,7 +649,8 @@ async def test_live_provider_parsers_and_specific_errors(
         )
         respx.get("http://searx.test/config").mock(return_value=httpx.Response(200, json={}))
         assert (await service.request("searxng", "fact", "week"))[0].provider == "SearXNG"
-        assert "time_range=week" in str(searx.calls[-1].request.url)
+        general = [str(c.request.url) for c in searx.calls if "=general" in str(c.request.url)]
+        assert len(general) == 1 and "time_range=week" in general[0]
         assert (await service.request("brave", "fact", "day"))[0].provider == "Brave"
         assert brave.calls[-1].request.headers["X-Subscription-Token"] == "test-not-secret"
         assert all(s.reachable for s in await service.status())

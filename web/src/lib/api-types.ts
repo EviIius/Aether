@@ -4608,6 +4608,11 @@ export interface components {
             provider: string;
             /** Published At */
             published_at?: string | null;
+            /**
+             * Site Name
+             * @default
+             */
+            site_name: string;
         };
         /** SearchStatus */
         SearchStatus: {

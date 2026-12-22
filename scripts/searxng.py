@@ -2,8 +2,8 @@
 """Run SearXNG on this Mac as Aether's own web search: free, no key, no quota.
 
 SearXNG (https://github.com/searxng/searxng) is an open-source metasearch engine. It asks
-several search engines (DuckDuckGo, Google, Bing, Brave, Wikipedia) on your behalf, from
-this Mac, and blends their results. It listens on 127.0.0.1:8888 only, keeps no history and
+several search engines (DuckDuckGo, Google, Bing, Wikipedia) on your behalf, from this
+Mac, and blends their results. It listens on 127.0.0.1:8888 only, keeps no history and
 sends no cookies. The engines behind it can push back if they're hammered; SearXNG then
 rests that engine for a while and uses the others.
 
@@ -35,19 +35,21 @@ AETHER = "http://127.0.0.1:8787"
 PYTHON = "3.13"  # SearXNG supports 3.10 to 3.13.
 # Engines for general web search. SearXNG ships with only DuckDuckGo and Wikipedia
 # switched on, since the big engines block shared servers; from a home connection
-# they're fine at personal volumes. The two weather engines feed Aether's weather tool:
+# they're fine at personal volumes. Brave's web engine stays off: since 11 November 2026
+# Brave scrambles its result links so that only a browser can open them. Its news engine
+# isn't affected and is on by default. The two weather engines feed Aether's weather tool:
 # DuckDuckGo's is Apple WeatherKit data, Open-Meteo blends national weather models. They
 # answer only weather questions (their own category), never general web searches.
 ENGINES = [
     "google",
     "bing",
-    "brave",
     "duckduckgo",
     "wikipedia",
     "mojeek",
     "duckduckgo weather",
     "openmeteo",
 ]
+OFF = ["brave"]
 
 
 def paths(home: Path) -> dict[str, Path]:
@@ -68,7 +70,7 @@ def settings_text(secret: str) -> str:
         f"  - name: {name}\n    disabled: false\n"
         + ("    inactive: false\n" if name == "mojeek" else "")
         for name in ENGINES
-    )
+    ) + "".join(f"  - name: {name}\n    disabled: true\n" for name in OFF)
     return (
         "# Made by Aether's scripts/searxng.py. Re-running it keeps the secret key.\n"
         "use_default_settings: true\n"

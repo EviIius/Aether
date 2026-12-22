@@ -24,8 +24,10 @@ def test_settings_keep_searxng_local_with_json_and_more_engines(tmp_path: Path) 
     assert 'bind_address: "127.0.0.1"' in text and "port: 8888" in text
     assert "limiter: false" in text and "public_instance: false" in text
     assert "    - json\n" in text  # Aether reads SearXNG's JSON API.
-    for engine in ("google", "bing", "brave", "duckduckgo", "wikipedia", "mojeek"):
+    for engine in ("google", "bing", "duckduckgo", "wikipedia", "mojeek"):
         assert f"  - name: {engine}\n    disabled: false\n" in text
+    # Brave scrambles its web links, so its rows can't be opened: off.
+    assert "  - name: brave\n    disabled: true\n" in text
     # Live weather for the weather tool: Apple's data through DuckDuckGo, and Open-Meteo.
     for engine in ("duckduckgo weather", "openmeteo"):
         assert f"  - name: {engine}\n    disabled: false\n" in text

@@ -916,6 +916,7 @@ class SearchResult(BaseModel):
     snippet: str = ""
     provider: str = ""
     published_at: str | None = None
+    site_name: str = ""  # The publisher, when a news engine names it.
 
 
 class SearchStatus(BaseModel):

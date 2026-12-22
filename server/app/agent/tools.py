@@ -395,7 +395,7 @@ async def web_search(agent: AgentRun, args: WebSearchArgs) -> Outcome:
         source = await agent.issue(
             result.url,
             result.title,
-            urlsplit(result.url).hostname or "",
+            result.site_name or urlsplit(result.url).hostname or "",
             result.published_at,
             "snippet",
             [passage],
