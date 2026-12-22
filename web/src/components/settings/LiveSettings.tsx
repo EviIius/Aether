@@ -7,9 +7,10 @@ import { RoutinesPane } from "./RoutinesPane";
 import { NotificationsPane } from "./NotificationsPane";
 import { ModelRename } from "./ModelRename";
 import { failureCopy, failureDetail } from "@/lib/errors";
+import { modelFacts } from "@/lib/chat-presentation";
 import config from "../../../../shared/config.json";
 import { LegacyImportDialog } from "./LegacyImportDialog";
-import { lazy, Suspense, useState, useEffect, useRef } from "react";
+import { Fragment, lazy, Suspense, useState, useEffect, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import { useUI } from "@/stores/ui";
@@ -462,16 +463,13 @@ export function LiveSettingsPane({
                 }
               />
             </div>
-            <p className="mt-2 text-xs text-fg-3 break-all">{m.model_id}</p>
-            <p className="my-3 text-xs text-fg-3 break-all">
-              {m.params} · {m.quant} ·{" "}
-              {m.size_bytes ? (m.size_bytes / 1e9).toFixed(1) + " GB" : ""} ·{" "}
-              {(m.context_length ?? 0) / 1024}K context · configured limit{" "}
-              {(m.context_limit ?? m.context_max ?? 0) / 1024}K ·{" "}
-              {m.loaded ? "Loaded" : "Not loaded"}
-              {m.vision ? " · Vision" : ""}
-              {m.reasoning ? " · Reasoning" : ""}
-              {m.embedding ? " · Library/search embedding model" : ""}
+            <p className="mt-2 text-xs text-fg-3 wrap-anywhere">{m.model_id}</p>
+            <p className="model-facts my-3 text-xs text-fg-3">
+              {modelFacts(m).map((fact) => (
+                <Fragment key={fact}>
+                  <span>{fact}</span>{" "}
+                </Fragment>
+              ))}
             </p>
             <div className="flex gap-2">
               <Button
@@ -1066,6 +1064,26 @@ export function DataPane({ preview = false }: { preview?: boolean }) {
             >
               Export
             </a>
+          </Button>
+        </div>
+        <div className="inset-row">
+          <div className="inset-row-text">
+            <span className="inset-row-title">Pictures</span>
+            <span className="inset-row-hint">
+              Every picture made in your chats, and the space they take.
+            </span>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label="Open pictures"
+            onClick={() => {
+              if (preview) return;
+              set({ settings: false });
+              void navigate("/images");
+            }}
+          >
+            Open
           </Button>
         </div>
       </div>

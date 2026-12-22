@@ -873,7 +873,9 @@ export function LiveAppShell() {
     current?.connection_id,
     current?.model_id,
   );
-  const controlsDirty = useControlDrafts((s) => !!s.drafts[controlDraftKey]);
+  const controlsStuck = useControlDrafts(
+    (s) => !!s.drafts[controlDraftKey]?.stuck,
+  );
   // A new routine starts from the last thing asked in the open chat.
   const routineUI = useRoutines(query, (chat) =>
     chat.id === chatId
@@ -1117,15 +1119,13 @@ export function LiveAppShell() {
                 onClick={() => ui.set({ panel: !ui.panel })}
               >
                 <SlidersHorizontal />
-                {controlsDirty && (
+                {controlsStuck && (
                   <span
                     aria-hidden="true"
                     className="absolute right-1 top-1 size-1.5 rounded-full bg-brand"
                   />
                 )}
-                {controlsDirty && (
-                  <span className="sr-only">Unsaved changes</span>
-                )}
+                {controlsStuck && <span className="sr-only">Not saved</span>}
               </IconButton>
               {detail.data && menu(detail.data.chat)}
             </header>

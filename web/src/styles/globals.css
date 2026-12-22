@@ -519,6 +519,8 @@ input::placeholder {
 .palette-option {
   display: flex;
   flex-direction: column;
+  /* iPhone Safari lays a button's children out at their own width unless told to stretch. */
+  align-items: stretch;
   gap: 8px;
   min-width: 0;
   padding: 8px 8px 10px;
@@ -535,6 +537,7 @@ input::placeholder {
 .palette-sample {
   position: relative;
   display: grid;
+  width: 100%;
   align-content: start;
   gap: 6px;
   height: 68px;

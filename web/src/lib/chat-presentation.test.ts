@@ -4,6 +4,7 @@ import type { ImageJob } from "./image-events";
 import {
   chipLabel,
   followupImage,
+  modelFacts,
   modelLabel,
   replyState,
   thinkingLabel,
@@ -174,5 +175,42 @@ describe("chipLabel", () => {
       "Fill out example.org for me",
     );
     expect(chipLabel("**Plot** rota")).toBe("Plot rota");
+  });
+});
+
+describe("model facts", () => {
+  const model = {
+    params: "12.4B",
+    quant: "nvfp4",
+    size_bytes: 7_700_000_000,
+    context_length: 16384,
+    context_limit: 16384,
+    context_max: 131072,
+    loaded: false,
+    vision: true,
+    reasoning: { options: ["off", "on"] },
+  } as unknown as Model;
+  it("say each thing once, and leave out what isn't known", () => {
+    expect(modelFacts(model)).toEqual([
+      "12.4B",
+      "nvfp4",
+      "7.7 GB",
+      "16K context",
+      "Not loaded",
+      "Vision",
+      "Thinking",
+    ]);
+    expect(
+      modelFacts({
+        ...model,
+        params: null,
+        quant: null,
+        size_bytes: null,
+        context_limit: null,
+        loaded: true,
+        vision: false,
+        reasoning: null,
+      } as unknown as Model),
+    ).toEqual(["16K context", "up to 128K", "Loaded"]);
   });
 });

@@ -1,3 +1,4 @@
+import { setParameter, controlsSaved } from "./helpers";
 import {
   test,
   expect,
@@ -45,17 +46,12 @@ for (const width of [390, 1440]) {
     await setup(page, request, width);
     await open(page);
     const panel = controls(page);
-    await expect(
-      panel.getByRole("button", { name: "Save settings", exact: true }),
-    ).toBeDisabled();
+    await expect(panel.locator(".ctl-status")).toHaveText(
+      "Changes save themselves",
+    );
+    await setParameter(panel, "Temperature", ".65");
     await panel
-      .getByRole("switch", { name: "Use model default for Temperature" })
-      .click();
-    await panel
-      .getByRole("spinbutton", { name: "Temperature", exact: true })
-      .fill(".65");
-    await panel
-      .getByRole("switch", { name: "Use default system prompt" })
+      .getByRole("switch", { name: "Own instructions for this chat" })
       .click();
     await panel
       .getByRole("textbox", { name: "System prompt", exact: true })
@@ -76,12 +72,7 @@ for (const width of [390, 1440]) {
     await expect(editor).not.toBeVisible();
     await panel.getByRole("combobox", { name: "Preset", exact: true }).click();
     await page.getByRole("option", { name, exact: true }).click();
-    await panel
-      .getByRole("button", { name: "Save settings", exact: true })
-      .click();
-    await expect(
-      panel.getByRole("button", { name: "Save settings", exact: true }),
-    ).toContainText("Saved");
+    await controlsSaved(panel);
     await close(page);
     const question = `Synthetic preset request ${width} ${browserName}`;
     await page.locator(".composer textarea").fill(question);
@@ -116,36 +107,29 @@ for (const width of [390, 1440]) {
     await request.delete(`/api/presets/${preset.id}`);
     expect((await detail()).chat).toEqual(before);
   });
-  test(`5A retained edits, validation and unified settings Save ${width}`, async ({
+  test(`5A retained edits, validation, saving by itself and Undo ${width}`, async ({
     page,
     request,
   }) => {
     await setup(page, request, width);
     await open(page);
     const panel = controls(page),
-      save = panel.getByRole("button", { name: "Save settings", exact: true });
-    await expect(save).toBeDisabled();
-    await panel
-      .getByRole("switch", { name: "Use model default for Temperature" })
-      .click();
-    await panel
-      .getByRole("spinbutton", { name: "Temperature", exact: true })
-      .fill("3");
-    await expect(save).toBeDisabled();
-    await expect(panel.getByText("Choose a value from 0 to 2.")).toBeVisible();
-    await close(page);
-    await expect(
-      page
+      status = panel.locator(".ctl-status"),
+      temperature = panel.getByRole("spinbutton", {
+        name: "Temperature",
+        exact: true,
+      }),
+      mark = page
         .getByRole("button", { name: "Chat controls", exact: true })
-        .locator(".bg-brand"),
-    ).toBeVisible();
+        .locator(".bg-brand");
+    await setParameter(panel, "Temperature", "3");
+    await expect(panel.getByText("Choose a value from 0 to 2.")).toBeVisible();
+    await expect(status).toHaveText("Fix the marked value to save it");
+    // Closing the panel keeps the unsaved value and marks the button.
+    await close(page);
+    await expect(mark).toBeVisible();
     await open(page);
-    await expect(
-      panel.getByRole("spinbutton", { name: "Temperature", exact: true }),
-    ).toHaveValue("3");
-    await panel
-      .getByRole("spinbutton", { name: "Temperature", exact: true })
-      .fill(".55");
+    await expect(temperature).toHaveValue("3");
     const chatPatches: string[] = [];
     page.on("request", (r) => {
       if (
@@ -154,33 +138,34 @@ for (const width of [390, 1440]) {
       )
         chatPatches.push(r.url());
     });
-    await panel
-      .getByRole("spinbutton", { name: "Context length" })
-      .fill("8192");
-    await panel.getByRole("button", { name: "Save settings" }).click();
-    await expect(
-      panel.getByRole("button", { name: "Save settings" }),
-    ).toBeDisabled();
-    expect(chatPatches).toEqual([]); // New-chat sampling stays in the local draft until Send.
-    const updatedModels = await (await request.get("/api/models")).json();
-    expect(
-      updatedModels.find(
+    await setParameter(panel, "Temperature", ".55");
+    await controlsSaved(panel);
+    const context = panel.getByRole("spinbutton", { name: "Context length" });
+    const saved = async () =>
+      (await (await request.get("/api/models")).json()).find(
         (m: { model_id: string }) => m.model_id === "fake-chat",
-      ).context_length,
-    ).toBe(8192);
-    await expect(save).toBeDisabled();
-    await expect(save).toContainText("Saved");
+      ).context_length;
+    await context.fill("8192");
+    await context.press("Enter");
+    await expect.poll(saved).toBe(8192);
+    expect(chatPatches).toEqual([]); // New-chat sampling stays in the local draft until Send.
+    // Undo steps back one saved change at a time.
+    const undo = panel.getByRole("button", { name: "Undo", exact: true });
+    await undo.click();
+    await expect.poll(saved).toBe(16384);
+    await expect(context).toHaveValue("16384");
+    await expect(temperature).toHaveValue(".55");
+    await undo.click();
+    await expect(temperature).toHaveValue("");
+    await expect(undo).toHaveCount(0);
+    await setParameter(panel, "Temperature", ".55");
+    await controlsSaved(panel);
     await close(page);
-    await expect(
-      page
-        .getByRole("button", { name: "Chat controls", exact: true })
-        .locator(".bg-brand"),
-    ).toHaveCount(0);
+    await expect(mark).toHaveCount(0);
     await open(page);
     await expect(
-      panel.getByRole("spinbutton", { name: "Temperature", exact: true }),
-    ).toHaveValue("0.55");
-    await expect(save).toBeDisabled();
+      panel.getByRole("button", { name: "Temperature: 0.55", exact: true }),
+    ).toBeVisible();
     await close(page);
   });
 }
@@ -204,14 +189,13 @@ test("5A default preset can be explicitly cleared before first send", async ({
   await page.reload();
   await open(page);
   const panel = controls(page);
+  await panel.getByRole("button", { name: "Advanced sampling 1 set" }).click();
   await expect(
-    panel.getByRole("spinbutton", { name: "Top K", exact: true }),
-  ).toHaveValue("31");
+    panel.getByRole("button", { name: "Top K: 31", exact: true }),
+  ).toBeVisible();
   await panel.getByRole("combobox", { name: "Preset", exact: true }).click();
   await page.getByRole("option", { name: "None", exact: true }).click();
-  await panel
-    .getByRole("button", { name: "Save settings", exact: true })
-    .click();
+  await controlsSaved(panel);
   await close(page);
   await page.locator(".composer textarea").fill("Synthetic explicit None");
   await page.getByRole("button", { name: "Send message" }).click();
@@ -350,12 +334,8 @@ test("5A unfinished controls are isolated between chats and models", async ({
   await page.goto("/c/" + chat.id);
   await open(page);
   let panel = controls(page);
-  await panel
-    .getByRole("switch", { name: "Use model default for Top K" })
-    .click();
-  await panel
-    .getByRole("spinbutton", { name: "Top K", exact: true })
-    .fill("47");
+  // Too high to save: kept with this chat, model and nowhere else until it's fixed.
+  await setParameter(panel, "Top K", "470");
   await close(page);
   // SPA navigation keeps the control draft store alive; both chats are synthetic.
   await page.evaluate((id) => {
@@ -377,7 +357,7 @@ test("5A unfinished controls are isolated between chats and models", async ({
   panel = controls(page);
   await expect(
     panel.getByRole("spinbutton", { name: "Top K", exact: true }),
-  ).toHaveValue("47");
+  ).toHaveValue("470");
   await close(page);
   const unchanged = (await (await request.get("/api/chats/" + chat.id)).json())
     .chat;
@@ -499,14 +479,13 @@ test("5A controls wait for the requested chat instead of exposing an empty draft
   await open(page);
   const panel = controls(page);
   await expect(panel.getByRole("status")).toHaveText("Loading chat controls…");
-  await expect(
-    panel.getByRole("button", { name: "Save settings", exact: true }),
-  ).toHaveCount(0);
+  await expect(panel.locator(".ctl-status")).toHaveCount(0);
   release();
+  await panel.getByRole("button", { name: "Advanced sampling 1 set" }).click();
   await expect(
-    panel.getByRole("spinbutton", { name: "Top K", exact: true }),
-  ).toHaveValue("42");
-  await expect(
-    panel.getByRole("button", { name: "Save settings", exact: true }),
-  ).toBeDisabled();
+    panel.getByRole("button", { name: "Top K: 42", exact: true }),
+  ).toBeVisible();
+  await expect(panel.locator(".ctl-status")).toHaveText(
+    "Changes save themselves",
+  );
 });

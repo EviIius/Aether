@@ -1,5 +1,12 @@
+import { useState } from "react";
+import { ChevronDown, RotateCcw } from "lucide-react";
+import { IconButton } from "@/components/app/IconButton";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
 import { Slider } from "@/components/ui/slider";
 import type { Params } from "@/lib/api";
 export const samplingControls = [
@@ -47,85 +54,149 @@ const HINTS: Record<SamplingKey, string> = {
   max_tokens: "Longest an answer can run",
   seed: "Same seed, same answer",
 };
+/** Where a slider's thumb rests while the value is the model's own. */
+const RESTING: Record<SamplingKey, number> = {
+  temperature: 1,
+  top_p: 0.95,
+  top_k: 40,
+  max_tokens: 4096,
+  seed: 0,
+};
+/** How long typing or dragging has to settle before it's saved. */
+const SETTLE = 900;
+
+function SamplingField({
+  control: [key, name, min, max, step],
+  label,
+  id,
+  value,
+  onChange,
+  onCommit,
+}: {
+  control: (typeof samplingControls)[number];
+  label: string;
+  id: string;
+  value?: string;
+  onChange: (value: string | undefined, delay: number) => void;
+  onCommit?: () => void;
+}) {
+  const error = samplingError(key, value);
+  // A value that needs fixing shows its field, also after closing the panel.
+  const [open, setOpen] = useState(!!error);
+  const custom = value !== undefined;
+  const number = Number(value);
+  const shown = !custom
+    ? "Default"
+    : error || key === "seed"
+      ? value
+      : number.toLocaleString();
+  // Long answers in useful steps; the field takes any whole number.
+  const [low, by] = key === "max_tokens" ? [256, 256] : [min, step];
+  return (
+    <Collapsible
+      open={open}
+      onOpenChange={setOpen}
+      className="ctl-param"
+      data-custom={custom || undefined}
+    >
+      <CollapsibleTrigger
+        className="inset-row ctl-param-row"
+        aria-label={`${label}: ${custom ? shown : "model default"}`}
+      >
+        <span className="inset-row-text">
+          <span className="inset-row-title">{name}</span>
+          <span className="inset-row-hint">{HINTS[key]}</span>
+        </span>
+        <span className="ctl-value">{shown}</span>
+        <ChevronDown aria-hidden />
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <div className="ctl-param-edit">
+          {key !== "seed" && (
+            <Slider
+              className="ctl-slider"
+              aria-label={`${label} slider`}
+              data-resting={!custom || undefined}
+              min={low}
+              max={max}
+              step={by}
+              value={[!custom || error ? RESTING[key] : Math.max(low, number)]}
+              onValueChange={([next]) => onChange(String(next), SETTLE)}
+              onValueCommit={onCommit}
+            />
+          )}
+          <Input
+            type="number"
+            inputMode="decimal"
+            aria-label={label}
+            placeholder="Default"
+            min={min}
+            max={max}
+            step={step}
+            value={value ?? ""}
+            aria-invalid={!!error}
+            aria-describedby={error ? id : undefined}
+            onChange={(e) => onChange(e.target.value || undefined, SETTLE)}
+            className="ctl-number"
+            data-wide={key === "seed" || undefined}
+          />
+          <IconButton
+            label={`Use model default for ${label}`}
+            className="ctl-param-reset"
+            disabled={!custom}
+            onClick={() => onChange(undefined, 0)}
+          >
+            <RotateCcw />
+          </IconButton>
+          {error && (
+            <p id={id} className="ctl-error">
+              {error}
+            </p>
+          )}
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
+/** One row per parameter with its value; a tap opens its slider and field. Nothing is
+ * sent for a row left at Default. */
 export function SamplingFields({
   values,
   onChange,
+  onCommit,
+  keys,
   prefix = "sampling",
   labelPrefix = "",
 }: {
   values: SamplingDraft;
-  onChange: (values: SamplingDraft) => void;
+  /** `delay`: how long to let the value settle before saving it. */
+  onChange: (values: SamplingDraft, delay: number) => void;
+  /** A slider was let go: save now. */
+  onCommit?: () => void;
+  keys?: readonly SamplingKey[];
   prefix?: string;
   labelPrefix?: string;
 }) {
-  return samplingControls.map(([key, name, min, max, step]) => {
-    const label = labelPrefix + name;
-    const value = values[key],
-      error = samplingError(key, value),
-      id = `${prefix}-${key}-error`;
-    const change = (value?: string) => {
-      const next = { ...values };
-      if (value === undefined) delete next[key];
-      else next[key] = value;
-      onChange(next);
-    };
-    return (
-      <fieldset
-        key={key}
-        className="ctl-param"
-        data-custom={value !== undefined || undefined}
-      >
-        <legend className="sr-only">{label}</legend>
-        <label className="inset-row">
-          <span className="inset-row-text">
-            <span className="inset-row-title">{name}</span>
-            <span className="inset-row-hint">{HINTS[key]}</span>
-          </span>
-          <span className="ctl-default">
-            Default
-            <Switch
-              aria-label={`Use model default for ${label}`}
-              checked={value === undefined}
-              onCheckedChange={(checked) =>
-                change(checked ? undefined : String(key === "seed" ? 0 : min))
-              }
-            />
-          </span>
-        </label>
-        {value !== undefined && (
-          <div className="ctl-param-edit">
-            {key !== "seed" && (
-              <Slider
-                className="ctl-slider"
-                aria-label={`${label} slider`}
-                min={min}
-                max={max}
-                step={step}
-                value={[error ? min : Number(value)]}
-                onValueChange={([n]) => change(String(n))}
-              />
-            )}
-            <Input
-              type="number"
-              aria-label={label}
-              min={min}
-              max={max}
-              step={step}
-              value={value}
-              aria-invalid={!!error}
-              aria-describedby={error ? id : undefined}
-              onChange={(e) => change(e.target.value)}
-              className="ctl-number"
-              data-wide={key === "seed" || undefined}
-            />
-            {error && (
-              <p id={id} className="ctl-error">
-                {error}
-              </p>
-            )}
-          </div>
-        )}
-      </fieldset>
-    );
-  });
+  return samplingControls
+    .filter(([key]) => !keys || keys.includes(key))
+    .map((control) => {
+      const [key, name] = control;
+      return (
+        <SamplingField
+          key={key}
+          control={control}
+          label={labelPrefix + name}
+          id={`${prefix}-${key}-error`}
+          value={values[key]}
+          onCommit={onCommit}
+          onChange={(value, delay) => {
+            const next = { ...values };
+            if (value === undefined) delete next[key];
+            else next[key] = value;
+            onChange(next, delay);
+          }}
+        />
+      );
+    });
 }

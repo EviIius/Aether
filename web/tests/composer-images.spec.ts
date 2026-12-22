@@ -3,7 +3,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
 import AxeBuilder from "@axe-core/playwright";
 import { settle } from "./helpers";
-import { workspaceLink } from "./workspace-helpers";
+import { openPictures } from "./workspace-helpers";
 
 async function chatModel(page: Page) {
   await page.getByRole("button", { name: "Choose model", exact: true }).click();
@@ -97,7 +97,7 @@ test("Composer image acceptance retry preserves seed/key, saving and unsent chat
   await expect(message).toHaveValue("Synthetic unsent chat draft");
   await expect(message).toBeFocused();
   expect(chatCalls).toBe(1); // Approved: the image is now a saved chat turn.
-  await workspaceLink(page, "Images");
+  await openPictures(page);
   await page.goBack();
   await expect(message).toHaveValue("Synthetic unsent chat draft");
 });
@@ -138,7 +138,7 @@ test("Image cancellation stays in composer and Images returns to the same saved 
   await page
     .getByRole("button", { name: "Leave image mode", exact: true })
     .click();
-  await workspaceLink(page, "Images");
+  await openPictures(page);
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(`/c/${chat.id}$`));
   await expect(message).toHaveValue("Synthetic saved-chat draft");

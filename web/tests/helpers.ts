@@ -129,3 +129,28 @@ export async function openSettingsPane(settings: Locator, name: string) {
   if (await back.isVisible()) await back.click();
   await settings.getByRole("button", { name, exact: true }).click();
 }
+
+/** Chat controls: open a parameter's row (and Advanced sampling, if it's in there), set
+ * its value and leave the field, which saves it. */
+export async function setParameter(
+  controls: Locator | Page,
+  label: string,
+  value: string,
+) {
+  const field = await openParameter(controls, label);
+  await field.fill(value);
+  await field.blur();
+}
+export async function openParameter(controls: Locator | Page, label: string) {
+  const row = controls.getByRole("button", {
+    name: new RegExp(`^${label}: `),
+  });
+  if (!(await row.isVisible()))
+    await controls.getByRole("button", { name: /^Advanced sampling/ }).click();
+  if ((await row.getAttribute("aria-expanded")) !== "true") await row.click();
+  return controls.getByRole("spinbutton", { name: label, exact: true });
+}
+/** Chat controls save themselves; this waits until they say so. */
+export async function controlsSaved(controls: Locator | Page) {
+  await expect(controls.locator(".ctl-status")).toHaveText("Saved");
+}

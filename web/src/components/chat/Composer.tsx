@@ -1,4 +1,5 @@
 import { attachmentIssues } from "@/lib/attachment-issues";
+import { thinkingGlow } from "@/lib/thinking-modes";
 import type { PhotoEditor, PhotoSubmission } from "@/hooks/usePhotoEdit";
 import { ToolsMenu } from "./ToolsMenu";
 import { ToolChips } from "./ToolChips";
@@ -257,14 +258,10 @@ export function Composer({
   };
   const fileInput = useRef<HTMLInputElement>(null);
   const [meeting, setMeeting] = useState(false);
-  // The model set to think hardest lights the composer's edge ("deep" mode).
-  const thinkOptions = model?.reasoning?.options ?? [];
-  const deepThinking =
-    !pictureMode &&
-    !!thinkValue &&
-    thinkValue !== "off" &&
-    (["high", "xhigh", "max"].includes(thinkValue) ||
-      (thinkOptions.length > 1 && thinkValue === thinkOptions.at(-1)));
+  // Thinking harder than the model normally does lights the composer's edge.
+  const glow = pictureMode
+    ? undefined
+    : thinkingGlow(model?.reasoning, thinkValue);
   // Meeting recordings kept in this browser until their upload shows up as an attachment.
   const [kept, setKept] = useState<{ id: string; name: string }[]>([]);
   useEffect(() => {
@@ -485,8 +482,8 @@ export function Composer({
       <form
         data-slot="composer"
         className="composer"
-        data-mode={deepThinking ? "deep" : undefined}
-        data-running={deepThinking && running ? "" : undefined}
+        data-mode={glow}
+        data-running={glow && running ? "" : undefined}
         data-image-mode={pictureMode || undefined}
         data-photo-mode={editing || undefined}
         aria-label="Message"

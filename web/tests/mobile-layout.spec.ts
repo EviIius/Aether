@@ -1,4 +1,4 @@
-import { settle } from "./helpers";
+import { openParameter, settle } from "./helpers";
 import { test, expect } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
 
@@ -72,21 +72,14 @@ for (const width of [320, 390, 768, 1440]) {
     expect(target!.height).toBeGreaterThanOrEqual(44);
     expect(track!.width).toBe(40);
     expect(track!.height).toBeLessThanOrEqual(24);
-    await controls
-      .getByRole("switch", { name: "Use model default for Temperature" })
-      .click();
-    const input = controls.getByRole("spinbutton", {
-      name: "Temperature",
-      exact: true,
-    });
+    const input = await openParameter(controls, "Temperature");
     await input.fill("0.55");
     if (phone)
       expect(
         await input.evaluate((el) => parseFloat(getComputedStyle(el).fontSize)),
       ).toBeGreaterThanOrEqual(16);
     const save = controls.getByRole("button", {
-      name: "Save settings",
-      exact: true,
+      name: "Reset to model defaults",
     });
     await save.scrollIntoViewIfNeeded();
     const bounds = await save.boundingBox();

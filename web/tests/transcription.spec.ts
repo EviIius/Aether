@@ -1,4 +1,4 @@
-import { webTool, recordingAction } from "./helpers";
+import { recordingAction, setParameter, webTool } from "./helpers";
 import { settle } from "./helpers";
 import { test, expect, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
@@ -208,15 +208,7 @@ test("transcript allowance follows user output limits and saved model defaults",
     .locator(".attachment-status")
     .getByRole("button", { name: "Chat controls", exact: true })
     .click();
-  await page
-    .getByRole("switch", { name: "Use model default for Max output tokens" })
-    .click();
-  await page
-    .getByRole("spinbutton", { name: "Max output tokens", exact: true })
-    .fill("1024");
-  await page
-    .getByRole("button", { name: "Save settings", exact: true })
-    .click();
+  await setParameter(page, "Max output tokens", "1024");
   await page.getByRole("button", { name: "Close chat controls" }).click();
   await expect(page.locator(".attachment-status")).toHaveCount(0);
   await expect(page.locator(".composer [role=img]")).toHaveAttribute(

@@ -1,4 +1,4 @@
-import { settle } from "./helpers";
+import { controlsSaved, settle } from "./helpers";
 import { test, expect } from "@playwright/test";
 
 for (const width of [390, 1440]) {
@@ -94,14 +94,13 @@ for (const width of [390, 1440]) {
         controls.getByRole("button", { name: "64K", exact: true }),
       ).toHaveCount(0);
       await context.fill("16384");
-      await controls.getByRole("button", { name: "Save settings" }).click();
+      await context.blur();
+      await controlsSaved(controls);
       await controls.getByRole("button", { name: "32K", exact: true }).click();
       await expect(
         controls.getByRole("button", { name: "32K", exact: true }),
       ).toHaveAttribute("aria-pressed", "true");
-      await controls
-        .getByRole("button", { name: "Save settings", exact: true })
-        .click();
+      await controlsSaved(controls);
       if (width < 640) {
         const drawer = page.getByRole("dialog", { name: "Chat controls" });
         expect(await drawer.evaluate((element) => element.scrollTop)).toBe(0);

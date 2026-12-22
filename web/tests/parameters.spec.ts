@@ -1,3 +1,4 @@
+import { setParameter } from "./helpers";
 import { test, expect } from "@playwright/test";
 
 for (const width of [390, 1440]) {
@@ -41,23 +42,17 @@ for (const width of [390, 1440]) {
       ["Max output tokens", "96"],
       ["Seed", "42"],
     ]) {
-      await page
-        .getByRole("switch", { name: `Use model default for ${label}` })
-        .click();
-      await page
-        .getByRole("spinbutton", { name: label, exact: true })
-        .fill(value!);
+      await setParameter(page, label!, value!);
     }
     await page
-      .getByRole("switch", { name: "Use default system prompt" })
+      .getByRole("switch", { name: "Own instructions for this chat" })
       .click();
     await page
       .getByRole("textbox", { name: "System prompt", exact: true })
       .fill("Be concise. Parameter integration check.");
-    await page.getByRole("spinbutton", { name: "Context length" }).fill("4096");
-    await page
-      .getByRole("button", { name: "Save settings", exact: true })
-      .click();
+    const context = page.getByRole("spinbutton", { name: "Context length" });
+    await context.fill("4096");
+    await context.blur();
     await expect
       .poll(async () => {
         const models = await (await request.get("/api/models")).json();
@@ -69,8 +64,8 @@ for (const width of [390, 1440]) {
     await close();
     await open();
     await expect(
-      page.getByRole("spinbutton", { name: "Temperature", exact: true }),
-    ).toHaveValue("0.55");
+      page.getByRole("button", { name: "Temperature: 0.55", exact: true }),
+    ).toBeVisible();
     await expect(
       page.getByRole("textbox", { name: "System prompt", exact: true }),
     ).toHaveValue("Be concise. Parameter integration check.");
@@ -105,12 +100,9 @@ for (const width of [390, 1440]) {
     await page.reload();
     await open();
     await expect(
-      page.getByRole("spinbutton", { name: "Temperature", exact: true }),
-    ).toHaveValue("0.55");
+      page.getByRole("button", { name: "Temperature: 0.55", exact: true }),
+    ).toBeVisible();
     await page.getByRole("button", { name: "Reset to model defaults" }).click();
-    await page
-      .getByRole("button", { name: "Save settings", exact: true })
-      .click();
     await expect.poll(async () => (await detail()).chat.params).toEqual({});
     await close();
     const followup = `Runtime defaults ${width} ${browserName}`;

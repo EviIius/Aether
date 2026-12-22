@@ -50,6 +50,8 @@
 /* ---------- Grouped rows (Settings, Chat controls) ---------- */
 
 .inset-group {
+  /* clip alone lets the last row's margin fall outside the group. */
+  display: flow-root;
   overflow: clip;
   border-radius: 12px;
   background: var(--group-bg);
@@ -147,26 +149,70 @@
   padding: 0;
   border: 0;
 }
-.ctl-default {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 2px;
-  margin-right: -6px;
-  font-size: 12px;
-  color: var(--text-3);
-}
 .ctl-param {
   min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
 }
-.inset-group > .ctl-param + .ctl-param {
+.ctl-param + .ctl-param,
+.ctl-more .ctl-param {
   border-top: 1px solid var(--line);
 }
-.ctl-param[data-custom] .inset-row-title {
-  color: var(--brand);
+.ctl-param-row {
+  width: 100%;
+  text-align: left;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+.ctl-param-row > .inset-row-text {
+  flex: 1;
+}
+.ctl-param-row > svg,
+.ctl-more > button > svg,
+.engine-card-more > svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin-right: 4px;
+  color: var(--text-3);
+}
+/* A tap leaves :hover stuck on a phone, so rows light up only under a real pointer. */
+@media (hover: hover) {
+  :is(.ctl-param-row, .ctl-more > button, .engine-card-more):hover {
+    background: var(--hover-fill);
+  }
+  /* The quiet text keeps its contrast on the lit row. */
+  .ctl-param-row:hover :is(.inset-row-hint),
+  .ctl-param:not([data-custom]) .ctl-param-row:hover .ctl-value {
+    color: var(--text-2);
+  }
+}
+:is(.ctl-param-row, .ctl-more > button, .engine-card-more):focus-visible {
+  outline-offset: -2px;
+}
+/* A value reads as a value: quiet while it's the model's own, lit once it's yours. */
+.ctl-value {
+  flex: none;
+  padding: 3px 8px;
+  border-radius: 7px;
+  font-family: var(--font-code);
+  font-size: 12px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+}
+.ctl-param[data-custom] .ctl-value,
+.ctl-value[data-custom] {
+  background: var(--brand-soft);
+  color: var(--text);
+}
+.ctl-param-reset {
+  flex: none;
+  margin-right: -8px;
+}
+.ctl-slider[data-resting]
+  :is([data-slot="slider-thumb"], [data-slot="slider-range"]) {
+  opacity: 0.55;
 }
 .ctl-param-edit {
   display: flex;
@@ -210,48 +256,11 @@
   font-size: 14px;
   line-height: 20px;
 }
-.ctl-more {
-  margin-top: 12px;
-}
-.ctl-more > summary {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 4px;
-  list-style: none;
-  cursor: pointer;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text-2);
-}
-.ctl-more > summary::-webkit-details-marker {
-  display: none;
-}
-.ctl-more > summary::after {
-  content: "";
-  width: 6px;
-  height: 6px;
-  margin: 0 6px 3px auto;
-  border-right: 1.5px solid currentColor;
-  border-bottom: 1.5px solid currentColor;
-  transform: rotate(45deg);
-  transition: transform var(--dur-fast) var(--ease);
-}
-.ctl-more[open] > summary::after {
-  margin-bottom: -3px;
-  transform: rotate(-135deg);
-}
-.ctl-more > summary:hover {
-  color: var(--text);
-}
 .ctl-note {
   margin: 8px 4px 0;
   font-size: 12px;
   line-height: 16px;
   color: var(--text-3);
-}
-.ctl-more > .ctl-note {
-  margin: 0 4px 10px;
 }
 .ctl-segments {
   display: flex;
@@ -293,21 +302,183 @@
   }
 }
 .ctl-foot {
+  z-index: 5;
   box-shadow: 0 -12px 24px -16px rgb(0 0 0 / 0.25);
 }
-.ctl-unsaved {
+.ctl-status {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-3);
+}
+.ctl-status > svg {
+  width: 14px;
+  height: 14px;
+  color: var(--success);
+}
+.ctl-status[data-state="saved"] {
+  color: var(--text);
+}
+.ctl-status:is([data-state="failed"], [data-state="invalid"]) {
+  color: var(--danger);
+}
+
+/* A row that opens more rows, inside the same group. */
+.ctl-more > button {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 10px 6px 14px;
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+  color: var(--text);
+  transition: background-color var(--dur-fast) var(--ease);
+}
+.ctl-more > button > svg,
+.engine-card-more > svg {
+  margin-left: auto;
+}
+.ctl-more > button > .ctl-value {
+  margin-left: auto;
+}
+.ctl-more > button > .ctl-value + svg {
+  margin-left: 0;
+}
+.ctl-more .ctl-note {
+  margin: 0 14px 12px;
+}
+
+/* Modes: the model's own thinking levels as four big choices, one lit pill. */
+.ctl-modes {
+  --seg-radius: 11px;
+  --seg-fill: var(--surface);
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 14px;
+  background: var(--group-bg);
+  box-shadow:
+    0 0 0 1px var(--line),
+    var(--edge);
+}
+.ctl-modes > button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  height: 58px;
+  border-radius: var(--seg-radius);
   font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--text-2);
+  transition: color var(--dur-fast) var(--ease);
+}
+.ctl-modes > button > svg {
+  width: 17px;
+  height: 17px;
+  transition: transform 280ms var(--spring);
+}
+.ctl-modes > button:hover {
+  color: var(--text);
+}
+.ctl-modes > button:active > svg {
+  transform: scale(0.86);
+}
+.ctl-modes > button[aria-pressed="true"] {
+  color: var(--text);
+}
+.ctl-modes > button[aria-pressed="true"] > svg {
+  color: var(--brand);
+  transform: scale(1.08);
+}
+.ctl-modes:is([data-mode="deep"], [data-mode="ultra"])[data-seg-on]::before {
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--brand) 26%, var(--surface)),
+    color-mix(in srgb, var(--brand) 10%, var(--surface))
+  );
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--brand) 45%, transparent),
+    0 6px 18px -8px color-mix(in srgb, var(--brand) 60%, transparent);
+}
+.ctl-modes[data-mode="ultra"][data-seg-on]::before {
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--brand) 34%, var(--surface)),
+    color-mix(in srgb, #b28bff 26%, var(--surface))
+  );
+}
+
+/* Transcription's status card (Settings). */
+.engine-card-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: 0 2px;
+  border-radius: 50%;
+  background: var(--line-strong);
+}
+.engine-card[data-state="ready"] .engine-card-dot {
+  background: var(--success);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--success) 18%, transparent);
+}
+.engine-card[data-state="error"] .engine-card-dot {
+  background: var(--danger);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--danger) 18%, transparent);
+}
+.engine-card-problem .inset-row-title {
+  color: var(--danger);
+}
+.engine-card-more {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 10px 6px 14px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-2);
+  transition: background-color var(--dur-fast) var(--ease);
+}
+.engine-card-checks {
+  display: grid;
+  gap: 12px;
+  padding: 4px 14px 14px;
+  font-size: 12px;
+  line-height: 16px;
+}
+.engine-card-checks dt {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-weight: 500;
   color: var(--text-2);
 }
-.ctl-unsaved::before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--warning);
+.engine-card-checks dt > span {
+  font-weight: 400;
+  color: var(--text-3);
+}
+.engine-card-checks [data-ok="false"] dt > span {
+  color: var(--danger);
+}
+.engine-card-checks dd {
+  margin-top: 2px;
+  font-family: var(--font-code);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+  color: var(--text-3);
 }
 
 /* ---------- Form primitives ---------- */
@@ -334,15 +505,6 @@
 }
 [data-slot="select-trigger"]:hover {
   background: color-mix(in srgb, var(--text) 4%, var(--group-bg));
-}
-[data-slot="switch-track"] {
-  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.22);
-  transition: background-color var(--dur-fast) var(--ease);
-}
-[data-slot="switch-thumb"] {
-  box-shadow:
-    0 1px 2px rgb(0 0 0 / 0.3),
-    0 0 0 0.5px rgb(0 0 0 / 0.08);
 }
 [data-slot="button"][data-variant="outline"] {
   border-color: var(--line-strong);
@@ -2898,7 +3060,6 @@ select:focus-visible,
   border: 0 !important;
   background: color-mix(in srgb, var(--text) 18%, transparent) !important;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 6%, transparent);
-  transition: background-color 240ms var(--ease);
 }
 [data-slot="switch"][data-state="checked"] [data-slot="switch-track"] {
   background: var(--brand-fill) !important;
@@ -2910,22 +3071,19 @@ select:focus-visible,
   box-shadow:
     0 1px 2px rgb(0 0 0 / 0.25),
     0 2px 6px rgb(0 0 0 / 0.15);
-  /* Tailwind moves the thumb with `translate`; this uses `transform` alone. */
-  translate: none !important;
-  transform: translateX(0) !important;
-  transition:
-    transform 280ms var(--spring),
-    width 200ms var(--ease);
+  /* Placed here alone (ui/switch.tsx adds no translate of its own): the minifier folds
+     `translate: none` into `transform`, so two ways of moving it add up in the built app. */
+  transform: translateX(0);
 }
 [data-slot="switch"][data-state="checked"] [data-slot="switch-thumb"] {
-  transform: translateX(16px) !important;
+  transform: translateX(16px);
 }
 [data-slot="switch"]:active:not(:disabled) [data-slot="switch-thumb"] {
   width: 25px !important;
 }
 [data-slot="switch"][data-state="checked"]:active:not(:disabled)
   [data-slot="switch-thumb"] {
-  transform: translateX(11px) !important;
+  transform: translateX(11px);
 }
 /* The Tools menu's switches are drawn, not real switches (the row is the checkbox);
    they match the real ones, one size down. */
@@ -2958,7 +3116,7 @@ select:focus-visible,
 }
 [data-slot="switch"][data-size="sm"][data-state="checked"]
   [data-slot="switch-thumb"] {
-  transform: translateX(12px) !important;
+  transform: translateX(12px);
 }
 
 /* Sliders: a filled, lit track and a thumb that lifts while it's held. */
@@ -2983,9 +3141,6 @@ select:focus-visible,
   box-shadow:
     0 0 0 0.5px rgb(0 0 0 / 0.12),
     0 2px 6px rgb(0 0 0 / 0.25) !important;
-  transition:
-    transform 260ms var(--spring),
-    box-shadow 200ms var(--ease);
   cursor: grab;
 }
 [data-slot="slider-thumb"]:hover {
@@ -3076,13 +3231,13 @@ select:focus-visible,
 
 /* Deep thinking: the composer wears a slow, moving edge of light while the model is set
    to think hardest, so it's clear at a glance which mode a message goes out in. */
-.composer[data-mode="deep"] {
+.composer:is([data-mode="deep"], [data-mode="ultra"]) {
   position: relative;
   box-shadow:
     0 0 0 1px color-mix(in srgb, var(--brand) 35%, transparent),
     0 10px 40px -12px color-mix(in srgb, var(--brand) 45%, transparent);
 }
-.composer[data-mode="deep"]::after {
+.composer:is([data-mode="deep"], [data-mode="ultra"])::after {
   content: "";
   position: absolute;
   inset: -1px;
@@ -3106,12 +3261,43 @@ select:focus-visible,
   mask-composite: exclude;
   pointer-events: none;
 }
+/* Ultra: the hardest level a model has. The same light, brighter, with a halo. */
+.composer[data-mode="ultra"] {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--brand) 55%, transparent),
+    0 0 28px -6px color-mix(in srgb, #b28bff 55%, transparent),
+    0 14px 48px -12px color-mix(in srgb, var(--brand) 65%, transparent);
+}
+.composer[data-mode="ultra"]::after {
+  padding: 2px;
+}
 .composer-thinking-levels[data-segments] {
   --seg-fill: var(--brand-soft);
   --seg-radius: var(--radius-sm, 8px);
 }
 .composer-thinking-levels[data-segments][data-seg-on]::before {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 30%, transparent);
+}
+
+/* A model's facts (Settings › Models): the line wraps between them, never inside one. */
+.model-facts > span {
+  display: inline-block;
+}
+.model-facts > span:not(:last-child)::after {
+  content: "·" / "";
+  margin-left: 5px;
+}
+
+/* On a phone the lists scroll to the screen's edge, so the scroll bar runs beside the
+   content instead of over it. */
+@media (max-width: 639px) {
+  .settings-body {
+    margin-inline: -20px;
+  }
+  .settings-body > :is(.settings-home, .settings-pane) {
+    padding-inline: 20px;
+    overflow-x: hidden;
+  }
 }
 
 /* Settings on a phone: grouped rows, sections sliding in and out. */

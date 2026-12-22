@@ -1,4 +1,4 @@
-import { webTool } from "./helpers";
+import { webTool, openSettingsPane } from "./helpers";
 import { settle } from "./helpers";
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
@@ -103,12 +103,10 @@ for (const width of [390, 1440])
       }
       await page.keyboard.press("Control+,");
       const dialog = page.getByRole("dialog", { name: "Settings" });
-      await dialog
-        .getByRole("button", { name: "Connections", exact: true })
-        .click();
-      await expect(dialog.getByText(/Connected/)).toBeVisible();
+      await openSettingsPane(dialog, "Connections");
+      await expect(dialog.getByText(/● Connected/)).toBeVisible();
       await shot("settings-connections");
-      await dialog.getByRole("button", { name: "Models", exact: true }).click();
+      await openSettingsPane(dialog, "Models");
       await shot("settings-models");
       expect(
         await dialog

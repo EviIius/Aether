@@ -50,6 +50,8 @@ test("rejected send preserves both source and new-chat drafts across remounts", 
     dispatchEvent(new PopStateEvent("popstate"));
   });
   await expect(page).toHaveURL(/\/$/);
+  // The address changes before the page does; until then the box is still the old chat's.
+  await expect(page.locator(".empty-chat")).toBeVisible();
   await field.fill("Synthetic untouched new-chat draft");
   release();
   await expect(page.getByTestId("optimistic-send")).toHaveCount(0);

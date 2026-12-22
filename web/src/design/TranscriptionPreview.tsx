@@ -153,18 +153,16 @@ export function TranscriptionPreview() {
     },
   ];
   const status: TranscriptionStatus = {
-    glossary_terms: 0,
+    glossary_terms: 8,
     configured: true,
     ready: true,
     version: "fake-0.1.0",
     checks: [
-      {
-        name: "Fake engine",
-        ok: true,
-        blocking: true,
-        detail: "Synthetic fixture only",
-      },
-    ],
+      ["ffmpeg", "/opt/tools/ffmpeg (synthetic fixture)"],
+      ["whisper_cli", "/opt/tools/whisper-cli (synthetic fixture)"],
+      ["model", "/data/models/ggml-large-v3-turbo.bin (1.62 GB)"],
+      ["vad_model", "/data/models/ggml-silero.bin"],
+    ].map(([name, detail]) => ({ name, detail, ok: true, blocking: true })),
   };
   return (
     <section

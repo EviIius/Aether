@@ -905,7 +905,7 @@ Opened from the top bar's sliders button. It edits the **current chat**.
 | Reasoning | shown only if the model has reasoning capabilities: Off/On, or Low/Medium/High per the runtime's options | Ollama `think`; others `reasoning_effort` |
 | Seed | empty or integer | `seed` |
 
-Footer buttons: **Reset to model defaults** · **Save as defaults for {model}** (writes `model_prefs.params_json`).
+Footer: **Reset to model defaults** and **Undo**; changes save themselves (§G1, 21 December 2026). *Every chat with this model* writes `model_prefs.params_json`.
 
 **Precedence:** chat params, then model prefs, then nothing (runtime defaults).
 
@@ -1636,7 +1636,7 @@ One place for everything that needs Jake (roadmap P3.3). Each item is the live s
 
 - **What waits.** A fact the model suggested remembering (§F9: *Save* or *Don't save*); values drafted for a form (§F10: *Review* opens the chat at that answer, `#m-<message>`, where the review card is; *Discard*); meeting notes that are ready (*Open*, *Dismiss*) or couldn't be written (the reason, *Open* if the chat exists, *Dismiss*) (§F12). Reminders and watch alerts join when those exist.
 - **Home.** Under the new chat, *Waiting for you* with a count, newest first, above *Since you were last here* (routines in the last day, §F8). Five rows, then *Show all N*. A handled row says what happened ("Saved to your memory", "Not saved", "Values discarded", "Dismissed") for a moment, then goes. On a phone the buttons sit under the words at full touch size. Nothing waiting, nothing drawn.
-- **Sidebar.** *Waiting for you* with the count, above Images, only while something waits; on the collapsed rail, the inbox icon with a small count. It opens Home.
+- **Sidebar.** *Waiting for you* with the count, above Files, only while something waits; on the collapsed rail, the inbox icon with a small count. It opens Home.
 - **Notes are read by opening them.** Opening a notes chat from anywhere (Home, the sidebar, a notification) marks the notes seen. Migration 024 adds `meeting_notes.seen_at` and marks notes written before it as seen.
 - **The app icon.** The count shows on Aether's icon where the browser supports app badges (a Home Screen app on iPhone, an installed app on the Mac), set when the app opens and by every notification (`badge` in the payload). Settings › Notifications › *Count what's waiting for you* (`push.badge`, on by default) turns it off.
 - **Phone.** An answer that took long and left form values pending notifies *Ready for your review* ("W-2.pdf · 12 values"), opening the chat at that answer. A routine run that suggested remembering something also asks *Save to your memory?* with the fact, under *A routine runs* (`push.routines`). Where the device shows notification buttons (Chrome on the Mac, Android, Windows), that one has **Save** and **Don't save**: the service worker makes the same API call the app would, then updates the count; if the call fails, the item opens instead. iPhone and Safari show no buttons (WebKit doesn't support them), so a tap opens Home with the item. Form values are never approved from a notification. The service worker only calls this app's own `/api/` with POST or DELETE and only opens same-site paths (`service-worker.test.ts`).
@@ -1761,8 +1761,15 @@ Jake asked on 16 December, after trouble with the recorders he uses for meetings
 - *Settings on a phone* opens on a grouped list (Engine, Assistant, Voice, Look and feel, System), like iOS Settings; a section slides in over it with a Back button and slides back out. Computers keep the list beside the section, which now keeps the chosen row fully in view.
 - *Choices* (Theme, Answer font, Text size, Status words, context sizes, thinking levels) are segmented controls with one pill that springs to the chosen option (`web/src/lib/segments.ts`, a ref callback that watches only its own group).
 - *Switches* are 40 × 24 with a white thumb that springs across and stretches while pressed; the Tools menu's drawn switches match one size down. *Sliders* have a lit track and a thumb that grows while dragged.
-- *Deep thinking* (High or above, or a model's top level) puts a ring of light round the composer: it sweeps round once when chosen, then rests, and turns while a deep answer is written.
+- *Deep thinking* (any level above the model's own default) puts a ring of light round the composer: it sweeps round once when chosen, then rests, and turns while a deep answer is written. The model's top level (Ultra, below) is brighter, with a halo. On Qwen4, High is the everyday level, so the light starts at Extra high.
 - *The context ring* stays faint until the chat has something in it, so an empty ring no longer reads as an unticked radio button; it fills smoothly and its percentage slides in.
+
+**Chat controls and quieter settings (21 December 2026, evening).** Replaces §D5's footer and §G4.12's layout.
+- *Modes.* Chat controls open with up to four choices, **Quick**, **Balanced**, **Deep** and **Ultra**, built from the thinking levels the model itself offers (`web/src/lib/thinking-modes.ts`): its lowest level, its own default, the next level above that, and its top level. Qwen4 has all four (Off, High, Extra high, Max); a model with fewer levels shows fewer, and one that doesn't think shows none. The line underneath says what the choice does. Tools › Thinking is the same setting, with every level. "Max context" from the UI plan was dropped: Qwen4 already runs at its full 64K, and context sizes have their own control.
+- *Values, not switches.* Each parameter is a row with its value (*Default*, or the number, lit); a tap opens a slider, a number field and *Use model default*. Temperature and Max output tokens show first; Top P, Top K and Seed are under *Advanced sampling*. Nothing is sent for a row left at Default (D-AC4 stands). *Own instructions* is off until this chat has its own system prompt.
+- *Changes save themselves* (`web/src/lib/autosave.ts`): a tap or a released slider at once, typing after 0.9 s or when the field is left, a typed context length only when the field is left or on Enter (half a number would be a valid, tiny context). One save runs at a time and the newest value wins. The footer says *Saving…*, *Saved*, *Couldn't save* (with *Try again*) or which value to fix, and **Undo** steps back through up to 20 saved changes while the panel is open. A value that can't be saved is kept with its chat and model, and marks the toolbar button. The same panel under Settings › Models works the same way.
+- *Settings › Transcription* starts with a status card: *Ready* and one plain line (the model, voice detection, glossary terms). The paths and versions are folded into *System diagnostics*; anything that needs attention shows on the card. Looks only: the engine, recording and the glossary are untouched (Jake approved the card on 21 December).
+- *Images* is out of the sidebar. Pictures stay in the chats that made them; the page that lists them all, with its storage controls, opens from Settings › Data › Pictures, or ⌘K.
 
 ## G2. Tokens (`web/src/styles/globals.css`): the only place colors exist
 
@@ -2078,9 +2085,8 @@ Failed:          ⚠ Web search failed (DuckDuckGo rate-limited). Answered witho
 
 ### G4.12 ChatSettingsPanel
 
-- A right panel (`--panel-w`). Header "Chat settings" with a close button. Controls as in §D5, in groups: **System prompt**, **Sampling**, **Length & context**, **Reasoning**.
-- Each numeric control is a Slider plus a number input plus a "Default" checkbox; while the checkbox is ticked, the slider is disabled and shows the runtime default as "Model default".
-- Footer: "Reset to model defaults" (ghost) and "Save as defaults for {model}" (secondary).
+- A right panel (`--panel-w`), a drawer on a phone. Header "Chat controls" with a close button. Groups: **Mode**, **This chat** (preset, own instructions), **Answers** (with *Advanced sampling*), **Context length**, **Every chat with this model**. Rows, modes and saving as described in §G1, "Chat controls and quieter settings".
+- Footer: what's saved, **Undo**, and "Reset to model defaults".
 
 ### G4.13 SettingsDialog
 

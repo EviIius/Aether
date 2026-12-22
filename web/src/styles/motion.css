@@ -46,11 +46,15 @@
 [data-slot="input"],
 [data-slot="textarea"],
 [data-slot="select-trigger"],
-[data-slot="scroll-area-viewport"],
-[data-slot="slider-thumb"] {
+[data-slot="scroll-area-viewport"] {
   transition:
     color var(--dur-fast) var(--ease),
     box-shadow var(--dur-fast) var(--ease);
+}
+[data-slot="slider-thumb"] {
+  transition:
+    transform 260ms var(--spring),
+    box-shadow 200ms var(--ease);
 }
 [data-slot="dialog-close"],
 [data-slot="sheet-close"],
@@ -62,7 +66,9 @@
   transition: background-color var(--dur-fast) var(--ease);
 }
 [data-slot="switch-thumb"] {
-  transition: translate var(--dur-fast) var(--ease);
+  transition:
+    transform 280ms var(--spring),
+    width 200ms var(--ease);
 }
 
 /* Direction variables compose with Radix's transform origin and Tailwind centering. */
@@ -1791,13 +1797,16 @@ html[data-theme-reveal="circle"]::view-transition-new(root) {
   initial-value: 0deg;
   inherits: false;
 }
-.composer[data-mode="deep"]::after {
+.composer:is([data-mode="deep"], [data-mode="ultra"])::after {
   animation:
     aura-in 320ms var(--ease-out) both,
-    aura-turn 1.4s var(--ease-out) both;
+    aura-turn 900ms var(--ease-out) both;
 }
-.composer[data-mode="deep"][data-running]::after {
+.composer:is([data-mode="deep"], [data-mode="ultra"])[data-running]::after {
   animation: aura-turn 2.4s linear infinite;
+}
+.composer[data-mode="ultra"][data-running]::after {
+  animation-duration: 1.6s;
 }
 @keyframes aura-turn {
   from {
@@ -1842,5 +1851,16 @@ html[data-theme-reveal="circle"]::view-transition-new(root) {
   from {
     opacity: 0;
     transform: translateX(-3px);
+  }
+}
+
+/* Chat controls: a mode's line slides in under the pill that chose it. */
+.ctl-mode-note {
+  animation: mode-note-in 200ms var(--ease-out) both;
+}
+@keyframes mode-note-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
   }
 }

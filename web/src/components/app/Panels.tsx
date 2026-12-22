@@ -66,7 +66,7 @@ export function Panels({
                 </IconButton>
                 <DrawerTitle>Chat controls</DrawerTitle>
                 <DrawerDescription>
-                  Sampling and context for this conversation
+                  How this chat thinks and answers
                 </DrawerDescription>
               </DrawerHeader>
               <div className="min-h-0 overflow-y-auto">{panel}</div>
@@ -80,7 +80,7 @@ export function Panels({
             >
               <SheetTitle className="sr-only">Chat controls</SheetTitle>
               <SheetDescription className="sr-only">
-                Sampling and context
+                How this chat thinks and answers
               </SheetDescription>
               {panel}
             </SheetContent>

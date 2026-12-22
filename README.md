@@ -52,7 +52,8 @@ The browser tests run their own fake app on 127.0.0.1:18787 and a fake model run
 - **Memory:** say "remember that…" in a chat and tap **Save** on the suggestion under the answer, or add facts in Settings → Memory; every chat and routine can then use them. Nothing is kept until you save it, each fact shows where it came from, and you can edit or remove it. By default only models on your Mac see your memory, and it's never put in web searches.
 - **Notifications:** Settings → Notifications pings your phone when a long answer is ready (not while Aether is on its screen). On iPhone, add Aether to the Home Screen first and turn it on from there. Notifications are encrypted for the device; Apple's or Google's push service delivers them but can't read them.
 - **Shortcuts:** ⌘/Ctrl+K opens chat search and actions; ⌘/Ctrl+/ lists every shortcut.
-- **Images:** use **Create image** or **Edit photo** from the composer's Tools menu. The **Images** page holds the gallery, PNG export and storage controls.
+- **Images:** use **Create image** or **Edit photo** from the composer's Tools menu. **Settings → Data → Pictures** lists them all, with PNG export and storage controls.
+- **Chat controls:** the sliders button at the top. Pick a mode (Quick, Balanced, Deep, Ultra: how long the model thinks), set a temperature or answer length, or give the chat its own instructions. Changes save themselves; **Undo** steps back.
 
 ## Recordings and storage
 

@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { mkdir, writeFile } from "node:fs/promises";
-import { settle } from "./helpers";
+import { controlsSaved, setParameter, settle } from "./helpers";
 for (const width of [390, 1440])
   for (const theme of ["light", "dark"])
     test(`5A production design states ${width} ${theme}`, async ({
@@ -32,23 +32,13 @@ for (const width of [390, 1440])
       ).toBeVisible();
       await capture("controls-pristine");
       const panel = page.getByRole("region", { name: "Chat controls" });
-      await panel
-        .getByRole("switch", { name: "Use model default for Temperature" })
-        .click();
-      await panel
-        .getByRole("spinbutton", { name: "Temperature", exact: true })
-        .fill("3");
+      await setParameter(panel, "Temperature", "3");
       await capture("controls-invalid");
       await panel
         .getByRole("spinbutton", { name: "Temperature", exact: true })
         .fill(".7");
       await capture("controls-dirty");
-      await panel
-        .getByRole("button", { name: "Save settings", exact: true })
-        .click();
-      await expect(
-        panel.getByRole("button", { name: "Save settings", exact: true }),
-      ).toContainText("Saved");
+      await controlsSaved(panel);
       await capture("controls-saved");
       await panel
         .getByRole("spinbutton", { name: "Context length" })

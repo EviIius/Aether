@@ -1,7 +1,7 @@
 import { fakeAppURL } from "../test-runtime";
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { settle } from "./helpers";
+import { setParameter, settle } from "./helpers";
 
 test.beforeEach(async ({ request }) => {
   const [connection] = await (await request.get("/api/connections")).json();
@@ -75,25 +75,21 @@ test("defaults hide unused inputs and explicit values remain editable", async ({
     "Max output tokens",
     "Seed",
   ]) {
-    await expect(
-      panel.getByRole("switch", {
-        name: `Use model default for ${label}`,
-        exact: true,
-      }),
-    ).toBeChecked();
+    const row = panel.getByRole("button", {
+      name: `${label}: model default`,
+      exact: true,
+    });
+    if (!(await row.isVisible()))
+      await panel.getByRole("button", { name: "Advanced sampling" }).click();
+    await expect(row).toHaveAttribute("aria-expanded", "false");
     await expect(
       panel.getByRole("spinbutton", { name: label, exact: true }),
     ).toHaveCount(0);
   }
-  await panel
-    .getByRole("switch", {
-      name: "Use model default for Temperature",
-      exact: true,
-    })
-    .click();
-  await panel
-    .getByRole("spinbutton", { name: "Temperature", exact: true })
-    .fill("0.55");
+  await setParameter(panel, "Temperature", "0.55");
+  await expect(
+    panel.getByRole("button", { name: "Temperature: 0.55", exact: true }),
+  ).toBeVisible();
   await expect(
     panel.getByRole("spinbutton", { name: "Temperature", exact: true }),
   ).toHaveValue("0.55");

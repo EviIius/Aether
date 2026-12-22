@@ -1,7 +1,21 @@
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
-import { Check, X } from "lucide-react";
+import {
+  Brain,
+  Check,
+  ChevronDown,
+  Scale,
+  Sparkles,
+  Undo2,
+  X,
+  Zap,
+} from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -21,7 +35,13 @@ import {
   type Params,
   type Preset,
 } from "@/lib/api";
-import { modelLabel } from "@/lib/chat-presentation";
+import { modelLabel, thinkingName } from "@/lib/chat-presentation";
+import { Autosaver, type SaveState } from "@/lib/autosave";
+import {
+  thinkingMode,
+  thinkingModes,
+  type ThinkingMode,
+} from "@/lib/thinking-modes";
 import { useUI } from "@/stores/ui";
 import {
   controlsKey,
@@ -31,14 +51,41 @@ import {
 import {
   SamplingFields,
   samplingDraft,
+  samplingError,
   samplingParams,
   samplingValid,
+  type SamplingKey,
 } from "./SamplingFields";
 import { segments } from "@/lib/segments";
 const PresetEditor = lazy(() => import("./PresetEditor"));
 type SaveResult = unknown;
-const signature = (d: ControlDraft) =>
+type Change = { draft: ControlDraft; undo?: boolean };
+
+const EVERYDAY: SamplingKey[] = ["temperature", "max_tokens"];
+const ADVANCED: SamplingKey[] = ["top_p", "top_k", "seed"];
+const MODE_ICONS: Record<ThinkingMode["id"], typeof Zap> = {
+  quick: Zap,
+  balanced: Scale,
+  deep: Brain,
+  ultra: Sparkles,
+};
+
+/** What each of the three saves sends, to compare a draft with what's saved. */
+const chatPart = (d: ControlDraft) =>
   JSON.stringify([d.values, d.useDefault ? null : d.prompt, d.reasoning]);
+const modelPart = (d: ControlDraft) => JSON.stringify(d.defaultValues ?? {});
+const differs = (a: ControlDraft, b: ControlDraft) =>
+  chatPart(a) !== chatPart(b) ||
+  modelPart(a) !== modelPart(b) ||
+  a.context !== b.context;
+const chatParams = (d: ControlDraft): Params => ({
+  ...samplingParams(d.values),
+  ...(d.reasoning !== "default" ? { reasoning: d.reasoning } : {}),
+});
+
+/** Chat controls (and, with `defaultsOnly`, a model's defaults in Settings). Every change
+ * saves itself: a tap at once, typing when it settles or the field is left. Undo steps
+ * back through what was saved while the panel is open. */
 export function LiveChatSettings({
   chat,
   model,
@@ -69,76 +116,161 @@ export function LiveChatSettings({
   imageOnly?: boolean;
 }) {
   const contextId = useId();
+  const query = useQueryClient();
   const key = controlsKey(
-      chat?.id,
-      model?.connection_id,
-      model?.model_id,
-      defaultsOnly,
-    ),
-    query = useQueryClient();
+    chat?.id,
+    model?.connection_id,
+    model?.model_id,
+    defaultsOnly,
+  );
   const initialParams = defaultsOnly
     ? (model?.params_defaults ?? {})
     : (chat?.params ?? draftParams ?? {});
-  const initialPrompt = chat?.system_prompt ?? draftPrompt;
-  const initial: ControlDraft = {
-    values: samplingDraft(initialParams),
-    defaultValues: samplingDraft(model?.params_defaults ?? {}),
-    prompt: initialPrompt ?? "",
-    useDefault: initialPrompt == null,
-    reasoning:
-      typeof initialParams.reasoning === "string"
-        ? initialParams.reasoning
-        : "default",
-    context: String(model?.context_length ?? 8192),
-    preset: initialPreset,
-  };
-  const kept = useControlDrafts.getState().drafts[key];
   const sourceReasoning =
     typeof initialParams.reasoning === "string"
       ? initialParams.reasoning
       : "default";
-  const restored =
-    kept && kept.sourceReasoning !== sourceReasoning
-      ? {
-          ...kept,
+  const [start] = useState(() => {
+    const prompt = chat?.system_prompt ?? draftPrompt;
+    const saved: ControlDraft = {
+      values: samplingDraft(initialParams),
+      defaultValues: samplingDraft(model?.params_defaults ?? {}),
+      prompt: prompt ?? "",
+      useDefault: prompt == null,
+      reasoning: sourceReasoning,
+      context: String(model?.context_length ?? 8192),
+      preset: initialPreset,
+    };
+    const kept = useControlDrafts.getState().drafts[key];
+    if (!kept) return { draft: saved, saved };
+    // Thinking changed in Tools meanwhile: that choice is the newer one.
+    return kept.sourceReasoning === sourceReasoning
+      ? { draft: kept.draft, saved: kept.saved }
+      : {
           draft: { ...kept.draft, reasoning: sourceReasoning },
-          baseline: JSON.stringify([
-            ...(JSON.parse(kept.baseline) as unknown[]).slice(0, 2),
-            sourceReasoning,
-          ]),
-        }
-      : kept;
-  const [draft, setDraft] = useState(restored?.draft ?? initial),
-    [baseline, setBaseline] = useState(
-      restored?.baseline ?? signature(initial),
-    ),
-    [contextBaseline, setContextBaseline] = useState(
-      kept?.contextBaseline ?? initial.context,
-    ),
-    [saved, setSaved] = useState(false),
-    [busy, setBusy] = useState(false),
-    [defaultsBaseline, setDefaultsBaseline] = useState(
-      kept?.defaultsBaseline ?? JSON.stringify(initial.defaultValues),
-    ),
-    [editor, setEditor] = useState(false),
-    [presetOpen, setPresetOpen] = useState(false);
-  const externalReasoning =
-    typeof initialParams.reasoning === "string"
-      ? initialParams.reasoning
-      : "default";
-  const previousReasoning = useRef(externalReasoning);
+          saved: { ...kept.saved, reasoning: sourceReasoning },
+        };
+  });
+  const [draft, setDraft] = useState(start.draft);
+  const [saved, setSaved] = useState(start.saved);
+  const [history, setHistory] = useState<ControlDraft[]>([]);
+  const [saveState, setSaveState] = useState<SaveState>("idle");
+  const [editor, setEditor] = useState(false);
+  const [presetOpen, setPresetOpen] = useState(false);
+  // The newest draft and saved values, for saves that finish between renders.
+  const newest = useRef(start.draft);
+  const stored = useRef(start.saved);
+
+  const limit = model?.context_limit ?? model?.context_max;
+  const contextValid = (value: string) => {
+    const tokens = Number(value);
+    return (
+      !!value.trim() &&
+      Number.isSafeInteger(tokens) &&
+      tokens >= 1024 &&
+      (!limit || tokens <= limit)
+    );
+  };
+  const draftValid = (d: ControlDraft) =>
+    samplingValid(d.values) &&
+    samplingValid(d.defaultValues ?? {}) &&
+    contextValid(d.context);
+
+  const write = async ({ draft: next, undo }: Change): Promise<boolean> => {
+    if (!model) return false;
+    const before = stored.current;
+    const settle = (patch: Partial<ControlDraft>) => {
+      stored.current = { ...stored.current, ...patch };
+      setSaved(stored.current);
+    };
+    if (chatPart(next) !== chatPart(stored.current) && !imageOnly) {
+      const ok = defaultsOnly
+        ? await onDefaults(chatParams(next))
+        : await onSave(next.useDefault ? null : next.prompt, chatParams(next));
+      if (ok === false) return false;
+      settle({
+        values: next.values,
+        prompt: next.prompt,
+        useDefault: next.useDefault,
+        reasoning: next.reasoning,
+        preset: next.preset,
+      });
+    }
+    if (
+      !defaultsOnly &&
+      !imageOnly &&
+      modelPart(next) !== modelPart(stored.current)
+    ) {
+      const thinking = model.params_defaults?.reasoning;
+      const ok = await onDefaults({
+        ...samplingParams(next.defaultValues ?? {}),
+        ...(typeof thinking === "string" ? { reasoning: thinking } : {}),
+      });
+      if (ok === false) return false;
+      settle({ defaultValues: next.defaultValues });
+    }
+    if (next.context !== stored.current.context) {
+      if ((await onContext(Number(next.context))) === false) return false;
+      settle({ context: next.context });
+    }
+    if (!undo && differs(before, stored.current))
+      setHistory((old) => [...old.slice(-19), before]);
+    // The panel may be closed by now, so the kept copy is cleared here too.
+    if (!differs(newest.current, stored.current))
+      useControlDrafts.getState().keep(key, undefined);
+    return true;
+  };
+  const latestWrite = useRef(write);
   useEffect(() => {
-    if (externalReasoning === previousReasoning.current) return;
-    previousReasoning.current = externalReasoning;
-    setDraft((old) => ({ ...old, reasoning: externalReasoning }));
-    setBaseline((old) => {
-      const [values, prompt] = JSON.parse(old) as [
-        ControlDraft["values"],
-        string | null,
-      ];
-      return JSON.stringify([values, prompt, externalReasoning]);
-    });
-  }, [externalReasoning]);
+    latestWrite.current = write;
+  });
+  const [saver] = useState(
+    () =>
+      new Autosaver<Change>(
+        (change) => latestWrite.current(change),
+        setSaveState,
+      ),
+  );
+  // Closing the panel or changing chats saves what was still settling; opening it again
+  // tries once more to save what failed.
+  const [retry] = useState(
+    () =>
+      !!model && differs(start.draft, start.saved) && draftValid(start.draft),
+  );
+  useEffect(() => {
+    if (retry) saver.push({ draft: newest.current });
+    return () => void saver.flush();
+  }, [saver, retry]);
+
+  const apply = (
+    next: ControlDraft,
+    delay: number | null = 0,
+    undo = false,
+  ) => {
+    newest.current = next;
+    setDraft(next);
+    if (model && draftValid(next)) saver.push({ draft: next, undo }, delay);
+    else {
+      saver.drop();
+      setSaveState("idle");
+    }
+  };
+  const change = (patch: Partial<ControlDraft>, delay?: number | null) =>
+    apply({ ...newest.current, ...patch }, delay);
+
+  // Thinking chosen in the composer's Tools menu shows here too.
+  const previousReasoning = useRef(sourceReasoning);
+  useEffect(() => {
+    if (sourceReasoning === previousReasoning.current) return;
+    previousReasoning.current = sourceReasoning;
+    // Our own save coming back round, while a newer choice is on its way.
+    if (saver.pending) return;
+    newest.current = { ...newest.current, reasoning: sourceReasoning };
+    stored.current = { ...stored.current, reasoning: sourceReasoning };
+    setDraft(newest.current);
+    setSaved(stored.current);
+  }, [sourceReasoning, saver]);
+
   const choosePreset = useUI((s) => s.choosePreset);
   useEffect(() => {
     if (choosePreset && !defaultsOnly) {
@@ -146,97 +278,42 @@ export function LiveChatSettings({
       useUI.getState().set({ choosePreset: false });
     }
   }, [choosePreset, defaultsOnly]);
-  const chatDirty = signature(draft) !== baseline,
-    defaultsDirty =
-      !defaultsOnly && JSON.stringify(draft.defaultValues) !== defaultsBaseline,
-    dirty = chatDirty || defaultsDirty,
-    contextDirty = draft.context !== contextBaseline;
+
+  const dirty = differs(draft, saved);
+  const valid = draftValid(draft);
+  const stuck = dirty && (!valid || saveState === "failed");
   useEffect(() => {
-    useControlDrafts.getState().keep(
-      key,
-      dirty || contextDirty
-        ? {
-            draft,
-            baseline,
-            contextBaseline,
-            defaultsBaseline,
-            sourceReasoning,
-          }
-        : undefined,
-    );
-  }, [
-    key,
-    draft,
-    baseline,
-    contextBaseline,
-    defaultsBaseline,
-    sourceReasoning,
-    dirty,
-    contextDirty,
-  ]);
+    useControlDrafts
+      .getState()
+      .keep(key, dirty ? { draft, saved, sourceReasoning, stuck } : undefined);
+  }, [key, draft, saved, sourceReasoning, dirty, stuck]);
+
+  // "Saved" says so for a moment, then the line goes back to its quiet self.
   useEffect(() => {
-    if (!saved) return;
-    const timer = setTimeout(() => setSaved(false), 1500);
+    if (saveState !== "saved") return;
+    const timer = setTimeout(() => setSaveState("idle"), 2400);
     return () => clearTimeout(timer);
-  }, [saved]);
+  }, [saveState]);
+
+  const undo = () => {
+    if (stuck) {
+      saver.drop();
+      setSaveState("idle");
+      newest.current = saved;
+      setDraft(saved);
+      return;
+    }
+    const previous = history.at(-1);
+    if (!previous) return;
+    setHistory(history.slice(0, -1));
+    apply(previous, 0, true);
+  };
+
   const presets = useQuery({
     queryKey: ["presets", ...queryScope],
     queryFn: () => request<Preset[]>("/presets"),
     enabled: !defaultsOnly,
   });
-  const change = (patch: Partial<ControlDraft>) => {
-    setSaved(false);
-    setDraft((d) => ({ ...d, ...patch }));
-  };
-  const params: Params = {
-    ...samplingParams(draft.values),
-    ...(draft.reasoning !== "default" ? { reasoning: draft.reasoning } : {}),
-  };
-  const valid = samplingValid(draft.values),
-    limit = model?.context_limit ?? model?.context_max,
-    context = Number(draft.context);
-  const validContext =
-    !!draft.context.trim() &&
-    Number.isSafeInteger(context) &&
-    context >= 1024 &&
-    (!limit || context <= limit);
-  const save = async () => {
-    if (
-      busy ||
-      !model ||
-      !valid ||
-      !validContext ||
-      !samplingValid(draft.defaultValues ?? {})
-    )
-      return;
-    setBusy(true);
-    try {
-      if (chatDirty && !imageOnly) {
-        const result = defaultsOnly
-          ? await onDefaults(params)
-          : await onSave(draft.useDefault ? null : draft.prompt, params);
-        if (result === false) return;
-        setBaseline(signature(draft));
-      }
-      if (defaultsDirty && !imageOnly) {
-        const next = {
-          ...samplingParams(draft.defaultValues ?? {}),
-          ...(typeof model.params_defaults?.reasoning === "string"
-            ? { reasoning: model.params_defaults?.reasoning }
-            : {}),
-        };
-        if ((await onDefaults(next)) === false) return;
-        setDefaultsBaseline(JSON.stringify(draft.defaultValues));
-      }
-      if (contextDirty) {
-        if ((await onContext(context)) === false) return;
-        setContextBaseline(draft.context);
-      }
-      setSaved(true);
-    } finally {
-      setBusy(false);
-    }
-  };
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
       if (
@@ -251,6 +328,21 @@ export function LiveChatSettings({
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
   }, []);
+
+  const params = chatParams(draft);
+  const context = Number(draft.context);
+  const validContext = contextValid(draft.context);
+  const modes =
+    defaultsOnly || imageOnly ? [] : thinkingModes(model?.reasoning);
+  const mode = thinkingMode(model?.reasoning, draft.reasoning);
+  const levels = model?.reasoning?.options ?? [];
+  const advancedSet = ADVANCED.filter(
+    (name) => draft.values[name] !== undefined,
+  ).length;
+  const modelSet = Object.keys(draft.defaultValues ?? {}).length;
+  const atDefaults =
+    !Object.keys(draft.values).length &&
+    (defaultsOnly || draft.reasoning === "default");
   const modelLine = (
     <p className="ctl-model" aria-label="Settings model">
       <span
@@ -262,8 +354,30 @@ export function LiveChatSettings({
       </span>
     </p>
   );
+  const status = !valid
+    ? "Fix the marked value to save it"
+    : saveState === "failed"
+      ? "Couldn’t save"
+      : saveState === "saving" || saveState === "waiting"
+        ? "Saving…"
+        : saveState === "saved"
+          ? "Saved"
+          : "Changes save themselves";
   return (
-    <section className="ctl p-5" aria-label="Chat controls">
+    <section
+      className="ctl p-5"
+      aria-label="Chat controls"
+      onBlur={() => {
+        if (saver.pending) void saver.flush();
+      }}
+      onKeyDown={(event) => {
+        if (
+          event.key === "Enter" &&
+          (event.target as HTMLElement).tagName === "INPUT"
+        )
+          void saver.flush();
+      }}
+    >
       {!drawer && (
         <header className="ctl-head sticky top-0 z-10 -mx-5 -mt-5 mb-5 flex items-center justify-between gap-3 bg-surface px-5 py-3">
           <div className="min-w-0">
@@ -282,8 +396,42 @@ export function LiveChatSettings({
           )}
         </header>
       )}
-      <fieldset disabled={busy} className="ctl-body min-w-0">
+      <div className="ctl-body min-w-0">
         {drawer && modelLine}
+        {modes.length > 0 && (
+          <div className="ctl-section">
+            <h3 className="micro-label">Mode</h3>
+            <div
+              className="ctl-modes"
+              data-segments
+              ref={segments}
+              role="group"
+              aria-label="Mode"
+              data-mode={mode?.id}
+            >
+              {modes.map((item) => {
+                const Icon = MODE_ICONS[item.id];
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-pressed={mode?.id === item.id}
+                    onClick={() =>
+                      change({ reasoning: item.level ?? "default" })
+                    }
+                  >
+                    <Icon aria-hidden />
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="ctl-note ctl-mode-note" key={mode?.id ?? "custom"}>
+              {mode?.hint ??
+                `Thinking is set to ${thinkingName(draft.reasoning, levels)}, from Tools.`}
+            </p>
+          </div>
+        )}
         {!defaultsOnly && !imageOnly && (
           <div className="ctl-section">
             <h3 className="micro-label">This chat</h3>
@@ -337,7 +485,7 @@ export function LiveChatSettings({
                 </Select>
               </label>
               {presets.isError && (
-                <p role="alert" className="mb-3 text-sm text-danger">
+                <p role="alert" className="px-3.5 py-2 text-sm text-danger">
                   Couldn't load presets.{" "}
                   <Button
                     variant="ghost"
@@ -347,35 +495,34 @@ export function LiveChatSettings({
                   </Button>
                 </p>
               )}
-              <label className="inset-row">
-                <span className="inset-row-text">
-                  <span className="inset-row-title">System prompt</span>
-                  <span className="inset-row-hint">
-                    {draft.useDefault
-                      ? "Uses your default from Settings"
-                      : "Written for this chat"}
+              <Collapsible open={!draft.useDefault}>
+                <label className="inset-row">
+                  <span className="inset-row-text">
+                    <span className="inset-row-title">Own instructions</span>
+                    <span className="inset-row-hint">
+                      {draft.useDefault
+                        ? "Uses your system prompt from Settings"
+                        : "Replace your system prompt in this chat"}
+                    </span>
                   </span>
-                </span>
-                <span className="ctl-default">
-                  Default
                   <Switch
-                    aria-label="Use default system prompt"
-                    checked={draft.useDefault}
-                    onCheckedChange={(useDefault) => change({ useDefault })}
+                    aria-label="Own instructions for this chat"
+                    checked={!draft.useDefault}
+                    onCheckedChange={(own) => change({ useDefault: !own })}
                   />
-                </span>
-              </label>
-              {!draft.useDefault && (
-                <div className="ctl-prompt">
-                  <Textarea
-                    aria-label="System prompt"
-                    placeholder="How should the model behave in this chat?"
-                    value={draft.prompt}
-                    onChange={(e) => change({ prompt: e.target.value })}
-                    className="min-h-24"
-                  />
-                </div>
-              )}
+                </label>
+                <CollapsibleContent>
+                  <div className="ctl-prompt">
+                    <Textarea
+                      aria-label="System prompt"
+                      placeholder="How should the model behave in this chat?"
+                      value={draft.prompt}
+                      onChange={(e) => change({ prompt: e.target.value }, 1200)}
+                      className="min-h-24"
+                    />
+                  </div>
+                </CollapsibleContent>
+              </Collapsible>
             </div>
           </div>
         )}
@@ -387,34 +534,43 @@ export function LiveChatSettings({
         ) : (
           <div className="ctl-section">
             <h3 className="micro-label">
-              {defaultsOnly ? "Every chat with this model" : "Sampling"}
+              {defaultsOnly ? "Every chat with this model" : "Answers"}
             </h3>
             <div className="inset-group">
               <SamplingFields
+                keys={EVERYDAY}
                 values={draft.values}
-                onChange={(values) => change({ values })}
+                onChange={(values, delay) => change({ values }, delay)}
+                onCommit={() => void saver.flush()}
               />
-            </div>
-            {!defaultsOnly && (
-              <details className="ctl-more">
-                <summary>Every chat with this model</summary>
-                <p className="ctl-note">
-                  Saved model defaults. Explicit chat and preset values take
-                  precedence.
-                </p>
-                <div className="inset-group">
+              <Collapsible
+                className="ctl-more"
+                defaultOpen={ADVANCED.some((name) =>
+                  samplingError(name, start.draft.values[name]),
+                )}
+              >
+                <CollapsibleTrigger>
+                  Advanced sampling
+                  {advancedSet > 0 && (
+                    <span className="ctl-value" data-custom>
+                      {advancedSet} set
+                    </span>
+                  )}
+                  <ChevronDown aria-hidden />
+                </CollapsibleTrigger>
+                <CollapsibleContent>
                   <SamplingFields
-                    prefix="model-sampling"
-                    labelPrefix="Model "
-                    values={draft.defaultValues ?? {}}
-                    onChange={(defaultValues) => change({ defaultValues })}
+                    keys={ADVANCED}
+                    values={draft.values}
+                    onChange={(values, delay) => change({ values }, delay)}
+                    onCommit={() => void saver.flush()}
                   />
-                </div>
-              </details>
-            )}
+                </CollapsibleContent>
+              </Collapsible>
+            </div>
           </div>
         )}
-        <fieldset disabled={busy} className="ctl-section">
+        <fieldset className="ctl-section">
           <legend className="micro-label">Context length</legend>
           <div className="inset-group">
             <div className="inset-row">
@@ -432,7 +588,8 @@ export function LiveChatSettings({
                 aria-invalid={!validContext}
                 aria-describedby={contextId}
                 value={draft.context}
-                onChange={(e) => change({ context: e.target.value })}
+                // Half a number is a valid, tiny context: wait for the field to be left.
+                onChange={(e) => change({ context: e.target.value }, null)}
                 className="ctl-number"
               />
             </div>
@@ -468,49 +625,87 @@ export function LiveChatSettings({
               " Choose a whole-number context within this limit."}
           </p>
         </fieldset>
-        <footer className="ctl-foot sticky bottom-0 -mx-5 -mb-5 flex flex-col gap-2 border-t border-line bg-surface px-5 pt-4 pb-5">
-          {(dirty || contextDirty) && (
-            <p className="ctl-unsaved" role="status">
-              Unsaved changes
-            </p>
+        {!defaultsOnly && !imageOnly && (
+          <div className="ctl-section">
+            <div className="inset-group">
+              <Collapsible
+                className="ctl-more"
+                defaultOpen={!samplingValid(start.draft.defaultValues ?? {})}
+              >
+                <CollapsibleTrigger>
+                  Every chat with this model
+                  {modelSet > 0 && (
+                    <span className="ctl-value" data-custom>
+                      {modelSet} set
+                    </span>
+                  )}
+                  <ChevronDown aria-hidden />
+                </CollapsibleTrigger>
+                <CollapsibleContent>
+                  <p className="ctl-note">
+                    This model's own defaults. A value set for a chat or by a
+                    preset comes first.
+                  </p>
+                  <SamplingFields
+                    prefix="model-sampling"
+                    labelPrefix="Model "
+                    values={draft.defaultValues ?? {}}
+                    onChange={(defaultValues, delay) =>
+                      change({ defaultValues }, delay)
+                    }
+                    onCommit={() => void saver.flush()}
+                  />
+                </CollapsibleContent>
+              </Collapsible>
+            </div>
+          </div>
+        )}
+        <footer className="ctl-foot sticky bottom-0 -mx-5 -mb-5 flex items-center gap-1 border-t border-line bg-surface px-5 py-3">
+          <p
+            className="ctl-status"
+            role="status"
+            data-state={!valid ? "invalid" : saveState}
+          >
+            {valid && saveState === "saved" && <Check aria-hidden />}
+            {status}
+          </p>
+          {valid && saveState === "failed" && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => apply(newest.current)}
+            >
+              Try again
+            </Button>
+          )}
+          {(history.length > 0 || stuck) && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="ctl-undo"
+              onClick={undo}
+            >
+              <Undo2 aria-hidden />
+              Undo
+            </Button>
           )}
           <Button
-            aria-label={
-              defaultsOnly ? "Save as model defaults" : "Save settings"
-            }
-            disabled={
-              !model ||
-              !valid ||
-              !validContext ||
-              (!dirty && !contextDirty) ||
-              busy ||
-              !samplingValid(draft.defaultValues ?? {}) ||
-              (imageOnly && !contextDirty)
-            }
-            onClick={() => void save()}
-          >
-            {saved ? (
-              <>
-                <Check className="size-4" />
-                Saved
-              </>
-            ) : busy ? (
-              "Saving…"
-            ) : defaultsOnly ? (
-              "Save as model defaults"
-            ) : (
-              "Save settings"
-            )}
-          </Button>
-          <Button
             variant="ghost"
-            disabled={!model || busy || imageOnly}
-            onClick={() => change({ values: {} })}
+            size="sm"
+            aria-label="Reset to model defaults"
+            disabled={!model || imageOnly || atDefaults}
+            onClick={() =>
+              change({
+                values: {},
+                preset: "none",
+                ...(defaultsOnly ? {} : { reasoning: "default" }),
+              })
+            }
           >
-            Reset to model defaults
+            Reset
           </Button>
         </footer>
-      </fieldset>
+      </div>
       {editor && (
         <Suspense fallback={<p role="status">Opening preset editor…</p>}>
           <PresetEditor

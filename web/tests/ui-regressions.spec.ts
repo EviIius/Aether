@@ -1,4 +1,4 @@
-import { settle, openTools, openSettingsPane } from "./helpers";
+import { openSettingsPane, openTools, settle } from "./helpers";
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { mkdir } from "node:fs/promises";
@@ -101,20 +101,14 @@ for (const width of [320, 390, 768, 1440]) {
         name: "Context length",
       });
       await expect(context).toHaveAttribute("max", "16384");
+      const status = controls.locator(".ctl-status");
       await context.fill("65536");
-      await expect(
-        controls.getByRole("button", { name: "Save settings", exact: true }),
-      ).toBeDisabled();
+      await expect(status).toHaveText("Fix the marked value to save it");
       await expect(context).toHaveAttribute("aria-invalid", "true");
-      await context.fill("16384");
+      await controls.getByRole("button", { name: "Undo", exact: true }).click();
+      await expect(context).toHaveValue("16384");
       await expect(context).toHaveAttribute("aria-invalid", "false");
-      await expect(
-        controls.getByRole("button", { name: "Save settings", exact: true }),
-      ).toBeDisabled();
-      await context.fill("8192");
-      await expect(
-        controls.getByRole("button", { name: "Save settings" }),
-      ).toBeEnabled();
+      await expect(status).toHaveText("Changes save themselves");
       await page.getByRole("button", { name: "Close chat controls" }).click();
       await page.keyboard.press("Control+,");
       const settings = page.getByRole("dialog", {

@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { openSettingsPane } from "./helpers";
 
 export async function openSidebar(page: Page) {
   if (
@@ -10,11 +11,12 @@ export async function openSidebar(page: Page) {
       .getByRole("button", { name: "Open sidebar", exact: true })
       .click();
 }
-export async function workspaceLink(page: Page, label: "Images") {
+/** The pictures page: out of the sidebar, opened from Settings › Data. */
+export async function openPictures(page: Page) {
   await openSidebar(page);
-  await page
-    .getByRole("navigation", { name: "Workspace", exact: true })
-    .getByRole("link", { name: label, exact: true })
-    .click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const settings = page.getByRole("dialog", { name: "Settings", exact: true });
+  await openSettingsPane(settings, "Data");
+  await settings.getByRole("button", { name: "Open pictures" }).click();
   await expect(page).toHaveURL(/\/images$/);
 }

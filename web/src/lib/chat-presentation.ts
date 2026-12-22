@@ -11,6 +11,22 @@ export function modelLabel(model?: Pick<Model, "model_id" | "display_name">) {
     ? model.display_name
     : (displayAliases[model.model_id] ?? model.display_name ?? model.model_id);
 }
+/** A model's facts, short ones first, for one line that wraps between them (Settings). */
+export function modelFacts(model: Model): string[] {
+  const k = (tokens?: number | null) => `${Math.round((tokens ?? 0) / 1024)}K`;
+  const limit = model.context_limit ?? model.context_max;
+  return [
+    model.params,
+    model.quant,
+    model.size_bytes ? `${(model.size_bytes / 1e9).toFixed(1)} GB` : "",
+    model.context_length ? `${k(model.context_length)} context` : "",
+    limit && limit !== model.context_length ? `up to ${k(limit)}` : "",
+    model.loaded ? "Loaded" : "Not loaded",
+    model.vision ? "Vision" : "",
+    model.reasoning ? "Thinking" : "",
+    model.embedding ? "For Library search" : "",
+  ].filter((fact): fact is string => !!fact);
+}
 /** A short label for a thinking level. `xhigh` reads "Max" for models whose top level it
  * is, and "Extra" next to a real `max` (Qwen4 offers both). */
 export function thinkingLabel(level: string, options: readonly string[] = []) {

@@ -2,7 +2,7 @@ import { test, expect, type APIRequestContext } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { mkdir, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { settle } from "./helpers";
+import { controlsSaved, setParameter, settle } from "./helpers";
 const directory = "../artifacts/design-critique-b-20261025/browser";
 const png = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a/f8AAAAASUVORK5CYII=",
@@ -360,46 +360,32 @@ test("one Save retains reasoning, saves only changed scopes, and retries a parti
   await expect(
     controls.getByRole("combobox", { name: "Reasoning" }),
   ).toHaveCount(0);
+  await setParameter(controls, "Temperature", "0.4");
+  await controlsSaved(controls);
   await controls
-    .getByRole("switch", {
-      name: "Use model default for Temperature",
-      exact: true,
-    })
+    .getByRole("button", { name: "Every chat with this model" })
     .click();
-  await controls
-    .getByRole("spinbutton", { name: "Temperature", exact: true })
-    .fill("0.4");
-  await controls
-    .locator("summary")
-    .filter({ hasText: "Every chat with this model" })
-    .click();
-  await controls
-    .getByRole("switch", {
-      name: "Use model default for Model Top K",
-      exact: true,
-    })
-    .click();
-  await controls
-    .getByRole("spinbutton", { name: "Model Top K", exact: true })
-    .fill("23");
-  await controls
-    .getByRole("spinbutton", { name: "Context length" })
-    .fill("8192");
-  const save = controls.getByRole("button", {
-    name: "Save settings",
-    exact: true,
-  });
-  await save.click();
+  await setParameter(controls, "Model Top K", "23");
   await expect(
     page.getByText("Synthetic defaults failure", { exact: true }),
   ).toBeVisible();
-  await expect(save).toBeEnabled();
+  await expect(controls.locator(".ctl-status")).toHaveText("Couldn’t save");
+  // The chat's own change was saved before, and stays saved.
   expect(patches).toBe(1);
   expect(
     (await (await request.get(`/api/chats/${chat.id}`)).json()).chat.params,
   ).toEqual({ temperature: 0.4, reasoning: "off" });
-  await save.click();
-  await expect(save).toContainText("Saved");
+  await controls.getByRole("button", { name: "Try again" }).click();
+  await controlsSaved(controls);
+  await controls.getByRole("button", { name: "8K", exact: true }).click();
+  await expect
+    .poll(
+      async () =>
+        (await (await request.get("/api/models")).json()).find(
+          (m: { model_id: string }) => m.model_id === "fake-reasoning",
+        ).context_length,
+    )
+    .toBe(8192);
   expect(patches).toBe(1);
   const models = await (await request.get("/api/models")).json();
   const updated = models.find(

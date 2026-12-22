@@ -8,7 +8,7 @@ import {
 import AxeBuilder from "@axe-core/playwright";
 import { mkdir, writeFile } from "node:fs/promises";
 import { settle } from "./helpers";
-import { workspaceLink } from "./workspace-helpers";
+import { openPictures } from "./workspace-helpers";
 const dir = "../artifacts/chat-images/ci-c/browser";
 test.use({ video: { mode: "on" } });
 test.beforeEach(async ({ request }) => {
@@ -280,7 +280,7 @@ test("iteration preserves text draft, source lineage, removable chip and uncerta
   await expect(page.locator('[data-slot="image-turn"]')).toHaveCount(2);
   await page.getByRole("button", { name: "Leave image mode" }).click();
   await expect(text).toHaveValue("Synthetic saved text draft");
-  await workspaceLink(page, "Images");
+  await openPictures(page);
   await page.goBack();
   await expect(text).toHaveAttribute("aria-label", "Message fake-chat");
   await expect(text).toHaveValue("Synthetic saved text draft");

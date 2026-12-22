@@ -1,6 +1,7 @@
 import { failureCopy, failureDetail } from "@/lib/errors";
 import config from "../../../../shared/config.json";
 import { useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api, type Bootstrap, type TranscriptionStatus } from "@/lib/api";
@@ -15,6 +16,12 @@ import {
   AlertDialogCancel,
   AlertDialogAction,
 } from "@/components/ui/alert-dialog";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
+import { checkName, transcriptionSummary } from "@/lib/transcription-status";
 import { GlossaryEditor } from "./GlossaryEditor";
 import { Switch } from "@/components/ui/switch";
 export function TranscriptionSettings({
@@ -76,32 +83,102 @@ export function TranscriptionSettings({
     enabled: !fixture,
   });
   const data = fixture ?? status.data;
+  const [checking, setChecking] = useState(false);
+  const check = async () => {
+    setChecking(true);
+    try {
+      query.setQueryData(
+        ["transcription-status"],
+        await api<TranscriptionStatus>("/transcription/status?refresh=true"),
+      );
+      void query.invalidateQueries({ queryKey: ["bootstrap"] });
+    } catch (error) {
+      toast.error(failureCopy(error), { description: failureDetail(error) });
+    } finally {
+      setChecking(false);
+    }
+  };
+  const broken = data?.configured
+    ? (data.checks ?? []).filter((item) => !item.ok)
+    : [];
+  const state = !data
+    ? status.isError
+      ? "error"
+      : "checking"
+    : !data.configured
+      ? "off"
+      : data.ready
+        ? "ready"
+        : "error";
+  const title = {
+    ready: "Ready",
+    error: data ? "Needs attention" : "Couldn’t check",
+    off: "Not set up",
+    checking: "Checking setup…",
+  }[state];
   return (
     <>
-      <p className="text-sm">
-        <span
-          className={data?.ready ? "text-success" : "text-fg-3"}
-          aria-hidden
-        >
-          {data?.ready ? "●" : "○"}
-        </span>{" "}
-        {data?.ready
-          ? "Ready"
-          : status.isLoading && !fixture
-            ? "Checking setup…"
-            : "Not set up"}
-        {data?.version ? ` · ${data.version}` : ""}
-      </p>
-      <ul className="space-y-3 text-xs text-fg-2">
-        {data?.checks?.map((check) => (
-          <li key={check.name} className="break-words">
-            <span className="font-medium">
-              {check.name}: {check.ok ? "OK" : "Needs attention"}
-            </span>
-            {check.detail && <p>{check.detail}</p>}
-          </li>
+      <div className="inset-group engine-card" data-state={state}>
+        <div className="inset-row">
+          <span className="engine-card-dot" aria-hidden />
+          <div className="inset-row-text flex-1" role="status">
+            <span className="inset-row-title">{title}</span>
+            {data?.configured && (
+              <span className="inset-row-hint">
+                {transcriptionSummary(data)}
+              </span>
+            )}
+          </div>
+          {!fixture && (
+            <Button
+              variant="outline"
+              size="sm"
+              aria-label="Check setup"
+              disabled={status.isFetching || checking}
+              onClick={() => void check()}
+            >
+              {checking ? "Checking…" : "Check"}
+            </Button>
+          )}
+        </div>
+        {broken.map((item) => (
+          <div key={item.name} className="inset-row engine-card-problem">
+            <div className="inset-row-text">
+              <span className="inset-row-title">
+                {checkName(item.name)} needs attention
+              </span>
+              <span className="inset-row-hint break-words">{item.detail}</span>
+            </div>
+          </div>
         ))}
-      </ul>
+        {!!data?.checks?.length && (
+          <Collapsible>
+            <CollapsibleTrigger className="engine-card-more">
+              System diagnostics
+              <ChevronDown aria-hidden />
+            </CollapsibleTrigger>
+            <CollapsibleContent>
+              <dl className="engine-card-checks">
+                {data.version && (
+                  <div>
+                    <dt>Version</dt>
+                    <dd>{data.version}</dd>
+                  </div>
+                )}
+                {data.checks.map((item) => (
+                  <div key={item.name} data-ok={item.ok}>
+                    <dt>
+                      {checkName(item.name)}
+                      <span>{item.ok ? "OK" : "Needs attention"}</span>
+                    </dt>
+                    {item.detail && <dd>{item.detail}</dd>}
+                  </div>
+                ))}
+              </dl>
+            </CollapsibleContent>
+          </Collapsible>
+        )}
+      </div>
       {data && !data.configured && (
         <p className="break-words text-sm text-fg-2">
           Set <code>WORKBENCH_TRANSCRIBE_HOME</code> to the transcription engine
@@ -111,29 +188,7 @@ export function TranscriptionSettings({
       {status.isError && !fixture && (
         <p role="alert">Couldn't check the transcription engine.</p>
       )}
-      {!fixture && (
-        <Button
-          variant="outline"
-          disabled={status.isFetching}
-          onClick={() => {
-            void api<TranscriptionStatus>(
-              "/transcription/status?refresh=true",
-            ).then(
-              (value) => {
-                query.setQueryData(["transcription-status"], value);
-                void query.invalidateQueries({ queryKey: ["bootstrap"] });
-              },
-              (error) =>
-                toast.error(failureCopy(error), {
-                  description: failureDetail(error),
-                }),
-            );
-          }}
-        >
-          Check setup
-        </Button>
-      )}
-      <label className="flex items-start gap-3 text-sm">
+      <label className="flex items-center gap-3 text-sm">
         <Switch
           aria-label="Keep web search off in chats with a recording"
           checked={bootstrap?.settings["transcription.block_web"] !== false}
@@ -154,7 +209,7 @@ export function TranscriptionSettings({
         />
         <span>Keep web search off in chats with a recording</span>
       </label>
-      <label className="flex items-start gap-3 text-sm">
+      <label className="flex items-center gap-3 text-sm">
         <Switch
           aria-label="Keep original audio after transcription"
           checked={bootstrap?.settings["transcription.keep_audio"] === true}
