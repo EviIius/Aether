@@ -85,7 +85,7 @@ test("preparation really animates and both reduced-motion triggers stop new tray
         .click();
     }
     await expect(spinner).toHaveCSS("animation-name", "none");
-    await expect(page.locator(".composer-send-ring")).toHaveCSS(
+    await expect(page.locator(".composer-send-ring rect").last()).toHaveCSS(
       "animation-name",
       "none",
     );
@@ -105,6 +105,54 @@ test("preparation really animates and both reduced-motion triggers stop new tray
     ).toBe(0);
   }
 });
+for (const width of [390, 1440])
+  test(`the ring round Send fits the button, and is gone when nothing is on its way ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.goto("/design?attachments&state=transcribing");
+    const send = page.locator('.composer-send-wrap > [data-slot="button"]');
+    const ring = page.locator(".composer-send-ring");
+    const show = async (state: string) => {
+      await page
+        .getByRole("button", { name: `Preview ${state}`, exact: true })
+        .click();
+      await settle(page);
+    };
+    for (const palette of ["midnight", "industrial", "aero"]) {
+      await page.evaluate(
+        (name) => (document.documentElement.dataset.palette = name),
+        palette,
+      );
+      for (const state of ["transcribing", "queued"]) {
+        await show(state);
+        await expect(send).toBeDisabled();
+        const [rim, button, box] = await Promise.all(
+          [ring.locator("rect").last(), send, page.locator(".composer")].map(
+            async (part) => (await part.boundingBox())!,
+          ),
+        );
+        // The same middle, and no bigger than the rim it lies on.
+        for (const [at, size] of [
+          ["x", "width"],
+          ["y", "height"],
+        ] as const) {
+          expect(rim[at] + rim[size] / 2).toBeCloseTo(
+            button[at] + button[size] / 2,
+            0,
+          );
+          expect(Math.abs(rim[size] - button[size])).toBeLessThan(3);
+          expect(rim[at] + rim[size]).toBeLessThan(box[at] + box[size] - 4);
+        }
+      }
+    }
+    // Nothing more comes of these by themselves: no ring that keeps going round.
+    for (const state of ["failed", "cancelled"]) {
+      await show(state);
+      await expect(ring).toHaveCount(0);
+      await expect(send).toBeDisabled();
+    }
+  });
 test("error dismissal waits while focused and clears after the grace period", async ({
   page,
 }) => {

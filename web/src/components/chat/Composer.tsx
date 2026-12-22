@@ -385,23 +385,25 @@ export function Composer({
       textarea.current.style.height = `${Math.min(textarea.current.scrollHeight, 200, window.innerHeight * 0.4)}px`;
     }
   }, [visibleValue]);
-  const waiting =
-    uploads.some((u) => !u.failed) ||
-    files.some(
-      (file) => file.kind === "audio" && file.transcript?.status !== "ready",
-    );
+  const recordings = files.filter(
+    (file) => file.kind === "audio" && file.transcript?.status !== "ready",
+  );
+  // One that failed or was cancelled isn't on its way: Retry or Remove is up to you.
+  const stuck = recordings.filter((file) =>
+    ["failed", "cancelled"].includes(file.transcript?.status ?? ""),
+  );
+  const onTheirWay = recordings.length - stuck.length;
+  const waitingCount = uploads.filter((u) => !u.failed).length + onTheirWay;
+  const waiting = waitingCount > 0;
+  const blocked = waiting || stuck.length > 0;
   const fileCount = files.length + uploads.filter((u) => !u.failed).length;
-  const waitingCount =
-    uploads.filter((u) => !u.failed).length +
-    files.filter((f) => f.kind === "audio" && f.transcript?.status !== "ready")
-      .length;
   const uploadProgress = Math.round(
     (uploads.filter((u) => !u.failed).reduce((sum, u) => sum + u.percent, 0) +
       files.length * 100) /
       Math.max(1, fileCount),
   );
   const indeterminate =
-    files.some((f) => f.kind === "audio" && f.transcript?.status !== "ready") ||
+    onTheirWay > 0 ||
     uploads.some(
       (u) => !u.failed && ["preparing", "reading"].includes(u.phase ?? ""),
     );
@@ -509,7 +511,7 @@ export function Composer({
       }
       return;
     }
-    if (!running && !disabled && !waiting && !warned && value.trim()) {
+    if (!running && !disabled && !blocked && !warned && value.trim()) {
       // "@Watch the ferry times" typed out counts as picked.
       const led = tools && !tool ? ledBy(value) : null;
       const typed = value;
@@ -1310,23 +1312,20 @@ export function Composer({
               <TooltipTrigger asChild>
                 <span
                   className="composer-send-wrap"
-                  tabIndex={waiting ? 0 : undefined}
+                  tabIndex={blocked ? 0 : undefined}
                 >
                   {waiting && !pictureMode && (
                     <svg
                       className="composer-send-ring"
                       data-indeterminate={indeterminate || undefined}
-                      viewBox="0 0 48 48"
                       role="progressbar"
                       aria-label={`Waiting for ${waitingCount} ${waitingCount === 1 ? "file" : "files"}`}
                       aria-valuenow={indeterminate ? undefined : uploadProgress}
                       aria-valuemin={0}
                       aria-valuemax={100}
                     >
-                      <circle
-                        cx="24"
-                        cy="24"
-                        r="21"
+                      <rect />
+                      <rect
                         pathLength="100"
                         strokeDasharray={`${indeterminate ? 24 : uploadProgress} 100`}
                       />
@@ -1359,7 +1358,7 @@ export function Composer({
                             !imageAvailable ||
                             !imageValue.trim() ||
                             (!followup && (!validSeeds || !completeSeeds))
-                          : disabled || waiting || warned || !value.trim())
+                          : disabled || blocked || warned || !value.trim())
                     }
                     onClick={running ? onStop : undefined}
                     className={`size-11 rounded-full disabled:bg-surface-3 disabled:text-fg-2 disabled:opacity-100 ${running ? "bg-surface-3 text-fg" : "bg-brand-fill text-on-brand-fill"}`}
@@ -1381,11 +1380,13 @@ export function Composer({
                         : "Create image"
                     : waiting
                       ? `Waiting for ${waitingCount} ${waitingCount === 1 ? "file" : "files"}`
-                      : running
-                        ? "Stop generating"
-                        : imageMode
-                          ? "Create image"
-                          : "Send message"}
+                      : stuck.length
+                        ? "Retry or remove the recording that isn't ready"
+                        : running
+                          ? "Stop generating"
+                          : imageMode
+                            ? "Create image"
+                            : "Send message"}
               </TooltipContent>
             </Tooltip>
           </div>

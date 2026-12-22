@@ -454,10 +454,11 @@ test("network errors stay on their file, allow ordinary sending, and retry the o
     page.getByRole("button", { name: "Send message", exact: true }),
   ).toBeEnabled();
   await page.locator(".attachment-retry").click();
-  await expect(page.locator(".attachment-tile")).toHaveAttribute(
-    "data-phase",
-    "ready",
-  );
+  // The tile that was uploading fades out beside the one that's ready.
+  await expect(
+    page.locator('.attachment-tile[data-phase="ready"]'),
+  ).toBeVisible();
+  await expect(page.locator(".attachment-tile")).toHaveCount(1);
   expect(attempts).toBe(2);
 });
 test("the eight-file limit counts ready and pending files together without attaching the ninth file", async ({

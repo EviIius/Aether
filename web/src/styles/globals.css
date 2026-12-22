@@ -760,19 +760,34 @@ html
   display: inline-flex;
   position: relative;
 }
+/* While files are on their way, Send's own rim fills up. It takes its size and its corners
+   from the button, so it fits the button whatever its size. */
 .composer-send-ring {
   position: absolute;
-  inset: -2px;
-  width: 48px;
-  height: 48px;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
   pointer-events: none;
   color: var(--brand);
-  transform: rotate(-90deg);
 }
-.composer-send-ring circle {
+.composer-send-ring rect {
+  x: 1px;
+  y: 1px;
+  width: calc(100% - 2px);
+  height: calc(100% - 2px);
+  rx: 50%;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.5px;
+  stroke-width: 2px;
+  stroke-linecap: round;
+}
+.composer-send-ring rect:first-child {
+  color: color-mix(in srgb, var(--text) 14%, transparent);
+}
+[data-palette="industrial"] .composer-send-ring rect {
+  rx: var(--radius-md);
 }
 .composer-note {
   max-width: var(--thread-w);

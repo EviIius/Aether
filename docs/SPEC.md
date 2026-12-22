@@ -2158,7 +2158,7 @@ Phone
 - **Container:** `--surface`, a 1 px outline, `--shadow-composer`, radius `--radius-composer`, max-width `--thread-w`. Focus-within tints the outline with the brand colour. On the model's top level (`data-mode="ultra"`) it wears a thin edge of light.
 - **(+)** "Add files and tools": *Add files* (⌘U), *Search the web*, *Library*, *Record a meeting*, *Create image*, *Edit photo*. Switches keep the menu open. On a phone it's the "Add to chat" sheet, which also has *Take a photo*; its file rows are real file inputs, so the tap itself opens the phone's picker.
 - **Chips** show only what differs from a new chat's defaults (web on, web off, Library on) and turn it off.
-- **Round buttons** (+, microphone, Send) are 36 px on a computer and 40 px on a phone, with a tap area of at least 44 px. Send becomes **Stop** while an answer is written.
+- **Round buttons** (+, microphone, Send) are 36 px on a computer and 40 px on a phone, with a tap area of at least 44 px. Send becomes **Stop** while an answer is written. While files are uploaded, read or transcribed, its rim fills up or runs round, in the button's own size and shape (round, or square-cut in Industrial). A recording that failed or was cancelled keeps Send off without it: the button says to retry or remove it.
 - **Starters** in a new chat: three or four, under the box on a computer, above it on a phone.
 - **Placeholder:** "Message…". With no model: "Choose a model to begin…".
 - **Drag and drop:** a dashed brand outline over the thread.

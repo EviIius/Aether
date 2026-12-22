@@ -1881,14 +1881,20 @@ html[data-glide] .brief > [data-slot="collapsible-content"] {
     attachment-check-out 120ms var(--ease-out) 480ms forwards;
 }
 .attachment-upload-ring circle,
-.composer-send-ring circle {
+.composer-send-ring rect {
   transition: stroke-dasharray 120ms linear;
 }
 .attachment-upload-bar > span {
   transition: width 120ms linear;
 }
-.composer-send-ring[data-indeterminate] {
-  animation: activity-spin 1s linear infinite;
+/* It runs along the rim, which isn't round in every palette, so it can't just turn. */
+.composer-send-ring[data-indeterminate] rect:last-child {
+  animation: rim-run 1.2s linear infinite;
+}
+@keyframes rim-run {
+  to {
+    stroke-dashoffset: -100;
+  }
 }
 .attachment-status {
   animation: working-in 200ms var(--ease-out) both;
