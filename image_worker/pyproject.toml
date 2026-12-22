@@ -2,7 +2,11 @@
 name = "workbench-image-trial"
 version = "0.0.1"
 requires-python = ">=3.13,<3.14"
-dependencies = ["mflux==0.22.0"]
+dependencies = ["mflux==0.25.0"]
 
 [tool.uv]
 package = false
+# mflux still asks for huggingface-hub <2, which keeps transformers below 5.25, the first
+# version without CVE-2026-145808. It works with the newer ones: on the same made-up weights
+# they draw and edit the same pixels as mflux 0.22.0 did (22 December 2026).
+override-dependencies = ["huggingface-hub>=2.4,<3", "transformers>=5.25,<6"]

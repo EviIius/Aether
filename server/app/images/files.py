@@ -10,6 +10,9 @@ from typing import Any
 
 MODEL = "black-forest-labs/FLUX.2-klein-4B"
 REVISION = "e7b7dc27f91deacad38e78976d1f2b499d76a294"
+# The engine an image was made with: the reviewed one, and the one before it, which earlier
+# images carry and a Mac keeps until `make image-update`.
+ENGINES = ("0.22.0", "0.25.0")
 
 
 def sync_directory(path: Path) -> None:
@@ -91,11 +94,12 @@ def validate(folder: Path, expected: dict[str, Any]) -> tuple[str, int, int]:
         "cache_limit_bytes": 1073741824,
         "model": MODEL,
         "revision": REVISION,
-        "mflux": "0.22.0",
         "sha256": digest,
     }.items():
         if details.get(key) != value:
             raise ValueError("Output metadata mismatch")
+    if details.get("mflux") not in ENGINES:
+        raise ValueError("Output from an unreviewed engine")
     for path in (image, metadata):
         path.chmod(0o600)
         with path.open("rb") as handle:

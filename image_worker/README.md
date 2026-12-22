@@ -25,6 +25,15 @@ inspection failure and exact old source remain under `attempt-1/`. The correctio
 preserves MLX Module objects as leaves when counting quantized layers. It changes
 no model, prompt, seed, precision, steps or package.
 
+## Updating the packages
+
+The lock pins mflux 0.25.0 with the newer huggingface-hub and transformers it needs an
+override for (`pyproject.toml` says why). `make image-update` builds that environment beside
+the one in use, draws and edits an invented picture with it through the app's own runner, and
+only then points the tool at it; `ARGS=--back` returns to the one before. A newer mflux needs
+its version in `pyproject.toml`, `uv.lock`, both product workers (`ENGINE`) and the server's
+`ENGINES` (`server/app/images/files.py`), which keeps the older ones for pictures already made.
+
 The standalone control tests run with the existing server's pytest, without
 installing image packages into the server:
 

@@ -27,11 +27,19 @@ def replace(path: Path, raw: bytes) -> None:
         Path(temporary).unlink(missing_ok=True)
 
 
-def install(home: Path, python: Path, model: Path, *, lock: Path | None = None) -> None:
+def install(
+    home: Path,
+    python: Path,
+    model: Path,
+    *,
+    lock: Path | None = None,
+    change_runtime: bool = False,
+) -> None:
     """Caller quiesces the app first; native lock also refuses an occupied GPU slot.
 
     Preparation installs into a separate private staging home. Existing selector
-    bytes are preserved; changing the interpreter/model needs its own approval.
+    bytes are preserved; changing the interpreter/model needs its own approval, which
+    is what `change_runtime` stands for (update_image_tool.py, after its test).
     A failed update restores the previous named files. Unrelated files stay put.
     """
     if not python.is_file() or not os.access(python, os.X_OK):
@@ -55,7 +63,7 @@ def install(home: Path, python: Path, model: Path, *, lock: Path | None = None) 
     for name in payload:
         if (home / name).is_symlink():
             raise ValueError("Worker files must not be symlinks")
-    if (home / ".python").exists():
+    if (home / ".python").exists() and not change_runtime:
         if (home / ".python").read_text().strip() != str(python):
             raise ValueError(
                 "Existing interpreter selector differs; runtime change not authorized"

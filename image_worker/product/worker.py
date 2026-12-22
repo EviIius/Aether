@@ -13,6 +13,7 @@ OUT = sys.stdout
 START = time.monotonic()
 MODEL = "black-forest-labs/FLUX.2-klein-4B"
 REVISION = "e7b7dc27f91deacad38e78976d1f2b499d76a294"
+ENGINE = "0.25.0"  # mflux, as locked in image_worker/uv.lock
 
 
 def emit(kind, **fields):
@@ -41,7 +42,7 @@ def main():
     from mflux.models.flux2.variants import Flux2Klein
     from PIL import Image
 
-    if importlib.metadata.version("mflux") != "0.22.0" or not mx.metal.is_available():
+    if importlib.metadata.version("mflux") != ENGINE or not mx.metal.is_available():
         raise ValueError("Unqualified engine or Metal unavailable")
     mx.set_cache_limit(1073741824)
     config = ModelConfig.flux2_klein_4b()
@@ -92,7 +93,7 @@ def main():
             raise ValueError("Invalid output")
     details = {
         "prompt": request["prompt"], "requested_seed": request["seed"], "seed": request["seed"],
-        "model": MODEL, "revision": REVISION, "mflux": "0.22.0", "width": 1024,
+        "model": MODEL, "revision": REVISION, "mflux": ENGINE, "width": 1024,
         "height": 1024, "steps": 4, "guidance": 1.0, "quantization": 8,
         "cache_limit_bytes": 1073741824, "initialization_seconds": initialized,
         "generate_seconds": time.monotonic() - generate_started,

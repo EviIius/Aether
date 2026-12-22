@@ -26,7 +26,7 @@ from app.db.core import Store, connect
 from app.errors import AppError
 from app.images.backup import restore
 from app.images.engine import QUALIFIED_DIGEST, Engine
-from app.images.files import MODEL, REVISION, validate
+from app.images.files import ENGINES, MODEL, REVISION, validate
 from app.images.jobs import Images
 from app.main import create_app
 from app.schemas import ImageCreate, ImageStatus
@@ -69,7 +69,7 @@ def output(folder: Path, expected: dict[str, Any]) -> None:
                 "cache_limit_bytes": 1073741824,
                 "model": MODEL,
                 "revision": REVISION,
-                "mflux": "0.22.0",
+                "mflux": ENGINES[-1],
                 "sha256": hashlib.sha256(raw).hexdigest(),
             }
         )

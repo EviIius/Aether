@@ -1,5 +1,5 @@
 SHELL := /bin/sh
-.PHONY: setup dev dev-server fake-runtime api-types build check e2e e2e-smoke fmt record-fixtures eval-web eval-library deploy desktop connect-claude searxng
+.PHONY: setup dev dev-server fake-runtime api-types build check e2e e2e-smoke fmt record-fixtures eval-web eval-library deploy desktop connect-claude searxng image-update
 setup:
 	./scripts/setup.sh
 dev:
@@ -52,3 +52,6 @@ connect-claude:
 # Run SearXNG on this Mac as Aether's free, keyless web search (ARGS=--remove to stop it).
 searxng:
 	. scripts/tool-env.sh; uv run --directory server python ../scripts/searxng.py $(ARGS)
+# Move this Mac's image tool to the reviewed packages, after a test drawing (ARGS=--back to undo).
+image-update:
+	. scripts/tool-env.sh; uv run --directory server python ../scripts/update_image_tool.py $(ARGS)
