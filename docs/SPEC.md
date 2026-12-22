@@ -1784,7 +1784,7 @@ Jake asked on 16 December, after trouble with the recorders he uses for meetings
 - *One line for each stretch of work*, between the paragraphs it led to, and a sheet with the details (G4.6). The server keeps where each stretch of thinking begins (`agent_json.thoughts`), so an old answer reads the same way.
 - *Sources by name* (E9, G4.7), after looking at Perplexity's cards on both sizes: names in the text, a card with the very part of the page the sentence rests on, ‹ 1 of 2 › or a swipe between several.
 - *Editing where the message stands* (`MessageEditor`): the bubble widens and holds Cancel and Send; what follows steps back, and on a phone the message box steps aside.
-- *Ways to start* on a phone are plain rows (G4.14), after looking at eleven apps: ChatGPT's list was the only one that shows every choice at once.
+- *Ways to start* on a phone are plain rows (G4.14), after looking at what ChatGPT, Gemini, Grok, Perplexity, Kimi, Qwen, Z.ai, Meta AI and Copilot show: ChatGPT's list is the easiest to take in, with every choice in view.
 - *Pressed looks only while pressed.* A phone keeps the last tapped button "hovered", so every `:hover` rule now sits in `@media (hover: hover)`; `lib/hover-styles.test.ts` checks it.
 
 ## G2. Tokens (`web/src/styles/globals.css`): the only place colors exist
