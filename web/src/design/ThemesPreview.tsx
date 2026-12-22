@@ -9,7 +9,7 @@ import { Sidebar } from "@/components/app/Sidebar";
 import { AtelierMark } from "@/components/chat/AtelierMark";
 import { Composer } from "@/components/chat/Composer";
 import { MessageRow } from "@/components/chat/LiveThread";
-import { WorkingLine } from "@/components/chat/WorkingLine";
+import { WorkGroup } from "@/components/chat/WorkGroup";
 import { GreetingChoice } from "@/components/settings/PalettePicker";
 import { FixturePicker } from "./FixturePicker";
 import { Button } from "@/components/ui/button";
@@ -387,8 +387,10 @@ export default function ThemesPreview() {
                     />
                   ))}
                   {working && (
-                    <WorkingLine
+                    <WorkGroup
                       id={`lab-${working.began}`}
+                      items={[]}
+                      live
                       began={working.began}
                       phase={{
                         kind: working.kind,

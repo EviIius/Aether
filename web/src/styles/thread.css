@@ -1,12 +1,15 @@
 /* The conversation: what you asked, how the answer came about, and what you can do with
    it. The answer's own type is in prose.css, movement in motion.css. */
 
+/* Rows off screen aren't drawn (LiveThread), and what hangs out of one is cut: buttons hang
+   out by 11px, so a row is wider than its text by a little more. */
 .message-row {
-  padding: 12px 0;
+  margin-inline: -14px;
+  padding: 12px 14px;
 }
 .message-row-user {
   position: relative;
-  padding: 30px 0 8px;
+  padding: 30px 14px 8px;
 }
 .message-row-user:first-child {
   padding-top: 0;
@@ -26,45 +29,13 @@
   color: var(--text-3);
 }
 
-/* "Thought for 6 s ›": a line, not a box. Its text opens underneath. */
-.thinking-complete {
-  margin-bottom: 10px;
-}
-.thought-line {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 32px;
-  font-size: 14px;
-  line-height: 20px;
-  color: var(--text-3);
-}
-.thought-line > svg {
-  width: 15px;
-  height: 15px;
-}
-.thought-line[data-state="open"] > svg {
-  transform: rotate(90deg);
-}
-.thought-line:is(:hover, [data-state="open"]) {
-  color: var(--text);
-}
-.thought-text {
-  max-height: 320px;
-  padding: 2px 16px 4px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  border-left: 2px solid var(--line-strong);
-  font-size: 14px;
-  line-height: 22px;
-  white-space: pre-wrap;
-  color: var(--text-2);
-}
-
 /* Under a message: small, quiet, and lined up with the text. */
 [data-slot="message-footer"] {
-  margin-top: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  margin-top: 10px;
 }
 [data-slot="message-footer"][data-role="user"] {
   justify-content: flex-end;
@@ -91,9 +62,15 @@
   height: 17px;
   stroke-width: 1.75;
 }
-.message-tools .icon-button:is(:hover, [data-state="open"]) {
+.message-tools .icon-button:is(:active, [data-state="open"]) {
   color: var(--text);
   background: var(--hover-fill);
+}
+@media (hover: hover) {
+  .message-tools .icon-button:hover {
+    color: var(--text);
+    background: var(--hover-fill);
+  }
 }
 .message-branch {
   font-size: 12px;
@@ -113,15 +90,12 @@
     width: 19px;
     height: 19px;
   }
-  .thought-line {
-    min-height: 40px;
-  }
 }
 /* Actions under a prompt float on precise pointers, so the answer stays close to it. */
 @media (hover: hover) and (pointer: fine) {
   .message-row-user [data-slot="message-footer"] {
     position: absolute;
-    right: 0;
+    right: 14px;
     bottom: 4px;
     z-index: 1;
     margin: 0;

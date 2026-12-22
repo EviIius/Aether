@@ -1,0 +1,823 @@
+/* An answer (22 December 2026): its paragraphs, one quiet line for each stretch of thinking
+   and steps between them, and the sources its sentences rest on. The type itself is in
+   prose.css, movement in motion.css. */
+
+.answer-flow {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.answer-flow > * {
+  min-width: 0;
+}
+
+/* ---------- What it's doing, and what it did ---------- */
+
+.work-group {
+  min-width: 0;
+  font-family: var(--font-ui);
+}
+.work-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 28px;
+}
+.work-toggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 15px;
+  line-height: 22px;
+  text-align: left;
+  color: var(--text-3);
+}
+/* A finger's height, without the room. */
+button.work-toggle::after {
+  content: "";
+  position: absolute;
+  inset: -9px -8px;
+}
+.work-mark {
+  display: flex;
+  flex: none;
+  align-items: center;
+  width: 0;
+  height: 22px;
+  overflow: hidden;
+  opacity: 0;
+}
+.work-mark[data-on] {
+  width: 27px;
+  overflow: visible;
+  opacity: 1;
+}
+.work-label {
+  position: relative;
+  display: grid;
+  min-width: 0;
+}
+.work-label > :is(.word-in, .word-out) {
+  grid-area: 1 / 1;
+}
+.work-label > span:not(.work-shine),
+.work-shine > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A light runs through the words: a window with soft edges moves over a brighter copy of
+   them, which stands still. */
+.work-shine {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: var(--text);
+  -webkit-mask-image: linear-gradient(
+    100deg,
+    transparent 22%,
+    #000 50%,
+    transparent 78%
+  );
+  mask-image: linear-gradient(
+    100deg,
+    transparent 22%,
+    #000 50%,
+    transparent 78%
+  );
+  transform: translateX(-100%);
+}
+.work-shine > span {
+  display: block;
+  transform: translateX(100%);
+}
+.work-time {
+  flex: none;
+  margin-left: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.work-chevron {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin-left: 3px;
+}
+/* At the edge, where it stays while the words change. */
+.work-answer.work-answer {
+  flex: none;
+  height: 28px;
+  margin-left: auto;
+  min-height: 0;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--hover-fill);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+@media (min-width: 640px) {
+  .work-toggle[aria-expanded="true"] .work-chevron {
+    transform: rotate(90deg);
+  }
+}
+@media (hover: hover) {
+  button.work-toggle:hover,
+  .work-answer.work-answer:hover {
+    color: var(--text);
+  }
+}
+.work-patience {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--text-2);
+}
+
+/* How it went, step by step: beside a thin line. */
+.work-details > .work-steps {
+  padding: 10px 0 4px;
+}
+.work-sheet-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 10px 20px
+    calc(24px + var(--safe-area-bottom, env(safe-area-inset-bottom)));
+}
+.work-steps {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+  line-height: 21px;
+  color: var(--text-2);
+}
+.work-step {
+  position: relative;
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 12px;
+  padding-bottom: 14px;
+}
+.work-step:last-child {
+  padding-bottom: 0;
+}
+.work-step:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 25px;
+  bottom: 3px;
+  left: 9.5px;
+  width: 1px;
+  background: var(--line-strong);
+}
+.work-icon {
+  display: grid;
+  place-items: center;
+  height: 21px;
+  color: var(--text-3);
+}
+.work-icon > svg {
+  width: 16px;
+  height: 16px;
+}
+.work-icon > i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.work-step[data-status="failed"] .work-icon > svg {
+  color: var(--warning);
+}
+.work-thought {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.work-thought[data-cut] {
+  max-height: 105px;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(#000 52%, transparent);
+  mask-image: linear-gradient(#000 52%, transparent);
+}
+.work-thought[data-cut="long"] {
+  max-height: 273px;
+}
+.work-thought[data-live] {
+  max-height: min(320px, 44dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.work-more {
+  position: relative;
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--text);
+}
+.work-more::after {
+  content: "";
+  position: absolute;
+  inset: -8px -10px;
+}
+.work-words {
+  overflow-wrap: anywhere;
+}
+.work-words > small {
+  margin-left: 8px;
+  font-size: inherit;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.work-found {
+  margin: 8px 0 0;
+  padding: 4px;
+  list-style: none;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.work-found a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 0 8px;
+  border-radius: 8px;
+  color: var(--text-2);
+}
+.work-found a > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (hover: hover) {
+  .work-words > a:hover,
+  .work-found a:hover {
+    color: var(--text);
+  }
+  .work-found a:hover {
+    background: var(--hover-fill);
+  }
+}
+@media (max-width: 639px) {
+  .work-steps {
+    font-size: 15px;
+    line-height: 22px;
+  }
+  .work-icon {
+    height: 22px;
+  }
+  .work-found a {
+    min-height: 42px;
+  }
+}
+
+/* Still writing: the mark keeps moving under the words. */
+.writing-mark {
+  display: flex;
+  align-items: center;
+  height: 22px;
+}
+
+/* What to know before reading it: a search that didn't work, say. */
+.answer-notice {
+  display: flex;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 21px;
+  color: var(--text-2);
+}
+.answer-notice > svg {
+  flex: none;
+  width: 16px;
+  height: 21px;
+  color: var(--warning);
+}
+.answer-notice button {
+  position: relative;
+  font-weight: 500;
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.answer-notice button::after {
+  content: "";
+  position: absolute;
+  inset: -12px -8px;
+}
+
+.answer-uncited {
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--text-3);
+}
+
+/* ---------- Sources ---------- */
+
+/* In a small white circle: dark icons show on a dark page too. */
+.source-icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.1);
+}
+.source-icon > img {
+  width: 13px;
+  height: 13px;
+  object-fit: contain;
+}
+/* One that fills its square fills the circle too. */
+.source-icon[data-full] > img {
+  width: 100%;
+  height: 100%;
+}
+.source-icon[data-letter] {
+  background: var(--surface-3);
+  box-shadow: none;
+  font-family: var(--font-ui);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--text-2);
+}
+.source-icon > svg {
+  width: 11px;
+  height: 11px;
+}
+.source-icons {
+  display: inline-flex;
+}
+.source-icons > .source-icon {
+  position: relative;
+}
+.source-icons > .source-icon + .source-icon {
+  margin-left: -5px;
+}
+
+/* Right behind its sentence: the site's name, small, on a tint. */
+.citation-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 13em;
+  height: 19px;
+  margin: 0 1px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--cite-bg);
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 19px;
+  letter-spacing: 0;
+  white-space: nowrap;
+  vertical-align: 0.13em;
+  color: var(--cite-text);
+}
+.citation-pill > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.citation-pill > small {
+  flex: none;
+  font-size: inherit;
+}
+.citation-pill::after {
+  content: "";
+  position: absolute;
+  inset: -12px -4px;
+}
+.citation-pill:is([aria-expanded="true"], [data-state="open"]) {
+  background: var(--cite-bg-hover);
+}
+@media (hover: hover) {
+  .citation-pill:hover {
+    background: var(--cite-bg-hover);
+  }
+}
+
+/* What opens from it. */
+.source-popover.source-popover {
+  width: min(360px, calc(100vw - 24px));
+  max-height: min(
+    440px,
+    calc(var(--viewport-h, 100dvh) - 80px),
+    var(--radix-popover-content-available-height)
+  );
+  padding: 0;
+  overflow: hidden auto;
+  border-radius: 16px;
+}
+.source-pager {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 8px 0;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+}
+.source-pager > button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: var(--text-2);
+}
+.source-pager > button:disabled {
+  color: var(--text-3);
+  opacity: 0.45;
+}
+.source-pager > button > svg {
+  width: 16px;
+  height: 16px;
+}
+.source-row {
+  display: flex;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.source-row::-webkit-scrollbar {
+  display: none;
+}
+.source-card {
+  display: flex;
+  flex: 0 0 100%;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 14px 16px 16px;
+  scroll-snap-align: start;
+}
+[data-several] .source-card {
+  padding-top: 8px;
+}
+.source-site {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--text-3);
+}
+.source-site > span:not(.source-icon) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.source-title {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 21px;
+  letter-spacing: -0.005em;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.source-excerpt {
+  font-size: 14px;
+  line-height: 21px;
+  overflow-wrap: anywhere;
+  color: var(--text-2);
+}
+.source-open {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  justify-content: center;
+  gap: 5px;
+  height: 32px;
+  margin-top: auto;
+  padding: 0 10px 0 13px;
+  border-radius: 999px;
+  background: var(--hover-fill);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+}
+.source-excerpt + .source-open {
+  position: relative;
+  top: 4px;
+}
+.source-open > svg {
+  width: 15px;
+  height: 15px;
+  color: var(--text-3);
+}
+.source-gone {
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--text-3);
+}
+@media (hover: hover) {
+  .source-pager > button:not(:disabled):hover,
+  .source-open:hover {
+    background: color-mix(in srgb, var(--text) 11%, transparent);
+  }
+}
+
+/* On a phone: a sheet, a card for each, and the next one looking round the corner. */
+.source-sheet .source-cards {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: calc(
+    16px + var(--safe-area-bottom, env(safe-area-inset-bottom))
+  );
+}
+.source-sheet .source-row {
+  flex: none;
+  gap: 10px;
+  padding: 4px 16px 0;
+  scroll-padding: 0 16px;
+}
+.source-sheet .source-card {
+  gap: 8px;
+  padding: 16px;
+  border-radius: 18px;
+  background: var(--group-bg);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.source-sheet [data-several] .source-card {
+  flex-basis: calc(100% - 28px);
+}
+.source-sheet .source-title {
+  font-size: 17px;
+  line-height: 23px;
+}
+.source-sheet .source-excerpt {
+  font-size: 15px;
+  line-height: 23px;
+}
+.source-sheet .source-open {
+  align-self: stretch;
+  height: 46px;
+  border-radius: 14px;
+  font-size: 16px;
+}
+.source-sheet .source-pager {
+  order: 1;
+  justify-content: center;
+  padding: 12px 0 0;
+  font-size: 13px;
+}
+.source-sheet .source-pager > button {
+  display: none;
+}
+
+/* "7 sources", beside Copy. */
+.sources-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 10px 0 7px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--text-2);
+}
+.sources-button[aria-expanded="true"] {
+  background: var(--hover-fill);
+}
+@media (hover: hover) {
+  .sources-button:hover {
+    color: var(--text);
+    background: var(--hover-fill);
+  }
+}
+@media (pointer: coarse) {
+  .sources-button {
+    height: 40px;
+    font-size: 14px;
+  }
+}
+
+/* Every source, and what the model was given of each. */
+.sources-sheet-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 16px
+    calc(24px + var(--safe-area-bottom, env(safe-area-inset-bottom)));
+}
+.sources-panel {
+  --group-bg: var(--surface);
+}
+[data-theme="dark"] .sources-panel {
+  --group-bg: var(--surface-2);
+}
+.sources-panel-head {
+  padding: 21px 24px 2px;
+}
+.sources-panel-head > [data-slot="sheet-title"] {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 24px;
+  letter-spacing: -0.01em;
+}
+.sources-panel > .source-list {
+  padding: 0 20px 28px;
+}
+.source-list {
+  display: grid;
+  gap: 20px;
+}
+.source-group > h3 {
+  margin: 0 0 7px 14px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--text-2);
+}
+.source-group > div {
+  overflow: hidden;
+  border-radius: 16px;
+  background: var(--group-bg);
+}
+.source-group > div > * + * {
+  border-top: 1px solid var(--line);
+}
+.source-entry {
+  padding: 13px 14px 4px;
+}
+.source-entry-head {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.source-entry-head > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.source-entry h4 {
+  margin-top: 5px;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 21px;
+  overflow-wrap: anywhere;
+}
+.source-entry-head > .icon-button {
+  width: 32px;
+  height: 32px;
+  min-height: 0;
+  margin: -6px -6px 0 0;
+  color: var(--text-3);
+}
+.source-saw {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+  font-size: 13px;
+  color: var(--text-3);
+}
+.source-saw > svg {
+  width: 14px;
+  height: 14px;
+}
+.source-saw-passage {
+  padding-bottom: 12px;
+}
+.source-saw-passage > h5 {
+  margin-bottom: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+}
+.source-saw-passage > pre {
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  line-height: 20px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text-2);
+}
+.source-missed {
+  display: grid;
+  gap: 1px;
+  padding: 11px 14px;
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.source-missed > small {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--text-3);
+}
+.source-how {
+  display: grid;
+  gap: 4px;
+  padding: 0 14px;
+  font-size: 13px;
+  line-height: 19px;
+  overflow-wrap: anywhere;
+  color: var(--text-3);
+}
+
+/* ---------- Editing a message where it stands ---------- */
+
+.message-editor {
+  width: 100%;
+  scroll-margin: 20px;
+  padding: 12px 12px 10px 16px;
+  border-radius: 20px;
+  background: var(--user-bubble);
+}
+.message-editor > textarea {
+  display: block;
+  width: 100%;
+  min-height: 24px;
+  max-height: min(420px, 46dvh);
+  padding: 0;
+  overflow-y: auto;
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: none;
+  box-shadow: none;
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--text);
+}
+.message-editor-note {
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--text-2);
+}
+.message-editor-keys {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+.message-editor-keys > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--brand-fill);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--on-brand-fill);
+}
+.message-editor-keys > button[data-quiet] {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
+}
+.message-editor-keys > button:disabled {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text-3);
+}
+.message-editor-keys > button > svg {
+  width: 16px;
+  height: 16px;
+  margin-right: -4px;
+}
+/* Sending it replaces what follows, which steps back until then. */
+.message-row:has(.message-editor) ~ .message-row {
+  opacity: 0.4;
+}
+@media (pointer: coarse) {
+  .message-editor-keys > button {
+    height: 40px;
+    padding: 0 18px;
+    font-size: 15px;
+  }
+}
+/* One place to type on a phone: the message box is back once you're done. */
+@media (max-width: 639px) {
+  .app-main:has(.message-editor) .composer-row {
+    display: none;
+  }
+}

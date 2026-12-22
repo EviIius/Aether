@@ -24,8 +24,15 @@ export const STARTER_ICONS = {
   decisions: Stamp,
 };
 
-/** A few ways to begin, in one quiet row: it scrolls sideways on a phone. */
-export function Starters({ items }: { items: Starter[] }) {
+/** A few ways to begin: a quiet row, or one under the other above a phone's message box,
+ * where they're all in view. */
+export function Starters({
+  items,
+  list = false,
+}: {
+  items: Starter[];
+  list?: boolean;
+}) {
   if (!items.length) return null;
   return (
     <div
@@ -33,6 +40,7 @@ export function Starters({ items }: { items: Starter[] }) {
       role="group"
       aria-label="Ways to start"
       className="starters"
+      data-list={list || undefined}
     >
       {items.map(({ label, icon: Icon, onPick }) => (
         <button key={label} type="button" onClick={onPick}>

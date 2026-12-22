@@ -7,7 +7,7 @@ import {
   type DownloadPreview,
 } from "@/components/chat/RecordingDownloadDialog";
 import { Composer } from "@/components/chat/Composer";
-import { SearchActivity } from "@/components/chat/SearchActivity";
+import { AnswerNotice } from "@/components/chat/AnswerFlow";
 import { TranscriptionSettings } from "@/components/settings/TranscriptionSettings";
 import { Button } from "@/components/ui/button";
 import type {
@@ -213,7 +213,7 @@ export function TranscriptionPreview() {
           onRemove={() => {}}
         />
       </div>
-      <SearchActivity message={message} sources={[]} onRetry={() => {}} />
+      <AnswerNotice message={message} onRetry={() => {}} />
       {[undefined, 3072].map((reserve) => (
         <div className="my-6" key={reserve ?? "default"}>
           <h3 className="mb-2 text-sm">

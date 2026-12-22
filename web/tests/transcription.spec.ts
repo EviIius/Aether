@@ -77,7 +77,7 @@ test("T-1/T-2/T-5 upload, transcript views, downloads, local chat and follow-up 
       "Web search is off in chats with a recording, so nothing from it leaves this Mac.",
     ),
   ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Search anyway" })).toHaveCount(
+  await expect(page.locator(".answer-notice").getByRole("button")).toHaveCount(
     0,
   );
   await expect(

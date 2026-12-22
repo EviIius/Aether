@@ -646,9 +646,20 @@ class AgentStep(BaseModel):
     sources: list[int] = Field(default_factory=list)
 
 
+class AgentThought(BaseModel):
+    """One stretch of thinking in an agent answer, placed so the app can show it where it
+    happened: between the paragraphs and steps around it."""
+
+    start: int = 0  # Where it begins in the message's reasoning.
+    offset: int = 0  # How much of the answer was written before it.
+    step: int = 0  # How many tool steps came before it.
+    ms: float | None = None  # None while it lasts.
+
+
 class AgentInfo(BaseModel):
     tools: list[str] = Field(default_factory=list)
     steps: list[AgentStep] = Field(default_factory=list)
+    thoughts: list[AgentThought] = Field(default_factory=list)
     model_calls: int = 0
     searches: int = 0
     reads: int = 0
@@ -846,8 +857,10 @@ class ClosedEvent(BaseModel):
 
 
 class ToolEvent(BaseModel):
-    type: Literal["tool.started", "tool.finished"]
-    data: dict[str, Any]  # {index, step, agent[, sources]} from the agent loop.
+    """What an agent answer does between its words: a tool, or a stretch of thinking."""
+
+    type: Literal["tool.started", "tool.finished", "thought.started", "thought.finished"]
+    data: dict[str, Any]  # {index, step, agent[, sources]}, or {index, thought}.
 
 
 class SearchEvent(BaseModel):

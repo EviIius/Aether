@@ -32,6 +32,7 @@ from ..providers.base import ChatRequest, ProviderMessage, ToolCall
 from ..schemas import (
     AgentInfo,
     AgentStep,
+    AgentThought,
     Chat,
     ErrorDetail,
     ModelInfo,
@@ -266,7 +267,16 @@ class Agent:
         if not rows:
             return
         highest = max(int(row["n"]) for row in rows)
-        run.message.content = citations.normalize(run.message.content, highest)
+        marks: list[AgentStep | AgentThought] = [
+            *run.message.agent.steps,
+            *run.message.agent.thoughts,
+        ]
+        size = len(run.message.content)
+        run.message.content, moved = citations.normalize_between(
+            run.message.content, highest, [mark.offset for mark in marks]
+        )
+        for mark in marks:
+            mark.offset = moved[min(max(0, mark.offset), size)]
         ids = citations.cited(run.message.content)
         await self.store.batch(
             [

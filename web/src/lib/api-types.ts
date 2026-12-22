@@ -2380,6 +2380,8 @@ export interface components {
             tools?: string[];
             /** Steps */
             steps?: components["schemas"]["AgentStep"][];
+            /** Thoughts */
+            thoughts?: components["schemas"]["AgentThought"][];
             /**
              * Model Calls
              * @default 0
@@ -2467,6 +2469,30 @@ export interface components {
             offset: number;
             /** Sources */
             sources?: number[];
+        };
+        /**
+         * AgentThought
+         * @description One stretch of thinking in an agent answer, placed so the app can show it where it
+         *     happened: between the paragraphs and steps around it.
+         */
+        AgentThought: {
+            /**
+             * Start
+             * @default 0
+             */
+            start: number;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /**
+             * Step
+             * @default 0
+             */
+            step: number;
+            /** Ms */
+            ms?: number | null;
         };
         /** Attachment */
         Attachment: {
@@ -4763,13 +4789,16 @@ export interface components {
             type: "chat.title";
             data: components["schemas"]["TitleData"];
         };
-        /** ToolEvent */
+        /**
+         * ToolEvent
+         * @description What an agent answer does between its words: a tool, or a stretch of thinking.
+         */
         ToolEvent: {
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
-            type: "tool.finished" | "tool.started";
+            type: "thought.finished" | "thought.started" | "tool.finished" | "tool.started";
             /** Data */
             data: {
                 [key: string]: unknown;

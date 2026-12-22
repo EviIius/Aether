@@ -195,9 +195,15 @@
   text-align: right;
   color: var(--text-2);
 }
-.set-field [data-slot="input"]:is(:hover, :focus) {
+.set-field [data-slot="input"]:focus {
   color: var(--text);
   background: var(--hover-fill);
+}
+@media (hover: hover) {
+  .set-field [data-slot="input"]:hover {
+    color: var(--text);
+    background: var(--hover-fill);
+  }
 }
 .set-field [data-slot="input"]::-webkit-inner-spin-button {
   display: none;

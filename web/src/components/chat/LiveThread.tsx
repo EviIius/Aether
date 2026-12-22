@@ -1,8 +1,8 @@
 import type { ImageIteration } from "./ImageActions";
 import type { ImageJob } from "@/lib/image-events";
-import { WorkingLine } from "./WorkingLine";
-import { Thinking } from "./Thinking";
-import { workingPhase } from "@/lib/status-words";
+import { AnswerFlow } from "./AnswerFlow";
+import { MessageEditor } from "./MessageEditor";
+import { WorkGroup } from "./WorkGroup";
 import { useFreshRows } from "@/stores/fresh";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import type { AttachmentLocal } from "@/hooks/useUploads";
@@ -25,19 +25,15 @@ import { AlarmClock, TriangleAlert } from "lucide-react";
 import { RoutineRuns } from "@/lib/routines";
 import { modelLabel, replyState } from "@/lib/chat-presentation";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
 import type { Message, Source, WebRead, Model, Bootstrap } from "@/lib/api";
 import { MessageActions } from "./MessageActions";
 import { OtherModels } from "./MoreActions";
 import { AnswerFiles } from "./AnswerFiles";
 import { RecordingReference } from "./RecordingReference";
-import { StatsLine } from "./StatsLine";
-import { SearchActivity } from "./SearchActivity";
 import { messageError } from "@/lib/errors";
 import { SourcesSheet } from "./SourcesSheet";
 import MessageAttachments from "./MessageAttachments";
 import { Loading } from "@/components/ui/loading";
-const Markdown = lazy(() => import("./Markdown"));
 const ImageTurn = lazy(() => import("./ImageTurn"));
 const ImagePrompt = lazy(() => import("./ImagePrompt"));
 function Attachments({
@@ -92,11 +88,6 @@ type LiveThreadProps = {
   onBranch: (id: string) => void;
   sources?: Record<string, Source[]>;
   reads?: Record<string, WebRead[]>;
-  renderSources?: (
-    message: Message,
-    sources: Source[],
-    reads: WebRead[],
-  ) => React.ReactNode;
 };
 export function LiveThread({
   messages,
@@ -114,7 +105,6 @@ export function LiveThread({
   onBranch,
   sources,
   reads,
-  renderSources,
   selectedModel,
   models = [],
   connections = [],
@@ -147,7 +137,6 @@ export function LiveThread({
     onNew,
     onContinue,
     onRegenerateWith,
-    renderSources,
   });
   useEffect(() => {
     handlers.current = {
@@ -163,7 +152,6 @@ export function LiveThread({
       onNew,
       onContinue,
       onRegenerateWith,
-      renderSources,
     };
   });
   const stable = useMemo(
@@ -303,7 +291,6 @@ export function LiveThread({
               steps={message.status === "streaming" ? steps : undefined}
               sources={sources?.[message.id]}
               reads={reads?.[message.id]}
-              renderSources={renderSources}
               selectedModel={
                 message.attachments?.length || message.kind === "image"
                   ? selectedModel
@@ -387,11 +374,15 @@ function OptimisticRow({
           <p className="whitespace-pre-wrap break-words">{message.content}</p>
         </div>
       </article>
-      <WorkingLine
-        id={message.id}
-        began={Date.parse(message.created_at)}
-        phase={{ kind: "working", label: "Working", announcement: "Working" }}
-      />
+      <div className="message-row">
+        <WorkGroup
+          id={message.id}
+          items={[]}
+          live
+          began={Date.parse(message.created_at)}
+          phase={{ kind: "working", label: "Working", announcement: "Working" }}
+        />
+      </div>
     </div>
   );
 }
@@ -430,7 +421,6 @@ export const MessageRow = memo(function MessageRow({
   onBranch,
   sources,
   reads,
-  renderSources,
   selectedModel,
   models = [],
   connections = [],
@@ -479,32 +469,17 @@ export const MessageRow = memo(function MessageRow({
       </h2>
       {message.role === "user" ? (
         editing === message.id ? (
-          <div>
-            {!!message.attachments?.length && (
-              <p className="mb-3 text-xs text-fg-2">
-                Attachments aren't carried over when you edit. Ask a follow-up
-                instead.
-              </p>
-            )}
-            <Textarea
-              aria-label="Edit message"
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-            />
-            <div className="mt-2 flex gap-2">
-              <Button variant="outline" onClick={() => setEditing(null)}>
-                Cancel
-              </Button>
-              <Button
-                disabled={!draft.trim()}
-                onClick={async () => {
-                  if (await onEdit(message, draft)) setEditing(null);
-                }}
-              >
-                Send
-              </Button>
-            </div>
-          </div>
+          <MessageEditor
+            message={message}
+            draft={draft}
+            onDraft={setDraft}
+            onCancel={() => setEditing(null)}
+            onSend={async () => {
+              const sent = await onEdit(message, draft);
+              if (sent) setEditing(null);
+              return sent;
+            }}
+          />
         ) : (
           <>
             <Attachments
@@ -566,55 +541,19 @@ export const MessageRow = memo(function MessageRow({
           {showModel && message.model && (
             <p className="answer-model">{modelLabel(message.model)}</p>
           )}
-          {!message.reasoning && (
-            <WorkingLine
-              id={message.id}
-              began={Date.parse(message.created_at)}
-              phase={workingPhase(message, stage, steps, position)}
-            />
-          )}
-          <SearchActivity
+          <AnswerFlow
             message={message}
-            sources={sources ?? []}
+            sources={sources}
+            reads={reads}
+            stage={stage}
             steps={message.status === "streaming" ? steps : undefined}
+            position={position}
             onRetry={() => onRegenerate(message, true)}
+            onStop={onStop}
             onAnswerNow={
               message.status === "streaming" ? onAnswerNow : undefined
             }
           />
-          {message.reasoning && (
-            <Thinking
-              id={message.id}
-              phase={workingPhase(message, stage, steps, position) ?? undefined}
-              text={message.reasoning}
-              duration={message.stats?.reasoning_ms}
-              live={message.status === "streaming" && !message.content}
-              startedAt={
-                message.stats?.ttft_ms != null
-                  ? Date.parse(message.created_at) + message.stats.ttft_ms
-                  : undefined
-              }
-              onStop={onStop}
-            />
-          )}
-          <Suspense
-            fallback={
-              <div
-                role="status"
-                aria-label="Loading formatted answer"
-                className="space-y-3 py-3"
-              >
-                <div className="skeleton h-4 w-4/5" />
-                <div className="skeleton h-4 w-3/5" />
-              </div>
-            }
-          >
-            <Markdown
-              text={message.content}
-              sources={sources}
-              streaming={message.status === "streaming"}
-            />
-          </Suspense>
           {message.error && (
             <div
               role="alert"
@@ -671,23 +610,6 @@ export const MessageRow = memo(function MessageRow({
               </div>
             </div>
           )}
-          {!renderSources &&
-            (message.web?.status === "used" ||
-              message.library?.status === "used") && (
-              <>
-                <SourcesSheet
-                  message={message}
-                  sources={sources ?? []}
-                  reads={reads ?? []}
-                />
-                {message.web?.notice?.code === "uncited" && (
-                  <p className="mb-3 text-xs text-fg-3">
-                    This answer doesn't cite specific sources.
-                  </p>
-                )}
-              </>
-            )}
-          {renderSources?.(message, sources ?? [], reads ?? [])}
           <AnswerFiles message={message} />
           {replyState(message) && (
             <div
@@ -695,7 +617,8 @@ export const MessageRow = memo(function MessageRow({
               data-slot="reply-outcome"
             >
               <span role="status">{replyState(message)}</span>
-              {message.status === "stopped" &&
+              {(message.status === "stopped" ||
+                message.stats?.finish_reason === "length") &&
                 message.content.trim() &&
                 onContinue && (
                   <Button
@@ -718,31 +641,33 @@ export const MessageRow = memo(function MessageRow({
         </>
       )}
       {message.status !== "streaming" &&
+        editing !== message.id &&
         (message.kind !== "image" || message.role === "user") && (
           <div
             data-slot="message-footer"
             data-role={message.role}
             data-last={lastAssistant || undefined}
-            className="flex flex-wrap items-center justify-between gap-x-3"
           >
-            <div data-slot="message-actions">
-              <MessageActions
+            <MessageActions
+              message={message}
+              onRegenerateWith={(m) => onRegenerateWith?.(message, m)}
+              onSearch={() => onRegenerate(message, true)}
+              messages={all}
+              onEdit={() => {
+                setEditing(message.id);
+                setDraft(message.content);
+              }}
+              onRegenerate={() => onRegenerate(message)}
+              onBranch={onBranch}
+              hideRegenerate={!!replyState(message)}
+              hasSources={!!sources?.length}
+            />
+            {message.role === "assistant" && !!sources?.length && (
+              <SourcesSheet
                 message={message}
-                onRegenerateWith={(m) => onRegenerateWith?.(message, m)}
-                messages={all}
-                onEdit={() => {
-                  setEditing(message.id);
-                  setDraft(message.content);
-                }}
-                onRegenerate={() => onRegenerate(message)}
-                onBranch={onBranch}
-                hideRegenerate={!!replyState(message)}
+                sources={sources}
+                reads={reads ?? []}
               />
-            </div>
-            {message.role === "assistant" && (
-              <div data-slot="message-stats" className="min-w-0 text-right">
-                <StatsLine message={message} />
-              </div>
             )}
           </div>
         )}

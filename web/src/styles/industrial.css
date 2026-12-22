@@ -167,9 +167,9 @@
   font-family: var(--silk);
   font-size: 11px;
 }
-[data-palette="industrial"] [data-testid="agent-activity"] {
+[data-palette="industrial"] .work-toggle {
   font-family: var(--silk);
-  font-size: 12px;
+  font-size: 13px;
 }
 [data-palette="industrial"]
   [data-slot="memory-suggestion"][data-state="pending"] {
@@ -192,6 +192,7 @@
     .composer-tool-chip > button,
     .composer-send-wrap [data-slot="button"],
     .starters > button,
+    .message-editor-keys > button,
     .composer .rounded-full
   ) {
   border-radius: var(--radius-md);

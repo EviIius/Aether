@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from collections.abc import AsyncGenerator
 from pathlib import Path
 from typing import Any
 
@@ -12,7 +13,7 @@ from fastapi import FastAPI
 from app.agent import calculator, prompt, tools
 from app.agent.loop import Agent, Budgets
 from app.agent.tools import TOOLS, clean, shingles
-from app.providers.base import ChatRequest, ProviderMessage
+from app.providers.base import ChatRequest, ProviderEvent, ProviderMessage, ReasoningDelta
 from app.providers.ollama import Ollama
 from app.schemas import SearchResult
 from app.search import cache, providers
@@ -656,3 +657,63 @@ def test_image_refusals_keep_the_phrase_the_web_app_looks_for() -> None:
     # web/src/lib/model-room.ts offers "Unload chat model and retry" on this phrase.
     source = (Path(__file__).parents[1] / "app/images/engine.py").read_text()
     assert source.count("eject other chat or unknown models") == 2
+
+
+async def test_thinking_and_steps_keep_their_place_in_the_answer(
+    chat_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],  # noqa: F811
+    web: list[str],
+) -> None:
+    app, client, _ = chat_app
+    run = await finish(app, await ask(client, "#agent:steps Who won the finals?"))
+    message = run.message
+    assert message.status == "complete", message.error
+    agent, text, reasoning = message.agent, message.content, message.reasoning or ""
+    assert agent and [s.kind for s in agent.steps] == ["search", "read", "read"]
+    # Each step sits right after the words written before it, also once "【1】" became "[1]"
+    # (the picture in the first sentence counts as one character here).
+    assert text.startswith("Let me look that up \U0001f50e.\n\nOne more page to be sure [1].\n\n")
+    first, second = text.index("\n\n"), text.index("\n\n", 40)
+    assert [s.offset for s in agent.steps] == [first, first, second]
+
+    # Four stretches of thinking, each with its own text, place and time.
+    starts = [t.start for t in agent.thoughts]
+    parts = [
+        reasoning[a:b].strip() for a, b in zip(starts, [*starts[1:], len(reasoning)], strict=True)
+    ]
+    assert [p.split()[0] for p in parts] == ["The", "The", "It", "Both"]
+    assert parts[0].endswith("A search should find them.")
+    assert [(t.step, t.offset) for t in agent.thoughts] == [
+        (0, 0),
+        (1, first),
+        (2, first),
+        (3, second),
+    ]
+    assert all(t.ms is not None and t.ms >= 0 for t in agent.thoughts)
+    assert message.stats and message.stats.reasoning_ms == sum(t.ms or 0 for t in agent.thoughts)
+
+    stored = (await client.get("/api/chats/" + message.chat_id)).json()["messages"][-1]
+    assert [t["step"] for t in stored["agent"]["thoughts"]] == [0, 1, 2, 3]
+    replay = (await client.get(f"/api/runs/{run.id}/events")).text
+    assert replay.count("event: thought.started") == replay.count("event: thought.finished") == 4
+
+
+async def test_stopping_while_it_thinks_closes_the_thought(
+    chat_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],  # noqa: F811
+    web: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def stream(self: Ollama, request: ChatRequest) -> AsyncGenerator[ProviderEvent, None]:
+        yield ReasoningDelta("Synthetic thought.")
+        await asyncio.sleep(30)
+
+    monkeypatch.setattr(Ollama, "stream", stream)
+    app, client, _ = chat_app
+    run = app.state.runs.runs[(await ask(client, "Who won the finals?"))["run_id"]]
+    for _ in range(100):
+        if run.message.reasoning:
+            break
+        await asyncio.sleep(0.02)
+    assert run.message.agent and run.message.agent.thoughts[0].ms is None
+    await app.state.runs.cancel(run.id)
+    assert run.message.status == "stopped"
+    assert run.message.agent.thoughts[0].ms is not None

@@ -414,7 +414,7 @@ Test it by counting search and fetch calls on the fake web: zero in a blocked ch
 | `cleanup_failed` | transcript panel | "Clean-up failed: {detail}. The transcript is unchanged." | Try again |
 | *(clean-up, partial)* | transcript panel | "{k} of {n} sections were left as transcribed because the clean-up changed their wording." | — |
 
-As in §C12, none of this text goes into `message.content`. For `search_blocked_recording`, the "Search anyway" link in `SearchActivity` is not shown.
+As in §C12, none of this text goes into `message.content`. For `search_blocked_recording`, there is no retry link beside the notice.
 
 ---
 
@@ -602,7 +602,7 @@ For clean-up, `tests/fake_runtime.py` recognises the first line of the §6.2 pro
 | T-2 | Ask about it; the answer streams; a follow-up works |
 | T-3 | Send is disabled while transcribing; reload mid-job restores the chip and finishes |
 | T-4 | Failure, then Retry; cancel; remove |
-| T-5 | Search toggle disabled and the notice shown; no "Search anyway" |
+| T-5 | Search toggle disabled and the notice shown; no retry link |
 | T-6 | Too-large warning and model switch |
 | T-7 | *(T2)* Clean-up with progress; a rejected section is reported; version switch; discard |
 | T-8 | *(T2)* Edit the glossary in Settings |
@@ -644,7 +644,7 @@ For clean-up, `tests/fake_runtime.py` recognises the first line of the §6.2 pro
 | T-AC7 | Reload mid-transcription: the chip returns and finishes correctly. Server restart mid-job: "Interrupted…" and Retry works. | T1 |
 | T-AC8 | Cancel leaves no `transcribe`, `ffmpeg` or `whisper-cli` process (`pgrep` output in the report). Remove deletes the file. | T1 |
 | T-AC9 | An unreadable file fails with the engine's reason and can be retried. | T1 |
-| T-AC10 | In a chat with a recording and Search on, no search or page request is made, the notice shows and "Search anyway" does not. With the setting off, search runs. | T1 |
+| T-AC10 | In a chat with a recording and Search on, no search or page request is made, the notice shows without a retry link. With the setting off, search runs. | T1 |
 | T-AC11 | A transcript larger than the model's window warns before sending and returns `context_overflow` if sent. | T1 |
 | T-AC12 | **Jake's check, numbers only:** the 21-minute TP-7 file from the desktop, and one recording from the iPhone over the Tailscale URL. Report file size, upload time, transcription time and memory pressure with the 32K Qwen model loaded. No filenames or text. | T1 |
 | T-AC13 | A search of the repo, `artifacts/` and the server log finds no transcript text and no real filenames. | T1, T2 |

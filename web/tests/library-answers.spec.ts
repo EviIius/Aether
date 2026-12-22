@@ -104,7 +104,7 @@ for (const width of [390, 1440])
         .getByRole("button", { name: "Send message", exact: true })
         .click();
       await expect(page.getByTestId("library-activity")).toContainText(
-        "Searched your files",
+        "Searched your Library",
       );
       await expect(
         page.getByRole("button", { name: "Send message", exact: true }),
@@ -118,7 +118,7 @@ for (const width of [390, 1440])
       await expect(citation).toBeVisible();
       await citation.click();
       await expect(
-        page.getByRole("link", { name: "Open file ↗" }),
+        page.getByRole("link", { name: "Open file" }),
       ).toHaveAttribute("href", /#page=1/);
       await expect(page.getByLabel("Citation sources")).toContainText(
         "Invented silver orchard",
@@ -133,7 +133,9 @@ for (const width of [390, 1440])
       await page.screenshot({
         path: `${dir}/fake-library-card-${width}-${theme}-${testInfo.project.name}.png`,
       });
-      await page.getByRole("button", { name: "Close citation" }).click();
+      if (width < 640)
+        await page.getByRole("button", { name: "Close citation" }).click();
+      else await page.keyboard.press("Escape");
       await page.getByRole("button", { name: /1 source\b/ }).click();
       await page.getByRole("button", { name: "What the model saw" }).click();
       await expect(
@@ -161,7 +163,7 @@ for (const width of [390, 1440])
           "Original file removed. Saved passages remain available.",
         ),
       ).toBeVisible();
-      await expect(page.getByRole("link", { name: "Open file ↗" })).toHaveCount(
+      await expect(page.getByRole("link", { name: "Open file" })).toHaveCount(
         0,
       );
     });
@@ -243,7 +245,7 @@ test("7B disabled Library can be turned off; missing files and failure notices",
   await page.goto(`/c/${item.id}`);
   await page.locator(".composer textarea").fill("#lib Synthetic empty scope");
   await page.getByRole("button", { name: "Send message", exact: true }).click();
-  await expect(page.getByTestId("library-activity")).toContainText(
+  await expect(page.locator(".answer-notice")).toContainText(
     "No ready files in this scope",
   );
   await (await libraryTool(page)).click();

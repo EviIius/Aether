@@ -640,22 +640,6 @@ html
     ) !important;
   }
 }
-.citation-pill {
-  position: relative;
-  height: 20px;
-  min-height: 20px;
-  min-width: 24px;
-  padding: 0 6px;
-  border-radius: 999px;
-  line-height: 20px;
-  vertical-align: baseline;
-}
-.citation-pill::after {
-  content: "";
-  position: absolute;
-  inset: -12px -10px;
-}
-
 @media (max-width: 639px) {
   [data-slot="tooltip-content"] {
     display: none;
@@ -727,15 +711,16 @@ html
 }
 @media (hover: hover) and (pointer: fine) {
   [data-slot="message-footer"][data-role="user"] [data-slot="message-actions"],
-  [data-slot="message-footer"][data-role="assistant"]:not([data-last="true"])
-    [data-slot="message-actions"],
-  [data-slot="message-stats"] {
+  /* Beside sources they'd leave a hole, so there they stay. */
+  [data-slot="message-footer"][data-role="assistant"]:not(
+      [data-last="true"],
+      :has([data-slot="sources-trigger"])
+    )
+    [data-slot="message-actions"] {
     opacity: 0;
   }
   article:hover [data-slot="message-actions"],
-  article:focus-within [data-slot="message-actions"],
-  article:hover [data-slot="message-stats"],
-  article:focus-within [data-slot="message-stats"] {
+  article:focus-within [data-slot="message-actions"] {
     opacity: 1;
   }
   .palette-close {
@@ -1345,12 +1330,6 @@ html
 /* Keyboard hints (⌘K) mean nothing on a touch screen. */
 @media (pointer: coarse) {
   kbd.kbd-hint {
-    display: none;
-  }
-}
-/* Per-answer speed lines are for desktop; on a phone they're in the answer's ⓘ. */
-@media (max-width: 639px) {
-  [data-slot="stats-line"] {
     display: none;
   }
 }

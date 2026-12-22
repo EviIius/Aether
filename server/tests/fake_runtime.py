@@ -39,6 +39,16 @@ def agent_script(
 
     if not offered:
         return [], "Synthetic closing answer from the results so far [1]."
+    if mode == "steps":  # Thinks before each step and writes between them.
+        script_steps = [
+            (call("web_search", {"query": "synthetic finals"}), "Let me look that up \U0001f50e."),
+            (call("read_page", {"url": "1", "focus": "who won"}), ""),
+            (
+                call("read_page", {"url": "2", "focus": "who won"}),
+                "One more page to be sure 【1】.",
+            ),
+        ]
+        return script_steps[done] if done < len(script_steps) else ([], AGENT_ANSWER)
     if mode == "direct":
         return [], "Synthetic direct answer without tools."
     if mode == "loop":
@@ -186,6 +196,24 @@ def agent_script(
         "weather": "Synthetic answer: 64 °F in Synthetic City, per Apple Weather.",
     }
     return [], answers.get(mode, AGENT_ANSWER)
+
+
+STEP_THOUGHTS = [
+    "The question is about the finals.\n\nA search should find them.",
+    "The first result looks right, so read it.",
+    "It names the winner. The second page can confirm it.",
+    "Both agree. Write the answer.",
+]
+
+
+def step_thought(prompt: str, messages: list[dict[str, Any]], offered: bool) -> str:
+    """What fake-tools thinks before each call of `#agent:steps`."""
+    if "#agent:steps" not in prompt or not offered:
+        return ""
+    users = [i for i, m in enumerate(messages) if m.get("role") == "user"]
+    after = messages[users[-1] + 1 :] if users else []
+    done = sum(1 for m in after if m.get("role") == "assistant")
+    return STEP_THOUGHTS[min(done, len(STEP_THOUGHTS) - 1)]
 
 
 MARKDOWN = (
@@ -375,6 +403,7 @@ def create_fake_runtime() -> FastAPI:
             body.get("tools") is not None or any(m.get("role") == "tool" for m in messages)
         ):
             tool_calls, text = agent_script(prompt, messages, body.get("tools") is not None)
+        thinking = step_thought(prompt, messages, body.get("tools") is not None)
         long = re.search(r"#long:(\d+)", prompt)
         if long:
             text = " ".join(f"token{index}" for index in range(min(int(long[1]), 10000)))
@@ -430,6 +459,9 @@ def create_fake_runtime() -> FastAPI:
                 return "data: " + json.dumps(payload) + "\n\n"
 
             try:
+                for piece in re.findall(r"\S+\s*|\s+", thinking):
+                    yield packet({"thinking": piece})
+                    await asyncio.sleep(delay)
                 if reason:
                     if ollama:
                         yield packet({"thinking": "Fake reasoning, separated from the answer."})

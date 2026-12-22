@@ -18,12 +18,18 @@
 .prose-answer p {
   margin: 0.8em 0;
 }
-.prose-answer h1,
-.prose-answer h2,
-.prose-answer h3 {
+.prose-answer :is(h1, h2, h3, h4, h5, h6) {
   font-family: inherit;
   font-weight: 600;
-  margin: 1.4em 0 0.5em;
+  letter-spacing: -0.008em;
+  margin: 1.5em 0 0.5em;
+}
+/* A heading belongs to what follows it. */
+.prose-answer :is(h1, h2, h3, h4, h5, h6) + * {
+  margin-top: 0;
+}
+.prose-answer strong {
+  font-weight: 600;
 }
 .prose-answer h1 {
   font-size: 24px;
@@ -43,7 +49,26 @@
   margin: 0.8em 0;
 }
 .prose-answer li {
-  margin: 0.35em 0;
+  margin: 0.4em 0;
+  padding-left: 0.15em;
+}
+.prose-answer li::marker {
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.prose-answer li > :is(ul, ol, p) {
+  margin: 0.4em 0;
+}
+.prose-answer li > :first-child {
+  margin-top: 0;
+}
+.prose-answer li > :last-child {
+  margin-bottom: 0;
+}
+.prose-answer hr {
+  margin: 1.7em 0;
+  border: 0;
+  border-top: 1px solid var(--line);
 }
 .prose-answer code {
   font-family: var(--font-code);
@@ -71,10 +96,20 @@
 .prose-answer a {
   color: var(--brand);
   text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: color-mix(in srgb, var(--brand) 45%, transparent);
   text-underline-offset: 3px;
+}
+@media (hover: hover) {
+  .prose-answer a:hover {
+    text-decoration-color: currentColor;
+  }
 }
 .prose-answer > :first-child {
   margin-top: 0;
+}
+.prose-answer > :last-child {
+  margin-bottom: 0;
 }
 
 /* ---------- Code ---------- */
@@ -132,9 +167,11 @@
   color: var(--text-3);
   background: none;
 }
-.prose-answer [data-streamdown="code-block-copy-button"]:hover {
-  color: var(--text);
-  background: var(--hover-fill);
+@media (hover: hover) {
+  .prose-answer [data-streamdown="code-block-copy-button"]:hover {
+    color: var(--text);
+    background: var(--hover-fill);
+  }
 }
 .prose-answer [data-streamdown="code-block-body"] {
   padding: 0;

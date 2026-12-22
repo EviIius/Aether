@@ -42,7 +42,7 @@ import { FixturePicker } from "./FixturePicker";
 import { Welcome } from "@/components/app/Welcome";
 import { Sidebar, type SidebarState } from "@/components/app/Sidebar";
 import { ModelPicker, type PickerState } from "@/components/app/ModelPicker";
-import { SearchActivity } from "@/components/chat/SearchActivity";
+import { AnswerFlow } from "@/components/chat/AnswerFlow";
 import { SourcesSheet } from "@/components/chat/SourcesSheet";
 import type { Source, Message, Chat, Model } from "@/lib/api";
 import { errorCopy } from "@/lib/errors";
@@ -259,14 +259,11 @@ export function DesignPage() {
             />
           </div>
         ))}
-        <SearchActivity
+        <AnswerFlow
           message={webMessage}
           sources={[webSource]}
           onRetry={() => {}}
         />
-        <Suspense fallback={<p>Loading preview…</p>}>
-          <Markdown text={webMessage.content} sources={[webSource]} />
-        </Suspense>
         <SourcesSheet
           message={webMessage}
           sources={[webSource]}
@@ -281,7 +278,7 @@ export function DesignPage() {
         />
         {["search_failed", "search_no_results", "pages_unreadable"].map(
           (code) => (
-            <SearchActivity
+            <AnswerFlow
               key={code}
               message={{
                 ...webMessage,
@@ -296,25 +293,14 @@ export function DesignPage() {
             />
           ),
         )}
-        <SearchActivity
-          message={{
-            ...webMessage,
-            web: { ...webMessage.web!, status: "skipped" },
-          }}
-          sources={[]}
-          onRetry={() => {}}
-        />
-        <SearchActivity
-          message={{ ...webMessage, status: "streaming" }}
+        <AnswerFlow
+          message={{ ...webMessage, content: "", status: "streaming" }}
           sources={[webSource]}
           steps={[
             { label: "reading", detail: "https://example.org", status: "ok" },
           ]}
           onRetry={() => {}}
         />
-        <p className="text-xs text-fg-3">
-          This answer doesn't cite specific sources.
-        </p>
       </section>
       <AgentPreview />
       <ReaderPreview />

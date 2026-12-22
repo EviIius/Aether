@@ -1,10 +1,9 @@
-import { useState, lazy, Suspense } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { LibraryControl, type Scope } from "@/components/chat/LibraryControl";
-import { SearchActivity } from "@/components/chat/SearchActivity";
+import { AnswerFlow } from "@/components/chat/AnswerFlow";
 import { SourcesSheet } from "@/components/chat/SourcesSheet";
 import type { Message, Source } from "@/lib/api";
-const Markdown = lazy(() => import("@/components/chat/Markdown"));
 export const libraryAnswerStates = [
   "Ready",
   "Searching",
@@ -133,7 +132,7 @@ export default function LibraryAnswersPreview() {
           },
         ]}
       />
-      <SearchActivity
+      <AnswerFlow
         message={message}
         sources={sources}
         steps={
@@ -143,9 +142,6 @@ export default function LibraryAnswersPreview() {
         }
         onRetry={() => setState("Searching")}
       />
-      <Suspense fallback={<p>Loading preview…</p>}>
-        <Markdown text={message.content} sources={sources} />
-      </Suspense>
       {sources.length > 0 && (
         <SourcesSheet message={message} sources={sources} reads={[]} />
       )}

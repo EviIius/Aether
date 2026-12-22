@@ -177,11 +177,8 @@ for (const state of ["waiting", "thinking"] as const)
     ])
       expect(new Set(half.map((v) => v[property])).size).toBeGreaterThan(5);
     if (state === "thinking") {
-      await expect(page.locator(".thought-ticker")).toContainText(
-        "Synthetic reasoning",
-      );
       await expect(
-        page.getByRole("button", { name: "Show thinking", exact: true }),
+        page.getByRole("button", { name: "Thinking", exact: true }),
       ).toHaveAttribute("aria-expanded", "false");
     } else await expect(page.locator(".word-in")).not.toHaveText(firstWord!);
     await info.attach(`${state}-synthetic-screen`, {

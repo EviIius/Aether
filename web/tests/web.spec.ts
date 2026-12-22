@@ -36,7 +36,7 @@ for (const width of [390, 1440])
       expect((await pill.boundingBox())!.height).toBeLessThanOrEqual(20);
       await pill.click();
       await expect(
-        page.getByText("Open page ↗", { exact: true }).first(),
+        page.getByRole("link", { name: "Open page" }).first(),
       ).toBeVisible();
       await expect(
         page.getByRole("dialog", { name: "Citation sources" }),
@@ -52,9 +52,11 @@ for (const width of [390, 1440])
           ["critical", "serious"].includes(v.impact ?? ""),
         ),
       ).toEqual([]);
-      await page
-        .getByRole("button", { name: "Close citation", exact: true })
-        .click();
+      if (width < 640)
+        await page
+          .getByRole("button", { name: "Close citation", exact: true })
+          .click();
+      else await page.keyboard.press("Escape");
       await expect(
         page.getByRole("dialog", { name: "Citation sources" }),
       ).toHaveCount(0);
@@ -62,7 +64,7 @@ for (const width of [390, 1440])
         .getByRole("button", { name: "2 sources", exact: true })
         .click();
       const dialog = page.getByRole("dialog").last();
-      await expect(dialog.getByText(/^via DuckDuckGo(?: ·|$)/)).toBeVisible();
+      await expect(dialog.getByText(/^With DuckDuckGo(?: ·|$)/)).toBeVisible();
       await dialog
         .getByText("What the model saw", { exact: true })
         .first()
@@ -95,16 +97,17 @@ for (const width of [390, 1440])
       ).json();
       await page.locator(".composer textarea").fill("thanks!");
       await page.getByRole("button", { name: "Send message" }).click();
-      await expect(
-        page.getByText("No web search needed", { exact: false }),
-      ).toBeVisible();
+      const last = page.locator('[data-slot="message-footer"][data-last]');
+      await expect(last).toBeVisible();
+      await expect(page.getByRole("button", { name: "2 sources" })).toHaveCount(
+        1,
+      );
       const after = await (
         await page.request.get("http://127.0.0.1:18080/tests/state")
       ).json();
       expect(after.captures.length).toBeGreaterThan(before.captures.length);
-      await page
-        .getByRole("button", { name: "Search anyway", exact: true })
-        .click();
+      await last.getByRole("button", { name: "More actions" }).click();
+      await page.getByText("Search the web and answer again").click();
       await expect(
         page.getByText("Synthetic web answer", { exact: false }).last(),
       ).toBeVisible();
@@ -154,12 +157,9 @@ test("search activity appears within 300ms and collapses after completion @timin
   );
   expect(elapsed).toBeLessThanOrEqual(300);
   const activity = page.getByTestId("search-activity");
-  await expect(
-    activity.locator('[data-slot="collapsible-trigger"]'),
-  ).toContainText("Searched the web");
-  await expect(
-    activity.locator('[data-slot="collapsible-trigger"]'),
-  ).toHaveAttribute("data-state", "closed");
+  const line = activity.getByRole("button", { name: /^Searched the web/ });
+  await expect(line).toHaveAttribute("aria-expanded", "false");
+  await line.click();
   await expect(activity.locator('[data-domain="example.org"]')).toBeVisible();
   await mkdir("../artifacts/phase-2", { recursive: true });
   await import("node:fs/promises").then(({ writeFile }) =>

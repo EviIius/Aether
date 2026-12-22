@@ -557,9 +557,13 @@ export function Composer({
             ]
           : []),
       ];
+  // They're for an empty box: the first word puts them away.
   const beginnings = !pictureMode &&
     (suggestions || recordingReady) &&
-    (!recordingReady || !value) && <Starters items={starters} />;
+    !value &&
+    (recordingReady || !fileCount) && (
+      <Starters items={starters} list={phone && !recordingReady} />
+    );
   return (
     <>
       {phone && beginnings}

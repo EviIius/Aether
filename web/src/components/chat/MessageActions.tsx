@@ -9,8 +9,19 @@ import { useCopyFeedback } from "@/hooks/useCopyFeedback";
 import { CopyFeedback } from "./CopyFeedback";
 import { IconButton } from "@/components/app/IconButton";
 import type { Message, Model } from "@/lib/api";
+import { withoutMarks } from "@/lib/citations";
 import { siblings } from "@/lib/tree";
 import { MoreActions } from "./MoreActions";
+/** It could have searched, and didn't. */
+export function skippedSearch(message: Message) {
+  return (
+    message.status === "complete" &&
+    (message.agent
+      ? !!message.agent.tools?.includes("web_search") &&
+        !message.agent.steps?.length
+      : message.web?.status === "skipped" && !message.web.notice)
+  );
+}
 export function MessageActions({
   message,
   messages,
@@ -18,10 +29,16 @@ export function MessageActions({
   onRegenerate,
   onBranch,
   onRegenerateWith,
+  onSearch,
   hideRegenerate = false,
+  hasSources = false,
 }: {
   hideRegenerate?: boolean;
+  /** Its [1]s stand for sources: they aren't copied. */
+  hasSources?: boolean;
   onRegenerateWith?: (model: Model) => void;
+  /** Answer again, and search the web this time. */
+  onSearch?: () => void;
   message: Message;
   messages: Message[];
   onEdit: () => void;
@@ -32,14 +49,12 @@ export function MessageActions({
   const branches = siblings(messages, message),
     index = branches.findIndex((m) => m.id === message.id);
   return (
-    <div className="message-tools">
+    <div className="message-tools" data-slot="message-actions">
       <IconButton
         label="Copy message"
         onClick={() =>
           void feedback.copy(
-            message.role === "assistant"
-              ? message.content.replace(/\[\d+\]/g, "")
-              : message.content,
+            hasSources ? withoutMarks(message.content) : message.content,
           )
         }
       >
@@ -59,7 +74,11 @@ export function MessageActions({
               <RotateCcw />
             </IconButton>
           )}
-          <MoreActions message={message} onRegenerateWith={onRegenerateWith} />
+          <MoreActions
+            message={message}
+            onRegenerateWith={onRegenerateWith}
+            onSearch={skippedSearch(message) ? onSearch : undefined}
+          />
         </>
       )}
       {branches.length > 1 && (

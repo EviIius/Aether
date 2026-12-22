@@ -35,14 +35,8 @@
   font-weight: 500;
   color: var(--text-2);
 }
-[data-slot="stats-line"],
 [data-slot="history-row"] .text-xs {
   font-variant-numeric: tabular-nums;
-}
-[data-slot="stats-line"] {
-  font-family: var(--font-code);
-  font-size: 11px;
-  letter-spacing: -0.01em;
 }
 
 /* ---------- Chat controls ---------- */
@@ -218,8 +212,10 @@
     background-color var(--dur-fast) var(--ease),
     color var(--dur-fast) var(--ease);
 }
-.ctl-segments > button:hover {
-  color: var(--text);
+@media (hover: hover) {
+  .ctl-segments > button:hover {
+    color: var(--text);
+  }
 }
 .ctl-segments > button[aria-pressed="true"] {
   background: var(--surface);
@@ -373,15 +369,23 @@
   background: var(--group-bg);
   font-weight: 500;
 }
-[data-slot="select-trigger"]:hover {
-  background: color-mix(in srgb, var(--text) 4%, var(--group-bg));
+@media (hover: hover) {
+  [data-slot="select-trigger"]:hover {
+    background: color-mix(in srgb, var(--text) 4%, var(--group-bg));
+  }
 }
 [data-slot="button"][data-variant="outline"] {
   border-color: var(--line-strong);
   box-shadow: var(--edge);
 }
-[data-slot="button"][data-variant="ghost"]:hover {
+/* A finger leaves no pointer behind: on a phone, only a press lights a button. */
+[data-slot="button"][data-variant="ghost"]:active:not(:disabled) {
   background: var(--hover-fill);
+}
+@media (hover: hover) {
+  [data-slot="button"][data-variant="ghost"]:hover {
+    background: var(--hover-fill);
+  }
 }
 [data-slot="button"]:active:not(:disabled) {
   transform: scale(0.98);
@@ -474,13 +478,6 @@
     font-size: 16px;
     line-height: 20px;
   }
-}
-
-/* ---------- Answer chrome ---------- */
-
-.citation-pill {
-  font-family: var(--font-code);
-  font-variant-numeric: tabular-nums;
 }
 
 /* ---------- Form drafts (review before filling) ---------- */
@@ -612,8 +609,10 @@
     box-shadow var(--dur-fast) var(--ease),
     transform var(--dur-fast) var(--ease);
 }
-.answer-file:hover {
-  background: var(--hover-fill);
+@media (hover: hover) {
+  .answer-file:hover {
+    background: var(--hover-fill);
+  }
 }
 .answer-file-open {
   display: flex;
@@ -689,9 +688,11 @@
     background-color var(--dur-fast) var(--ease),
     color var(--dur-fast) var(--ease);
 }
-.answer-file-action:hover {
-  background: var(--press-fill);
-  color: var(--text);
+@media (hover: hover) {
+  .answer-file-action:hover {
+    background: var(--press-fill);
+    color: var(--text);
+  }
 }
 .answer-file-action svg {
   width: 16px;
@@ -1620,10 +1621,14 @@
   cursor: col-resize;
   touch-action: none;
 }
-.browser-panel-edge:hover,
 .browser-panel-edge:focus-visible {
   background: color-mix(in srgb, var(--brand) 35%, transparent);
   outline: none;
+}
+@media (hover: hover) {
+  .browser-panel-edge:hover {
+    background: color-mix(in srgb, var(--brand) 35%, transparent);
+  }
 }
 .browser-panel-head {
   display: flex;
@@ -1944,8 +1949,10 @@
   cursor: default;
   border-radius: 2px;
 }
-.word-page p[data-locked]:hover {
-  background: color-mix(in srgb, var(--brand) 6%, transparent);
+@media (hover: hover) {
+  .word-page p[data-locked]:hover {
+    background: color-mix(in srgb, var(--brand) 6%, transparent);
+  }
 }
 .word-page a {
   color: #1a56db;
@@ -2291,9 +2298,11 @@
   color: #fff;
   background: var(--danger);
 }
-.composer-dictate[data-state="live"]:hover,
-.composer-dictate[data-state="recording"]:hover {
-  background: color-mix(in srgb, var(--danger) 88%, #000);
+@media (hover: hover) {
+  .composer-dictate[data-state="live"]:hover,
+  .composer-dictate[data-state="recording"]:hover {
+    background: color-mix(in srgb, var(--danger) 88%, #000);
+  }
 }
 /* A ring that breathes with the voice (recording) or slowly (live words). */
 .composer-dictate[data-state="live"]::before,
@@ -2383,8 +2392,10 @@
   background: var(--danger);
   color: #fff;
 }
-.meeting-bar-stop:hover {
-  background: color-mix(in srgb, var(--danger) 88%, #000);
+@media (hover: hover) {
+  .meeting-bar-stop:hover {
+    background: color-mix(in srgb, var(--danger) 88%, #000);
+  }
 }
 .meeting-bar-stop svg {
   width: 12px;
@@ -2490,11 +2501,13 @@
 .files-new-card[data-kind="upload"] svg {
   color: var(--text-2);
 }
-.files-new-card:hover .files-new-sheet {
-  box-shadow:
-    0 0 0 1px var(--line-strong),
-    0 6px 18px rgb(0 0 0 / 0.08);
-  transform: translateY(-1px);
+@media (hover: hover) {
+  .files-new-card:hover .files-new-sheet {
+    box-shadow:
+      0 0 0 1px var(--line-strong),
+      0 6px 18px rgb(0 0 0 / 0.08);
+    transform: translateY(-1px);
+  }
 }
 .files-new-card:focus-visible {
   outline: 2px solid var(--ring-select, var(--brand));
@@ -2542,9 +2555,13 @@
 .files-row + .files-row {
   border-top: 1px solid var(--line);
 }
-.files-row:hover,
 .files-row[data-open] {
   background: var(--hover-fill, var(--surface-2));
+}
+@media (hover: hover) {
+  .files-row:hover {
+    background: var(--hover-fill, var(--surface-2));
+  }
 }
 .files-icon {
   display: grid;
@@ -2860,10 +2877,12 @@ select:focus-visible,
     0 2px 6px rgb(0 0 0 / 0.25) !important;
   cursor: grab;
 }
-[data-slot="slider-thumb"]:hover {
-  box-shadow:
-    0 0 0 6px color-mix(in srgb, var(--brand) 14%, transparent),
-    0 2px 6px rgb(0 0 0 / 0.25) !important;
+@media (hover: hover) {
+  [data-slot="slider-thumb"]:hover {
+    box-shadow:
+      0 0 0 6px color-mix(in srgb, var(--brand) 14%, transparent),
+      0 2px 6px rgb(0 0 0 / 0.25) !important;
+  }
 }
 [data-slot="slider-thumb"]:active {
   transform: scale(1.18);

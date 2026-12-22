@@ -63,6 +63,13 @@ describe("truthful chat presentation", () => {
     expect(replyState({ ...base, reasoning: "A thought", content: "  " })).toBe(
       "No answer",
     );
+    expect(
+      replyState({
+        ...base,
+        content: "It ends mid-",
+        stats: { finish_reason: "length" } as Message["stats"],
+      }),
+    ).toBe("Output limit reached");
     expect(replyState({ ...base, status: "streaming" })).toBeUndefined();
     expect(replyState({ ...base, kind: "image" })).toBeUndefined();
     expect(replyState({ ...base, content: "Answer" })).toBeUndefined();

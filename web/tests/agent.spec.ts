@@ -39,7 +39,7 @@ test("the model searches, reads and cites, with each step listed @smoke", async 
   });
   await expect(answer).toBeVisible({ timeout: 20_000 });
   const activity = answer.getByTestId("agent-activity");
-  await expect(activity).toContainText("Searched the web · read 1 page");
+  await expect(activity).toContainText("Searched the web, read 1 page");
   await activity.getByRole("button", { expanded: false }).first().click();
   const steps = activity.locator('[data-slot="agent-step"]');
   await expect(steps).toHaveCount(2);
@@ -76,7 +76,9 @@ test("turning the agent off keeps one search before the answer", async ({
   await expect(page.getByTestId("agent-activity")).toHaveCount(0);
 });
 
-test("an answer without tools offers Search anyway", async ({ page }) => {
+test("an answer that didn't search can be asked to, from its menu", async ({
+  page,
+}) => {
   await page.goto("/");
   await page.locator(".composer textarea").fill("#agent:direct hello");
   await page.getByRole("button", { name: "Send message" }).click();
@@ -84,11 +86,9 @@ test("an answer without tools offers Search anyway", async ({ page }) => {
     .locator("article")
     .filter({ hasText: "Synthetic direct answer without tools." });
   await expect(reply).toBeVisible({ timeout: 20_000 });
-  await expect(reply.getByTestId("agent-no-tools")).toContainText(
-    "Answered without searching",
-  );
+  await reply.getByRole("button", { name: "More actions" }).click();
   await expect(
-    reply.getByRole("button", { name: "Search anyway" }),
+    page.getByRole("menuitem", { name: "Search the web and answer again" }),
   ).toBeVisible();
 });
 
@@ -141,7 +141,7 @@ test("with Search off, the model looks in your Library and cites the file @smoke
     await expect(activity).toContainText("Searched your Library");
     await activity.getByRole("button", { expanded: false }).first().click();
     await expect(activity.locator('[data-slot="agent-step"]')).toContainText(
-      "Searched your Library for “invented lanterns” · 1 file",
+      /Searched your Library for “invented lanterns”\s*1 file/,
     );
   } finally {
     await request.delete("/api/library", { data: { confirmation: "DELETE" } });

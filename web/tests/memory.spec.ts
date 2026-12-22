@@ -51,7 +51,9 @@ for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     const answer = await askToRemember(page);
     const activity = answer.getByTestId("agent-activity");
-    await expect(activity).toContainText("Suggested a memory");
+    await expect(activity).toContainText(
+      "Suggested remembering “Prefers metric units”",
+    );
     const card = activity.locator('[data-slot="memory-suggestion"]');
     await expect(card).toHaveAttribute("data-state", "pending");
     await expect(card).toContainText("Save to your memory?");

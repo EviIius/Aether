@@ -12,8 +12,12 @@ import { openPictures } from "./workspace-helpers";
 const dir = "../artifacts/chat-images/ci-c/browser";
 test.use({ video: { mode: "on" } });
 test.beforeEach(async ({ request }) => {
+  const connection = (await (await request.get("/api/connections")).json())[0];
   await request.patch("/api/settings", {
     data: {
+      // Not the model the tests before these happened to leave.
+      default_connection_id: connection.id,
+      default_model_id: "fake-chat",
       "appearance.theme": "system",
       "appearance.reduce_motion": "system",
     },

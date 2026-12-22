@@ -60,14 +60,6 @@ export function statusSequence(
   return words;
 }
 
-export function thoughtTail(text: string): string {
-  const compact = text.trimEnd().slice(-400).replace(/\s+/g, " ").trim();
-  if (compact.length <= 160) return compact;
-  const tail = compact.slice(-160);
-  const boundary = tail.indexOf(" ");
-  return boundary >= 0 ? tail.slice(boundary + 1) : tail;
-}
-
 export type WorkingPhase = {
   kind: "queued" | "loading" | "search" | "working" | "thinking";
   label: string;
@@ -84,7 +76,7 @@ export function workingPhase(
   steps: SearchStep[] = [],
   position?: number,
 ): WorkingPhase | null {
-  if (message.status !== "streaming" || message.content) return null;
+  if (message.status !== "streaming") return null;
   const model = message.model ? modelLabel(message.model) : "model";
   if (stage === "queued")
     return {
@@ -111,23 +103,19 @@ export function workingPhase(
       transcript: "Reading your recordings",
       weather: "Checking the weather",
       form: "Reading the form",
+      page: "Using the page",
+      memory: "Suggesting a memory",
     };
     const label = (running && labels[running.kind]) || "Working";
     return {
-      kind:
-        running?.kind === "search" ||
-        running?.kind === "read" ||
-        running?.kind === "library" ||
-        running?.kind === "weather"
-          ? "search"
-          : "working",
+      kind: running ? "search" : "working",
       label,
       announcement: label,
     };
   }
   if (stage === "search") {
     const library = !!message.library;
-    let label = library ? "Searching your files" : "Searching the web";
+    let label = library ? "Searching your Library" : "Searching the web";
     const latest = steps.at(-1);
     if (!library && latest?.label === "planning") label = "Planning the search";
     if (!library && ["reading", "read"].includes(latest?.label ?? "")) {
@@ -157,10 +145,10 @@ export function workingPhase(
     return {
       kind: "search",
       label,
-      announcement: library ? "Searching your files" : "Searching the web",
+      announcement: library ? "Searching your Library" : "Searching the web",
     };
   }
-  if (message.reasoning)
+  if (stage === "reasoning" || (message.reasoning && !message.agent))
     return { kind: "thinking", label: "Thinking", announcement: "Thinking" };
   return { kind: "working", label: "Working", announcement: "Working" };
 }

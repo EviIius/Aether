@@ -1,5 +1,5 @@
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 
 CODE = re.compile(r"(```[\s\S]*?(?:```|$)|`[^`\n]*`)")
 
@@ -36,6 +36,18 @@ def normalize(text: str, n: int) -> str:
             t = replaced
 
     return outside_code(text, transform)
+
+
+def normalize_between(text: str, n: int, cuts: Iterable[int]) -> tuple[str, dict[int, int]]:
+    """Normalize each stretch between the cuts on its own, and say where each cut moved to:
+    an answer's steps keep their place between its paragraphs."""
+    moved: dict[int, int] = {}
+    done, at = "", 0
+    for cut in sorted({min(max(0, c), len(text)) for c in cuts} | {len(text)}):
+        done += normalize(text[at:cut], n)
+        moved[cut] = len(done)
+        at = cut
+    return done, moved
 
 
 def cited(text: str) -> set[int]:

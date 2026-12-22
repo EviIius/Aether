@@ -5,6 +5,7 @@ import {
   Ellipsis,
   FileSpreadsheet,
   FileText,
+  Globe,
   Info,
   RefreshCw,
 } from "lucide-react";
@@ -73,6 +74,8 @@ export function answerFacts(message: Message): [string, string][] {
 type Props = {
   message: Message;
   onRegenerateWith?: (model: Model) => void;
+  /** Answer again with a web search; only for an answer that went without one. */
+  onSearch?: () => void;
 };
 
 /** The models an answer can be tried again with. A ref, so a model loading or being
@@ -175,6 +178,7 @@ export function MoreActions(props: Props) {
 function SheetRows({
   message,
   onRegenerateWith,
+  onSearch,
   close,
 }: Props & { close: () => void }) {
   const { models, finished, noLibrary, places, facts, save } =
@@ -185,6 +189,16 @@ function SheetRows({
   };
   return (
     <div className="drawer-body">
+      {onSearch && (
+        <div className="inset-group">
+          <button type="button" className="drawer-row" onClick={then(onSearch)}>
+            <Globe aria-hidden />
+            <span className="drawer-row-text">
+              Search the web and answer again
+            </span>
+          </button>
+        </div>
+      )}
       {finished && (
         <div className="inset-group">
           <a
@@ -255,11 +269,17 @@ function SheetRows({
   );
 }
 
-function MenuItems({ message, onRegenerateWith }: Props) {
+function MenuItems({ message, onRegenerateWith, onSearch }: Props) {
   const { models, finished, noLibrary, places, facts, save } =
     useAnswer(message);
   return (
     <>
+      {onSearch && (
+        <DropdownMenuItem onSelect={onSearch}>
+          <Globe />
+          Search the web and answer again
+        </DropdownMenuItem>
+      )}
       {finished && (
         <>
           <DropdownMenuItem asChild>

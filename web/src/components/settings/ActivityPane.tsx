@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { api, type ActivityItem, type ActivityPage } from "@/lib/api";
-import { host } from "@/components/chat/AgentActivity";
+import { host } from "@/lib/work";
 import { Loading } from "@/components/ui/loading";
 
 const ICONS: Record<string, typeof Globe> = {

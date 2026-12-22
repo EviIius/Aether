@@ -1,14 +1,17 @@
 import { describe, expect, it } from "vitest";
 import type { AgentStep, Message } from "./api";
-import {
-  agentSummary,
-  host,
-  liveLabel,
-  stepCopy,
-} from "@/components/chat/AgentActivity";
 import { suggestions } from "@/components/chat/MemoryApproval";
 import { activityLine } from "@/components/settings/ActivityPane";
 import { workingPhase } from "./status-words";
+import {
+  answerBlocks,
+  host,
+  stepCopy,
+  took,
+  workNow,
+  workSummary,
+  type WorkItem,
+} from "./work";
 
 const step = (patch: Partial<AgentStep>): AgentStep => ({
   tool: "web_search",
@@ -46,6 +49,10 @@ const message = (
   },
   ...patch,
 });
+
+/** The line a finished stretch with these steps shows. */
+const summary = (...steps: AgentStep[]) =>
+  workSummary(steps.map((step): WorkItem => ({ kind: "step", step })));
 
 describe("agent step copy", () => {
   it("describes each tool in plain words", () => {
@@ -102,23 +109,30 @@ describe("agent step copy", () => {
         detail: "https://example.net/b",
       }),
     ];
-    expect(agentSummary(message(steps))).toBe(
-      "Searched the web · read 2 pages · 4.2 s",
-    );
-    expect(agentSummary(message([step({ kind: "calculate" })]))).toBe(
-      "Calculated · 4.2 s",
+    expect(summary(...steps)).toBe("Searched the web, read 2 pages");
+    expect(summary(step({ detail: "finals", result: "8 results" }))).toBe(
+      "Searched the web",
     );
     expect(
-      liveLabel([
-        step({}),
-        step({
-          kind: "read",
-          status: "running",
-          detail: "https://example.org",
-        }),
+      summary(step({ kind: "calculate", detail: "6*7", result: "= 42" })),
+    ).toBe("Calculated 6*7 = 42");
+    expect(summary(step({ status: "failed", result: "Budget used up" }))).toBe(
+      "Search didn't work: “synthetic finals”",
+    );
+    expect(
+      workNow([
+        { kind: "step", step: step({}) },
+        {
+          kind: "step",
+          step: step({
+            kind: "read",
+            status: "running",
+            detail: "https://example.org",
+          }),
+        },
       ]),
-    ).toBe("Reading example.org…");
-    expect(liveLabel([step({})])).toBe("Working…");
+    ).toBe("Reading example.org");
+    expect(workNow([{ kind: "step", step: step({}) }])).toBeUndefined();
     expect(host("not a url")).toBe("not a url");
   });
 
@@ -131,7 +145,7 @@ describe("agent step copy", () => {
       status: "streaming",
     });
     expect(workingPhase(calc, "search")).toMatchObject({
-      kind: "working",
+      kind: "search",
       label: "Calculating",
     });
   });
@@ -234,19 +248,17 @@ describe("the Library tool", () => {
   });
 
   it("joins the summary and the working line", () => {
-    expect(agentSummary(message([library]))).toBe(
-      "Searched your Library · 4.2 s",
-    );
+    expect(summary(library)).toBe("Searched your Library");
+    // As much as fits on a phone's line; the rest is in the details.
     expect(
-      agentSummary(
-        message([
-          step({}),
-          step({ kind: "read", detail: "https://example.org/a" }),
-          library,
-          library,
-        ]),
+      summary(
+        step({}),
+        step({ kind: "read", detail: "https://example.org/a" }),
+        library,
+        library,
       ),
-    ).toBe("Searched the web · read 1 page · searched your Library 2× · 4.2 s");
+    ).toBe("Searched the web, read 1 page");
+    expect(summary(library, library)).toBe("Searched your Library 2×");
     const live = message([{ ...library, status: "running" }], {
       status: "streaming",
     });
@@ -298,12 +310,8 @@ describe("the transcript tools", () => {
     expect(stepCopy({ ...list, detail: "sync" })).toBe(
       "Listed your recordings matching “sync” · 5 recordings",
     );
-    expect(agentSummary(message([list, read]))).toBe(
-      "Read 1 transcript · 4.2 s",
-    );
-    expect(agentSummary(message([list]))).toBe(
-      "Looked through your recordings · 4.2 s",
-    );
+    expect(summary(list, read)).toBe("Read 1 transcript");
+    expect(summary(list, list)).toBe("Looked through your recordings");
   });
 });
 
@@ -329,11 +337,11 @@ describe("the memory tool", () => {
     expect(
       stepCopy({ ...suggested, status: "failed", result: "Invalid arguments" }),
     ).toBe("Couldn't suggest “Prefers metric units” · Invalid arguments");
-    expect(agentSummary(message([suggested]))).toBe(
-      "Suggested a memory · 4.2 s",
+    expect(summary(suggested)).toBe(
+      "Suggested remembering “Prefers metric units”",
     );
-    expect(agentSummary(message([step({}), suggested, suggested]))).toBe(
-      "Searched the web · suggested 2 memories · 4.2 s",
+    expect(summary(step({}), suggested, suggested)).toBe(
+      "Searched the web, suggested 2 memories",
     );
     expect(
       suggestions([suggested, { ...suggested, result: "Already saved" }]),
@@ -374,11 +382,9 @@ describe("the weather tool", () => {
     expect(
       stepCopy({ ...checked, status: "failed", result: "Place not found" }),
     ).toBe("Couldn't get the weather for Synthetic City · Place not found");
-    expect(agentSummary(message([checked]))).toBe(
-      "Checked the weather · 4.2 s",
-    );
-    expect(agentSummary(message([step({}), checked]))).toBe(
-      "Searched the web · checked the weather · 4.2 s",
+    expect(summary(checked)).toBe("Checked the weather in Synthetic City");
+    expect(summary(step({}), checked)).toBe(
+      "Searched the web, checked the weather",
     );
     const live = message([{ ...checked, status: "running" }], {
       status: "streaming",
@@ -399,5 +405,101 @@ describe("the weather tool", () => {
     expect(activityLine({ ...item, status: "failed" })).toBe(
       "Couldn't get the weather for Synthetic City",
     );
+  });
+});
+
+describe("an answer in the order it came about", () => {
+  const shape = (message: Message) =>
+    answerBlocks(message).map((block) =>
+      block.kind === "text"
+        ? block.text
+        : `${block.live ? "live " : ""}[${block.items
+            .map((item) =>
+              item.kind === "thought"
+                ? `thought: ${item.text}`
+                : item.step.tool,
+            )
+            .join(", ")}]`,
+    );
+  const text = "First part.\n\nSecond part.\n\nThe end.";
+  const thought = (start: number, offset: number, step: number, ms = 1000) => ({
+    start,
+    offset,
+    step,
+    ms,
+  });
+
+  it("puts each stretch of work between its paragraphs", () => {
+    const steps = [
+      step({ tool: "web_search", offset: 0 }),
+      step({ tool: "read_page", kind: "read", offset: 13 }),
+    ];
+    const done = message(steps, {
+      content: text,
+      reasoning: "Look it up.Now read.Write it.",
+    });
+    done.agent!.thoughts = [
+      thought(0, 0, 0),
+      thought(11, 13, 1),
+      thought(20, 27, 2),
+    ];
+    expect(shape(done)).toEqual([
+      "[thought: Look it up., web_search]",
+      "First part.",
+      "[thought: Now read., read_page]",
+      "Second part.",
+      "[thought: Write it.]",
+      "The end.",
+    ]);
+  });
+
+  it("keeps a paragraph whole when a step's place is a little off", () => {
+    expect(shape(message([step({ offset: 9 })], { content: text }))).toEqual([
+      "First part.",
+      "[web_search]",
+      "Second part.\n\nThe end.",
+    ]);
+  });
+
+  it("counts an emoji as the server does", () => {
+    expect(
+      shape(
+        message([step({ offset: 5 })], { content: "🌱 ok\n\nThen the rest." }),
+      ),
+    ).toEqual(["🌱 ok", "[web_search]", "Then the rest."]);
+  });
+
+  it("is live until there are words after it", () => {
+    const live = (patch: Partial<Message>, steps: AgentStep[] = []) =>
+      shape(message(steps, { status: "streaming", ...patch }));
+    expect(live({})).toEqual(["live []"]);
+    expect(live({}, [step({ status: "running" })])).toEqual([
+      "live [web_search]",
+    ]);
+    expect(live({ content: "Words" }, [step({})])).toEqual([
+      "[web_search]",
+      "Words",
+    ]);
+    expect(live({ content: "Words" }, [step({}), step({ offset: 5 })])).toEqual(
+      ["[web_search]", "Words", "live [web_search]"],
+    );
+  });
+
+  it("shows a search before the answer the same way", () => {
+    const { agent: _, ...plain } = message([]);
+    expect(
+      shape({
+        ...plain,
+        content: "Found it.",
+        reasoning: "Hm.",
+        web: { status: "used", queries: ["finals"], source_count: 1 },
+      } as Message),
+    ).toEqual(["[web_search, thought: Hm.]", "Found it."]);
+  });
+
+  it("writes times short", () => {
+    expect(took(200)).toBe("1s");
+    expect(took(12_400)).toBe("12s");
+    expect(took(65_000)).toBe("1m 5s");
   });
 });

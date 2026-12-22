@@ -142,8 +142,11 @@
   scrollbar-color: transparent transparent;
   mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
 }
-.side-scroll:hover {
-  scrollbar-color: color-mix(in srgb, var(--text) 18%, transparent) transparent;
+@media (hover: hover) {
+  .side-scroll:hover {
+    scrollbar-color: color-mix(in srgb, var(--text) 18%, transparent)
+      transparent;
+  }
 }
 [data-slot="history-group"] {
   padding: 18px var(--row-pad, 12px) 6px;
@@ -434,8 +437,13 @@
 .topbar .icon-button {
   color: var(--text-2);
 }
-.topbar .icon-button:is(:hover, [aria-pressed="true"], [data-state="open"]) {
+.topbar .icon-button:is([aria-pressed="true"], [data-state="open"]) {
   color: var(--text);
+}
+@media (hover: hover) {
+  .topbar .icon-button:hover {
+    color: var(--text);
+  }
 }
 @media (max-width: 1023px) {
   .topbar {

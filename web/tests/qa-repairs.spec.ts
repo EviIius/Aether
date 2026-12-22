@@ -272,7 +272,11 @@ test("thinking elapsed excludes retrieval and its Stop reply cancels the active 
         }),
       );
     });
-    await expect(page.locator(".thought-ticker")).toBeVisible();
+    await expect(
+      page.locator(".work-group[data-live]").getByRole("button", {
+        name: "Thinking",
+      }),
+    ).toBeVisible();
     await expect(page.getByTestId("long-thinking")).toHaveCount(0);
     await page.clock.fastForward(61000);
     const warning = page.getByTestId("long-thinking");

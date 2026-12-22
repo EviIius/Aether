@@ -27,7 +27,7 @@ from ..providers.base import (
     ToolCall,
     Usage,
 )
-from ..schemas import ErrorDetail, ModelInfo, Stats, WebInfo
+from ..schemas import AgentThought, ErrorDetail, ModelInfo, Stats, WebInfo
 from .context import Context
 
 if TYPE_CHECKING:
@@ -124,6 +124,12 @@ async def finish_notes(
             )
         except Exception:  # noqa: BLE001 - the notes as written stand; the check is a second look.
             log.warning("owner check failed after %.0f s", monotonic() - started, exc_info=True)
+    if draft != run.message.content and run.message.agent:
+        # The notes were put back in shape: what led to them shows above, not in between.
+        for step in run.message.agent.steps:
+            step.offset = 0
+        for thought in run.message.agent.thoughts:
+            thought.offset = 0
     run.message.content = draft
 
 
@@ -174,10 +180,24 @@ async def generate(
         # Agent steps continue one answer: keep their text and thinking apart.
         text_gap = "\n\n" if run.message.content.strip() else ""
         thought_gap = "\n\n" if (run.message.reasoning or "").strip() else ""
+        agent, thought, thought_since = run.message.agent, None, started
+
+        async def thought_over(at: float) -> None:
+            """Note how long this stretch of thinking took."""
+            nonlocal thought
+            if agent is None or thought is None:
+                return
+            thought.ms = (at - thought_since) * 1000
+            data = {"index": agent.thoughts.index(thought), "thought": thought.model_dump()}
+            thought = None
+            await run.emit("thought.finished", data)
+
         stream = adapter.stream(request)
         try:
             async for event in stream:
                 clock = monotonic()
+                if not isinstance(event, ReasoningDelta):
+                    await thought_over(clock)
                 if isinstance(event, (TextDelta, ReasoningDelta)):
                     if first is None:
                         first = clock
@@ -194,6 +214,22 @@ async def generate(
                         if reasoning_started is None:
                             reasoning_started = clock
                         text, thought_gap = thought_gap + event.text, ""
+                        if agent is not None and thought is None:
+                            before = run.message.reasoning or ""
+                            thought = AgentThought(
+                                start=len(before) + len(text) - len(event.text),
+                                offset=len(run.message.content),
+                                step=len(agent.steps),
+                            )
+                            thought_since = clock
+                            agent.thoughts.append(thought)
+                            await run.emit(
+                                "thought.started",
+                                {
+                                    "index": len(agent.thoughts) - 1,
+                                    "thought": thought.model_dump(),
+                                },
+                            )
                         result.thinking += event.text
                         run.message.reasoning = (run.message.reasoning or "") + text
                         await run.emit("reasoning.delta", {"text": text})
@@ -233,6 +269,7 @@ async def generate(
         finally:
             await stream.aclose()
             stream = None
+            await thought_over(monotonic())
         return result
 
     try:
@@ -360,6 +397,8 @@ async def generate(
         if stream:
             await stream.aclose()
         stats.total_ms = (monotonic() - started) * 1000
+        if run.message.agent and run.message.agent.thoughts:
+            stats.reasoning_ms = sum(t.ms or 0 for t in run.message.agent.thoughts)
         if stats.tokens_estimated:
             stats.completion_tokens = round(
                 len(run.message.content + str(run.message.reasoning or "")) * 0.3

@@ -183,7 +183,9 @@ test("keyboard walkthrough send stop regenerate branch model switch citation", a
     page.getByRole("dialog", { name: "Citation sources" }),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Close citation", exact: true }),
+    page
+      .getByRole("dialog", { name: "Citation sources" })
+      .getByRole("button", { name: "Next source" }),
   ).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(

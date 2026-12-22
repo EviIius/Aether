@@ -1,10 +1,5 @@
 import { expect, it } from "vitest";
-import {
-  STATUS_WORDS,
-  statusSequence,
-  thoughtTail,
-  workingPhase,
-} from "./status-words";
+import { STATUS_WORDS, statusSequence, workingPhase } from "./status-words";
 import type { Message } from "./api";
 
 const message = {
@@ -65,22 +60,9 @@ it("counts actual unique active pages and distinguishes library search", () => {
       "search",
       steps,
     )?.label,
-  ).toBe("Searching your files");
+  ).toBe("Searching your Library");
 });
-it("hides activity on the first answer token and every terminal state", () => {
-  expect(workingPhase({ ...message, content: "A" }, "queued")).toBeNull();
+it("has nothing to say once it's over", () => {
   for (const status of ["complete", "stopped", "error", "interrupted"] as const)
     expect(workingPhase({ ...message, status }, "search")).toBeNull();
-});
-it("returns only the literal reasoning suffix, compacted and bounded", () => {
-  const text =
-    "Earlier reasoning. ".repeat(40) + "Newest line\nwith   original words.   ";
-  const tail = thoughtTail(text);
-  expect(tail.length).toBeLessThanOrEqual(160);
-  expect(text.replace(/\s+/g, " ").trim().endsWith(tail)).toBe(true);
-  expect(tail).toMatch(/Newest line with original words\.$/);
-  expect(thoughtTail("<script>literal</script>\n& text")).toBe(
-    "<script>literal</script> & text",
-  );
-  expect(thoughtTail("")).toBe("");
 });

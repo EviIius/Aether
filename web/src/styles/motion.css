@@ -377,9 +377,6 @@ article[data-fresh="true"] {
   opacity: 0.2;
   animation: activity-shimmer 1.6s linear infinite;
 }
-[data-slot="search-step"][data-live="true"] {
-  animation: workbench-reveal var(--dur-fast) var(--ease-out);
-}
 @keyframes small-pop {
   from {
     opacity: 0;
@@ -390,20 +387,10 @@ article[data-fresh="true"] {
     transform: scale(1);
   }
 }
-[data-slot="activity-favicon"],
 [data-slot="copy-check"],
 [data-slot="send-icon"] {
   display: inline-flex;
   animation: small-pop var(--dur-fast) var(--ease-pop);
-}
-[data-slot="activity-favicon"][data-stagger="1"] {
-  animation-delay: 40ms;
-}
-[data-slot="activity-favicon"][data-stagger="2"] {
-  animation-delay: 80ms;
-}
-[data-slot="activity-favicon"][data-stagger="3"] {
-  animation-delay: 120ms;
 }
 [data-code-copied="true"] [data-streamdown="code-block-copy-button"] svg {
   animation: small-pop var(--dur-fast) var(--ease-pop);
@@ -573,7 +560,6 @@ article[data-fresh="true"] {
 }
 /* Both triggers cover the root, pseudo-elements, vendor motion and future text fades. */
 [data-slot="message-actions"],
-[data-slot="message-stats"],
 [data-slot="model-action"] {
   transition: opacity var(--dur-fast) var(--ease);
 }
@@ -582,41 +568,6 @@ article[data-fresh="true"] {
 }
 
 /* The Atelier indicator uses existing phases; its clock never advances work. */
-.working-line {
-  overflow: hidden;
-  min-width: 0;
-}
-.working-line[data-state="open"] {
-  animation: working-in 120ms var(--ease-pop) both;
-}
-.working-line[data-state="open"] .atelier-mark {
-  animation: small-pop 120ms var(--ease-pop) both;
-}
-.working-line[data-state="closed"] {
-  animation: line-collapse 200ms var(--ease-out) both;
-  height: 0;
-  opacity: 0;
-  pointer-events: none;
-}
-.working-line:has(.thinking-toggle) {
-  --working-height: 44px;
-}
-.working-line:has(.thought-ticker) {
-  --working-height: 52px;
-}
-.thinking-complete:has(.working-line[data-state="closed"])
-  > [data-slot="collapsible-trigger"] {
-  animation: working-in 200ms var(--ease-out) both;
-}
-.working-header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 32px;
-  min-width: 0;
-  color: var(--fg-2);
-  font-size: 14px;
-}
 .atelier-mark {
   color: var(--brand);
   flex: none;
@@ -697,77 +648,12 @@ article[data-fresh="true"] {
 .atelier-mark[data-loop="think"] .mark-dot {
   animation: mark-dot-bob 1.2s ease-in-out infinite;
 }
-.working-word {
-  display: inline-grid;
-  min-width: 0;
-  overflow: hidden;
-}
-.working-word > span {
-  grid-area: 1 / 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .word-in {
   animation: word-in 200ms var(--ease-out) both;
 }
 .word-out {
   opacity: 0;
   animation: word-out 120ms var(--ease-in) both;
-}
-.working-time {
-  color: var(--fg-3);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.thinking-toggle {
-  display: block;
-  min-height: 44px;
-  width: 100%;
-  text-align: left;
-  cursor: pointer;
-}
-.thinking-toggle .working-header {
-  min-height: 32px;
-}
-.thinking-toggle[aria-expanded="true"] .working-header {
-  min-height: 44px;
-}
-.thinking-toggle[aria-expanded="true"] svg:last-child {
-  transform: rotate(180deg);
-}
-.thought-ticker {
-  display: block;
-  position: relative;
-  height: 20px;
-  margin-left: 28px;
-  overflow: hidden;
-  color: var(--fg-3);
-  font-size: 13px;
-  line-height: 20px;
-  mask-image: linear-gradient(to right, transparent, var(--fg) 24px);
-}
-.thought-ticker > span {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  white-space: nowrap;
-}
-@media (max-width: 767px) {
-  .working-line:has(.thought-ticker) {
-    --working-height: 72px;
-  }
-  .thought-ticker {
-    height: 40px;
-    mask-image: linear-gradient(to bottom, transparent, var(--fg) 12px);
-  }
-  .thought-ticker > span {
-    left: 0;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
 }
 @keyframes working-in {
   from {
@@ -777,16 +663,6 @@ article[data-fresh="true"] {
   to {
     opacity: 1;
     transform: scale(1);
-  }
-}
-@keyframes line-collapse {
-  from {
-    height: var(--working-height, 32px);
-    opacity: 1;
-  }
-  to {
-    height: 0;
-    opacity: 0;
   }
 }
 @keyframes mark-draw {
@@ -824,6 +700,81 @@ article[data-fresh="true"] {
   50% {
     transform: translateY(-3.5px) scale(0.85);
   }
+}
+.word-out + .word-in {
+  animation-delay: 80ms;
+}
+/* The line that says what it's doing. A finished stretch keeps the line; its mark folds
+   away and the words move over. */
+.work-mark {
+  transition:
+    width 240ms var(--ease),
+    opacity 160ms var(--ease);
+}
+.work-group[data-live] {
+  animation: working-in 160ms var(--ease-out) both;
+}
+.work-toggle,
+.work-answer.work-answer {
+  transition: color var(--dur-fast) var(--ease);
+}
+.work-chevron {
+  transition: transform var(--dur-med) var(--ease-pop);
+}
+.work-time,
+.work-answer.work-answer {
+  animation: opacity-in 240ms var(--ease-out) both;
+}
+.work-shine {
+  animation: shine-window 2.2s linear infinite;
+}
+.work-shine > span {
+  animation: shine-words 2.2s linear infinite;
+}
+@keyframes shine-window {
+  from {
+    transform: translateX(-100%);
+  }
+  72%,
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes shine-words {
+  from {
+    transform: translateX(100%);
+  }
+  72%,
+  to {
+    transform: translateX(-100%);
+  }
+}
+.writing-mark {
+  animation: opacity-in 200ms var(--ease-out) both;
+}
+/* A new step comes in under the last one while it's working. */
+.work-group[data-live] .work-step:last-child,
+.work-sheet .work-step:last-child {
+  animation: workbench-reveal var(--dur-med) var(--ease-out) both;
+}
+.citation-pill {
+  transition: background-color var(--dur-fast) var(--ease);
+}
+[data-streaming] .citation-pill {
+  animation: small-pop var(--dur-med) var(--ease-pop) both;
+}
+/* Your message opens up for editing. */
+.message-editor {
+  animation: editor-in 200ms var(--ease-out) both;
+}
+@keyframes editor-in {
+  from {
+    opacity: 0.4;
+    transform: scale(0.97);
+  }
+}
+.message-row {
+  transition: opacity var(--dur-med) var(--ease);
 }
 @keyframes word-in {
   from {

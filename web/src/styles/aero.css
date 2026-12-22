@@ -66,6 +66,7 @@
   --aero-hill-dark: #2c9a3c;
   --aero-bubble-rim: rgb(255 255 255 / 0.85);
   --aero-bubble-tint: rgb(150 225 255 / 0.35);
+  --aero-bubble-glint: rgb(255 255 255 / 0.95);
 }
 [data-palette="aero"][data-theme="dark"] {
   --aero-sky: linear-gradient(
@@ -123,8 +124,10 @@
   --aero-hill-light: #2c8f6a;
   --aero-hill: #145a4a;
   --aero-hill-dark: #0a3530;
-  --aero-bubble-rim: rgb(140 230 255 / 0.7);
+  /* Dim enough for the pale greeting to be read while one drifts past behind it. */
+  --aero-bubble-rim: rgb(140 230 255 / 0.4);
   --aero-bubble-tint: rgb(60 190 255 / 0.25);
+  --aero-bubble-glint: rgb(255 255 255 / 0.5);
 }
 
 /* The sky sits behind the whole app; the main column is frosted except on a new chat. */
@@ -165,10 +168,18 @@ html[data-palette="aero"] body {
 }
 /* Ways to start float over the skyline, so they need a backing. No blur: the scene moves,
    and blurring it afresh for every chip costs a phone frames. */
-[data-palette="aero"] .starters > button {
+[data-palette="aero"] .starters:not([data-list]) > button,
+[data-palette="aero"] .starters[data-list] {
   background: var(--aero-glass-surface);
   box-shadow: inset 0 0 0 1px var(--aero-glass-edge);
   color: var(--text);
+}
+/* On a phone they share one pane of glass. */
+[data-palette="aero"] .starters[data-list] {
+  align-self: flex-start;
+  width: fit-content;
+  padding: 6px;
+  border-radius: 24px;
 }
 
 /* The runtime label also needs a readable backing over the new-chat sky. */
@@ -487,8 +498,8 @@ html[data-palette="aero"] body {
   opacity: 0;
   background: radial-gradient(
     circle at 32% 28%,
-    rgb(255 255 255 / 0.95) 0 9%,
-    rgb(255 255 255 / 0.25) 22%,
+    var(--aero-bubble-glint) 0 9%,
+    rgb(255 255 255 / 0.2) 22%,
     rgb(255 255 255 / 0.04) 60%,
     var(--aero-bubble-tint) 100%
   );

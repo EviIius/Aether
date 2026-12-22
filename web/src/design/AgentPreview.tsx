@@ -1,4 +1,4 @@
-import { AgentActivity } from "@/components/chat/AgentActivity";
+import { AnswerFlow } from "@/components/chat/AnswerFlow";
 import { ActivityList } from "@/components/settings/ActivityPane";
 import { ConnectedAppsPane } from "@/components/settings/ConnectedAppsPane";
 import { MemoryPane } from "@/components/settings/MemoryPane";
@@ -675,9 +675,10 @@ export function AgentPreview() {
           className="mb-6 rounded-lg border border-line p-4"
         >
           <h3 className="mb-2 text-sm">{state.name}</h3>
-          <AgentActivity
+          <AnswerFlow
             message={state.message}
             sources={[source]}
+            onRetry={() => {}}
             onAnswerNow={state.answer ? () => {} : undefined}
             memories={state.memories}
             forms={state.forms}

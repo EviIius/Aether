@@ -79,7 +79,8 @@ for (const width of [390, 1280])
       const pending = agent.getByRole("region", {
         name: "Review values for synthetic-form.pdf",
       });
-      await expect(pending).toBeVisible();
+      // The whole design page: slow to load the first time.
+      await expect(pending).toBeVisible({ timeout: 25_000 });
       await expect(
         pending.getByLabel("Filing status", { exact: true }),
       ).toHaveValue("Single");
@@ -91,7 +92,7 @@ for (const width of [390, 1280])
       await expect(agent).toContainText(
         "Discarded the drafted values for synthetic-form.pdf.",
       );
-      await expect(agent).toContainText("Drafted form values · 2.1 s");
+      await expect(agent).toContainText("Drafted form values");
       // A value the host's checks marked: said on the card and on its field.
       const wages = pending.getByLabel("Wages, tips, other compensation", {
         exact: true,

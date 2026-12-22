@@ -62,6 +62,7 @@ export function replyState(message: Message) {
   )
     return;
   if (message.status === "stopped") return "Stopped";
+  if (message.stats?.finish_reason === "length") return "Output limit reached";
   if (!message.error && !message.content.trim()) return "No answer";
 }
 

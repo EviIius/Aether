@@ -10,13 +10,18 @@ import { useCopyFeedback } from "@/hooks/useCopyFeedback";
 import type { Source } from "@/lib/api";
 import { rehypeCallouts } from "@/lib/callouts";
 import { renderCitations } from "@/lib/citations";
+import { rehypeCitedSentences } from "@/lib/cited-sentences";
 import { CitationPill } from "./CitationPill";
 import { FlowBlock, FlowNumbers, flowSources } from "./FlowFigure";
 const code = createCodePlugin({
   themes: ["github-light-default", "github-dark-default"],
 });
-// Streamdown's own plugins (sanitizing first), then callouts, so their class survives.
-const rehypePlugins = [...Object.values(defaultRehypePlugins), rehypeCallouts];
+// Streamdown's own plugins (sanitizing first), then ours, so what they add survives.
+const rehypePlugins = [
+  ...Object.values(defaultRehypePlugins),
+  rehypeCallouts,
+  rehypeCitedSentences,
+];
 const renderers = [{ language: ["flow"], component: FlowBlock }];
 export default function Markdown({
   text,
@@ -32,7 +37,9 @@ export default function Markdown({
   const feedback = useCopyFeedback();
   const reduceMotion = useReducedMotion();
   const container = useRef<HTMLDivElement>(null);
-  const rendered = sources ? renderCitations(text, sources.length) : text;
+  const rendered = sources
+    ? renderCitations(text, sources.length, streaming)
+    : text;
   const figures = flowSources(text);
   const numberOf = (source: string) => figures.indexOf(source) + 1;
   useEffect(() => {
@@ -112,7 +119,6 @@ export default function Markdown({
                 }
               : false
           }
-          caret={streaming ? "block" : undefined}
           icons={{
             CheckIcon: () =>
               feedback.copied ? (
@@ -131,7 +137,7 @@ export default function Markdown({
             table: false,
           }}
           components={{
-            a: ({ href, children, node }) => {
+            a: ({ href, children, ...props }) => {
               if (href?.startsWith("#cite-") && sources) {
                 const selected = href
                   .slice(6)
@@ -139,11 +145,9 @@ export default function Markdown({
                   .map(Number)
                   .map((n) => sources.find((s) => s.n === n))
                   .filter((s): s is Source => !!s);
-                const before = rendered.slice(
-                  0,
-                  node?.position?.start.offset ?? text.length,
+                const sentence = String(
+                  (props as Record<string, unknown>)["data-sentence"] ?? "",
                 );
-                const sentence = before.split(/[.!?\n]/).pop() ?? text;
                 return <CitationPill sources={selected} sentence={sentence} />;
               }
               return (

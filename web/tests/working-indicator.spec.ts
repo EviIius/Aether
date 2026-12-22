@@ -5,8 +5,9 @@ import { settle } from "./helpers";
 
 const dir = "../artifacts/chat-images/ci-a/browser";
 test.use({ video: { mode: "on" } });
-const line = (page: Page) =>
-  page.locator('[data-slot="working-line"][data-state="open"]');
+/** The one line that says what it's doing, while it's doing it. */
+const line = (page: Page) => page.locator('[data-slot="working-line"]');
+const live = (page: Page) => page.locator(".work-group[data-live]");
 const word = (page: Page) => line(page).locator(".word-in");
 async function preview(page: Page) {
   await page.goto("/design?indicator");
@@ -26,7 +27,7 @@ test("seeded words change at 2.4 seconds while phase announcements stay quiet; P
   await expect(word(page)).toHaveText(first!);
   await page.clock.runFor(400);
   await expect(word(page)).not.toHaveText(first!);
-  await expect(line(page).getByRole("status")).toHaveText("Working");
+  await expect(live(page).getByRole("status")).toHaveText("Working");
   await page.getByRole("button", { name: "Plain status" }).click();
   await expect(word(page)).toHaveText("Working");
   await page.clock.runFor(5000);
@@ -41,63 +42,83 @@ test("seeded words change at 2.4 seconds while phase announcements stay quiet; P
   );
 });
 
-test("ticker keeps geometry, expands the original text, follows until manual scrolling and closes on answer", async ({
+test("thinking stays one line; opened, it follows the newest words until scrolled by hand", async ({
   page,
 }) => {
   await preview(page);
   await page
     .getByRole("button", { name: "Preview Thinking", exact: true })
     .click();
-  const toggle = page.getByRole("button", { name: "Show thinking" });
+  const toggle = live(page).getByRole("button", {
+    name: "Thinking",
+    exact: true,
+  });
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
-  await expect(
-    page.getByRole("region", { name: "Model reasoning" }),
-  ).toHaveCount(0);
-  const ticker = page.locator(".thought-ticker");
+  const full = page.getByRole("region", { name: "Model reasoning" });
+  await expect(full).toHaveCount(0);
   await settle(page);
-  const before = await ticker.boundingBox();
+  const before = await line(page).boundingBox();
+  expect(before!.height).toBeLessThanOrEqual(32);
   await page.getByRole("button", { name: "Append thought" }).click();
-  await expect(ticker).toContainText("Newest synthetic reasoning");
-  expect((await ticker.textContent())!.length).toBeLessThanOrEqual(161);
-  const after = await ticker.boundingBox();
+  const after = await line(page).boundingBox();
   expect(after!.height).toBe(before!.height);
   expect(after!.y).toBe(before!.y);
   await toggle.click();
-  const full = page.getByRole("region", { name: "Model reasoning" });
-  await expect(full).toBeVisible();
+  await expect(full).toContainText("Newest synthetic reasoning");
   await settle(page);
-  await expect
-    .poll(() =>
-      full.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop),
-    )
-    .toBeLessThan(3);
+  const left = () =>
+    full.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop);
+  await expect.poll(left).toBeLessThan(3);
   await full.evaluate((el) => {
     el.scrollTop = 0;
     el.dispatchEvent(new Event("scroll", { bubbles: true }));
   });
   await page.getByRole("button", { name: "Append thought" }).click();
   expect(await full.evaluate((el) => el.scrollTop)).toBe(0);
-  await page.getByRole("button", { name: "Hide thinking" }).click();
-  await page.getByRole("button", { name: "Show thinking" }).click();
+  await toggle.click();
+  await expect(full).toHaveCount(0);
+  await toggle.click();
   await settle(page);
-  await expect
-    .poll(() =>
-      full.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop),
-    )
-    .toBeLessThan(3);
+  await expect.poll(left).toBeLessThan(3);
+  await toggle.click();
   await page
     .getByRole("button", { name: "Preview Answer", exact: true })
     .click();
-  await expect(
-    page.getByRole("button", { name: "Thought for 12 s" }),
-  ).toHaveAttribute("data-state", "closed");
+  const done = page.getByRole("button", { name: "Thought for 12s" });
+  await expect(done).toHaveAttribute("aria-expanded", "false");
   await expect(line(page)).toHaveCount(0);
-  await expect(
-    page.getByRole("region", { name: "Model reasoning" }),
-  ).toHaveCount(0);
-  await page.getByRole("button", { name: "Thought for 12 s" }).click();
-  await expect(full).toContainText("Synthetic reasoning line 1:");
-  await expect(full).toContainText("Newest synthetic reasoning");
+  await expect(page.locator('[data-slot="writing"]')).toBeVisible();
+  await done.click();
+  await expect(page.locator(".work-thought")).toContainText(
+    "Synthetic reasoning line 1:",
+  );
+  await page.getByRole("button", { name: "Show all of it" }).click();
+  await expect(page.locator(".work-thought")).toContainText(
+    "Newest synthetic reasoning",
+  );
+});
+
+test("on a phone the details are a sheet", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await preview(page);
+  await page
+    .getByRole("button", { name: "Preview Thinking", exact: true })
+    .click();
+  const toggle = live(page).getByRole("button", { name: "Thinking" });
+  // A finger's height round a line of text.
+  const box = (await toggle.boundingBox())!;
+  expect(
+    await page.evaluate(
+      ({ x, y }) =>
+        document.elementFromPoint(x, y)?.closest(".work-toggle") != null,
+      { x: box.x + box.width / 2, y: box.y - 8 },
+    ),
+  ).toBe(true);
+  await toggle.click();
+  const sheet = page.getByRole("dialog", { name: "What it’s doing" });
+  await expect(sheet).toContainText("Synthetic reasoning line 1:");
+  await sheet.getByRole("button", { name: "Close the details" }).click();
+  await expect(sheet).toHaveCount(0);
 });
 
 for (const mode of ["always", "system"] as const)
@@ -183,13 +204,20 @@ for (const width of [390, 1440])
         await page
           .getByRole("button", { name: `Preview ${state}`, exact: true })
           .click();
+        // Its words fade in one by one, once the Markdown chunk is there.
+        if (["Answer", "Complete"].includes(state))
+          await expect(
+            page.locator(".prose-answer", {
+              hasText: "existing streaming row",
+            }),
+          ).toBeVisible();
         await settle(page);
         if (state === "Reading pages")
           await expect(word(page)).toHaveText("Reading 4 pages");
         if (state === "Unreadable pages")
           await expect(word(page)).toHaveText("Pages couldn't be read");
         if (state === "Library search")
-          await expect(word(page)).toHaveText("Searching your files");
+          await expect(word(page)).toHaveText("Searching your Library");
         if (["Stopped", "Error"].includes(state))
           await expect(line(page)).toHaveCount(0);
         expect(
@@ -212,7 +240,7 @@ for (const width of [390, 1440])
       await page
         .getByRole("button", { name: "Preview Thinking", exact: true })
         .click();
-      await page.getByRole("button", { name: "Show thinking" }).click();
+      await live(page).getByRole("button", { name: "Thinking" }).click();
       await settle(page);
       const expanded = await new AxeBuilder({ page }).analyze();
       const failures = expanded.violations.filter(
@@ -228,6 +256,8 @@ for (const width of [390, 1440])
         animations: "disabled",
         fullPage: true,
       });
+      if (width < 640)
+        await page.getByRole("button", { name: "Close the details" }).click();
       await page
         .getByRole("button", { name: "Preview Waiting", exact: true })
         .click();
@@ -341,12 +371,11 @@ test("actual chat stream prioritizes stages, batches reasoning, collapses on tex
     await emit("reasoning.delta", {
       text: "Newest reasoning stays literal <tag>.",
     });
-    await expect(page.locator(".thought-ticker")).toHaveText(
-      "…An original synthetic thought. Newest reasoning stays literal <tag>.",
+    await live(page).getByRole("button", { name: "Thinking" }).click();
+    const thought = page.getByRole("region", { name: "Model reasoning" });
+    await expect(thought).toHaveText(
+      "An original synthetic thought.\nNewest reasoning stays literal <tag>.",
     );
-    await expect(
-      page.getByRole("button", { name: "Show thinking" }),
-    ).toBeVisible();
     const performance = await page.evaluate(async () => {
       const target = window as unknown as {
         syntheticRunEvent: (type: string, data: unknown) => void;
@@ -384,17 +413,16 @@ test("actual chat stream prioritizes stages, batches reasoning, collapses on tex
       `${dir}/ticker-performance-${test.info().project.name}.json`,
       JSON.stringify(performance, null, 2),
     );
-    await expect(page.locator(".thought-ticker")).toContainText("delta99");
+    await expect(thought).toContainText("delta99");
     await emit("text.delta", { text: "Synthetic streamed answer" });
     await expect(
       page.getByText("Synthetic streamed answer", { exact: true }),
     ).toBeVisible();
     await expect(line(page)).toHaveCount(0);
-    const done = page.getByRole("button", { name: /Thought for/ });
-    await done.click();
     await expect(
-      page.getByRole("region", { name: "Model reasoning" }),
-    ).toHaveText(
+      page.getByRole("button", { name: /^Thought/ }),
+    ).toHaveAttribute("aria-expanded", "true");
+    await expect(page.locator(".work-thought")).toHaveText(
       "An original synthetic thought.\nNewest reasoning stays literal <tag>." +
         Array.from({ length: 100 }, (_, i) => ` delta${i}`).join(""),
     );

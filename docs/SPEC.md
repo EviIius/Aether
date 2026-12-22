@@ -393,8 +393,8 @@ These decide every ambiguous case.
 │     ├─ components/ui/          # shadcn-generated, minimally edited
 │     ├─ components/app/         # AppShell, Sidebar, ChatList, TopBar, ModelPicker, CommandPalette
 │     ├─ components/chat/        # Thread, UserMessage, AssistantMessage, Markdown, ReasoningBlock,
-│     │                          # SearchActivity, CitationPill, SourcesSheet, MessageActions, BranchNav,
-│     │                          # StatsLine, Composer, AttachmentChip, ContextMeter, EmptyState, ScrollToBottom
+│     │                          # CitationPill, SourcesSheet, MessageActions, BranchNav,
+│     │                          # AnswerFlow, WorkGroup, SourceCards, MessageEditor, Composer, AttachmentChip, ContextMeter, EmptyState, ScrollToBottom
 │     ├─ components/settings/    # SettingsDialog + panes, ChatSettingsPanel
 │     └─ design/DesignPage.tsx   # living style guide: every component × every state
 ├─ shared/
@@ -813,8 +813,8 @@ Pings use the `sse-starlette` default comment every 15 s.
 | `idle_timeout` | inline, partial kept | "The model stopped responding. The partial answer is kept." | Retry |
 | `provider_error` | inline | "{connection} returned an error: {detail}" | Retry |
 | `interrupted` | inline | "Interrupted because the server restarted." | Retry |
-| `length` (finish) | stats line, not an error | "Output limit reached" | Chat settings |
-| `stopped` (finish) | stats line | "Stopped" | Regenerate |
+| `length` (finish) | under the answer, not an error | "Output limit reached" | Continue, Retry |
+| `stopped` (finish) | under the answer | "Stopped" | Continue, Retry |
 | `search_failed` | notice above the answer | "Web search failed ({reason}). This answer uses the model's own knowledge." | Retry with search |
 | `search_no_results` | notice | "The web search found nothing for “{query}”. This answer uses the model's own knowledge." | Retry with search |
 | `pages_unreadable` | notice | "Couldn't read any of the search results ({reason}). This answer uses the model's own knowledge." | Retry with search |
@@ -858,7 +858,7 @@ Everything in this part ships in Phase 1. UI details are in Part G; this part de
    - **Row details** (expand): default parameters for this model (same controls as Chat settings), "Accepts images" toggle (OpenAI-compatible only) and context length.
      - **Ollama:** applies on the next message.
      - **LM Studio:** the button says "Reload with 16,384 tokens".
-5. **Switching models mid-chat is allowed.** Each assistant message records its model. The stats line shows the model name, which makes switches visible.
+5. **Switching models mid-chat is allowed.** Each assistant message records its model. Where a chat used more than one, each answer shows its name.
 
 ## D3. Sending and streaming
 
@@ -866,10 +866,10 @@ Everything in this part ships in Phase 1. UI details are in Part G; this part de
    - Send is disabled when the composer is empty, no model is chosen, or a run is active in this chat.
 2. **Optimistic update:** on send, the user message appears immediately. The assistant message then appears in the *Waiting* state (G4.6), then streams.
 3. **Reasoning:**
-   - while `reasoning.delta` events arrive, the **Thinking** block is open, with a live elapsed timer and the reasoning streaming in muted text;
-   - when the first `text.delta` arrives, it collapses to **"Thought for 14s"**. Clicking re-opens it.
+   - while `reasoning.delta` events arrive, one line says **"Thinking 14s"**; the text itself is a tap away (G4.6);
+   - when the first `text.delta` arrives, the line stays as **"Thought for 14s"**.
 4. **Stop:** the Send button becomes Stop (square icon) during a run. Esc also stops when the composer is focused.
-   - The message keeps its text, its status becomes `stopped` and the stats line shows "Stopped".
+   - The message keeps its text, its status becomes `stopped` and "Stopped" shows under it.
 5. **Not blocking:** the composer stays editable during a run. Other chats, settings and the sidebar all stay usable, and a different chat can even start its own run (it queues per connection).
 6. **Auto-scroll:** the thread sticks to the bottom only if the user was within 80 px of it. Otherwise a "Jump to latest" button appears (G4.14).
 7. **Reload or reconnect:**
@@ -1015,7 +1015,7 @@ flowchart LR
 - **Composer "Search" toggle** (globe icon + label). It's sticky per chat (`chats.web_enabled`); new chats take `web.default_on`.
   - If no search provider is reachable, the toggle is disabled with the tooltip "Set up web search in Settings".
 - **When the toggle is on, every message goes through the planner.** The planner can say *no search needed* for small talk, edits of earlier text, creative writing, or math.
-  - The message then shows a muted line, "No web search needed · Search anyway", and **Search anyway** regenerates with `force_web: true`. That skips the decision but still plans the queries.
+  - The answer's ⋯ then has **Search the web and answer again**, which regenerates with `force_web: true`. That skips the decision but still plans the queries.
 - **Toggle off:** no planner call, no web traffic. The toggle itself is the consent; there's no Ask dialog.
 
 API addition: `POST /chats/{id}/messages {…, web: true}` and `POST /messages/{id}/regenerate {…, force_web?: true}`.
@@ -1330,14 +1330,15 @@ Who lost the 2021 NBA Finals? Show a table.
    - Never touch code fences or inline code.
    - Save the normalized content.
 2. **Mark sources as cited** in `message_sources.cited`.
-   - Sources that were read but not selected or not cited are listed in the panel as "Read, not cited".
+   - Sources that were read but not selected or not cited are listed in the panel as "Also read".
    - Failed pages are listed as "Couldn't read" with their reason (`web_reads`).
 3. **No inline citations at all:** set `web.notice = {code: "uncited"}`. The UI shows "This answer doesn't cite specific sources" under the source row (§C12). **Don't modify the answer text.**
 4. **Rendering** (`CitationPill`, G4.7):
-   - each run of adjacent markers `[2][5]` becomes **one pill**. Its label is the first source's short site name plus the count of the others: `nba.com +1` for two sources, `nba.com +2` for three;
-   - hover (desktop) or tap (touch) opens a card per source with the favicon, site, date, title, **the passage that best matches the sentence** (≤ 280 characters) and "Open page ↗";
-   - the best-match function is word overlap, ignoring stopwords and words under 3 characters, normalized by √(passage length), ties going to the first passage; unit-tested.
-5. **Sources row** under the answer: a favicon stack plus "5 sources". It opens the **Sources panel** (G4.8), which lists the queries, provider, timings, the cited sources with "What the model saw" (passages), sources read but not cited, and pages that couldn't be read.
+   - each run of neighbouring markers (`[2][5]`, `[2], [5]`) becomes **one pill**. Its label is what people call the first source, plus the count of the others: `Stock Analysis +1` (`lib/source-name.ts`: the page's own site name, else the part of its title that is its address in words, else the address);
+   - the pill stands **after** the punctuation the marker was written before, unless the marker is a word of its sentence ("according to [1], …"). While the answer arrives, a marker that isn't finished waits;
+   - pointing at it (desktop) or a tap opens a card for each source with the icon, site, day, title, **the part of the page this sentence rests on** (≤ 280 characters, without the page's Markdown and menus) and "Open page";
+   - that part is the passage with the most of the sentence's words and numbers (a number counts twice; normalized by √(passage length), ties going to the first), from the sentence where they begin (`excerpt`); each pill knows its own sentence (`lib/cited-sentences.ts`); unit-tested.
+5. **Sources button** beside Copy under the answer: a favicon stack plus "5 sources". It opens the **Sources panel** (G4.8), which lists the queries, provider, timings, the cited sources with "What the model saw" (passages), sources read but not cited, and pages that couldn't be read.
 
 ## E10. Failure behavior
 
@@ -1490,7 +1491,7 @@ This part exists so that Phases 1–2 leave the right seams, and so the agent wo
 
 The roadmap (`docs/ROADMAP.md`) replaced F2's Research toggle: the agent is chat's default behaviour when it can run, and the single-shot pipeline (Part E) is its fallback.
 
-- **When it runs.** Search is on for the chat (or the user pressed *Search anyway*), the model reports `tools`, Settings › Web search › *Let the model search and read on its own* (`agent.enabled`) is on, and the chat has no recording and isn't a Library chat. Anything else takes the unchanged single-shot path, with a byte-identical payload.
+- **When it runs.** Search is on for the chat (or the user asked for it under ⋯), the model reports `tools`, Settings › Web search › *Let the model search and read on its own* (`agent.enabled`) is on, and the chat has no recording and isn't a Library chat. Anything else takes the unchanged single-shot path, with a byte-identical payload.
 - **Loop** (`server/app/agent/loop.py`). Each step is one native `/api/chat` call with `tools`, the same thinking level every step. Text and thinking from every step stream into the answer. The loop ends when the model calls no tools. At a budget, at the time limit, at 70% of the context window, or on **Answer now**, one closing call without tools writes the answer. The connection's generation slot is released while tools run, and Stop cancels mid-tool.
 - **Budgets.** 8 steps, 4 searches, 6 page reads, 8 calculations, 180 s, 6 calls per step. Over-budget, invalid and refused calls get a short host message and count as steps.
 - **Tools** (`server/app/agent/tools.py`), all tier `read`, host-owned, arguments validated by Pydantic models with `extra="forbid"`:
@@ -1504,9 +1505,9 @@ The roadmap (`docs/ROADMAP.md`) replaced F2's Research toggle: the agent is chat
   | `weather(place)` | Live conditions and a 3-day forecast from SearXNG's weather category on the Mac (below). Offered with the web tools while SearXNG is in `web.provider_order` and has a URL. |
 
 - **Citations.** Tool results use the E8 `<source id="n">` format inside `<tool_result untrusted="true">`, with the host's markup stripped from untrusted text. The prompt (`agent/prompt.py`, hash frozen) is a short tool preamble followed by the E8 answer rules verbatim. After the answer, citations to numbers never issued are dropped, cited sources are marked, uncited snippets are deleted, and an answer with sources but no citations is flagged "uncited".
-- **Storage.** Migration 015 adds `messages.agent_json` (steps with kind, detail, status, result, timing and the answer offset where each happened) and `tool_activity`, one row per tool call, deleted with its message.
-- **API.** `POST /api/runs/{id}/answer-now`; `GET /api/activity?before=&limit=` (newest first). SSE adds `tool.started` and `tool.finished` (`{index, step[, sources]}`).
-- **UI.** `AgentActivity` shows the steps under the answer ("Searched the web · read 2 pages · 6.4 s"), live labels and **Answer now** while tools run, and *Search anyway* when the model answered without searching. Settings › Activity lists every tool call with a link to its chat. All states are on `/design`.
+- **Storage.** Migration 015 adds `messages.agent_json` (steps with kind, detail, status, result, timing and the answer offset where each happened; since 22 December also `thoughts`, where each stretch of thinking begins in the reasoning, the answer and the steps, and how long it took) and `tool_activity`, one row per tool call, deleted with its message.
+- **API.** `POST /api/runs/{id}/answer-now`; `GET /api/activity?before=&limit=` (newest first). SSE adds `tool.started` and `tool.finished` (`{index, step[, sources]}`), and `thought.started` and `thought.finished` (`{index, thought}`).
+- **UI.** The steps show between the paragraphs they led to, one line for each stretch ("Searched the web, read 2 pages"), with **Answer now** at its end while tools run (G4.6). An answer that didn't search has *Search the web and answer again* under ⋯. Settings › Activity lists every tool call with a link to its chat. All states are on `/design`.
 - **Library search** (December 2026). `library_search(query)` searches the user's Library with its local embedding model (the Part E7 ranking over Library chunks, about 1,600 tokens of passages per search, 3 searches per answer). It's offered whenever the Library has ready files, an embedding model is chosen, Settings › Library › *Let the model look in your Library on its own* (`agent.library`) is on and, while *Only send library text to local models* is on, the answer's model runs on this Mac. That includes chats with Search off, where the model gets `library_search`, `calculate` and `current_time`. Library chats and chats with a recording keep their own paths. Files and web pages share one numbering: a file keeps its number across searches, its passages go to `message_library_sources`, and finalize checks citations across both tables. A Library number can't be passed to `read_page`, and 8-word runs from Library passages join the private text a web query may not repeat. The preamble lists only the tools offered; with the web tools alone it is exactly the v1 text, and every variant's hash is frozen.
 - **Transcript tools** (December 2026, J33). `list_recordings`, `search_transcripts` and `read_transcript` reuse the connector's read-only catalog (§F6): dates from file names, the cleaned-up version when ready, the glossary's spellings, and parts of at most a third of the model's window (never above 60,000 characters). They're offered when a transcript is ready, the answer's model runs on this Mac (always required, whatever the Library setting) and Settings › Connected apps › *Let Aether's model read your transcripts* (`agent.transcripts`) is on; 6 look-ups per answer. Once a transcript has been read in a chat, `web_search` and `read_page` are refused there for the rest of the chat while `transcription.block_web` is on, the same rule as chats with a recording attached, and its 8-word runs join the private text. Transcripts aren't numbered sources; the step and the Activity log name the recording, not its id.
 - **Memory** (December 2026, §F9). `remember(fact)` (tier write) is offered only when the user's own words ask to remember something, at most 3 per answer, and only suggests: the fact is used after the user taps Save.
@@ -1779,6 +1780,13 @@ Jake asked on 16 December, after trouble with the recorders he uses for meetings
 - *A quieter conversation.* Under an answer: Copy, Regenerate and ⋯. Everything else (Word and Excel files, Save to Library, another model, what the model reported) is under ⋯. "Thought for 6 s" is a line that opens, not a box. The model's name shows over answers only when more than one model answered in the chat.
 - *Not taken over:* tab bars along the bottom of the phone (ChatGPT and Claude added them in November; Aether has one main place), the page inset as a rounded panel (Qwen, Z.ai), rotating headlines (Meta AI), and logos, marks or anything that would make Aether look like one of these products.
 
+**The answer itself (22 December 2026).** Jake's next notes, with screenshots: thinking should look the way the Claude app shows it, so should editing a message, the ways to start were cut off at the edge of the phone, Copy's grey square was clipped and stayed lit, and sources in the text were numbers in half-empty pills with a loose comma behind them and a popup over the message box.
+- *One line for each stretch of work*, between the paragraphs it led to, and a sheet with the details (G4.6). The server keeps where each stretch of thinking begins (`agent_json.thoughts`), so an old answer reads the same way.
+- *Sources by name* (E9, G4.7), after looking at Perplexity's cards on both sizes: names in the text, a card with the very part of the page the sentence rests on, ‹ 1 of 2 › or a swipe between several.
+- *Editing where the message stands* (`MessageEditor`): the bubble widens and holds Cancel and Send; what follows steps back, and on a phone the message box steps aside.
+- *Ways to start* on a phone are plain rows (G4.14), after looking at eleven apps: ChatGPT's list was the only one that shows every choice at once.
+- *Pressed looks only while pressed.* A phone keeps the last tapped button "hovered", so every `:hover` rule now sits in `@media (hover: hover)`; `lib/hover-styles.test.ts` checks it.
+
 ## G2. Tokens (`web/src/styles/globals.css`): the only place colors exist
 
 ```css
@@ -1999,24 +2007,23 @@ Picker (420px popover above the pill; a "Model" sheet on phones):
 
 ### G4.6 AssistantMessage
 
-No bubble. Full width of the thread column. Top to bottom:
+No bubble. Full width of the thread column. `AnswerFlow` puts it in the order it came about (`lib/work.ts`):
 
-1. **SearchActivity** (Phase 2, only if web was used or skipped)
-2. **ReasoningBlock** (if any reasoning)
-3. **Answer** (`.prose-answer` via Streamdown)
-4. **Notices** (search failed / uncited) as a muted inline note with an icon
-5. **Sources row** (Phase 2)
-6. **Footer:** Copy · Regenerate · ⋯ · BranchNav, small and quiet. ⋯ (a menu on a computer, the "This answer" sheet on a phone) has Download as Word document, Download as Excel workbook (when there's a table), Save to Library, Try another model and Details (G4.10)
+1. **Notice** (a search that failed), a quiet line above everything
+2. **Work lines and paragraphs**, in turn. Each stretch of thinking and steps is one line (`WorkGroup`): what it's doing now with the moving mark and the time ("Reading wtop.com 12s ›"), or what it did ("Searched the web 2×, read 3 pages ›", "Thought for 8s ›"). A tap shows how it went, thought by thought and step by step (`WorkSteps`): in a sheet on a phone, right below on a computer
+3. **Answer** (`.prose-answer` via Streamdown) between them; while it's still being written, the mark moves under the last words
+4. **Cards** that wait for the user (a memory to save, form values to check), under the stretch that made them
+5. **Footer:** Copy · Regenerate · ⋯ · BranchNav · "5 sources", small and quiet. ⋯ (a menu on a computer, the "This answer" sheet on a phone) has Search the web and answer again (when it didn't), Download as Word document, Download as Excel workbook (when there's a table), Save to Library, Try another model and Details (G4.10)
 
 | State | Visual |
 |---|---|
 | queued | "Waiting for {model}… (#2 in line)", muted, with a subtle pulse |
 | loading model | "Loading {model}… 8 s", with an elapsed timer |
 | waiting for first token | three-dot pulse (static dots when motion is reduced) |
-| reasoning | ReasoningBlock open, streaming |
-| streaming | text streams; a soft caret (▍, `--text-3`) blinks at the end; no per-token fade when motion is reduced |
+| reasoning | "Thinking 8s ›" |
+| streaming | text streams, the mark moves under it; no per-token fade when motion is reduced |
 | complete | footer visible |
-| stopped | footer + StatsLine "Stopped" |
+| stopped | footer + "Stopped", Continue and Retry |
 | error | the C12 inline error card (danger icon, message, actions) below any partial text |
 | interrupted | as error, with Retry |
 
@@ -2027,33 +2034,29 @@ Rendering rules:
 - **Links** open in a new tab with `rel="noopener noreferrer"`. Remote images render as links.
 - **Wide tables** scroll horizontally inside a wrapper with a fade edge.
 
-### G4.7 CitationPill and its hover card (Phase 2)
+### G4.7 CitationPill and its card
 
-- **Pill:** inline-flex, height 20 px, padding 0 6 px, radius 999, `--cite-bg` / `--cite-text`, 12 px Geist medium, raised 1 px.
-  - Label: `nba.com` or `nba.com +1`. Hover: `--cite-bg-hover`.
-  - It's a `button` with `aria-label="Source 2: nba.com, and 1 more"`.
-- **Card** (HoverCard on desktop, opening after 150 ms; Popover on tap): 340 px wide, `--surface`, `--shadow-md`, radius `--radius-lg`.
-  - One section per source: favicon 16 + site + date (meta); title (UI-base 500, 2 lines max); the best-matching passage (Newsreader 14/21, `--text-2`, ≤ 280 characters, inside quotes); "Open page ↗" (brand link).
-  - For multiple sources, use small ‹ › arrows or stack the sections, with a divider between them.
+- **Pill:** 19 px high, padding 0 7 px, radius 999, `--cite-bg` / `--cite-text`, 11.5 px Geist medium, as wide as its words (at most 13 em); its tap area reaches 43 px. Label: `Stock Analysis` or `Stock Analysis +1` (E9).
+  - It's a `button` with `aria-label="View source: {titles} ({site})"`.
+- **Card** (`SourceCards`): icon, site and day in one quiet line; title (600, 3 lines max); the part the sentence rests on; an "Open page" pill.
+  - *Computer:* 360 px wide, opens after 150 ms of pointing, or on focus or click. Several sources: ‹ 1 of 2 ›.
+  - *Phone:* a sheet. Several sources lie side by side and are swiped; the next one looks round the corner.
 
-### G4.8 SearchActivity, the Sources row and SourcesSheet (Phase 2)
+### G4.8 Work lines, the sources button and SourcesSheet
 
 ```text
-While running:   ◌ Searching the web   [2021 NBA Finals result] [Bucks Suns 2021 Finals]
-                 ◌ Reading 5 sources   (fav)(fav)(fav)(✕)(fav)
-After:           (fav)(fav)(fav) Searched the web · 5 sources · 3.1 s           ⌄
-Skipped:         No web search needed · Search anyway
-Failed:          ⚠ Web search failed (DuckDuckGo rate-limited). Answered without the web. · Retry with search
+While running:   A  Searching “2021 NBA Finals result” 4s ›                  [Answer now]
+After:           Searched the web, read 2 pages ›
+Failed:          ⚠ Web search failed (DuckDuckGo rate-limited). This answer uses the model's own knowledge. Retry with search
 ```
 
-- The query chips are muted pills. Favicons fade in (no animation when motion is reduced).
-- A failed read shows a small ✕ overlay with a tooltip giving the reason.
-- **Sources row** under the answer: an overlapping favicon stack (max 4) plus "5 sources". It's a button that opens the SourcesSheet.
+- A light runs through the words while it works (still when motion is reduced); new words push the old ones out.
+- **Sources button** after ⋯ in the footer: up to 3 round, overlapping icons, each site once, plus "5 sources". It opens the SourcesSheet.
+- **Icons** (`SourceIcon`) sit in a small white circle, so dark ones show on dark pages; a site without one gets its letter.
 - **SourcesSheet** (right Sheet, or bottom Drawer on phones), titled "Sources":
-  - **Header:** the queries as chips, "via SearXNG", timings ("plan 0.8 s · search 1.2 s · read 2.4 s").
-  - **Cited:** numbered rows with favicon, title, site · date and an "Open ↗" link. Each row expands to show **What the model saw** (passages, Newsreader 15/23).
-  - **Read, not cited:** the same rows, muted.
-  - **Couldn't read:** domain plus reason.
+  - **In the answer:** icon, site and day, title (opens the page). Each opens to show **What the model saw**.
+  - **Also read:** the same. **Couldn't be read:** the page and why.
+  - At the end, quietly: what was searched for, with what, and how long each part took.
 
 ### G4.9 Composer
 
@@ -2107,7 +2110,7 @@ Model, speed, tokens, time to the first word, context used, settings sent ("Mode
 - **EmptyState** (new chat):
   - **Layout:** on a computer the greeting, the message box and the starters are centred together; on a phone the greeting sits in the middle of the page and the message box at the bottom.
   - **Greeting** (Newsreader): Aether's mark, then "Good evening, Jake" by local time, or "Good evening" with no name.
-  - **Starters** insert the beginning of a question and focus the composer. **No hard-coded topics.**
+  - **Starters** insert the beginning of a question and focus the composer. **No hard-coded topics.** On a computer they're one row of chips under the box; on a phone, plain rows (icon and words) above it, all in view. They're gone with the first word, and when the keyboard leaves no room for them.
 - **Toasts (sonner):** bottom-center on phones, bottom-right on desktop. Used only for transient confirmations ("Copied", "Model loaded"); errors that need action stay inline.
 - **AlertDialog:** destructive confirmations, with a red button. **Never** native `confirm()`: code that needs a yes or no calls `ask()` (`lib/ask.ts`), which one host in `App.tsx` shows.
 - **Skeletons:** shimmer in `--surface-2` (static when motion is reduced).
@@ -2115,8 +2118,8 @@ Model, speed, tokens, time to the first word, context used, settings sent ("Mode
 ## G5. Screens (all need `/design` coverage and screenshots)
 
 1. **New chat, desktop:** centered greeting, composer and suggestion chips; sidebar open.
-2. **Active chat, desktop:** reasoning collapsed, a streamed answer with a code block and a table, the stats line, branch nav.
-3. **Active web chat, desktop** (Phase 2): SearchActivity collapsed, citation pills, an open hover card, the sources row.
+2. **Active chat, desktop:** reasoning collapsed, a streamed answer with a code block and a table, branch nav.
+3. **Active web chat, desktop** (Phase 2): work lines, citation pills, an open card, the sources button.
 4. **Sources sheet open** (Phase 2).
 5. **Model picker open,** with a loaded and an unloaded model and an offline connection.
 6. **Chat settings panel open.**
@@ -2128,7 +2131,7 @@ Model, speed, tokens, time to the first word, context used, settings sent ("Mode
 ## G6. Microcopy rules
 
 - **Voice:** plain, short, sentence case, no exclamation marks, no "Oops". Say what happened and what to do next.
-- **Labels:** "New chat", "Search chats", "Chat settings", "Model default", "Load", "Eject", "Search the web", "Search anyway", "Retry with search", "Stopped", "Output limit reached", "Thought for 14s", "Sources", "What the model saw", "Read, not cited", "Couldn't read".
+- **Labels:** "New chat", "Search chats", "Chat settings", "Model default", "Load", "Eject", "Search the web", "Search the web and answer again", "Retry with search", "Stopped", "Output limit reached", "Thought for 14s", "Sources", "What the model saw", "Also read", "Couldn't read".
 - **No developer jargon in the UI:** say "Context window", not "num_ctx"; "Loaded", not "resident". The exact parameter names appear only in the Info popover.
 
 ## G7. Accessibility (WCAG 2.2 AA, tested)
@@ -2318,7 +2321,7 @@ Model, speed, tokens, time to the first word, context used, settings sent ("Mode
   | 9 | Sidebar search, pin, rename, delete |
   | 10 | Chat settings change, then the request capture shows exactly those parameters |
   | 11 | *(Phase 2)* Web answer with citations, hover card, sources sheet |
-  | 12 | *(Phase 2)* Search skipped, then "Search anyway" |
+  | 12 | *(Phase 2)* Search skipped, then "Search the web and answer again" |
   | 13 | *(Phase 2)* Search failed, then the notice and Retry |
   | 14 | Mobile drawer, picker drawer, composer with keyboard |
   | 15 | Axe on each screen, both themes |
@@ -2484,7 +2487,8 @@ Input: answer text, N (number of sources)
 4. Collapse duplicate adjacent markers, repeating until nothing changes: \[(\d+)\]\[\1\](?!\() → [\1].
 5. Never treat [n](url) as a citation: markdown links are left alone (that's what the (?!\() lookahead is for).
 Render (TS only): runs of adjacent [a][b] → [cite](#cite-a-b), and the a-tag override renders CitationPill.
-   While streaming, an unfinished trailing "[" or "[12" stays plain text until it closes.
+   A marker's link goes after the punctuation right behind it, unless the marker is a word of its sentence or begins its line.
+   While streaming, a marker at the end of the text (or an unfinished "[" or "[12") waits for what follows.
 ```
 
 A Python reference implementation of steps 1–5 passes all the vectors below. An unterminated fence counts as code until the end of the text. The splitter regex it used for step 1 is:

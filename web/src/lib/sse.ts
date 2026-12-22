@@ -2,6 +2,7 @@ import { useTranscripts } from "@/stores/transcripts";
 import type {
   AgentInfo,
   AgentStep,
+  AgentThought,
   Message,
   Detail,
   Source,
@@ -10,6 +11,20 @@ import type {
 import { useRuns } from "@/stores/runs";
 import { cited } from "./citations";
 import type { QueryClient } from "@tanstack/react-query";
+const NO_STEPS: AgentInfo = {
+  tools: [],
+  steps: [],
+  thoughts: [],
+  model_calls: 0,
+  searches: 0,
+  reads: 0,
+  calculations: 0,
+  library_searches: 0,
+  transcript_calls: 0,
+  invalid_calls: 0,
+  answered_early: false,
+  loop_ms: 0,
+};
 const attached = new Map<string, EventSource>();
 const finished = new Set<string>();
 function rememberFinished(id: string) {
@@ -76,6 +91,8 @@ export function attachRun(
     "library.failed",
     "tool.started",
     "tool.finished",
+    "thought.started",
+    "thought.finished",
   ]) {
     source.addEventListener(type, (event) => {
       if (closed) return;
@@ -157,23 +174,23 @@ export function attachRun(
             ],
           });
       }
+      if (type === "thought.started" || type === "thought.finished") {
+        const run = useRuns.getState().runs[id];
+        if (run) {
+          const agent = run.message.agent ?? NO_STEPS;
+          const thoughts = [...(agent.thoughts ?? [])];
+          thoughts[data.index as number] = data.thought as AgentThought;
+          useRuns.getState().patch(id, {
+            message: { ...run.message, agent: { ...agent, thoughts } },
+            stage: type === "thought.started" ? "reasoning" : "waiting",
+          });
+        }
+      }
       if (type === "tool.started" || type === "tool.finished") {
         const run = useRuns.getState().runs[id];
         if (run) {
           const step = data.step as AgentStep;
-          const agent: AgentInfo = run.message.agent ?? {
-            tools: [],
-            steps: [],
-            model_calls: 0,
-            searches: 0,
-            reads: 0,
-            calculations: 0,
-            library_searches: 0,
-            transcript_calls: 0,
-            invalid_calls: 0,
-            answered_early: false,
-            loop_ms: 0,
-          };
+          const agent = run.message.agent ?? NO_STEPS;
           const agentSteps = [...(agent.steps ?? [])];
           agentSteps[data.index as number] = step;
           // The working line reads the same reading/read log as single-shot search.
