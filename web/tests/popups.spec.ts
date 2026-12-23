@@ -96,10 +96,11 @@ test("a table's edge fades only while there's more of it to the right", async ({
       row(rows[0]!.map(() => "---")),
       ...rows.slice(1).map(row),
     ].join("\n");
+  // Up to three columns fit a phone; four of them don't.
   const long = "An invented reason, long enough to need its room";
   await request.post(`/api/chats/${chat.id}/messages`, {
     data: {
-      content: `#planner:${table(["Day", "High", "Sky"], ["Today", "61°", "Clear"])}\n\nAnd a wide one:\n\n${table(["Day", "Morning", "Evening"], ["Today", long, long])}`,
+      content: `#planner:${table(["Day", "High", "Sky"], ["Today", "61°", "Clear"])}\n\nAnd a wide one:\n\n${table(["Day", "Morning", "Noon", "Evening"], ["Today", long, long, long])}`,
     },
   });
   await page.goto(`/c/${chat.id}`);

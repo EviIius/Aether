@@ -27,11 +27,14 @@ const renderers = [{ language: ["flow"], component: FlowBlock }];
 export default function Markdown({
   text,
   streaming = false,
+  changeable = false,
   sources,
   copyFeedbackRole = "status",
 }: {
   text: string;
   streaming?: boolean;
+  /** Notes or a document: the lines he changes light up. */
+  changeable?: boolean;
   sources?: Source[];
   copyFeedbackRole?: "status" | "none";
 }) {
@@ -45,7 +48,7 @@ export default function Markdown({
   const rendered = known ? renderCitations(text, known, streaming) : text;
   const figures = flowSources(text);
   const numberOf = (source: string) => figures.indexOf(source) + 1;
-  useChangedLines(container, text, streaming);
+  useChangedLines(container, text, streaming || !changeable);
   useEffect(() => {
     const root = container.current;
     if (!root) return;

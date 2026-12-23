@@ -109,6 +109,7 @@ function Answer(props: {
   text: string;
   sources?: Source[];
   streaming: boolean;
+  changeable?: boolean;
 }) {
   return (
     <AnswerText
@@ -237,6 +238,7 @@ export function AnswerFlow({
               text={block.text}
               sources={sources}
               streaming={streaming && block === last}
+              changeable={!!message.document}
             />
           );
         const made = stepsOf(block.items);

@@ -37,13 +37,14 @@ export function linesOf(root: HTMLElement): Map<HTMLElement, string> {
 export function useChangedLines(
   box: RefObject<HTMLElement | null>,
   text: string,
-  streaming: boolean,
+  /** Still being written, or nothing he can change. */
+  off: boolean,
 ) {
   const before = useRef<{ text: string; lines: Set<string> } | null>(null);
   useEffect(() => {
     const root = box.current;
     if (!root) return;
-    if (streaming) {
+    if (off) {
       before.current = null;
       return;
     }
@@ -79,5 +80,5 @@ export function useChangedLines(
       ))
         delete element.dataset.changed;
     };
-  }, [box, text, streaming]);
+  }, [box, text, off]);
 }
