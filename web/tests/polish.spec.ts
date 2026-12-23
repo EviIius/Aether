@@ -96,7 +96,10 @@ for (const width of [320, 390, 1440])
           page.getByRole("dialog", { name: "Settings" }),
         ).toBeVisible();
         await expect(
-          page.getByRole("heading", { name: "Shortcuts", exact: true }),
+          page.getByRole("heading", {
+            name: "Keyboard shortcuts",
+            exact: true,
+          }),
         ).toBeVisible();
         await settle(page);
         await page.keyboard.press("Escape");

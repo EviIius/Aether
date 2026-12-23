@@ -153,7 +153,11 @@ export function CommandPalette({
             : []),
           { label: "Settings", icon: Settings, action: actions.settings },
           { label: "Toggle theme", icon: Moon, action: actions.toggleTheme },
-          { label: "Shortcuts", icon: Keyboard, action: actions.shortcuts },
+          {
+            label: "Keyboard shortcuts",
+            icon: Keyboard,
+            action: actions.shortcuts,
+          },
         ]
   ).filter((item) =>
     item.label.toLocaleLowerCase().includes(text.toLocaleLowerCase().trim()),

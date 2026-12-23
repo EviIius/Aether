@@ -43,6 +43,7 @@ class Run:
     routine: str | None = None  # Set when a routine started this run.
     notes: str | None = None  # The recording, when meeting notes started this run.
     again: bool = False  # A scheduled run that gets one more try if it fails.
+    shared: bool = False  # Asked from another app on the phone, which hears about the answer.
     tool: MessageTool | None = None  # What the message was sent with.
     spoken: bool = False  # It was said aloud, and the answer is heard.
     ahead: Chat | None = None  # Only what comes before a question is read, for this chat.

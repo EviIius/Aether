@@ -80,7 +80,7 @@ async def test_turning_notes_on_skips_the_archive_and_notes_new_recordings(
     pushed: list[tuple[Any, ...]] = []
 
     async def finished(
-        message: Any, seconds: float, routine: Any = None, notes: Any = None
+        message: Any, seconds: float, routine: Any = None, notes: Any = None, *_: Any
     ) -> None:
         pushed.append((message.status, routine, notes))
 

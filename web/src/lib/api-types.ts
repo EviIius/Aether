@@ -2758,6 +2758,51 @@ export interface paths {
         patch: operations["patch_api_settings_patch"];
         trace?: never;
     };
+    "/api/share": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * State
+         * @description Whether this Mac can make the Shortcuts, and what they are.
+         */
+        get: operations["state_api_share_get"];
+        put?: never;
+        /**
+         * Share
+         * @description A file, a page's address or some text, and what he'd like to know about it. The answer
+         *     is always a sentence for the phone: a Shortcut shows nothing else.
+         */
+        post: operations["share_api_share_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/share/{which}.shortcut": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * File
+         * @description One of them, to open on the phone.
+         */
+        get: operations["file_api_share__which__shortcut_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/search/status": {
         parameters: {
             query?: never;
@@ -6289,6 +6334,42 @@ export interface components {
             heard?: string | null;
             /** Run Id */
             run_id?: string | null;
+        };
+        /**
+         * ShareReply
+         * @description What a Shortcut on the phone says after something was shared (SPEC §F27).
+         */
+        ShareReply: {
+            /**
+             * Ok
+             * @default true
+             */
+            ok: boolean;
+            /** Said */
+            said: string;
+        };
+        /** ShareShortcut */
+        ShareShortcut: {
+            /**
+             * Id
+             * @enum {string}
+             */
+            id: "files" | "links";
+            /** Name */
+            name: string;
+            /** Question */
+            question: string;
+        };
+        /** ShareState */
+        ShareState: {
+            /** Ready */
+            ready: boolean;
+            /** Address */
+            address: string;
+            /** Notifies */
+            notifies: boolean;
+            /** Shortcuts */
+            shortcuts: components["schemas"]["ShareShortcut"][];
         };
         /** Source */
         Source: {
@@ -12301,6 +12382,77 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    state_api_share_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareState"];
+                };
+            };
+        };
+    };
+    share_api_share_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareReply"];
+                };
+            };
+        };
+    };
+    file_api_share__which__shortcut_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                which: "files" | "links";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

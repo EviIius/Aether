@@ -2063,3 +2063,23 @@ class TalkNumbers(Input):
     echo: float = 0  # and how much of Aether's voice came back.
     voice: str = Field("", max_length=80)
     device: str = Field("", max_length=300)
+
+
+class ShareReply(BaseModel):
+    """What a Shortcut on the phone says after something was shared (SPEC §F27)."""
+
+    ok: bool = True
+    said: str
+
+
+class ShareShortcut(BaseModel):
+    id: Literal["files", "links"]
+    name: str  # As it stands in the share sheet.
+    question: str
+
+
+class ShareState(BaseModel):
+    ready: bool  # Whether this computer can make the Shortcuts. Only a Mac can.
+    address: str  # Where they send things.
+    notifies: bool  # Whether a phone hears about the answers.
+    shortcuts: list[ShareShortcut]

@@ -341,7 +341,7 @@ const shots: Shot[] = [
     "Websites",
     "Appearance",
     "Notifications",
-    "Shortcuts",
+    "Keyboard shortcuts",
     "Data",
     "Activity",
     "Connected apps",

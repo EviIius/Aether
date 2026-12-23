@@ -459,7 +459,8 @@ async def generate(
         # model is stuck it hears at once: it takes someone to free it.
         error = run.message.error
         if manager.push and not (run.again and error and error.code != "runtime_stuck"):
-            manager.push.later(run.message, stats.total_ms / 1000, run.routine, run.notes)
+            seconds = stats.total_ms / 1000
+            manager.push.later(run.message, seconds, run.routine, run.notes, run.shared)
         await run.emit("run.closed", {})
         asyncio.get_running_loop().call_later(900, manager.runs.pop, run.id, None)
 

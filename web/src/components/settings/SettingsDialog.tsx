@@ -18,6 +18,7 @@ import {
   Database,
   Globe,
   PanelsTopLeft,
+  Smartphone,
   Info,
   Keyboard,
   Palette,
@@ -68,6 +69,7 @@ const basePanes = [
   "Websites",
   "Appearance",
   "Notifications",
+  "iPhone",
   "Shortcuts",
   "Data",
   "Activity",
@@ -88,6 +90,7 @@ const ICONS: Record<string, LucideIcon> = {
   Websites: PanelsTopLeft,
   Appearance: Palette,
   Notifications: Bell,
+  iPhone: Smartphone,
   Shortcuts: Keyboard,
   Data: Database,
   Activity: Activity,
@@ -99,10 +102,15 @@ const PHONE_GROUPS: [string, string[]][] = [
   ["Engine", ["Models", "Connections", "Presets"]],
   ["Assistant", ["Search", "Library", "Memory", "Websites", "Connected apps"]],
   ["Voice", ["Voice", "Dictation", "Transcription", "Meeting notes"]],
-  ["Look and feel", ["Appearance", "Notifications", "Shortcuts"]],
+  ["Look and feel", ["Appearance", "Notifications", "iPhone", "Shortcuts"]],
   ["System", ["Data", "Activity", "About"]],
 ];
-const label = (name: string) => (name === "Search" ? "Web search" : name);
+const LABELS: Record<string, string> = {
+  Search: "Web search",
+  // Beside "iPhone", bare "Shortcuts" would be the app.
+  Shortcuts: "Keyboard shortcuts",
+};
+const label = (name: string) => LABELS[name] ?? name;
 
 /** Settings on a phone: one screen of grouped rows, each with its current value; a row
  * slides its section in. */

@@ -1922,6 +1922,15 @@ Jake, 23 December: "what about also adding a voice conversation while we're at i
 - **A program of its own.** The listener and the best voices (§F25) run in `server/voice/worker.py` with an environment of its own in `~/.local/share/workbench/voice`, which `make voice` sets up with both models, pinned to the versions that were tried. The server starts it when someone wants to talk, speaks to it over its input and output, and lets it go ten minutes after the last word. Once loaded, both begin with something nobody hears, since a model's first piece of work takes longer than all that follow. It opens no port, fetches nothing and keeps nothing. Listening goes before speaking, and a word that's waited for before the rest; voices that haven't been made yet are made when there's nothing else to do.
 - **API.** `POST /api/speech/wake`, `POST /api/speech/say` (a sentence in; 16-bit samples, 24,000 a second, while they're made), `POST /api/speech/hear?chat=` (16-bit samples, 16,000 a second; the words come back), `GET /api/speech/answers/{name}` (`text`, `sound`, `said` and `done`), and `spoken`, `heard` and `run_id` (the answer's name) on a message. `/design?talk` shows every state. How the last twenty talks went is in `GET /api/speech/talks` until Aether starts again, in numbers only: for each thing he said how long each step took until the first word was heard, how often it was interrupted, by whom, how loud the room was, and how often the voice wasn't made in time.
 
+## F27. Sharing from the iPhone (built 23 December 2026)
+
+Jake's list of what's next: "sharing to Aether from the iPhone". iOS still gives a web app no place in the share sheet (WebKit bug 194593), but Shortcuts has one. So two Shortcuts stand for Aether there: *Ask Aether* takes photos, screenshots, PDFs, documents and voice memos, *Ask Aether about a page* takes links and selected text. Each asks what he'd like to know, sends that with what's shared to `POST /api/share`, and shows the sentence that comes back. `server/app/share/`, `server/app/api/share.py`, `web/src/components/settings/IPhonePane.tsx`.
+
+- **What becomes of it.** A new chat with his question, or with one that fits when he left it empty ("Summarize this page."), and what he shared: a link in the message with web search on, a short text as a quote, a longer one as a file, a file as an attachment. Shortcuts sends several files one after the other; those that come within 2.5 seconds and with the same question are one message, up to ten and four pictures. A recording is transcribed and shows under Meetings. The answer comes as a notification with its first words, whatever time it took; if it couldn't be asked, that's a notification too.
+- **The Shortcuts** are written by the server (`share/shortcut.py`) with the address the phone uses for Aether, and signed with the Mac's own `shortcuts sign`, which iOS wants. That uses his Apple ID ("people who know me") and sends nothing anywhere. Settings › iPhone adds them: on the phone Shortcuts opens and shows what they do before he agrees, on a Mac the file opens in Shortcuts, which brings it to the phone. The section also says how to make one by hand, which is the way where the server isn't a Mac.
+- **Who may.** The same as everywhere in Aether: whoever reaches it over the tailnet. A web page can't send anything there (another origin is refused).
+- **API.** `POST /api/share` (form: `file` or `text`, and `ask`; the answer is `ok` and `said`, also when something is wrong, since a Shortcut shows nothing else), `GET /api/share`, `GET /api/share/{files|links}.shortcut`.
+
 ## G1. Direction: "Claude calm, LM Studio control"
 
 - **Feel:** a quiet, warm, reading-first surface like Claude.
@@ -2345,7 +2354,7 @@ Popups in general keep 12 px from the edges of the screen (menus 8 px and the ph
 
 ## G8. Keyboard shortcuts
 
-`mod` is ⌘ on macOS and Ctrl elsewhere. They're listed in Settings › Shortcuts and via `mod+/`.
+`mod` is ⌘ on macOS and Ctrl elsewhere. They're listed in Settings › Keyboard shortcuts and via `mod+/`.
 
 | Shortcut | Action |
 |---|---|

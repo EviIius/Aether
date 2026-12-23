@@ -130,7 +130,8 @@ for (const width of [320, 390, 768, 1440]) {
         "Data",
         "Notifications",
         "Connected apps",
-        "Shortcuts",
+        "iPhone",
+        "Keyboard shortcuts",
         "About",
       ]) {
         await openSettingsPane(settings, pane);

@@ -39,6 +39,7 @@ from .api import (
     routines,
     runs,
     search,
+    share,
     speech,
     transcription,
 )
@@ -72,6 +73,7 @@ from .routines import Routines
 from .runs.manager import RunManager
 from .search.pipeline import Pipeline
 from .security import SecurityMiddleware
+from .share.service import Sharing
 from .speech.service import Speech
 from .transcribe.cleanup import Cleanups
 from .transcribe.jobs import TranscriptionManager
@@ -168,6 +170,7 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
             await app.state.routines.start()
             app.state.notes = MeetingNotes(app)
             await app.state.notes.start()
+            app.state.sharing = Sharing(app)
             app.state.sites = Sites(app)
             await app.state.sites.start()
             app.state.browser_changes = Changes()
@@ -185,6 +188,7 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
                 yield
             finally:
                 app_watch.cancel()
+                await app.state.sharing.close()
                 if config.browser_desktop:
                     await app.state.browser.detach()
                 else:
@@ -254,6 +258,7 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
         routines.router,
         runs.router,
         settings_api.router,
+        share.router,
         search.router,
         speech.router,
     ):

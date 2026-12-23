@@ -268,12 +268,13 @@ class Push:
         seconds: float,
         routine: str | None = None,
         notes: str | None = None,
+        shared: bool = False,
     ) -> None:
-        """Tell the phone a long answer, any routine run, or meeting notes are ready, unless
-        it's showing Aether already."""
+        """Tell the phone a long answer, any routine run, what became of something shared, or
+        meeting notes are ready, unless it's showing Aether already."""
         if message.status not in ("complete", "error"):
             return
-        if routine is None and notes is None and seconds < LONG_ANSWER:
+        if routine is None and notes is None and not shared and seconds < LONG_ANSWER:
             return
         if not await self.store.one("SELECT 1 FROM push_devices LIMIT 1"):
             return
@@ -307,6 +308,14 @@ class Push:
             )
             if routine:
                 await self.suggested(message)
+            return
+        if shared and message.status == "complete":
+            await self.send(
+                title,
+                preview(message.content),
+                f"/c/{message.chat_id}#m-{message.id}",
+                "answer-" + message.chat_id,
+            )
             return
         review = await self.review(message)
         if review:
@@ -377,12 +386,13 @@ class Push:
         seconds: float,
         routine: str | None = None,
         notes: str | None = None,
+        shared: bool = False,
     ) -> None:
         """Send in the background: a slow push service never holds up a run."""
 
         async def run() -> None:
             try:
-                await self.answer_finished(message, seconds, routine, notes)
+                await self.answer_finished(message, seconds, routine, notes, shared)
             except Exception as exc:  # noqa: BLE001
                 log.info("answer notification failed: %s", type(exc).__name__)
 
