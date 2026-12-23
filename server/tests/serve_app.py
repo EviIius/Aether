@@ -136,6 +136,34 @@ async def seed_meetings() -> dict[str, str]:
     return await invented_meetings.add(app, datetime.now().astimezone())
 
 
+@app.post("/tests/talk")
+async def give_voice(state: dict[str, object]) -> dict[str, bool]:
+    """Gives this app the better voice and the ears, with a stand-in for their engine that
+    hums `pace` seconds a word and "hears" the lines of `heard`, one after the other. An
+    empty state takes them away again."""
+    from shutil import rmtree
+
+    from tests.voice_home import install
+
+    breeze = app.state.speech.breeze
+    await breeze.close()
+    home = data / "voice"
+    rmtree(home, ignore_errors=True)
+    breeze.home = home
+    if state:
+        install(breeze, home, **state)
+    return {"changed": True}
+
+
+@app.post("/tests/talk/said")
+async def what_was_said() -> dict[str, object]:
+    """What the voice was given to say, and which names the ears were told."""
+    from tests.voice_home import lines
+
+    home = data / "voice"
+    return {"said": lines(home, "said.txt"), "names": lines(home, "names.txt")}
+
+
 @app.post("/tests/long-chat/{chat_id}")
 async def seed_long_chat(chat_id: str) -> dict[str, int]:
     """Synthetic history for the Phase 3 browser performance measurement only."""

@@ -33,7 +33,14 @@ import { HistoryList } from "./HistoryList";
 import { EmptyState } from "./EmptyState";
 import { HomeFeed } from "./HomeFeed";
 import { Panels } from "./Panels";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Link, Outlet, useLocation, useMatch, useNavigate } from "react-router";
 import {
   useQuery,
@@ -96,6 +103,7 @@ import { latestLeaf, visiblePath } from "@/lib/tree";
 import { followupImage, modelLabel } from "@/lib/chat-presentation";
 import { sizeLabel } from "@/lib/context-sizes";
 import { speech, useSpeech } from "@/lib/speech/player";
+import { talk, useTalk } from "@/lib/talk/talk";
 import { useTranscripts } from "@/stores/transcripts";
 import { usePreferenceSync } from "@/hooks/usePreferenceSync";
 import { useAppEntrance } from "@/hooks/useAppEntrance";
@@ -106,6 +114,13 @@ import { Loading } from "@/components/ui/loading";
 import { aetherApp } from "@/lib/desktop";
 const ProjectSheets = lazy(() => import("@/components/projects/ProjectSheets"));
 const ScheduleHost = lazy(() => import("@/components/schedule/ScheduleHost"));
+const talkCode = () => import("@/components/talk/Talk");
+const TalkView = lazy(() =>
+  talkCode().then((module) => ({ default: module.TalkView })),
+);
+const TalkBar = lazy(() =>
+  talkCode().then((module) => ({ default: module.TalkBar })),
+);
 const LiveSettingsPane = lazy(() =>
   import("@/components/settings/LiveSettings").then((module) => ({
     default: module.LiveSettingsPane,
@@ -576,6 +591,51 @@ export function LiveAppShell() {
     refresh,
     ...sendState,
   });
+  // Talking with the model (lib/talk): what's said goes through this message box's chat.
+  const talking = useTalk((state) => state.phase !== "off");
+  // Once there was one, its views stay for their way out.
+  const [talkSeen, setTalkSeen] = useState(false);
+  if (talking && !talkSeen) setTalkSeen(true);
+  const voices = useSpeech((state) => state.voices);
+  const mayTalk =
+    !!current && !!voices && talk.can(!!bootstrap.data?.features.transcription);
+  useEffect(() => {
+    // Its code is there before the first tap.
+    if (mayTalk) void talkCode().catch(() => {});
+  }, [mayTalk]);
+  useLayoutEffect(() => {
+    talk.open({
+      chat: chatId,
+      free: !running && !loadingModel && !!current,
+      send: async (text, heard) => {
+        const sent = await onSend(text, undefined, undefined, undefined, {
+          heard,
+        });
+        return sent
+          ? { run: sent.run_id, chat: sent.assistant_message.chat_id }
+          : null;
+      },
+      wake: () => {
+        if (current?.loaded === false)
+          void api("/models/load", {
+            connection_id: current.connection_id,
+            model_id: current.model_id,
+          }).catch(() => {});
+      },
+    });
+  });
+  // It belongs to its chat: opening another one ends it.
+  useEffect(() => {
+    const { phase, chat } = useTalk.getState();
+    if (phase !== "off" && !talk.arriving && chat !== chatId) talk.stop();
+  }, [chatId]);
+  useEffect(
+    () => () => {
+      talk.stop();
+      talk.open(null);
+    },
+    [],
+  );
   const chatProject = projectList.data?.find(
     (one) => one.id === detail.data?.chat.folder_id,
   );
@@ -866,7 +926,12 @@ export function LiveAppShell() {
         running={running}
         onStop={stop}
         tools
-        onSend={(text, tool) => onSend(text, undefined, tool)}
+        // While they talk, something typed is answered aloud too.
+        onSend={async (text, tool) =>
+          (!tool && talk.write(text)) || !!(await onSend(text, undefined, tool))
+        }
+        talking={talking}
+        onTalk={mayTalk ? () => void talk.start(phone) : undefined}
         error={chatImages.error || sendError}
         files={effectiveFiles}
         attachmentLocal={attachmentLocal}
@@ -1004,13 +1069,18 @@ export function LiveAppShell() {
     </>
   );
   // At the foot of a phone's screen the player stands over the message box.
-  const boxed = phone ? (
+  const talkBar = (floating = false) =>
+    talking || talkSeen ? (
+      <Suspense fallback={null}>
+        <TalkBar floating={floating} />
+      </Suspense>
+    ) : null;
+  const boxed = (
     <>
-      <SpeechBar />
+      {phone && <SpeechBar />}
+      {talkBar()}
       {composer}
     </>
-  ) : (
-    composer
   );
   const panel =
     chatId && !detail.data ? (
@@ -1492,10 +1562,13 @@ export function LiveAppShell() {
                     effectiveFiles.length > 0 ||
                     uploads.length > 0
                   }
-                  onEdit={(m, text) =>
-                    onSend(text, m.parent_id ?? null, m.tool ?? undefined, {
-                      recordings: m.recordings,
-                    })
+                  onEdit={async (m, text) =>
+                    !!(await onSend(
+                      text,
+                      m.parent_id ?? null,
+                      m.tool ?? undefined,
+                      { recordings: m.recordings },
+                    ))
                   }
                   onBranch={(id) =>
                     void mutate(
@@ -1559,12 +1632,14 @@ export function LiveAppShell() {
                   />
                 )}
                 <SpeechBar />
+                {talkBar()}
                 {composer}
               </div>
             </RoutineRuns.Provider>
           )}
           {/* Pages without a message box at their foot: on a phone Home and a project have one. */}
           {(workspace || (!chatId && !phone)) && <SpeechBar floating />}
+          {workspace && talkBar(true)}
         </main>
         {browserPanel && (desktop || aetherApp) && (
           <Suspense fallback={null}>
@@ -1674,6 +1749,11 @@ export function LiveAppShell() {
             }
           }}
         />
+        {(talking || talkSeen) && (
+          <Suspense fallback={null}>
+            <TalkView />
+          </Suspense>
+        )}
         {scheduling && (
           <Suspense fallback={null}>
             <ScheduleHost />

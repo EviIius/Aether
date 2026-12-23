@@ -64,6 +64,7 @@ export function attachRun(
   let earlier = new Set<number>();
   let closed = false;
   const flush = () => {
+    if (frame) cancelAnimationFrame(frame);
     frame = 0;
     const run = useRuns.getState().runs[id];
     if (!run) return;
@@ -77,8 +78,10 @@ export function attachRun(
     reasoning = "";
     useRuns.getState().patch(id, { message, stage });
   };
+  // Behind another tab there are no frames, and an answer may be read aloud from there.
   const schedule = () => {
-    if (!frame) frame = requestAnimationFrame(flush);
+    if (document.hidden) flush();
+    else if (!frame) frame = requestAnimationFrame(flush);
   };
   for (const type of [
     "text.delta",

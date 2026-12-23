@@ -1,0 +1,397 @@
+/* Talking with the model (SPEC §F26): over the whole screen, or as a bar over the message box.
+   Its ring is drawn on a canvas (lib/talk/ring.ts); its motion is in motion.css. */
+
+:root,
+[data-palette] {
+  /* The ring: its line, and the light it sends out. */
+  --convo-line: var(--brand-fill);
+  --convo-glow: var(--ultra);
+}
+
+.convo-view {
+  position: fixed;
+  z-index: 60;
+  inset-inline: 0;
+  top: var(--viewport-top, 0px);
+  height: min(var(--viewport-h, 100dvh), 100dvh);
+  outline: none;
+  color: var(--text);
+  background: var(--bg);
+  overflow: hidden;
+}
+/* The palette's own light rises from where the ring stands. */
+.convo-view::before,
+.convo-frame::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    90% 58% at 50% 100%,
+    color-mix(in srgb, var(--convo-glow) 13%, transparent),
+    transparent 76%
+  );
+}
+.convo-screen {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding-top: var(--safe-area-top, env(safe-area-inset-top));
+  --stage: 208px;
+}
+.convo-top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--topbar-h);
+  padding: 0 8px;
+}
+.convo-voice.convo-voice {
+  gap: 6px;
+  height: 44px;
+  min-height: 0;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--text-2);
+}
+.convo-voice > svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.9;
+}
+.convo-voice > svg:last-child {
+  width: 14px;
+  height: 14px;
+  margin-left: -2px;
+}
+.convo-voices {
+  max-height: min(60dvh, 460px);
+  overflow-y: auto;
+}
+.convo-voice-row {
+  display: grid;
+  gap: 1px;
+  padding: 3px 4px 3px 0;
+}
+.convo-voice-row b {
+  font-size: 14px;
+  line-height: 19px;
+  font-weight: 550;
+}
+.convo-voice-row span {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-2);
+}
+
+/* What was said. The line that's spoken stays in the middle; the rest fades out above and
+   below it. */
+.convo-captions {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: 660px;
+  margin: 0 auto;
+  padding: 20px 26px 22dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  mask-image: linear-gradient(
+    transparent,
+    #000 40px,
+    #000 calc(100% - 64px),
+    transparent
+  );
+}
+.convo-captions::-webkit-scrollbar {
+  display: none;
+}
+.convo-said {
+  width: fit-content;
+  max-width: 86%;
+  margin: 0 0 26px auto;
+  padding: 9px 15px;
+  border-radius: 20px;
+  font-size: 16px;
+  line-height: 23px;
+  overflow-wrap: anywhere;
+  background: var(--user-bubble);
+}
+.convo-told {
+  margin: 0 0 18px;
+  font-family: var(--font-reading);
+  font-size: 27px;
+  line-height: 37px;
+  font-weight: 480;
+  letter-spacing: -0.012em;
+  text-wrap: pretty;
+}
+.convo-word {
+  color: var(--text-3);
+}
+.convo-word[data-heard] {
+  color: var(--text);
+}
+
+/* The ring stands in the middle of an empty screen, and moves down for the words. */
+.convo-stage {
+  position: relative;
+  flex: none;
+  display: grid;
+  justify-items: center;
+  align-content: end;
+  height: var(--stage);
+}
+.convo-ring-button {
+  position: absolute;
+  bottom: 14px;
+  width: 240px;
+  height: 240px;
+  border-radius: 50%;
+  transform: scale(0.72);
+  transform-origin: 50% 82%;
+}
+.convo-ring-button:focus-visible {
+  outline-offset: -44px;
+}
+.convo-ring {
+  display: block;
+}
+.convo-state {
+  position: relative;
+  min-height: 20px;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--text-2);
+  text-align: center;
+}
+.convo-state > span,
+.convo-bar-text b > span {
+  display: inline-block;
+}
+.convo-screen[data-empty] .convo-stage {
+  transform: translateY(-21dvh);
+}
+.convo-screen[data-empty] .convo-ring-button {
+  transform: scale(1);
+}
+.convo-problem {
+  flex: none;
+  min-height: 20px;
+  margin: 8px 28px 0;
+  font-size: 14px;
+  line-height: 20px;
+  text-align: center;
+  text-wrap: balance;
+  color: var(--danger);
+}
+.convo-keys {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 34px;
+  padding: 12px 24px
+    max(22px, var(--safe-area-bottom, env(safe-area-inset-bottom)));
+}
+.convo-key.convo-key {
+  width: 54px;
+  height: 54px;
+  min-height: 0;
+  border-radius: 50%;
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+.convo-key > svg,
+.convo-key > span > svg {
+  width: 21px;
+  height: 21px;
+  stroke-width: 1.9;
+}
+.convo-key[data-main][data-main] {
+  width: 70px;
+  height: 70px;
+}
+.convo-key[data-main] > svg,
+.convo-key[data-main] > span > svg {
+  width: 26px;
+  height: 26px;
+}
+.convo-key[data-off][data-off] {
+  color: var(--bg);
+  background: var(--text);
+}
+.convo-screen:is([data-phase="asleep"], [data-phase="failed"])
+  .convo-key[data-main][data-main] {
+  color: var(--on-brand-fill);
+  background: var(--brand-fill);
+}
+@media (hover: hover) {
+  .convo-key.convo-key:hover {
+    background: color-mix(in srgb, var(--text) 13%, transparent);
+  }
+  .convo-key[data-off][data-off]:hover {
+    background: color-mix(in srgb, var(--text) 88%, var(--bg));
+  }
+  .convo-screen:is([data-phase="asleep"], [data-phase="failed"])
+    .convo-key[data-main][data-main]:hover {
+    background: color-mix(in srgb, var(--brand-fill) 88%, var(--text));
+  }
+}
+/* A phone on its side, or a low window. */
+@media (max-height: 560px) {
+  .convo-screen {
+    --stage: 132px;
+  }
+  .convo-ring-button {
+    transform: scale(0.46);
+  }
+  .convo-screen[data-empty] .convo-stage {
+    transform: translateY(-8dvh);
+  }
+  .convo-screen[data-empty] .convo-ring-button {
+    transform: scale(0.6);
+  }
+  .convo-key[data-main][data-main] {
+    width: 54px;
+    height: 54px;
+  }
+}
+
+/* As a bar, while the chat is on the screen. */
+.convo-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0;
+  width: 100%;
+  max-width: 560px;
+  height: 64px;
+  margin: 0 auto 8px;
+  padding: 0 8px 0 6px;
+  border-radius: 24px;
+  background: var(--surface);
+  box-shadow:
+    var(--edge),
+    0 0 0 1px var(--line),
+    var(--shadow-composer);
+}
+.convo-bar[data-floating] {
+  position: absolute;
+  z-index: 20;
+  left: 16px;
+  right: 16px;
+  bottom: max(20px, var(--safe-area-bottom, env(safe-area-inset-bottom)));
+  width: auto;
+  margin: 0 auto;
+  box-shadow: var(--edge), var(--elev-pop);
+}
+.convo-bar-ring {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+}
+.convo-bar-ring > .convo-ring {
+  margin: -8px;
+}
+.convo-bar-text {
+  flex: 1;
+  min-width: 0;
+  padding: 0 6px;
+}
+.convo-bar-text > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.convo-bar-text b {
+  font-size: 14px;
+  line-height: 19px;
+  font-weight: 550;
+  letter-spacing: -0.005em;
+}
+.convo-bar-line {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--text-2);
+}
+.convo-bar-text > .convo-bar-line[data-problem] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 12px;
+  line-height: 15px;
+  white-space: normal;
+  color: var(--danger);
+}
+.convo-bar .icon-button {
+  flex: none;
+  width: 40px;
+  height: 44px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 12px;
+  color: var(--text-2);
+}
+.convo-bar .icon-button svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.8;
+}
+.convo-bar .icon-button[data-off] {
+  color: var(--bg);
+  background: var(--text);
+}
+@media (max-width: 639px) {
+  .convo-bar {
+    max-width: none;
+    margin-bottom: 6px;
+  }
+  .convo-bar[data-floating] {
+    left: 8px;
+    right: 8px;
+    bottom: max(8px, var(--safe-area-bottom, env(safe-area-inset-bottom)));
+  }
+  .app-main:has(.meetings) > .convo-bar[data-floating] {
+    bottom: calc(
+      116px + max(8px, var(--safe-area-bottom, env(safe-area-inset-bottom)))
+    );
+  }
+}
+@media (min-width: 640px) {
+  .convo-told {
+    font-size: 32px;
+    line-height: 43px;
+  }
+  .convo-said {
+    font-size: 17px;
+    line-height: 25px;
+  }
+}
+@media (forced-colors: active) {
+  .convo-key {
+    border: 1px solid ButtonText;
+  }
+}
+
+/* On /design: a phone's worth of it. */
+.convo-frame {
+  position: relative;
+  width: 390px;
+  max-width: 100%;
+  height: 760px;
+  overflow: hidden;
+  border-radius: 34px;
+  background: var(--bg);
+  box-shadow: 0 0 0 1px var(--line);
+}

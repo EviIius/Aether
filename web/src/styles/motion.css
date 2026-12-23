@@ -2563,3 +2563,100 @@ html[data-glide] .brief > [data-slot="collapsible-content"] {
     transform: scaleY(1);
   }
 }
+
+/* A conversation: the view comes up with its ring growing out of the button's corner of the
+   screen, the ring glides down when there are words to show, words light up as they're heard,
+   and the bar rises out of the message box. */
+.convo-view[data-state="open"] {
+  animation: convo-in 320ms var(--ease-out) both;
+}
+.convo-view[data-state="closed"] {
+  animation: convo-out 200ms var(--ease-in) both;
+}
+@keyframes convo-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+@keyframes convo-out {
+  to {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+.convo-stage,
+.convo-ring-button {
+  transition: transform 620ms var(--ease-sheet);
+}
+.convo-ring-button:active {
+  transition-duration: 120ms;
+}
+.convo-state > span,
+.convo-bar-text b > span {
+  animation: opacity-in 240ms var(--ease-out) both;
+}
+.convo-bar-line {
+  animation: opacity-in 260ms var(--ease-out) both;
+}
+.convo-said,
+.convo-told {
+  animation: convo-words 420ms var(--ease-out) both;
+}
+@keyframes convo-words {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+.convo-word {
+  transition: color 260ms var(--ease);
+}
+.convo-keys > * {
+  animation: convo-key 420ms var(--ease-pop) both;
+}
+.convo-keys > :nth-child(1) {
+  animation-delay: 60ms;
+}
+.convo-keys > :nth-child(3) {
+  animation-delay: 100ms;
+}
+@keyframes convo-key {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.86);
+  }
+}
+[data-slot="convo-icon"] {
+  display: inline-grid;
+  animation: small-pop 200ms var(--ease-pop) both;
+}
+.convo-bar {
+  animation: convo-bar-in 360ms var(--ease-out) both;
+}
+.convo-bar[data-leaving] {
+  animation: convo-bar-out 220ms var(--ease-in) both;
+}
+.convo-bar[data-floating] {
+  animation-name: speech-float-in;
+}
+.convo-bar[data-floating][data-leaving] {
+  animation-name: speech-float-out;
+}
+@keyframes convo-bar-in {
+  from {
+    opacity: 0;
+    height: 0;
+    transform: translateY(14px) scale(0.96);
+  }
+  60% {
+    opacity: 1;
+  }
+}
+@keyframes convo-bar-out {
+  to {
+    opacity: 0;
+    height: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+}

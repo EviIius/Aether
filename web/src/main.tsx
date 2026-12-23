@@ -18,6 +18,7 @@ import "./styles/schedule.css";
 import "./styles/projects.css";
 import "./styles/meetings.css";
 import "./styles/speech.css";
+import "./styles/talk.css";
 import "./styles/palettes.css";
 import "./styles/aero.css";
 import "./styles/industrial.css";

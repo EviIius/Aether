@@ -31,6 +31,14 @@ type Recognition = {
 
 type RecognitionClass = new () => Recognition;
 
+/** What gives way before the microphone is used for something else: a conversation. */
+export const givesWay = new Set<() => void>();
+/** Nothing is read aloud into it, and nothing else listens. */
+function alone() {
+  speech.pause();
+  givesWay.forEach((stop) => stop());
+}
+
 const LIVE = "aether-dictation-live";
 
 /** Whether live words are on for this device (on unless turned off in Settings). */
@@ -121,8 +129,7 @@ export class Recording {
 
   /** `keep` names a recording to keep in the browser while it runs (meetings). */
   async start(keep?: string) {
-    // It would hear what's read aloud.
-    speech.pause();
+    alone();
     this.stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         echoCancellation: true,
@@ -342,7 +349,7 @@ export function listen(
     onEnd("unsupported");
     return { stop() {} };
   }
-  speech.pause();
+  alone();
   let settled = "";
   let stopped = false;
   let failed: string | undefined;

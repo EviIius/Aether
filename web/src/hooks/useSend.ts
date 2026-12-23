@@ -120,7 +120,13 @@ export function useSend({
     /** Another message's recordings, for one that's sent again: the ones that stand in the
      * message box stay there. */
     from?: { recordings?: Message["recordings"] },
-  ) => {
+    /** It was said aloud, in a conversation, and where he broke into the answer before.
+     * A recording that waits in the message box isn't what he's talking about. */
+    aloud?: { heard?: string },
+  ): Promise<RunResponse | false> => {
+    const files = aloud
+      ? effectiveFiles.filter((file) => file.kind !== "audio")
+      : effectiveFiles;
     const recordings: NonNullable<Message["recordings"]> = from
       ? (from.recordings ?? [])
       : asked.of(owner).map(({ id, name, seconds }) => ({
@@ -134,7 +140,7 @@ export function useSend({
       busy ||
       running ||
       modelOperation.current ||
-      waitingForTranscript
+      (waitingForTranscript && !aloud)
     )
       return false;
     setSendError("");
@@ -149,7 +155,7 @@ export function useSend({
         role: "user",
         content: text,
         status: "complete",
-        attachments: effectiveFiles,
+        attachments: files,
         recordings,
         created_at: new Date().toISOString(),
         tool,
@@ -200,13 +206,14 @@ export function useSend({
         content: text,
         parent_id:
           parent === undefined ? (chat?.current_leaf_id ?? null) : parent,
-        attachment_ids: effectiveFiles.map((f) => f.id),
+        attachment_ids: files.map((f) => f.id),
         ...(recordings.length
           ? { recordings: recordings.map((one) => one.id) }
           : {}),
         web: library ? false : (chat?.web_enabled ?? web),
         ...(library ? { library: true } : {}),
         ...(tool ? { tool } : {}),
+        ...(aloud ? { spoken: true, heard: aloud.heard ?? null } : {}),
       });
       // Commit the confirmed rows atomically before removing the optimistic row.
       const rows = [response.user_message, response.assistant_message].filter(
@@ -248,10 +255,8 @@ export function useSend({
         currentChat.current === chatId ||
         (!chatId && currentChat.current === id)
       )
-        setFiles((files) =>
-          files.filter(
-            (file) => !effectiveFiles.some((sent) => sent.id === file.id),
-          ),
+        setFiles((all) =>
+          all.filter((file) => !files.some((sent) => sent.id === file.id)),
         );
       if (!from) asked.clear(owner);
       void query.invalidateQueries({ queryKey: ["pending-recordings"] });
@@ -279,7 +284,7 @@ export function useSend({
           },
           "PATCH",
         );
-      return true;
+      return response;
     } catch (e) {
       if (currentChat.current === chatId)
         setSendError(

@@ -46,6 +46,7 @@ import {
 import { toast } from "sonner";
 import {
   ArrowUp,
+  AudioLines,
   CalendarClock,
   Eye,
   Plus,
@@ -160,7 +161,13 @@ export function Composer({
   tools = false,
   placeholder = "Message…",
   project,
+  talking = false,
+  onTalk,
 }: {
+  /** A conversation is going on: what's typed joins it. */
+  talking?: boolean;
+  /** Begins one. The Send button does that while the box is empty. */
+  onTalk?: () => void;
   /** Offer tools by name for one message: with @, and in the + menu. */
   tools?: boolean;
   /** What stands in the empty box, where a message does something else. */
@@ -789,6 +796,17 @@ export function Composer({
     !menuOpen &&
     asksToWatch(value);
   const hintShown = useLeaving(hint, 160);
+  // An empty box has nothing to send: its button begins a conversation.
+  const talks =
+    !!onTalk &&
+    !talking &&
+    !running &&
+    !disabled &&
+    !blocked &&
+    !pictureMode &&
+    !tool &&
+    !meeting &&
+    !value.trim();
   // They're for an empty box: the first word puts them away.
   const beginnings = !pictureMode &&
     (suggestions || recordingReady) &&
@@ -1344,7 +1362,7 @@ export function Composer({
                 />
               )}
               {!pictureMode && !phone && picker}
-              {!pictureMode && !editing && !imageMode && !running && (
+              {!pictureMode && !running && !talking && (
                 <DictateButton
                   value={value}
                   onValue={dictate}
@@ -1378,21 +1396,24 @@ export function Composer({
                       </svg>
                     )}
                     <Button
-                      type={running ? "button" : "submit"}
+                      type={running || talks ? "button" : "submit"}
                       size="icon"
                       aria-label={
                         running
                           ? "Stop generating"
-                          : editing
-                            ? "Edit photo"
-                            : imageMode
-                              ? followup
-                                ? "Edit image"
-                                : "Create image"
-                              : "Send message"
+                          : talks
+                            ? "Talk with Aether"
+                            : editing
+                              ? "Edit photo"
+                              : imageMode
+                                ? followup
+                                  ? "Edit image"
+                                  : "Create image"
+                                : "Send message"
                       }
                       disabled={
                         !running &&
+                        !talks &&
                         (editing
                           ? imageBusy ||
                             !imageStatus?.editing_available ||
@@ -1406,14 +1427,20 @@ export function Composer({
                               (!followup && (!validSeeds || !completeSeeds))
                             : disabled || blocked || warned || !value.trim())
                       }
-                      onClick={running ? onStop : undefined}
+                      onClick={running ? onStop : talks ? onTalk : undefined}
                       className={`size-11 rounded-full disabled:bg-surface-3 disabled:text-fg-2 disabled:opacity-100 ${running ? "bg-surface-3 text-fg" : "bg-brand-fill text-on-brand-fill"}`}
                     >
                       <span
-                        key={running ? "stop" : "send"}
+                        key={running ? "stop" : talks ? "talk" : "send"}
                         data-slot="send-icon"
                       >
-                        {running ? <Square /> : <ArrowUp />}
+                        {running ? (
+                          <Square />
+                        ) : talks ? (
+                          <AudioLines />
+                        ) : (
+                          <ArrowUp />
+                        )}
                       </span>
                     </Button>
                   </span>
@@ -1433,8 +1460,8 @@ export function Composer({
                           ? "Retry or remove the recording that isn't ready"
                           : running
                             ? "Stop generating"
-                            : imageMode
-                              ? "Create image"
+                            : talks
+                              ? "Talk with Aether"
                               : "Send message"}
                 </TooltipContent>
               </Tooltip>
