@@ -78,11 +78,12 @@ async def gather(
 async def save(store: Store, message: Message, source: Source, cited: bool) -> None:
     """One of them, kept with the answer that uses it."""
     passages = json.dumps([p.model_dump() for p in source.passages])
-    if source.kind == "document":
+    if source.kind in ("document", "recording"):  # His own: a file, or what was said.
+        table = "attachments" if source.kind == "recording" else "library_documents"
         await store.execute(
             "INSERT OR IGNORE INTO message_library_sources(message_id,n,document_id,filename,"
-            "page_start,page_end,passages_json,cited) VALUES (?,?,(SELECT id FROM "
-            "library_documents WHERE id=?),?,?,?,?,?)",
+            "page_start,page_end,passages_json,cited,kind,dated) VALUES (?,?,(SELECT id FROM "
+            f"{table} WHERE id=?),?,?,?,?,?,?,?)",
             (
                 message.id,
                 source.n,
@@ -92,6 +93,8 @@ async def save(store: Store, message: Message, source: Source, cited: bool) -> N
                 source.page_end,
                 passages,
                 int(cited),
+                source.kind,
+                source.published_at,
             ),
         )
         return

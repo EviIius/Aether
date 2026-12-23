@@ -31,6 +31,8 @@ import {
 import { asksToWatch } from "@/lib/watches";
 import { openSchedule } from "@/stores/scheduling";
 import { forget as forgetRecording } from "@/lib/recording-store";
+import { asked, useAskedRecordings, type AskedRecording } from "@/stores/asked";
+import { useUI } from "@/stores/ui";
 import { type AudioUpload } from "./AudioChip";
 import {
   lazy,
@@ -325,6 +327,14 @@ export function Composer({
   };
   const fileInput = useRef<HTMLInputElement>(null);
   const [meeting, setMeeting] = useState(false);
+  // "Record" on the Meetings page: this message box starts it.
+  const recordNow = useUI((ui) => ui.record);
+  const mayRecord = !!onAttach && !!transcriptionReady;
+  useEffect(() => {
+    if (!recordNow || !mayRecord) return;
+    useUI.getState().set({ record: false });
+    if (canRecord()) setMeeting(true);
+  }, [recordNow, mayRecord]);
   // Thinking harder than the model normally does lights the composer's edge.
   const glow = pictureMode
     ? undefined
@@ -565,6 +575,13 @@ export function Composer({
     photoEdit?.setActive(false);
     setImageMode(false);
     setTool(next);
+    textarea.current?.focus();
+  };
+  // The recordings this message asks about (picked with @, or "Ask" in one).
+  const askedAbout = useAskedRecordings(draftKey);
+  const askAbout = (recording: AskedRecording) => {
+    if (draftKey && !asked.add(draftKey, recording))
+      toast.error("A message can ask about five recordings.");
     textarea.current?.focus();
   };
   // "@" in the message box: tools and files by name.
@@ -945,6 +962,11 @@ export function Composer({
             library={!!libraryControl}
             project={project}
             onFile={onAttach && fileCount < 8 ? attachFile : undefined}
+            onRecording={
+              transcriptionReady && model?.tools && draftKey
+                ? (recording) => instead(() => askAbout(recording))()
+                : undefined
+            }
             onActive={setOption}
           />
         )}
@@ -992,11 +1014,13 @@ export function Composer({
               ? "Describe what to change…"
               : imageMode
                 ? "Describe an image…"
-                : tool
-                  ? TOOLS[tool].hint
-                  : model || !disabled
-                    ? placeholder
-                    : "Choose a model to begin…"
+                : askedAbout.length && (!tool || tool === "recordings")
+                  ? `What do you want to know about ${askedAbout.length > 1 ? "them" : "it"}?`
+                  : tool
+                    ? TOOLS[tool].hint
+                    : model || !disabled
+                      ? placeholder
+                      : "Choose a model to begin…"
           }
           aria-autocomplete={tools ? "list" : undefined}
           aria-controls={option ? menuId : undefined}
@@ -1114,295 +1138,307 @@ export function Composer({
           }}
           rows={1}
         />
-        <div className="composer-tool-row-main">
-          {!pictureMode && (
-            <>
-              <AddMenu
-                open={toolsOpen}
-                onOpenChange={setToolsOpen}
-                buttonRef={toolsButton}
-                accept={onAttach ? accept : undefined}
-                full={fileCount >= 8}
-                onFiles={onAttach}
-                onChooseFiles={() => fileInput.current?.click()}
-                web={web}
-                onWebChange={onWebChange}
-                webBlocked={webBlocked}
-                library={libraryControl}
-                images={images}
-                imageAvailable={imageAvailable}
-                imageReason={imageStatus?.reason ?? undefined}
-                photoAvailable={!!imageStatus?.editing_available}
-                onPhoto={
-                  onPhotoFile ? () => photoInput.current?.click() : undefined
-                }
-                onImage={() => {
-                  setToolsOpen(false);
-                  toggleImage();
-                  setCreateFresh(true);
-                }}
-                onRecord={
-                  onAttach && transcriptionReady && canRecord()
-                    ? () => {
-                        setToolsOpen(false);
-                        setMeeting(true);
-                      }
-                    : undefined
-                }
-                recording={meeting}
-                onResearch={
-                  tools && onWebChange
-                    ? () => {
-                        setToolsOpen(false);
-                        use("research");
-                      }
-                    : undefined
-                }
-                onWatch={
-                  tools && onWebChange
-                    ? () => {
-                        setToolsOpen(false);
-                        use("watch");
-                      }
-                    : undefined
-                }
-                watchReason={watchReason}
-              />
-              {phone && picker}
-              <ToolChips
-                tool={tool}
-                onToolRemove={() => {
-                  setTool(undefined);
-                  textarea.current?.focus();
-                }}
-                web={web && !webBlocked}
-                webDefault={webDefault}
-                webBlocked={webBlocked}
-                library={libraryControl}
-                onWebChange={onWebChange}
-                openTools={() => setToolsOpen(true)}
-                focusTools={() => toolsButton.current?.focus()}
-              />
-            </>
-          )}
-          {editing && (
-            <>
-              <Button
-                type="button"
-                variant="outline"
-                className="h-11 rounded-full"
-                onClick={() => photoInput.current?.click()}
-                aria-label="Replace photo"
-              >
-                <Plus />
-              </Button>
+        <div className="composer-keys">
+          <div className="composer-tool-row-main">
+            {!pictureMode && (
+              <>
+                <AddMenu
+                  open={toolsOpen}
+                  onOpenChange={setToolsOpen}
+                  buttonRef={toolsButton}
+                  accept={onAttach ? accept : undefined}
+                  full={fileCount >= 8}
+                  onFiles={onAttach}
+                  onChooseFiles={() => fileInput.current?.click()}
+                  web={web}
+                  onWebChange={onWebChange}
+                  webBlocked={webBlocked}
+                  library={libraryControl}
+                  images={images}
+                  imageAvailable={imageAvailable}
+                  imageReason={imageStatus?.reason ?? undefined}
+                  photoAvailable={!!imageStatus?.editing_available}
+                  onPhoto={
+                    onPhotoFile ? () => photoInput.current?.click() : undefined
+                  }
+                  onImage={() => {
+                    setToolsOpen(false);
+                    toggleImage();
+                    setCreateFresh(true);
+                  }}
+                  onRecord={
+                    onAttach && transcriptionReady && canRecord()
+                      ? () => {
+                          setToolsOpen(false);
+                          setMeeting(true);
+                        }
+                      : undefined
+                  }
+                  recording={meeting}
+                  onResearch={
+                    tools && onWebChange
+                      ? () => {
+                          setToolsOpen(false);
+                          use("research");
+                        }
+                      : undefined
+                  }
+                  onWatch={
+                    tools && onWebChange
+                      ? () => {
+                          setToolsOpen(false);
+                          use("watch");
+                        }
+                      : undefined
+                  }
+                  watchReason={watchReason}
+                />
+                {phone && picker}
+                <ToolChips
+                  tool={tool}
+                  onToolRemove={() => {
+                    setTool(undefined);
+                    textarea.current?.focus();
+                  }}
+                  recordings={askedAbout}
+                  onRecordingRemove={(id) => {
+                    if (draftKey) asked.remove(draftKey, id);
+                    textarea.current?.focus();
+                  }}
+                  web={web && !webBlocked}
+                  webDefault={webDefault}
+                  webBlocked={webBlocked}
+                  library={libraryControl}
+                  onWebChange={onWebChange}
+                  openTools={() => setToolsOpen(true)}
+                  focusTools={() => toolsButton.current?.focus()}
+                />
+              </>
+            )}
+            {editing && (
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-11 rounded-full"
+                  onClick={() => photoInput.current?.click()}
+                  aria-label="Replace photo"
+                >
+                  <Plus />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="h-11 rounded-full gap-2 bg-brand-soft text-brand"
+                  aria-label="Leave photo edit mode"
+                  onClick={() => photoEdit.setActive(false)}
+                >
+                  <ImageIcon className="size-4" />
+                  Edit photo
+                  <X className="size-3" />
+                </Button>
+              </>
+            )}
+            {imageMode && (
               <Button
                 type="button"
                 variant="ghost"
                 className="h-11 rounded-full gap-2 bg-brand-soft text-brand"
-                aria-label="Leave photo edit mode"
-                onClick={() => photoEdit.setActive(false)}
+                aria-label="Leave image mode"
+                aria-pressed
+                onClick={toggleImage}
               >
                 <ImageIcon className="size-4" />
-                Edit photo
+                {followup ? "Edit image" : "Create image"}
                 <X className="size-3" />
               </Button>
-            </>
-          )}
-          {imageMode && (
-            <Button
-              type="button"
-              variant="ghost"
-              className="h-11 rounded-full gap-2 bg-brand-soft text-brand"
-              aria-label="Leave image mode"
-              aria-pressed
-              onClick={toggleImage}
-            >
-              <ImageIcon className="size-4" />
-              {followup ? "Edit image" : "Create image"}
-              <X className="size-3" />
-            </Button>
-          )}
-          {imageMode && !followup && (
-            <>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="h-11 rounded-full gap-1"
-                    aria-label="Image count"
-                  >
-                    {count} image{count > 1 ? "s" : ""}
-                    <ChevronDown className="size-3" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent>
-                  {[1, 2, 3].map((n) => (
-                    <DropdownMenuItem key={n} onSelect={() => setCount(n)}>
-                      {n} image{n > 1 ? "s" : ""}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <IconButton label="Image options" type="button">
-                    <MoreHorizontal />
-                  </IconButton>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent
-                  className="p-3"
-                  onCloseAutoFocus={(event) => {
-                    event.preventDefault();
-                    textarea.current?.focus();
-                  }}
-                >
-                  <p className="mb-2 text-sm font-medium">
-                    Seed · {fixedSeeds ? "Fixed" : "Automatic"}
-                  </p>
-                  <p className="mb-2 max-w-60 text-xs text-fg-2">
-                    Leave every field empty for a new result. To repeat an
-                    image, set one seed for each image.
-                  </p>
-                  {Array.from({ length: count }, (_, i) => (
-                    <label key={i} className="mb-2 block text-xs">
-                      Seed {i + 1}
-                      <input
-                        className="mt-1 block h-11 w-full rounded-md border border-line bg-surface-2 px-2 text-base"
-                        aria-label={`Seed ${i + 1}`}
-                        inputMode="numeric"
-                        placeholder="Automatic"
-                        value={seeds[i]}
-                        onChange={(event) =>
-                          setSeeds((old) =>
-                            old.map((seed, n) =>
-                              n === i ? event.target.value : seed,
-                            ),
-                          )
-                        }
-                      />
-                    </label>
-                  ))}
-                  {(!validSeeds || !completeSeeds) && (
-                    <p role="alert" className="text-xs text-danger">
-                      Use 0–4,294,967,295 for every image, or leave all seeds
-                      empty.
-                    </p>
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </>
-          )}
-          <div className="composer-send-tools">
-            {imageMode && (
-              <span className="hidden text-xs text-fg-3 md:inline">
-                {imageStatus?.model ?? "FLUX.2 klein"} ·{" "}
-                {imageStatus?.width ?? 1024}²
-              </span>
             )}
-            {!pictureMode && context && (
-              <ContextMeter
-                used={estimatedInput}
-                total={context.context_length}
-                available={budget.available}
-                model={model ? modelLabel(model) : undefined}
-                room={moreRoom(model)}
-                grows={model?.context_grows}
-                onRoom={onRoom}
-                onNewChat={onNewChat}
-              />
-            )}
-            {!pictureMode && !phone && picker}
-            {!pictureMode && !editing && !imageMode && !running && (
-              <DictateButton
-                value={value}
-                onValue={dictate}
-                transcriptionReady={transcriptionReady}
-                disabled={disabled}
-              />
-            )}
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span
-                  className="composer-send-wrap"
-                  tabIndex={blocked ? 0 : undefined}
-                >
-                  {waiting && !pictureMode && (
-                    <svg
-                      className="composer-send-ring"
-                      data-indeterminate={indeterminate || undefined}
-                      role="progressbar"
-                      aria-label={`Waiting for ${waitingCount} ${waitingCount === 1 ? "file" : "files"}`}
-                      aria-valuenow={indeterminate ? undefined : uploadProgress}
-                      aria-valuemin={0}
-                      aria-valuemax={100}
+            {imageMode && !followup && (
+              <>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-11 rounded-full gap-1"
+                      aria-label="Image count"
                     >
-                      <rect />
-                      <rect
-                        pathLength="100"
-                        strokeDasharray={`${indeterminate ? 24 : uploadProgress} 100`}
-                      />
-                    </svg>
-                  )}
-                  <Button
-                    type={running ? "button" : "submit"}
-                    size="icon"
-                    aria-label={
-                      running
-                        ? "Stop generating"
-                        : editing
-                          ? "Edit photo"
-                          : imageMode
-                            ? followup
-                              ? "Edit image"
-                              : "Create image"
-                            : "Send message"
-                    }
-                    disabled={
-                      !running &&
-                      (editing
-                        ? imageBusy ||
-                          !imageStatus?.editing_available ||
-                          photoEdit.draft.input?.phase !== "ready" ||
-                          !photoEdit.draft.input.reference?.available ||
-                          !photoEdit.draft.text.trim()
-                        : imageMode
-                          ? imageBusy ||
-                            !imageAvailable ||
-                            !imageValue.trim() ||
-                            (!followup && (!validSeeds || !completeSeeds))
-                          : disabled || blocked || warned || !value.trim())
-                    }
-                    onClick={running ? onStop : undefined}
-                    className={`size-11 rounded-full disabled:bg-surface-3 disabled:text-fg-2 disabled:opacity-100 ${running ? "bg-surface-3 text-fg" : "bg-brand-fill text-on-brand-fill"}`}
+                      {count} image{count > 1 ? "s" : ""}
+                      <ChevronDown className="size-3" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent>
+                    {[1, 2, 3].map((n) => (
+                      <DropdownMenuItem key={n} onSelect={() => setCount(n)}>
+                        {n} image{n > 1 ? "s" : ""}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <IconButton label="Image options" type="button">
+                      <MoreHorizontal />
+                    </IconButton>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent
+                    className="p-3"
+                    onCloseAutoFocus={(event) => {
+                      event.preventDefault();
+                      textarea.current?.focus();
+                    }}
                   >
-                    <span key={running ? "stop" : "send"} data-slot="send-icon">
-                      {running ? <Square /> : <ArrowUp />}
-                    </span>
-                  </Button>
+                    <p className="mb-2 text-sm font-medium">
+                      Seed · {fixedSeeds ? "Fixed" : "Automatic"}
+                    </p>
+                    <p className="mb-2 max-w-60 text-xs text-fg-2">
+                      Leave every field empty for a new result. To repeat an
+                      image, set one seed for each image.
+                    </p>
+                    {Array.from({ length: count }, (_, i) => (
+                      <label key={i} className="mb-2 block text-xs">
+                        Seed {i + 1}
+                        <input
+                          className="mt-1 block h-11 w-full rounded-md border border-line bg-surface-2 px-2 text-base"
+                          aria-label={`Seed ${i + 1}`}
+                          inputMode="numeric"
+                          placeholder="Automatic"
+                          value={seeds[i]}
+                          onChange={(event) =>
+                            setSeeds((old) =>
+                              old.map((seed, n) =>
+                                n === i ? event.target.value : seed,
+                              ),
+                            )
+                          }
+                        />
+                      </label>
+                    ))}
+                    {(!validSeeds || !completeSeeds) && (
+                      <p role="alert" className="text-xs text-danger">
+                        Use 0–4,294,967,295 for every image, or leave all seeds
+                        empty.
+                      </p>
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </>
+            )}
+            <div className="composer-send-tools">
+              {imageMode && (
+                <span className="hidden text-xs text-fg-3 md:inline">
+                  {imageStatus?.model ?? "FLUX.2 klein"} ·{" "}
+                  {imageStatus?.width ?? 1024}²
                 </span>
-              </TooltipTrigger>
-              <TooltipContent>
-                {editing
-                  ? "Edit photo"
-                  : imageMode
-                    ? !followup && (!validSeeds || !completeSeeds)
-                      ? "Set one valid seed for each image, or leave all empty"
-                      : followup
-                        ? "Edit image"
-                        : "Create image"
-                    : waiting
-                      ? `Waiting for ${waitingCount} ${waitingCount === 1 ? "file" : "files"}`
-                      : stuck.length
-                        ? "Retry or remove the recording that isn't ready"
-                        : running
+              )}
+              {!pictureMode && context && (
+                <ContextMeter
+                  used={estimatedInput}
+                  total={context.context_length}
+                  available={budget.available}
+                  model={model ? modelLabel(model) : undefined}
+                  room={moreRoom(model)}
+                  grows={model?.context_grows}
+                  onRoom={onRoom}
+                  onNewChat={onNewChat}
+                />
+              )}
+              {!pictureMode && !phone && picker}
+              {!pictureMode && !editing && !imageMode && !running && (
+                <DictateButton
+                  value={value}
+                  onValue={dictate}
+                  transcriptionReady={transcriptionReady}
+                  disabled={disabled}
+                />
+              )}
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span
+                    className="composer-send-wrap"
+                    tabIndex={blocked ? 0 : undefined}
+                  >
+                    {waiting && !pictureMode && (
+                      <svg
+                        className="composer-send-ring"
+                        data-indeterminate={indeterminate || undefined}
+                        role="progressbar"
+                        aria-label={`Waiting for ${waitingCount} ${waitingCount === 1 ? "file" : "files"}`}
+                        aria-valuenow={
+                          indeterminate ? undefined : uploadProgress
+                        }
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                      >
+                        <rect />
+                        <rect
+                          pathLength="100"
+                          strokeDasharray={`${indeterminate ? 24 : uploadProgress} 100`}
+                        />
+                      </svg>
+                    )}
+                    <Button
+                      type={running ? "button" : "submit"}
+                      size="icon"
+                      aria-label={
+                        running
                           ? "Stop generating"
+                          : editing
+                            ? "Edit photo"
+                            : imageMode
+                              ? followup
+                                ? "Edit image"
+                                : "Create image"
+                              : "Send message"
+                      }
+                      disabled={
+                        !running &&
+                        (editing
+                          ? imageBusy ||
+                            !imageStatus?.editing_available ||
+                            photoEdit.draft.input?.phase !== "ready" ||
+                            !photoEdit.draft.input.reference?.available ||
+                            !photoEdit.draft.text.trim()
                           : imageMode
-                            ? "Create image"
-                            : "Send message"}
-              </TooltipContent>
-            </Tooltip>
+                            ? imageBusy ||
+                              !imageAvailable ||
+                              !imageValue.trim() ||
+                              (!followup && (!validSeeds || !completeSeeds))
+                            : disabled || blocked || warned || !value.trim())
+                      }
+                      onClick={running ? onStop : undefined}
+                      className={`size-11 rounded-full disabled:bg-surface-3 disabled:text-fg-2 disabled:opacity-100 ${running ? "bg-surface-3 text-fg" : "bg-brand-fill text-on-brand-fill"}`}
+                    >
+                      <span
+                        key={running ? "stop" : "send"}
+                        data-slot="send-icon"
+                      >
+                        {running ? <Square /> : <ArrowUp />}
+                      </span>
+                    </Button>
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent>
+                  {editing
+                    ? "Edit photo"
+                    : imageMode
+                      ? !followup && (!validSeeds || !completeSeeds)
+                        ? "Set one valid seed for each image, or leave all empty"
+                        : followup
+                          ? "Edit image"
+                          : "Create image"
+                      : waiting
+                        ? `Waiting for ${waitingCount} ${waitingCount === 1 ? "file" : "files"}`
+                        : stuck.length
+                          ? "Retry or remove the recording that isn't ready"
+                          : running
+                            ? "Stop generating"
+                            : imageMode
+                              ? "Create image"
+                              : "Send message"}
+                </TooltipContent>
+              </Tooltip>
+            </div>
           </div>
         </div>
       </form>

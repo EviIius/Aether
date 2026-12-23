@@ -319,6 +319,11 @@ export function attachRun(
         void query.invalidateQueries({ queryKey: ["models"] });
         // An answer may have left something waiting for you (a memory, form values).
         void query.invalidateQueries({ queryKey: ["inbox"] });
+        if (message.document?.notes) {
+          // Notes stand beside their recording too (Meetings).
+          void query.invalidateQueries({ queryKey: ["meetings"] });
+          void query.invalidateQueries({ queryKey: ["meeting"] });
+        }
         if (message.brief)
           // Home shows the finished brief in the same moment the run is let go.
           query.setQueryData<Brief>(["brief"], (old) => {

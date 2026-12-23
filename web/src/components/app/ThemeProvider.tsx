@@ -40,22 +40,23 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, [answerFont, textSize, reduceMotion]);
   useEffect(() => {
     const viewport = window.visualViewport;
+    let last = "";
+    // Everything is read before anything is written, and written only when it changed: this runs
+    // on every step of the phone's keyboard, and each write has the whole page laid out again.
     const resize = () => {
-      document.documentElement.toggleAttribute(
-        "data-compact-viewport",
-        (viewport?.height ?? window.innerHeight) < 480,
-      );
-      document.documentElement.style.setProperty(
-        "--viewport-h",
-        `${viewport?.height ?? window.innerHeight}px`,
-      );
-      document.documentElement.style.setProperty(
-        "--viewport-top",
-        `${viewport?.offsetTop ?? 0}px`,
-      );
-      document.documentElement.style.setProperty(
+      const inner = window.innerHeight;
+      const height = viewport?.height ?? inner;
+      const top = viewport?.offsetTop ?? 0;
+      const now = `${inner} ${height} ${top}`;
+      if (now === last) return;
+      last = now;
+      const root = document.documentElement;
+      root.toggleAttribute("data-compact-viewport", height < 480);
+      root.style.setProperty("--viewport-h", `${height}px`);
+      root.style.setProperty("--viewport-top", `${top}px`);
+      root.style.setProperty(
         "--viewport-bottom",
-        `${Math.max(0, window.innerHeight - (viewport?.height ?? window.innerHeight) - (viewport?.offsetTop ?? 0))}px`,
+        `${Math.max(0, inner - height - top)}px`,
       );
     };
     resize();

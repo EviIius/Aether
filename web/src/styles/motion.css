@@ -2409,3 +2409,56 @@ html[data-glide] .brief > [data-slot="collapsible-content"] {
 .thought-line > svg {
   transition: transform var(--dur-med) var(--ease);
 }
+
+/* Meetings: suggestions come in one after the other, what's found settles under the field,
+   and the words an answer rests on light up once they're in place. */
+.meetings-ask > [role="group"] > button {
+  animation: starter-in 320ms var(--ease-out) both;
+  transition:
+    color var(--dur-fast) var(--ease),
+    background-color var(--dur-fast) var(--ease);
+}
+.meetings-ask > [role="group"] > button:nth-child(2) {
+  animation-delay: 40ms;
+}
+.meetings-ask > [role="group"] > button:nth-child(3) {
+  animation-delay: 80ms;
+}
+.meetings-send,
+.meeting-row,
+.meetings-question,
+.meeting-found button {
+  transition: background-color var(--dur-fast) var(--ease);
+}
+.meetings-clear {
+  animation: small-pop 180ms var(--ease-pop) both;
+}
+.meetings-question,
+.meeting-found {
+  animation: starter-in 240ms var(--ease-out) both;
+}
+.meeting-found:nth-of-type(2) {
+  animation-delay: 40ms;
+}
+.meeting-found:nth-of-type(n + 3) {
+  animation-delay: 80ms;
+}
+.talk-line::before {
+  transition: opacity 500ms var(--ease);
+}
+.talk-line[data-lit]::before {
+  animation: lit-in 700ms var(--ease-out) 120ms both;
+}
+@keyframes lit-in {
+  from {
+    opacity: 0;
+  }
+}
+.talk mark {
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+.meeting-offer {
+  animation: starter-in 280ms var(--ease-out) both;
+}

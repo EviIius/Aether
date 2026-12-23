@@ -5,6 +5,8 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   timeout: 45000,
+  // /design draws every state there is, in React's development build: six seconds on two cores.
+  expect: { timeout: 10_000 },
   use: { baseURL: "http://127.0.0.1:5173", trace: "retain-on-failure" },
   reporter: [["list"]],
   projects: [

@@ -1,0 +1,622 @@
+/* Meetings (23 December 2026): every recording day by day, the field that asks about all of
+   them and finds what was said, and one of them in the reader with its notes and its words.
+   Movement is in motion.css. */
+
+/* ---------- The page ---------- */
+
+.meetings {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.meetings-stage {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px 16px max(28px, env(safe-area-inset-bottom));
+}
+.meetings-column {
+  container: meetings / inline-size;
+  max-width: 720px;
+  margin: 0 auto;
+}
+.meetings-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 12px;
+}
+.meetings-head > h1 {
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+.meetings-head > p {
+  grid-column: 1 / -1;
+  max-width: 56ch;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-2);
+}
+.meetings-head > [data-slot="button"] {
+  height: 36px;
+  min-height: 0;
+  border-radius: 999px;
+}
+.meetings h2 {
+  margin: 28px 4px 8px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.meetings-empty {
+  padding: 28px 4px;
+  color: var(--text-2);
+}
+.meetings-empty button {
+  color: var(--brand);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---------- Ask, or find ---------- */
+
+.meetings-ask {
+  display: grid;
+  gap: 12px;
+  margin-top: 20px;
+}
+.meetings-field {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 52px;
+  padding: 0 8px 0 16px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-composer);
+  background: var(--surface);
+  box-shadow:
+    0 0 0 1px var(--line-strong),
+    var(--shadow-composer);
+  cursor: text;
+}
+.meetings-field:focus-within {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--brand) 50%, var(--line-strong)),
+    var(--shadow-composer);
+}
+.meetings-field > svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--text-3);
+}
+.meetings-field > [data-slot="input"] {
+  flex: 1;
+  min-width: 0;
+  height: 50px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font-size: 16px;
+}
+.meetings-field > [data-slot="input"]:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.meetings-clear,
+.meetings-send {
+  position: relative;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  min-height: 0;
+  border-radius: 50%;
+}
+.meetings-clear {
+  color: var(--text-3);
+}
+.meetings-send {
+  background: var(--brand-fill);
+  color: var(--on-brand-fill);
+}
+.meetings-send:disabled {
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  color: var(--text-3);
+  opacity: 1;
+}
+/* A finger's width round both. */
+.meetings-clear::before,
+.meetings-send::before {
+  content: "";
+  position: absolute;
+  inset: -4px -2px;
+}
+.meetings-ask > [role="group"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.meetings-ask > [role="group"] > button {
+  flex: none;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  font-size: 14px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+/* At the bottom of a phone: the questions are one line that slides, to the screen's edges. */
+.meetings[data-docked] .meetings-ask {
+  gap: 8px;
+  max-width: 720px;
+  margin: 0 auto;
+}
+.meetings[data-docked] .meetings-field {
+  border-radius: var(--radius-composer-phone, 28px);
+}
+.meetings[data-docked] .meetings-ask > [role="group"] {
+  flex-wrap: nowrap;
+  margin: 0 -8px;
+  padding: 0 12px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.meetings[data-docked] .meetings-ask > [role="group"] > button {
+  height: 40px;
+}
+.meetings-ask > [role="group"]::-webkit-scrollbar {
+  display: none;
+}
+
+/* What's typed, as a question: the first thing under the field. */
+.meetings-results {
+  padding-top: 16px;
+}
+.meetings-question {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 14px 8px 10px;
+  border-radius: 16px;
+  background: var(--group-bg);
+  box-shadow: 0 0 0 1px var(--line);
+  font-size: 15px;
+  line-height: 20px;
+  text-align: left;
+  color: var(--text-2);
+}
+[data-theme="dark"] .meetings-question {
+  box-shadow: none;
+}
+.meetings-question > span:first-child {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+.meetings-question svg {
+  width: 18px;
+  height: 18px;
+}
+.meetings-question > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.meetings-question b {
+  font-weight: 500;
+  color: var(--text);
+}
+.meetings-question > kbd {
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-2);
+}
+
+/* ---------- The recordings ---------- */
+
+.meeting-list,
+.meeting-found {
+  overflow: clip;
+  border-radius: 16px;
+  background: var(--group-bg);
+  box-shadow: 0 0 0 1px var(--line);
+}
+[data-theme="dark"] :is(.meeting-list, .meeting-found) {
+  box-shadow: none;
+}
+.meeting-row {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+}
+.meeting-row + .meeting-row::before,
+.meeting-found li + li::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 16px;
+  height: 1px;
+  background: var(--line);
+}
+.meeting-open {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  min-height: 64px;
+  align-content: center;
+  padding: 12px 4px 13px 16px;
+  text-align: left;
+}
+.meeting-open:focus-visible,
+.meeting-found button:focus-visible {
+  outline-offset: -3px;
+  border-radius: 14px;
+}
+.meeting-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+/* The dots stand between the facts, never at the start of a line: that strip is cut off. */
+.meeting-facts {
+  display: flex;
+  flex-wrap: wrap;
+  margin-left: -16px;
+  clip-path: inset(0 0 0 16px);
+  font-size: 13px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+}
+.meeting-facts > span {
+  position: relative;
+  padding-left: 16px;
+}
+.meeting-facts > span::before {
+  content: "·";
+  position: absolute;
+  left: 0;
+  width: 16px;
+  text-align: center;
+  color: var(--text-3);
+}
+.meeting-facts > [data-live] {
+  color: var(--brand);
+}
+.meeting-gist {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  margin-top: 3px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-2);
+}
+.meeting-row > .icon-button {
+  flex: none;
+  margin: 8px 6px 0 0;
+  color: var(--text-3);
+}
+.meeting-row[data-open] {
+  background: var(--hover-fill);
+}
+
+/* Where something was said, recording by recording. */
+.meeting-found + .meeting-found {
+  margin-top: 12px;
+}
+.meeting-found > h3 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px 4px;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 500;
+}
+.meeting-found > h3 > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.meeting-found > h3 > small {
+  flex: none;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text-3);
+}
+.meeting-found li {
+  position: relative;
+}
+.meeting-found button {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  width: 100%;
+  padding: 10px 16px 11px;
+  font-size: 14px;
+  line-height: 20px;
+  text-align: left;
+  color: var(--text-2);
+}
+.meetings mark,
+.talk mark {
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--brand) 24%, transparent);
+  color: var(--text);
+}
+.talk-time {
+  font-size: 12px;
+  line-height: inherit;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+}
+@media (hover: hover) {
+  .meetings-ask > [role="group"] > button:hover {
+    color: var(--text);
+    background: color-mix(in srgb, var(--text) 9%, transparent);
+  }
+  .meetings-send:hover:not(:disabled) {
+    background: var(--brand-hover);
+  }
+  .meetings-question:hover,
+  .meeting-row:hover,
+  .meeting-found button:hover {
+    background: var(--hover-fill);
+  }
+}
+
+/* ---------- One of them, in the reader ---------- */
+
+.meeting-tabs {
+  display: flex;
+  flex: none;
+  padding: 12px 20px 0;
+}
+.meeting-offer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 16px 0;
+  padding: 8px 8px 8px 14px;
+  min-height: 48px;
+  border-radius: 14px;
+  background: var(--group-bg);
+  box-shadow: 0 0 0 1px var(--line);
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-2);
+}
+[data-theme="dark"] .meeting-offer {
+  box-shadow: none;
+}
+.meeting-offer > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--text-3);
+}
+.meeting-offer > span {
+  flex: 1;
+  min-width: 0;
+}
+.meeting-page {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px 20px max(40px, env(safe-area-inset-bottom));
+}
+.meeting-page[data-tab="transcript"] {
+  padding-top: 0;
+}
+.meeting-page > * {
+  max-width: 720px;
+  margin-inline: auto;
+}
+.meeting-none {
+  padding: 28px 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-2);
+}
+
+/* Find in it: stays on top while the words go by. */
+.talk-find {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 12px 0 10px;
+  background: var(--bg);
+}
+.talk-find > label {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.talk-find > label > svg {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  width: 16px;
+  height: 16px;
+  color: var(--text-3);
+  translate: 0 -50%;
+  pointer-events: none;
+}
+.talk-find [data-slot="input"] {
+  height: 36px;
+  padding-left: 36px;
+  border-radius: 999px;
+}
+/* The field's own ×, drawn like the others. */
+.talk-find [data-slot="input"]::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-right: 2px;
+  background: var(--text-2);
+  -webkit-mask: var(--cross) center / contain no-repeat;
+  mask: var(--cross) center / contain no-repeat;
+  cursor: pointer;
+}
+.talk-find {
+  --cross: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E");
+}
+.talk-find > .icon-button {
+  color: var(--text-2);
+}
+.talk-count {
+  padding: 0 6px 0 10px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--text-3);
+}
+
+.talk-line {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 6px 0;
+  font-size: 15px;
+  line-height: 24px;
+}
+.talk[data-times] .talk-line {
+  grid-template-columns: 52px minmax(0, 1fr);
+}
+.talk:not([data-times]) .talk-time {
+  display: none;
+}
+.talk-line > p {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.talk-line[data-named] {
+  padding-top: 14px;
+}
+.talk-line[data-named] > .talk-time {
+  padding-top: 20px;
+}
+.talk-speaker {
+  display: block;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+/* The words an answer rests on. */
+.talk-line::before {
+  content: "";
+  position: absolute;
+  inset: 0 -10px;
+  z-index: -1;
+  border-radius: 0;
+  background: var(--brand-soft);
+  opacity: 0;
+}
+.talk {
+  position: relative;
+  z-index: 0;
+}
+.talk-line[data-lit]::before {
+  opacity: 1;
+}
+:not([data-lit]) + .talk-line[data-lit]::before,
+.talk-line[data-lit]:first-child::before {
+  border-top-left-radius: 10px;
+  border-top-right-radius: 10px;
+}
+.talk-line[data-lit]:not(:has(+ [data-lit]))::before {
+  border-bottom-right-radius: 10px;
+  border-bottom-left-radius: 10px;
+}
+.talk-line[data-lit] > .talk-time {
+  color: var(--brand);
+}
+.talk-line[data-found] mark {
+  background: var(--brand-fill);
+  color: var(--on-brand-fill);
+}
+
+/* Beside an open recording: one line that slides. */
+@container meetings (max-width: 480px) {
+  .meetings-ask > [role="group"] {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(to left, transparent, #000 28px);
+    mask-image: linear-gradient(to left, transparent, #000 28px);
+  }
+  .meetings-ask > [role="group"]::after {
+    content: "";
+    flex: none;
+    width: 20px;
+  }
+}
+@media (min-width: 1024px) {
+  .meetings-stage {
+    padding: 24px 32px 48px;
+  }
+}
+@media (max-width: 639px) {
+  .meetings-stage {
+    padding-bottom: 36px;
+  }
+  .meetings .composer-row {
+    position: relative;
+  }
+  .meeting-tabs {
+    padding-inline: 16px;
+  }
+  .meeting-tabs > .segmented {
+    width: 100%;
+  }
+  .meeting-tabs > .segmented > button {
+    flex: 1;
+  }
+  .meeting-page {
+    padding-inline: 16px;
+  }
+  .talk-find [data-slot="input"] {
+    height: 40px;
+  }
+  .talk[data-times] .talk-line {
+    grid-template-columns: 46px minmax(0, 1fr);
+  }
+}

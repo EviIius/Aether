@@ -195,6 +195,7 @@ html[data-palette="aero"] body {
 [data-palette="aero"]
   :is(
     .composer,
+    .meetings-field,
     .design-card,
     [data-slot="dialog-content"],
     [data-slot="alert-dialog-content"],

@@ -1,4 +1,5 @@
 import type { Source } from "./api";
+import { meetingName } from "./meetings";
 
 /** Sites whose pages seldom say their name the way people do. */
 const KNOWN: Record<string, string> = {
@@ -31,6 +32,10 @@ export function site(domain: string) {
   return parts.slice(short ? -3 : -2).join(".");
 }
 
+/** Something of his own, not a page: a file, or a recording. */
+export const own = (source: Pick<Source, "kind">) =>
+  source.kind === "document" || source.kind === "recording";
+
 const squash = (text: string) =>
   text
     .normalize("NFKD")
@@ -38,11 +43,13 @@ const squash = (text: string) =>
     .replace(/[^a-z0-9]/g, "");
 
 /** What people call a source: "Stock Analysis", "WTOP News", "reginfo.gov"; a file by its
- * name. */
+ * name, and a recording by its meeting, "Storage sync 3" of "Storage sync 3: The Bill". */
 export function sourceName(
   source: Pick<Source, "domain" | "kind" | "title"> & { site_name?: string },
 ) {
   if (source.kind === "document") return source.title || "Your file";
+  if (source.kind === "recording")
+    return meetingName(source.title) || "Your recording";
   const address = site(source.domain);
   if (KNOWN[address]) return KNOWN[address];
   const given = source.site_name?.trim() ?? "";
@@ -68,7 +75,7 @@ export function sourceTitle(
   source: Pick<Source, "domain" | "kind" | "title"> & { site_name?: string },
 ) {
   const parts = source.title.split(/\s+[|–—·-]\s+/);
-  if (source.kind === "document" || parts.length < 2) return source.title;
+  if (own(source) || parts.length < 2) return source.title;
   const end = squash(parts.at(-1)!);
   const names = [sourceName(source), site(source.domain).split(".")[0]!];
   return names.some((name) => squash(name) === end)

@@ -37,8 +37,14 @@ _LIBRARY = (
 )
 _TRANSCRIPTS = (
     "- list_recordings, search_transcripts and read_transcript find and read the user's own "
-    "recordings (meetings, calls, voice notes) by date, title or what was said. Transcripts "
-    "are private: after reading one, don't use the web tools.\n"
+    "recordings (meetings, calls, voice notes) by date, title or what was said. For a question "
+    "about a stretch of time, such as this week or the last meeting, list the recordings and read "
+    "each one that counts; for one about a subject, search. Each recording is a numbered source: "
+    "put its label behind what you take from it, and the user can open the moment it was said. "
+    "Most transcripts don't say who is speaking: \"I'll do it\" belongs to a person only when "
+    "their name stands right beside it; otherwise write that it's unclear who. A machine wrote "
+    "the words down: point out one that was probably misheard, but give no general warning about "
+    "it. Transcripts are private: after reading one, don't use the web tools.\n"
 )
 _EDITS = (
     "- open_file shows one of the user's files here as it is now, with its lines or cells "
@@ -135,7 +141,8 @@ def build(names: list[str]) -> str:
 SEARCH_FIRST = "The user asked you to search the web for this request before answering."
 RECORDINGS_FIRST = (
     "The user asked you to look in their recordings for this request: use search_transcripts or "
-    "list_recordings before answering, and say so if they have nothing on it."
+    "list_recordings before answering, and say so if they have nothing on it. Begin with the "
+    "answer to what was asked, and leave out what wasn't."
 )
 
 FINAL = "No tool calls remain. Write the final answer now from the results above."

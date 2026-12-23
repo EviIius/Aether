@@ -134,9 +134,12 @@ class MeetingNotes:
 
     async def make(self, attachment_id: str) -> MeetingNote:
         date = now()
+        # Asked for on the Meetings page they may have failed, or been skipped, before.
         await self.store.execute(
             "INSERT INTO meeting_notes(attachment_id,status,created_at,updated_at) "
-            "VALUES (?,'running',?,?)",
+            "VALUES (?,'running',?,?) ON CONFLICT(attachment_id) DO UPDATE SET status='running',"
+            "detail=NULL,chat_id=NULL,message_id=NULL,seen_at=NULL,created_at=excluded.created_at,"
+            "updated_at=excluded.updated_at",
             (attachment_id, date, date),
         )
         try:

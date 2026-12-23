@@ -3,6 +3,7 @@ import { readTheme, type ThemePreference } from "@/lib/theme";
 import { readPalette, type PaletteId } from "@/lib/palettes";
 import type { GreetingMode } from "@/lib/greetings";
 import type { ReaderDraft } from "@/lib/files";
+import type { Moment } from "@/lib/meetings";
 function readGreeting(): GreetingMode {
   try {
     const value = localStorage.getItem("workbench-greeting");
@@ -35,7 +36,15 @@ type UI = {
   /** Aether's own browser (P4.1): beside the chat on a computer, a sheet on a phone. */
   browser: boolean;
   /** A file open in the reader: beside the chat on a computer, full screen on a phone. */
-  reader: { ref: string; name: string; draft?: ReaderDraft } | null;
+  reader: {
+    ref: string;
+    name: string;
+    draft?: ReaderDraft;
+    /** Of a recording: where it opens. A new `key` goes there again. */
+    moment?: Moment & { key: number };
+  } | null;
+  /** A meeting is to be recorded: the message box that comes up next starts it. */
+  record: boolean;
   command: boolean;
   choosePreset: boolean;
   answerFont: "serif" | "sans";
@@ -57,6 +66,7 @@ export const useUI = create<UI>((set) => ({
   settingsHome: true,
   browser: false,
   reader: null,
+  record: false,
   command: false,
   choosePreset: false,
   answerFont: "serif",

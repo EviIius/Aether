@@ -14,6 +14,7 @@ from typing import Literal
 from ..db import attachments
 from ..db.core import Store
 from ..errors import AppError
+from ..meetings.notes import written
 from ..transcribe.engine import Engine
 from ..transcribe.glossary import GlossaryFile
 
@@ -105,6 +106,7 @@ class Recording:
     chat_title: str | None
     recorded: datetime | None = None  # From the file name, in the Mac's local time.
     exact: bool = False  # The file name gave a time of day, not just a date.
+    about: str = ""  # What its notes are titled, when it has some.
 
     @property
     def title(self) -> str:
@@ -124,7 +126,7 @@ class Recording:
         return self.status == "ready"
 
     def haystack(self) -> str:
-        return f"{self.title} {self.chat_title or ''}".casefold()
+        return f"{self.about} {self.title} {self.chat_title or ''}".casefold()
 
 
 def local(stamp: str) -> datetime:
@@ -201,6 +203,7 @@ def boundary(value: str, end: bool) -> datetime:
 async def recordings(store: Store) -> list[Recording]:
     """Every recording, newest first, without loading any transcript text."""
     result = []
+    titles = {key: one.title for key, one in (await written(store)).items()}
     for row in await store.rows(LIST_SQL):
         cleaned = row["cleanup_status"] == "ready"
         cleanup = json.loads(row["cleanup_json"] or "{}") if cleaned else {}
@@ -221,6 +224,7 @@ async def recordings(store: Store) -> list[Recording]:
                 chat_title=plain(row["chat_title"]) or None,
                 recorded=stamp[0] if stamp else None,
                 exact=stamp[1] if stamp else False,
+                about=titles.get(row["id"], ""),
             )
         )
     result.sort(key=lambda r: r.moment, reverse=True)  # Stable: ties keep the newest added.
@@ -252,9 +256,12 @@ def facts(recording: Recording) -> str:
 
 def entry(number: int, recording: Recording) -> list[str]:
     detail = [f"id: {recording.id}"]
+    if recording.about:  # Files are often called by their time alone.
+        detail.append(f"file: {recording.title}")
     if recording.chat_title:
         detail.append(f"chat: {recording.chat_title}")
-    return [f"{number}. {recording.title} — {facts(recording)}", "   " + " · ".join(detail)]
+    title = recording.about or recording.title
+    return [f"{number}. {title} — {facts(recording)}", "   " + " · ".join(detail)]
 
 
 async def listing(

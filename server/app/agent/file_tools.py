@@ -15,7 +15,7 @@ from ..edits.service import Page
 from ..edits.text import LineChange, Refused
 from ..errors import AppError
 from ..schemas import FileChange, FileDraft
-from .outcome import Arguments, Outcome, clean
+from .outcome import Arguments, Outcome, clean, part_size
 
 if TYPE_CHECKING:
     from .loop import AgentRun
@@ -142,7 +142,7 @@ async def open_file(agent: AgentRun, args: OpenFileArgs) -> Outcome:
     page = await opened(agent, file) if isinstance(file, Editable) else file
     if isinstance(page, Outcome):
         return page
-    from .tools import part_size, shingles
+    from .tools import shingles
 
     try:
         text, detail = shown(agent, page, args, part_size(agent))
@@ -183,7 +183,6 @@ async def edit_cells(agent: AgentRun, args: EditCellsArgs) -> Outcome:
 
 async def unseen(agent: AgentRun, page: Page, sheet: str) -> Outcome:
     """Numbers of a file it hasn't seen with its numbers are guesses: it gets them first."""
-    from .tools import part_size
 
     text, _ = shown(agent, page, OpenFileArgs(sheet=sheet), part_size(agent))
     return Outcome(

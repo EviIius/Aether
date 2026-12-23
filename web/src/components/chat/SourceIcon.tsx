@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { FileText } from "lucide-react";
+import { AudioLines, FileText } from "lucide-react";
 import type { Source } from "@/lib/api";
-import { site } from "@/lib/source-name";
+import { own, site } from "@/lib/source-name";
 
 /** Whether an icon reaches into its corners: a square of colour, not a shape on nothing. */
 function filled(image: HTMLImageElement) {
@@ -61,9 +61,9 @@ export function Favicon({ domain }: { domain: string }) {
 }
 
 export function SourceIcon({ source }: { source: Source }) {
-  return source.kind === "document" ? (
+  return own(source) ? (
     <span className="source-icon" data-letter aria-hidden="true">
-      <FileText />
+      {source.kind === "recording" ? <AudioLines /> : <FileText />}
     </span>
   ) : (
     <Favicon domain={source.domain} />

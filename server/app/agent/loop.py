@@ -13,7 +13,7 @@ import asyncio
 import json
 import re
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from html import escape
 from time import monotonic
 from typing import TYPE_CHECKING, Any
@@ -29,7 +29,9 @@ from ..edits.service import Edits
 from ..errors import AppError
 from ..forms.service import Forms
 from ..library.privacy import guard
+from ..meetings.index import Index
 from ..projects import lookup
+from ..projects.along import resting
 from ..providers.base import ChatRequest, ProviderMessage, ToolCall
 from ..runs import earlier
 from ..schemas import (
@@ -38,6 +40,7 @@ from ..schemas import (
     AgentThought,
     Chat,
     ErrorDetail,
+    Message,
     ModelInfo,
     Passage,
     Source,
@@ -74,6 +77,7 @@ if TYPE_CHECKING:
 
 # A question about the page in Aether's browser: only then are its page tools offered.
 PAGE_WORDS = re.compile(r"\b(page|form|site|website|browser|fill|field|fields)\b", re.I)
+MOMENTS = 40  # Passages of a recording that stay with an answer about it.
 
 
 @dataclass(frozen=True)
@@ -84,12 +88,18 @@ class Budgets:
     calculations: int = 8
     library: int = 3
     project: int = 8
-    transcripts: int = 6
+    transcripts: int = 8
     memory: int = 3
     forms: int = 3  # Drafts per answer; reading a form's fields doesn't count.
     seconds: float = 180
     context: float = 0.7
     calls_per_step: int = 6
+
+    def of(self, tool: str | None) -> Budgets:
+        """A question about his recordings may go through a month of them."""
+        if tool != "recordings":
+            return self
+        return replace(self, steps=14, transcripts=20, seconds=360)
 
 
 @dataclass
@@ -148,6 +158,7 @@ class Agent:
         self.transcription: TranscriptionManager | None = None  # Read-only: transcripts.
         self.forms: Forms = Forms(manager.data_dir)  # main.py shares the app's own.
         self.edits: Edits | None = None  # Drafted changes to files, once main.py has them.
+        self.recordings = Index(manager.store, None)  # What was said; main.py shares the app's.
         self.browser: Browser | None = None  # Aether's own browser, once main.py starts it.
 
     async def page_ready(
@@ -349,6 +360,8 @@ class Agent:
                 )
             ]
         )
+        if run.message.agent.recordings:
+            await self.settle(run.message)
         remaining = await self.store.one(
             "SELECT count(*) AS n FROM message_sources WHERE message_id=?", (run.message.id,)
         )
@@ -356,6 +369,23 @@ class Agent:
             run.message.web.source_count = int(remaining["n"]) if remaining else 0
             if not ids and run.message.status == "complete":
                 run.message.web.notice = ErrorDetail(code="uncited", message="")
+
+    async def settle(self, message: Message) -> None:
+        """A recording may have been read from start to end: what stays with the answer is what
+        its sentences rest on, and a little of one that was only looked into."""
+        found = (await messages.sources(self.store, message.chat_id, [message.id])).get(
+            message.id, []
+        )
+        for source in found:
+            if source.kind != "recording":
+                continue
+            kept = resting(message.content, source, MOMENTS) if source.cited else source
+            passages = kept.passages if source.cited else kept.passages[:2]
+            if len(passages) < len(source.passages):
+                await self.store.execute(
+                    "UPDATE message_library_sources SET passages_json=? WHERE message_id=? AND n=?",
+                    (json.dumps([p.model_dump() for p in passages]), message.id, source.n),
+                )
 
 
 def repeats(early: str, final: str) -> bool:
@@ -383,17 +413,17 @@ class AgentRun:
         slot: Slot,
     ) -> None:
         self.agent, self.run, self.request, self.context = agent, run, request, context
-        self.store, self.fixtures, self.budgets = agent.store, agent.fixtures, agent.budgets
+        self.store, self.fixtures = agent.store, agent.fixtures
+        self.budgets = agent.budgets.of(run.tool)
         self.names, self.values, self.step, self.slot = names, values, step, slot
         self.info = AgentInfo(tools=names)
         run.message.agent = self.info
         # Web and Library sources share one numbering; it goes on from the ones that earlier
         # answers gave this one (runs/earlier.py), which are saved once they're used.
         self.by_number: dict[int, Source] = {s.n: s for s in run.earlier}
-        self.by_url = {s.url: s for s in run.earlier if s.kind != "document"}
-        self.by_document = {
-            s.document_id or s.title: s for s in run.earlier if s.kind == "document"
-        }
+        own = ("document", "recording")
+        self.by_url = {s.url: s for s in run.earlier if s.kind not in own}
+        self.by_document = {s.document_id or s.title: s for s in run.earlier if s.kind in own}
         self.unsaved = set(self.by_number)
         self.freshness: dict[str, str] = {}
         self.read: set[str] = set()
@@ -502,13 +532,15 @@ class AgentRun:
             await earlier.save(self.store, self.run.message, source, False)
 
     async def issue_document(self, found: Source) -> Source:
-        """Number a Library file the first time a search returns it; later searches add
-        passages to the same number."""
+        """Number a Library file, or a recording, the first time a search returns it; later
+        searches add passages to the same number."""
         key = found.document_id or found.title
         existing = self.by_document.get(key)
         if existing:
             await self.take(existing)
             existing.passages += [p for p in found.passages if p not in existing.passages]
+            if existing.kind == "recording":  # Read bit by bit, it's still one conversation.
+                existing.passages.sort(key=lambda p: p.ord)
             starts = [v for v in (existing.page_start, found.page_start) if v is not None]
             ends = [v for v in (existing.page_end, found.page_end) if v is not None]
             existing.page_start = min(starts) if starts else None
@@ -529,20 +561,7 @@ class AgentRun:
         source = found.model_copy(
             update={"n": len(self.by_number) + 1, "cited": False, "passages": list(found.passages)}
         )
-        await self.store.execute(
-            "INSERT INTO message_library_sources(message_id,n,document_id,filename,page_start,"
-            "page_end,passages_json) VALUES (?,?,(SELECT id FROM library_documents WHERE id=?),"
-            "?,?,?,?)",
-            (
-                self.run.message.id,
-                source.n,
-                source.document_id,
-                source.title,
-                source.page_start,
-                source.page_end,
-                json.dumps([p.model_dump() for p in source.passages]),
-            ),
-        )
+        await earlier.save(self.store, self.run.message, source, False)
         self.by_document[key] = source
         self.by_number[source.n] = source
         self.sources_changed = True

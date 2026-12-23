@@ -144,6 +144,30 @@ async def test_turning_notes_on_skips_the_archive_and_notes_new_recordings(
     assert "<transcript" in json.dumps(runtime.state.captures[-1]["messages"])
 
 
+async def test_notes_are_written_when_asked_for_on_the_meetings_page(
+    chat_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],  # noqa: F811
+) -> None:
+    app, client, _ = chat_app
+    await use_fake_chat(client)
+    await recording(app, "asked")  # Writing them by itself is off.
+    asked = await client.post("/api/meetings/asked/notes")
+    assert asked.status_code == 202, asked.text
+    row = await wait_for(app, "asked")
+    assert row["status"] == "ready"
+    whole = (await client.get("/api/meetings/asked")).json()
+    assert whole["written"] and not whole["writing"]
+    assert whole["notes"]["message_id"] == row["message_id"]
+    # Again: a new set in a chat of its own, and that's the one shown.
+    assert (await client.post("/api/meetings/asked/notes")).status_code == 202
+    again = await wait_for(app, "asked")
+    assert again["chat_id"] != row["chat_id"]
+    whole = (await client.get("/api/meetings/asked")).json()
+    assert whole["notes"]["chat_id"] == again["chat_id"]
+    assert (await client.get(f"/api/chats/{row['chat_id']}")).status_code == 200
+    gone = await client.post("/api/meetings/nope/notes")
+    assert (gone.status_code, gone.json()["error"]["code"]) == (409, "transcript_not_ready")
+
+
 async def test_notes_need_speech_and_a_model_on_this_mac(
     chat_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],  # noqa: F811
 ) -> None:

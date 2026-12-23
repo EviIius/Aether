@@ -150,6 +150,22 @@ test("a meeting records here, then attaches for the Mac to transcribe", async ({
   ).toBeVisible({ timeout: 20000 });
 });
 
+test("Record on the Meetings page starts one in a new chat", async ({
+  page,
+}) => {
+  await page.goto("/meetings");
+  await page.getByRole("button", { name: "Record", exact: true }).click();
+  await expect(page).toHaveURL(/\/$/);
+  const bar = page.getByRole("group", { name: "Recording a meeting" });
+  await expect(bar).toContainText(/0:0[1-9]/, { timeout: 8000 });
+  await bar.getByRole("button", { name: "Discard the recording" }).click();
+  await expect(bar).toHaveCount(0);
+  // Only once: the next visit doesn't record.
+  await page.reload();
+  await expect(page.locator(".composer textarea")).toBeVisible();
+  await expect(bar).toHaveCount(0);
+});
+
 test("on a phone the recorder fits and the mic sits by send", async ({
   page,
 }) => {

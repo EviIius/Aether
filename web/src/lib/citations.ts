@@ -160,7 +160,7 @@ export function plain(text: string) {
 
 const SHOWN = 280;
 /** The part of a source that an answer's sentence rests on: the passage that has the most
- * of its words and numbers, from the sentence where they begin. */
+ * of its words and numbers (`shared` says how much), from the sentence where they begin. */
 export function excerpt(source: Source, sentence: string) {
   const query = words(sentence);
   let passage = source.passages[0];
@@ -193,5 +193,5 @@ export function excerpt(source: Source, sentence: string) {
   if (text.length <= SHOWN) shown = text;
   if (shown.length > SHOWN)
     shown = `${shown.slice(0, SHOWN).replace(/[\s,;:·–-]*\S*$/, "") || shown.slice(0, SHOWN - 1)}…`;
-  return { passage, text: shown };
+  return { passage, text: shown, shared: overlap(query, passage?.text ?? "") };
 }

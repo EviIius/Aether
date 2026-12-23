@@ -1,5 +1,6 @@
 import json
 from collections.abc import Sequence
+from typing import Any
 from urllib.parse import urlsplit
 
 from ..errors import AppError
@@ -12,6 +13,7 @@ from ..schemas import (
     Message,
     MessageModel,
     Passage,
+    RecordingRef,
     ResearchInfo,
     Source,
     Stats,
@@ -22,6 +24,14 @@ from ..schemas import (
 from .attachments import attachment, recording_ref
 from .core import Store
 from .image_jobs import image_job
+
+
+async def asked_about(store: Store, identifiers: list[str]) -> list[RecordingRef]:
+    if not identifiers:
+        return []
+    from ..meetings.asked import kept
+
+    return await kept(store, [str(one) for one in identifiers])
 
 
 async def message(store: Store, identifier: str) -> Message:
@@ -71,6 +81,7 @@ async def message(store: Store, identifier: str) -> Message:
             "recording": await recording_ref(store, str(row["transcript_of"]))
             if row.get("transcript_of")
             else None,
+            "recordings": await asked_about(store, json.loads(row.get("recordings_json") or "[]")),
             "images": [
                 await image_job(store, r["job_id"])
                 for r in await store.rows(
@@ -120,28 +131,27 @@ async def sources(
         )
         out.setdefault(str(r["message_id"]), []).append(parsed)
     for r in await store.rows(
-        "SELECT message_library_sources.*,messages.created_at AS source_saved_at "
+        "SELECT message_library_sources.*,messages.created_at AS source_saved_at,"
+        "(SELECT created_at FROM attachments WHERE id=document_id) AS recorded "
         "FROM message_library_sources JOIN messages ON message_id=messages.id "
         f"WHERE chat_id=?{only} ORDER BY n",
         asked,
     ):
+        said = r["kind"] == "recording"
+        there = r["recorded"] if said else r["document_id"]
         parsed = Source(
             n=r["n"],
             title=r["filename"],
             site_name=r["filename"],
             domain="",
+            published_at=r["dated"],
             fetched_at=r["source_saved_at"],
-            kind="document",
-            document_id=r["document_id"],
+            kind=r["kind"],
+            document_id=r["document_id"] if there else None,
             page_start=r["page_start"],
             page_end=r["page_end"],
             cited=bool(r["cited"]),
-            url=(
-                f"/api/library/documents/{r['document_id']}/file"
-                + (f"#page={r['page_start']}" if r["page_start"] else "")
-            )
-            if r["document_id"]
-            else "",
+            url=located(r) if there else "",
             passages=[
                 Passage.model_validate({"source_url": r["document_id"] or "", "ord": i, **p})
                 for i, p in enumerate(json.loads(r["passages_json"]))
@@ -149,6 +159,14 @@ async def sources(
         )
         out.setdefault(str(r["message_id"]), []).append(parsed)
     return out
+
+
+def located(row: dict[str, Any]) -> str:
+    """Where a source of his own opens: a recording at its place in Meetings, or a file."""
+    if row["kind"] == "recording":
+        return f"/meetings/{row['document_id']}"
+    page = f"#page={row['page_start']}" if row["page_start"] else ""
+    return f"/api/library/documents/{row['document_id']}/file{page}"
 
 
 async def reads(store: Store, chat_id: str) -> dict[str, list[WebRead]]:

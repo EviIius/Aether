@@ -1,6 +1,8 @@
 import { api, ApiError, type FileInfo } from "./api";
 import type { components } from "./api-types";
 import { ask } from "./ask";
+import type { Moment } from "./meetings";
+import type { AskedRecording } from "@/stores/asked";
 import { useUI } from "@/stores/ui";
 
 /** A reader reference: which file, as the server knows it (server/app/files/service.py). */
@@ -10,6 +12,8 @@ export const fileRef = {
   answer: (id: string, kind: "docx" | "xlsx") => `answer:${id}:${kind}`,
   form: (draftId: string) => `form:${draftId}`,
   doc: (id: string) => `doc:${id}`,
+  /** Not a file: a recording, with its transcript and notes (MeetingBody.tsx). */
+  recording: (id: string) => `recording:${id}`,
 };
 
 /** A file in Aether's own Files (edited in place). */
@@ -59,6 +63,20 @@ export async function openFile(ref: string, name: string, draft?: ReaderDraft) {
   useUI.getState().set({ reader: { ref, name, draft } });
 }
 
+/** Open a recording in the reader: its notes, or at the moment something was said. Asked for
+ * another moment of the open one, it goes there. */
+export async function openRecording(id: string, name: string, moment?: Moment) {
+  if (readerState.unsaved && !(await giveUpChanges())) return;
+  forgetPlace();
+  useUI.getState().set({
+    reader: {
+      ref: fileRef.recording(id),
+      name,
+      ...(moment && { moment: { ...moment, key: performance.now() } }),
+    },
+  });
+}
+
 /** Close the reader, asking first if there are unsaved changes. */
 export async function closeReader() {
   if (readerState.unsaved && !(await giveUpChanges())) return;
@@ -77,6 +95,25 @@ export function askAboutFile(file: AskedFile, close: boolean) {
     useUI.getState().set({ reader: null });
   }
   window.dispatchEvent(new CustomEvent<AskedFile>(ASK, { detail: file }));
+}
+
+const RECORDING = "aether:ask-about-recording";
+
+/** Put a recording into the message box, to ask about it. */
+export function askAboutRecording(recording: AskedRecording, close: boolean) {
+  if (close) useUI.getState().set({ reader: null });
+  window.dispatchEvent(
+    new CustomEvent<AskedRecording>(RECORDING, { detail: recording }),
+  );
+}
+
+export function onAskAboutRecording(
+  listen: (recording: AskedRecording) => void,
+) {
+  const heard = (event: Event) =>
+    listen((event as CustomEvent<AskedRecording>).detail);
+  window.addEventListener(RECORDING, heard);
+  return () => window.removeEventListener(RECORDING, heard);
 }
 
 export function onAskAboutFile(listen: (file: AskedFile) => void) {

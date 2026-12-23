@@ -21,11 +21,17 @@ import {
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import type { Message, Source, WebRead } from "@/lib/api";
 import { focusBack } from "@/lib/focus-back";
-import { sourceTitle } from "@/lib/source-name";
+import { clock } from "@/lib/meetings";
+import { own, sourceTitle } from "@/lib/source-name";
 import { host } from "@/lib/work";
 import { SaveToLibrary } from "./SaveToLibrary";
 import { SourceIcons } from "./SourceIcon";
-import { SourceSite, sourcePages } from "./SourceCards";
+import {
+  LeaveSources,
+  RecordingLink,
+  SourceSite,
+  sourcePages,
+} from "./SourceCards";
 
 function SourceEntry({
   source,
@@ -37,7 +43,12 @@ function SourceEntry({
   return (
     <section className="source-entry">
       <div className="source-entry-head">
-        {source.url ? (
+        {source.kind === "recording" && source.url ? (
+          <RecordingLink source={source}>
+            <SourceSite source={source} />
+            <h4>{sourceTitle(source)}</h4>
+          </RecordingLink>
+        ) : source.url ? (
           <a href={source.url} target="_blank" rel="noopener noreferrer">
             <SourceSite source={source} />
             <h4>{sourceTitle(source)}</h4>
@@ -47,11 +58,13 @@ function SourceEntry({
             <SourceSite source={source} />
             <h4>{source.title}</h4>
             <p className="source-gone">
-              Original file removed; saved passages retained
+              {source.kind === "recording"
+                ? "The recording was deleted"
+                : "Original file removed; saved passages retained"}
             </p>
           </div>
         )}
-        {source.kind !== "document" && source.url && (
+        {!own(source) && source.url && (
           <SaveToLibrary
             messageId={message.id}
             source={source.n}
@@ -67,9 +80,15 @@ function SourceEntry({
         <CollapsibleContent>
           {source.passages.map((passage) => (
             <div key={passage.ord} className="source-saw-passage">
-              {(passage.heading || passage.page_start != null) && (
+              {(passage.heading ||
+                passage.page_start != null ||
+                passage.start != null) && (
                 <h5>
-                  {[passage.heading, sourcePages(passage)]
+                  {[
+                    passage.heading,
+                    sourcePages(passage),
+                    passage.start != null ? clock(passage.start) : "",
+                  ]
                     .filter(Boolean)
                     .join(" · ")}
                 </h5>
@@ -197,7 +216,11 @@ export function SourcesSheet({
   const [wanted, setWanted] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const phone = useMediaQuery("(max-width: 639px)");
-  const list = <SourceList message={message} sources={sources} reads={reads} />;
+  const list = (
+    <LeaveSources.Provider value={() => setOpen(false)}>
+      <SourceList message={message} sources={sources} reads={reads} />
+    </LeaveSources.Provider>
+  );
   const about = "The exact passages supplied for this answer.";
   // The ones the answer cites come first.
   const ordered = [...sources].sort(

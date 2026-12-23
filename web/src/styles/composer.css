@@ -372,6 +372,9 @@
 .composer textarea:focus-visible {
   outline: none;
 }
+.composer-keys {
+  container: composer-keys / inline-size;
+}
 .composer-tool-row-main {
   display: flex;
   align-items: center;
@@ -508,6 +511,12 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.composer-active-tools::-webkit-scrollbar {
+  display: none;
 }
 .composer-tool-chip {
   display: inline-flex;
@@ -556,6 +565,19 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Where there's no room beside the keys (a phone, or a chat beside an open file), they get a
+   line of their own above them. */
+@container composer-keys (max-width: 480px) {
+  .composer-tool-row-main:has(.composer-active-tools) {
+    flex-wrap: wrap;
+  }
+  .composer-active-tools {
+    order: -1;
+    flex-basis: 100%;
+    padding: 2px 2px 0;
+  }
 }
 
 /* How much of the model's context the chat fills. */
@@ -788,15 +810,6 @@
   .model-pill,
   .composer-send-wrap > [data-slot="button"] {
     position: relative;
-  }
-  /* The chat's own settings get a line of their own above the keys. */
-  .composer-tool-row-main:has(.composer-active-tools) {
-    flex-wrap: wrap;
-  }
-  .composer-active-tools {
-    order: -1;
-    flex-basis: 100%;
-    padding: 2px 2px 0;
   }
   .composer-context-pct {
     display: none;

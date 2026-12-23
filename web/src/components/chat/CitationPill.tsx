@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { SheetHead } from "@/components/app/SheetHead";
 import {
   Drawer,
@@ -14,8 +14,9 @@ import {
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import type { Source } from "@/lib/api";
 import { focusBack } from "@/lib/focus-back";
+import { clock, momentOf } from "@/lib/meetings";
 import { sourceName } from "@/lib/source-name";
-import { SourceCards } from "./SourceCards";
+import { LeaveSources, SourceCards } from "./SourceCards";
 import { SourceIcon } from "./SourceIcon";
 
 /** What a sentence rests on, right behind it: the first source's name, and how many more.
@@ -54,7 +55,23 @@ export function CitationPill({
     if (hover.current) timer.current = setTimeout(() => setOpen(false), 200);
   };
   const first = sources[0];
+  // Of a recording, the minute is what tells one mark from the next.
+  const moment = useMemo(
+    () =>
+      first?.kind === "recording" ? momentOf(first, sentence).moment : null,
+    [first, sentence],
+  );
   if (!first) return null;
+  const cards = (
+    <LeaveSources.Provider
+      value={() => {
+        settle();
+        setOpen(false);
+      }}
+    >
+      <SourceCards sources={sources} sentence={sentence} />
+    </LeaveSources.Provider>
+  );
   const name = sourceName(first);
   const label = `View source: ${sources.map((s) => s.title).join("; ")}${
     first.title.includes(name) ? "" : ` (${name})`
@@ -62,6 +79,7 @@ export function CitationPill({
   const words = (
     <>
       {small ? <SourceIcon source={first} /> : <span>{name}</span>}
+      {moment && <time>{clock(moment.at)}</time>}
       {sources.length > 1 && <small>+{sources.length - 1}</small>}
     </>
   );
@@ -102,7 +120,7 @@ export function CitationPill({
                   What this sentence is based on
                 </DrawerDescription>
               </SheetHead>
-              <SourceCards sources={sources} sentence={sentence} />
+              {cards}
             </DrawerContent>
           </Drawer>
         )}
@@ -164,7 +182,7 @@ export function CitationPill({
         onPointerLeave={leave}
         onFocusCapture={settle}
       >
-        <SourceCards sources={sources} sentence={sentence} />
+        {cards}
       </PopoverContent>
     </Popover>
   );

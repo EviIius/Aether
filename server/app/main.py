@@ -29,6 +29,7 @@ from .api import (
     images,
     inbox,
     library,
+    meetings,
     memory,
     messages,
     models,
@@ -60,6 +61,7 @@ from .images.uploads import ImageUploads
 from .library.ingest import Library
 from .library.pipeline import Pipeline as LibraryPipeline
 from .library.sites import Sites
+from .meetings.index import Index
 from .notes import MeetingNotes
 from .providers.registry import Registry
 from .push import Push
@@ -124,6 +126,8 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
             app.state.library = Library(app.state.store, app.state.runs, config.data_dir)
             await app.state.library.start()
             app.state.runs.agent.library = app.state.library
+            app.state.recordings = Index(app.state.store, app.state.library)
+            app.state.runs.agent.recordings = app.state.recordings
             app.state.runs.agent.forms = app.state.forms
             app.state.library_search = LibraryPipeline(app.state.runs, app.state.library)
             app.state.files = Files(app.state.store, config.data_dir, app.state.library.folder)
@@ -232,6 +236,7 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
         messages.router,
         models.router,
         presets.router,
+        meetings.router,
         memory.router,
         forms.router,
         browser_api.router,

@@ -126,6 +126,16 @@ async def change_shop(
     return {"changed": True}
 
 
+@app.post("/tests/meetings")
+async def seed_meetings() -> dict[str, str]:
+    """Invented meetings of the last two weeks, one with notes."""
+    from datetime import datetime
+
+    from tests import invented_meetings
+
+    return await invented_meetings.add(app, datetime.now().astimezone())
+
+
 @app.post("/tests/long-chat/{chat_id}")
 async def seed_long_chat(chat_id: str) -> dict[str, int]:
     """Synthetic history for the Phase 3 browser performance measurement only."""

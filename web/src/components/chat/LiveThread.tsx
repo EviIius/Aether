@@ -22,12 +22,19 @@ import {
   useState,
   type RefObject,
 } from "react";
-import { BellRing, CalendarClock, TriangleAlert } from "lucide-react";
+import {
+  AudioLines,
+  BellRing,
+  CalendarClock,
+  TriangleAlert,
+} from "lucide-react";
 import { RoutineRuns } from "@/lib/routines";
 import { modelLabel, replyState } from "@/lib/chat-presentation";
 import { Button } from "@/components/ui/button";
 import type { Message, Source, WebRead, Model, Bootstrap } from "@/lib/api";
 import type { ResearchChange } from "@/lib/research";
+import { openRecording } from "@/lib/files";
+import { called, meetingName } from "@/lib/meetings";
 import { TOOLS } from "@/lib/tools";
 import { saidAt } from "@/lib/watches";
 import { Weather } from "@/components/brief/Weather";
@@ -359,7 +366,26 @@ function useFreshRow(id: string) {
   return fresh;
 }
 /** What a message was sent with, over its bubble: "Deep research". */
-function SentWith({ tool }: { tool?: Message["tool"] }) {
+function SentWith({ message }: { message: Message }) {
+  const { tool, recordings } = message;
+  if (recordings?.length)
+    return (
+      <p className="sent-with" data-slot="sent-with">
+        {recordings.map((one) => (
+          <button
+            key={one.id}
+            type="button"
+            className="sent-recording"
+            onClick={() =>
+              void openRecording(one.id, one.title || called(one.filename))
+            }
+          >
+            <AudioLines aria-hidden />
+            <span>{meetingName(one.title || called(one.filename))}</span>
+          </button>
+        ))}
+      </p>
+    );
   if (!tool) return null;
   const { icon: Icon, label } = TOOLS[tool];
   return (
@@ -401,7 +427,7 @@ function OptimisticRow({
           model={model}
           fixtures={fixtures}
         />
-        <SentWith tool={message.tool} />
+        <SentWith message={message} />
         <div className="user-bubble ml-auto w-fit">
           <p className="whitespace-pre-wrap break-words">{message.content}</p>
         </div>
@@ -543,7 +569,7 @@ export const MessageRow = memo(function MessageRow({
               fixtures={attachmentFixtures}
             />
             <RecordingReference message={message} />
-            <SentWith tool={message.tool} />
+            <SentWith message={message} />
             {routineRun && (
               <p
                 data-slot="routine-run"

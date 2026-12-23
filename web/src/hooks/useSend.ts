@@ -28,6 +28,7 @@ import { errorCopy } from "@/lib/errors";
 import { offersThinking } from "@/lib/thinking";
 import type { MessageTool } from "@/lib/tools";
 import { attachRun } from "@/lib/sse";
+import { asked } from "@/stores/asked";
 import { useFreshRows } from "@/stores/fresh";
 export function useSendState(chatId?: string) {
   const [busy, setBusy] = useState(false),
@@ -116,7 +117,18 @@ export function useSend({
     text: string,
     parent?: string | null,
     tool?: MessageTool,
+    /** Another message's recordings, for one that's sent again: the ones that stand in the
+     * message box stay there. */
+    from?: { recordings?: Message["recordings"] },
   ) => {
+    const recordings: NonNullable<Message["recordings"]> = from
+      ? (from.recordings ?? [])
+      : asked.of(owner).map(({ id, name, seconds }) => ({
+          id,
+          filename: name,
+          title: name,
+          duration_seconds: seconds,
+        }));
     if (
       !current ||
       busy ||
@@ -138,6 +150,7 @@ export function useSend({
         content: text,
         status: "complete",
         attachments: effectiveFiles,
+        recordings,
         created_at: new Date().toISOString(),
         tool,
       });
@@ -188,6 +201,9 @@ export function useSend({
         parent_id:
           parent === undefined ? (chat?.current_leaf_id ?? null) : parent,
         attachment_ids: effectiveFiles.map((f) => f.id),
+        ...(recordings.length
+          ? { recordings: recordings.map((one) => one.id) }
+          : {}),
         web: library ? false : (chat?.web_enabled ?? web),
         ...(library ? { library: true } : {}),
         ...(tool ? { tool } : {}),
@@ -237,6 +253,7 @@ export function useSend({
             (file) => !effectiveFiles.some((sent) => sent.id === file.id),
           ),
         );
+      if (!from) asked.clear(owner);
       void query.invalidateQueries({ queryKey: ["pending-recordings"] });
       setPending(null);
       attachRun(response.run_id, id, response.assistant_message, query);

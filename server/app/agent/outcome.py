@@ -5,9 +5,14 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, ConfigDict
+
+if TYPE_CHECKING:
+    from .loop import AgentRun
+
+PART = 60_000  # Characters of one part of something long, about 15,000 tokens.
 
 
 class Arguments(BaseModel):
@@ -32,3 +37,9 @@ UNTRUSTED_TAGS = re.compile(r"</?\s*(?:tool_result|source|search_results)\b[^>]*
 def clean(text: str) -> str:
     """Untrusted text can't close or open the host's own markup."""
     return UNTRUSTED_TAGS.sub("", text)
+
+
+def part_size(agent: AgentRun) -> int:
+    """At most a quarter of this model's window per part of something long."""
+    window = agent.request.context_length or 8192
+    return max(2000, min(PART, int(0.25 * window / max(agent.context.ratio, 0.05))))

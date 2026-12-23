@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { SidePanel } from "@/components/app/SidePanel";
+import { MeetingBody } from "@/components/meetings/MeetingBody";
 import { IconButton } from "@/components/app/IconButton";
 import { FileName } from "@/components/chat/AttachmentTile";
 import { Button } from "@/components/ui/button";
@@ -369,7 +370,15 @@ function Opened({
   reader: NonNullable<ReturnType<typeof useUI.getState>["reader"]>;
   layout: "panel" | "sheet";
 }) {
-  return reader.draft ? (
+  return reader.ref.startsWith("recording:") ? (
+    <MeetingBody
+      key={reader.ref}
+      id={reader.ref.slice("recording:".length)}
+      name={reader.name}
+      moment={reader.moment}
+      layout={layout}
+    />
+  ) : reader.draft ? (
     <DraftBody
       key={reader.draft.id}
       fileRef={reader.ref}

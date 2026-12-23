@@ -1,12 +1,16 @@
-import { Globe, GlobeX, X } from "lucide-react";
+import { AudioLines, Globe, GlobeX, X } from "lucide-react";
 import { LibraryControl } from "./LibraryControl";
 import type { LibraryTools } from "./AddMenu";
 import { TOOLS, type MessageTool } from "@/lib/tools";
+import { meetingName } from "@/lib/meetings";
+import type { AskedRecording } from "@/stores/asked";
 /** Chips for what this chat does differently: search, the Library; and first, what the
  * next message alone is sent with. Thinking shows beside the model's name instead. */
 export function ToolChips({
   tool,
   onToolRemove,
+  recordings = [],
+  onRecordingRemove,
   web,
   library,
   webDefault = false,
@@ -17,6 +21,9 @@ export function ToolChips({
 }: {
   tool?: MessageTool;
   onToolRemove?: () => void;
+  /** The recordings the next message asks about. */
+  recordings?: AskedRecording[];
+  onRecordingRemove?: (id: string) => void;
   web: boolean;
   library?: LibraryTools;
   /** Settings › Web search › "Search on for new chats". Chips show where a chat
@@ -55,7 +62,8 @@ export function ToolChips({
   const looks = tool === "research" || tool === "search" || tool === "watch";
   const webOff = !web && webDefault && !webBlocked && !!onWebChange && !looks;
   const webOn = web && !webDefault && !looks;
-  if (!tool && !webOn && !webOff && !library?.enabled) return null;
+  if (!tool && !recordings.length && !webOn && !webOff && !library?.enabled)
+    return null;
   const Icon = tool && TOOLS[tool].icon;
   return (
     <div className="composer-active-tools">
@@ -79,6 +87,26 @@ export function ToolChips({
           </button>
         </span>
       )}
+      {recordings.map((recording) => (
+        <span
+          className="composer-tool-chip"
+          key={recording.id}
+          data-slot="asked-recording"
+          title={recording.name}
+        >
+          <span className="chip-name">
+            <AudioLines aria-hidden />
+            <span className="chip-label">{meetingName(recording.name)}</span>
+          </span>
+          <button
+            type="button"
+            aria-label={`Remove ${recording.name}`}
+            onClick={() => onRecordingRemove?.(recording.id)}
+          >
+            <X />
+          </button>
+        </span>
+      ))}
       {webOn && chip("Search", "Search", <Globe />, () => onWebChange?.(false))}
       {webOff &&
         chip(

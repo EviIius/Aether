@@ -11,6 +11,7 @@ from ..edits.reach import Editable, editable
 from ..edits.service import told as told_of_edits
 from ..errors import AppError
 from ..files.current import current
+from ..meetings import asked
 from ..office.spoken import Spoken, spoken
 from ..projects.along import Project, project_of
 from ..providers.base import ChatRequest, ProviderMessage
@@ -246,6 +247,8 @@ async def assemble(
                 content = image_text(file, attachment.filename) + content
         if m.transcript_of:
             content = await carried(store, m.transcript_of) + content
+        if m.recordings:
+            content = await asked.told(store, m.recordings) + content
         output.append(ProviderMessage(cast(Any, m.role), content, images))
         if m.role == "assistant":
             answers.append((m, output[-1]))

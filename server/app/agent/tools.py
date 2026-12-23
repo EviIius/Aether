@@ -31,7 +31,6 @@ from ..forms import checks as form_checks
 from ..forms import fields as form_fields_module
 from ..forms import service as forms_service
 from ..library.retrieve import Within
-from ..mcp import catalog
 from ..projects import lookup
 from ..schemas import FormDraftField, PageDraftField, PageSensitive, Passage, Source
 from ..search import cache
@@ -51,6 +50,14 @@ from .file_tools import (
     open_file,
 )
 from .outcome import Arguments, Outcome, clean
+from .recording_tools import (
+    ListRecordingsArgs,
+    ReadTranscriptArgs,
+    SearchTranscriptsArgs,
+    list_recordings,
+    read_transcript,
+    search_transcripts,
+)
 
 if TYPE_CHECKING:
     from .loop import AgentRun
@@ -127,34 +134,6 @@ class SearchChatsArgs(Arguments):
     query: str = Field(
         min_length=1, max_length=200, description="Words that were said there, in a few words."
     )
-
-
-class ListRecordingsArgs(Arguments):
-    query: str = Field(
-        default="", max_length=200, description="Words from the recording's title or chat name."
-    )
-    since: str | None = Field(
-        default=None, max_length=40, description="Only recordings from this date on (YYYY-MM-DD)."
-    )
-    until: str | None = Field(
-        default=None, max_length=40, description="Only recordings up to this date (YYYY-MM-DD)."
-    )
-    limit: int = Field(default=10, ge=1, le=30, description="How many to list.")
-
-
-class SearchTranscriptsArgs(Arguments):
-    query: str = Field(
-        min_length=1, max_length=200, description="Words or a phrase said in the recording."
-    )
-
-
-class ReadTranscriptArgs(Arguments):
-    recording_id: str = Field(
-        min_length=1,
-        max_length=200,
-        description="The id from list_recordings or search_transcripts.",
-    )
-    part: int = Field(default=1, ge=1, le=1000, description="Which part of a long transcript.")
 
 
 class FormFieldsArgs(Arguments):
@@ -782,56 +761,6 @@ async def search_chats(agent: AgentRun, args: SearchChatsArgs) -> Outcome:
     )
 
 
-LISTED = re.compile(r"(?m)^\d+\. ")
-
-
-def part_size(agent: AgentRun) -> int:
-    """At most a quarter of this model's window per transcript part, and never above 60K."""
-    window = agent.request.context_length or 8192
-    return max(2000, min(catalog.PART_CHARS, int(0.25 * window / max(agent.context.ratio, 0.05))))
-
-
-def seen(agent: AgentRun, text: str) -> None:
-    agent.transcript_read = True
-    agent.private |= shingles(text)
-
-
-async def list_recordings(agent: AgentRun, args: ListRecordingsArgs) -> Outcome:
-    agent.info.transcript_calls += 1
-    try:
-        text = await catalog.listing(agent.store, args.query, args.since, args.until, args.limit)
-    except catalog.Refusal as refusal:
-        return Outcome(str(refusal), "failed", "Not a date")
-    seen(agent, text)
-    shown = len(LISTED.findall(text))
-    return Outcome(text, detail=f"{shown} recording{'' if shown == 1 else 's'}")
-
-
-async def search_transcripts(agent: AgentRun, args: SearchTranscriptsArgs) -> Outcome:
-    agent.info.transcript_calls += 1
-    try:
-        text = await catalog.search(agent.store, args.query, 5)
-    except catalog.Refusal as refusal:
-        return Outcome(str(refusal), "failed", "No words to search")
-    seen(agent, text)
-    found = len(LISTED.findall(text))
-    return Outcome(text, detail=f"{found or 'No'} match{'' if found == 1 else 'es'}")
-
-
-async def read_transcript(agent: AgentRun, args: ReadTranscriptArgs) -> Outcome:
-    agent.info.transcript_calls += 1
-    engine = agent.agent.transcription.engine if agent.agent.transcription else None
-    try:
-        text, recording, parts = await catalog.read(
-            agent.store, engine, args.recording_id, "best", False, args.part, part_size(agent)
-        )
-    except catalog.Refusal as refusal:
-        return Outcome(str(refusal).split("\n")[0], "failed", "Not found or not ready")
-    seen(agent, text)
-    part = f" · part {args.part} of {parts}" if parts > 1 else ""
-    return Outcome(text, detail=recording.title + part, label=recording.title)
-
-
 async def calculate(agent: AgentRun, args: CalculateArgs) -> Outcome:
     agent.info.calculations += 1
     try:
@@ -1383,7 +1312,8 @@ TOOLS: dict[str, Tool] = {
             "read",
             "transcript",
             "Searched your recordings",
-            "Find the user's recordings by what was said in them. Returns short excerpts and ids.",
+            "Find what was said in the user's recordings, by meaning and by words. Returns "
+            "passages by recording, with the times they were said.",
             SearchTranscriptsArgs,
             search_transcripts,
             lambda args: args.query,
@@ -1393,7 +1323,8 @@ TOOLS: dict[str, Tool] = {
             "read",
             "transcript",
             "Read a transcript",
-            "Read one recording's transcript by its id. Long ones come in parts.",
+            "Read what was said in one recording, by its id, from start to end or around a time. "
+            "Long ones come in parts.",
             ReadTranscriptArgs,
             read_transcript,
             lambda args: args.recording_id,

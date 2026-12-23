@@ -96,6 +96,7 @@ const PhotoEditingPreview = lazy(() => import("./PhotoEditingPreview"));
 const WorkingPreview = lazy(() => import("./WorkingPreview"));
 const ThemesPreview = lazy(() => import("./ThemesPreview"));
 const ThinkingPreview = lazy(() => import("./ThinkingPreview"));
+const MeetingsPreview = lazy(() => import("./MeetingsPreview"));
 const Markdown = lazy(() => import("@/components/chat/Markdown"));
 const LibraryAnswersPreview = lazy(() => import("./LibraryAnswersPreview"));
 const ChatStatePreview = lazy(() => import("./ChatStatePreview"));
@@ -140,6 +141,12 @@ export function DesignPage() {
     return (
       <Suspense fallback={<p>Loading the thinking slider…</p>}>
         <ThinkingPreview />
+      </Suspense>
+    );
+  if (new URLSearchParams(location.search).has("meetings"))
+    return (
+      <Suspense fallback={<p>Loading meetings…</p>}>
+        <MeetingsPreview />
       </Suspense>
     );
   if (new URLSearchParams(location.search).has("indicator"))

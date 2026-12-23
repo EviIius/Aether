@@ -8,8 +8,7 @@ for (const width of [390, 1440])
     test(`Phase 3 design states accessible ${width} ${theme}`, async ({
       page,
     }) => {
-      // Several whole-page axe runs over /design, which grows with every feature's states.
-      test.setTimeout(120_000);
+      test.setTimeout(90_000);
       await page.setViewportSize({ width, height: 900 });
       await page.addInitScript(
         (value) => localStorage.setItem("workbench-theme", value),
@@ -19,7 +18,8 @@ for (const width of [390, 1440])
       const region = page.getByRole("region", { name: "Phase 3 previews" });
       await expect(region).toBeVisible();
       await mkdir("../artifacts/phase-3", { recursive: true });
-      const audit = async (name: string) => {
+      // Only what was opened: the page under it is checked once, in foundation.spec.
+      const audit = async (name: string, what = "[role=dialog]") => {
         await settle(page);
         await page.screenshot({
           animations: "disabled",
@@ -27,7 +27,9 @@ for (const width of [390, 1440])
         });
         await settle(page);
         expect(
-          (await new AxeBuilder({ page }).analyze()).violations.filter((v) =>
+          (
+            await new AxeBuilder({ page }).include(what).analyze()
+          ).violations.filter((v) =>
             ["serious", "critical"].includes(v.impact ?? ""),
           ),
         ).toEqual([]);
@@ -67,9 +69,13 @@ for (const width of [390, 1440])
           await expect(
             page.getByRole("alertdialog", { name: "Import old chats?" }),
           ).toBeVisible();
-          await audit(`legacy-import-${state}`);
+          await audit(`legacy-import-${state}`, "[role=alertdialog]");
           await page.keyboard.press("Escape");
-        } else await audit(`legacy-import-${state}`);
+        } else
+          await audit(
+            `legacy-import-${state}`,
+            '[aria-label="Phase 3 previews"]',
+          );
       }
       await region
         .getByRole("button", { name: "Preview app update", exact: true })
@@ -77,7 +83,7 @@ for (const width of [390, 1440])
       await expect(
         page.getByRole("button", { name: "Reload", exact: true }),
       ).toBeVisible();
-      await audit("update-toast");
+      await audit("update-toast", "[data-sonner-toast]");
     });
   }
 test("keyboard walkthrough send stop regenerate branch model switch citation", async ({

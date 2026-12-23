@@ -35,6 +35,14 @@ export const router = createBrowserRouter([
             },
           },
           {
+            path: "/meetings/:meetingId?",
+            lazy: async () => {
+              const { MeetingsRoute } =
+                await import("@/components/meetings/MeetingsRoute");
+              return { Component: MeetingsRoute };
+            },
+          },
+          {
             path: "/scheduled",
             lazy: async () => {
               const { ScheduledPage } =

@@ -155,27 +155,24 @@ test("screenshots at all review sizes and themes (fake runtime)", async ({
     testInfo.project.name !== "chromium",
     "Capture the review set once; WebKit runs the interaction checks.",
   );
-  test.setTimeout(150_000); // The design page loads 24 times.
+  test.setTimeout(90_000);
   await mkdir(evidence, { recursive: true });
   for (const theme of ["light", "dark"] as const) {
-    for (const [width, height] of [
-      [390, 844],
-      [768, 1024],
-      [1440, 900],
+    await setTheme(page, theme);
+    for (const [route, name] of [
+      ["/design", "design"],
+      ["/design/chat/fixture", "chat"],
     ]) {
-      await page.setViewportSize({ width, height });
-      for (const [route, name] of [
-        ["/design", "design"],
-        ["/design/chat/fixture", "chat"],
+      await page.goto(route);
+      await expect(
+        page.getByText("Start with a clear question", { exact: true }),
+      ).toBeVisible();
+      for (const [width, height] of [
+        [390, 844],
+        [768, 1024],
+        [1440, 900],
       ]) {
-        await page.goto(route);
-        await page.evaluate((value) => {
-          localStorage.setItem("workbench-theme", value);
-        }, theme);
-        await page.reload();
-        await expect(
-          page.getByText("Start with a clear question", { exact: true }),
-        ).toBeVisible();
+        await page.setViewportSize({ width, height });
         await noOverflow(page);
         await settle(page);
         await page.screenshot({

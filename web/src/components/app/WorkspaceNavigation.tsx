@@ -1,6 +1,12 @@
 import { createContext, useContext, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
-import { CalendarClock, Files, Inbox, SquarePen } from "lucide-react";
+import {
+  AudioLines,
+  CalendarClock,
+  Files,
+  Inbox,
+  SquarePen,
+} from "lucide-react";
 import { waitingLabel } from "@/lib/inbox";
 import { IconButton } from "./IconButton";
 
@@ -14,6 +20,7 @@ export const useWorkspace = () => useContext(WorkspaceContext);
 
 const PLACES = [
   { label: "Files", to: "/files", Icon: Files },
+  { label: "Meetings", to: "/meetings", Icon: AudioLines },
   { label: "Scheduled", to: "/scheduled", Icon: CalendarClock },
 ];
 

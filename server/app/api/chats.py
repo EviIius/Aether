@@ -15,6 +15,7 @@ from ..db.connections import now, uid
 from ..db.legacy import import_legacy
 from ..errors import AppError
 from ..forms.service import companions
+from ..meetings import asked
 from ..push import preview
 from ..runs.context import assemble, path
 from ..schemas import (
@@ -342,6 +343,8 @@ async def start_message(
     parent = next((m for m in data.messages if m.id == body.parent_id), None)
     if body.library is True and body.web is True:
         raise AppError("validation_error", "Choose Library or web search for this message.", 422)
+    if body.recordings and body.tool is None:
+        body = body.model_copy(update={"tool": "recordings"})
     library_on = body.library if body.library is not None else data.chat.library_enabled
     if body.web is True:
         library_on = False
@@ -384,6 +387,7 @@ async def start_message(
         attachments=[await records.attachment(store, str(a["id"])) for a in attachments],
         transcript_of=body.transcript_of if recording else None,
         recording=recording,
+        recordings=await asked.about(store, body.recordings),
         tool=body.tool,
     )
     if any(
@@ -406,7 +410,7 @@ async def start_message(
     )
     if research:  # Said before anything is sent, so the words stay in the message box.
         await request.app.state.research.refuse(identifier, assembled, values)
-    if body.tool == "recordings" and not (
+    if (body.tool == "recordings" or body.recordings) and not (
         model.tools and await request.app.state.runs.agent.transcripts_ready(model, values)
     ):
         raise AppError(
@@ -419,7 +423,7 @@ async def start_message(
     statements: list[tuple[str, tuple[object, ...]]] = [
         (
             "INSERT INTO messages(id,chat_id,parent_id,role,content,created_at,update"
-            "d_at,transcript_of,tool) VALUES (?,?,?,'user',?,?,?,?,?)",
+            "d_at,transcript_of,tool,recordings_json) VALUES (?,?,?,'user',?,?,?,?,?,?)",
             (
                 user_id,
                 identifier,
@@ -429,6 +433,7 @@ async def start_message(
                 date,
                 user.transcript_of,
                 body.tool,
+                json.dumps([one.id for one in user.recordings]) if user.recordings else None,
             ),
         ),
         (

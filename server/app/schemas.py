@@ -649,6 +649,8 @@ class Passage(BaseModel):
     ord: int
     text: str
     selection_applied: bool = False
+    start: float | None = None  # Of a recording: when it was said, in seconds.
+    end: float | None = None
 
 
 class Source(BaseModel):
@@ -659,8 +661,8 @@ class Source(BaseModel):
     domain: str
     published_at: str | None = None
     fetched_at: str
-    kind: Literal["page", "snippet", "document"] = "page"
-    document_id: str | None = None
+    kind: Literal["page", "snippet", "document", "recording"] = "page"
+    document_id: str | None = None  # A file's, or a recording's.
     page_start: int | None = None
     page_end: int | None = None
     passages: list[Passage]
@@ -806,10 +808,11 @@ class WatchInfo(BaseModel):
 
 
 class RecordingRef(BaseModel):
-    """A recording a message carries by reference (meeting notes)."""
+    """A recording a message carries by reference (meeting notes), or asks about."""
 
     id: str
     filename: str
+    title: str | None = None  # What its notes are titled, when it has some.
     duration_seconds: float | None = None
     chat_id: str | None = None  # The chat the recording itself was sent in, if any.
 
@@ -820,6 +823,62 @@ class AnswerDocument(BaseModel):
 
     name: str
     notes: bool = False
+
+
+class MeetingAction(BaseModel):
+    owner: str
+    what: str
+    when: str = ""
+
+
+class MeetingNotes(BaseModel):
+    """What was written down about a recording, and what stands in it."""
+
+    chat_id: str
+    message_id: str
+    gist: str = ""
+    decisions: list[str] = Field(default_factory=list)
+    actions: list[MeetingAction] = Field(default_factory=list)
+
+
+class Meeting(BaseModel):
+    """A recording as the Meetings page shows it (SPEC §F24)."""
+
+    id: str
+    title: str  # Its notes' title, or its file name.
+    filename: str
+    at: str  # When it was recorded, or added when its name doesn't say.
+    timed: bool = True  # False when only the day is known.
+    added: bool = False  # `at` is when it reached Aether.
+    duration_seconds: float | None = None
+    words: int | None = None
+    status: Literal["queued", "transcribing", "ready", "failed", "cancelled", "none"]
+    chat_id: str | None = None
+    message_id: str | None = None
+    chat_title: str | None = None
+    notes: MeetingNotes | None = None
+    writing: bool = False  # Aether is writing its notes now.
+
+
+class MeetingLine(BaseModel):
+    n: int
+    text: str
+    speaker: str = ""
+    start: float | None = None
+    end: float | None = None
+
+
+class MeetingDetail(Meeting):
+    lines: list[MeetingLine] = Field(default_factory=list)
+    written: str = ""  # The notes themselves, in Markdown.
+    cleaned: bool = False  # The lines are of the cleaned-up version.
+
+
+class MeetingFound(BaseModel):
+    """Where something was said, for the search on the Meetings page."""
+
+    id: str
+    moments: list[MeetingLine] = Field(default_factory=list)
 
 
 class MeetingNote(BaseModel):
@@ -921,6 +980,7 @@ class Message(BaseModel):
     # A recording whose transcript this message carries (meeting notes).
     transcript_of: str | None = None
     recording: RecordingRef | None = None
+    recordings: list[RecordingRef] = Field(default_factory=list)  # The ones it asks about.
     brief: BriefInfo | None = None  # Set on a daily brief.
     research: ResearchInfo | None = None  # Set on a deep research answer.
     watch: WatchInfo | None = None  # Set on what a watch says.
@@ -940,6 +1000,8 @@ class Send(Input):
     attachment_ids: list[str] = Field(default_factory=list, max_length=8)
     # Carry a transcribed recording by reference instead of attaching it (meeting notes).
     transcript_of: str | None = Field(default=None, max_length=64)
+    # Recordings the message asks about: the model reads them with its tools (SPEC §F24).
+    recordings: list[str] = Field(default_factory=list, max_length=5)
     web: bool | None = None
     library: bool | None = None
     tool: MessageTool | None = None

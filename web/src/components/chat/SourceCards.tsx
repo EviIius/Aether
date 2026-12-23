@@ -1,8 +1,17 @@
-import { useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { ArrowUpRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import type { Source } from "@/lib/api";
 import { excerpt } from "@/lib/citations";
+import { openRecording } from "@/lib/files";
+import { clock, momentOf, type Moment } from "@/lib/meetings";
 import { sourceDate, sourceName, sourceTitle } from "@/lib/source-name";
 import { SourceIcon } from "./SourceIcon";
 
@@ -15,7 +24,11 @@ export function sourcePages(source: Pick<Source, "page_start" | "page_end">) {
 export function SourceSite({ source }: { source: Source }) {
   const file = source.kind === "document";
   const facts = [
-    file ? sourcePages(source) || "Your file" : sourceName(source),
+    file
+      ? sourcePages(source) || "Your file"
+      : source.kind === "recording"
+        ? "Your recording"
+        : sourceName(source),
     file ? "" : sourceDate(source.published_at),
     source.kind === "snippet" ? "search result" : "",
   ].filter(Boolean);
@@ -24,6 +37,43 @@ export function SourceSite({ source }: { source: Source }) {
       <SourceIcon source={source} />
       <span>{facts.join(" · ")}</span>
     </p>
+  );
+}
+
+/** Closes what a source is shown in, once its recording opens in the reader. */
+export const LeaveSources = createContext<() => void>(() => {});
+
+/** A way into a recording, at a moment: in the reader, beside the answer. */
+export function RecordingLink({
+  source,
+  moment,
+  className,
+  children,
+}: {
+  source: Source;
+  moment?: Moment | null;
+  className?: string;
+  children: ReactNode;
+}) {
+  const at = moment ? `?t=${Math.floor(moment.at)}` : "";
+  const leave = useContext(LeaveSources);
+  return (
+    <a
+      href={source.url + at}
+      className={className}
+      onClick={(event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+        event.preventDefault();
+        leave();
+        void openRecording(
+          source.document_id ?? "",
+          source.title,
+          moment ?? undefined,
+        );
+      }}
+    >
+      {children}
+    </a>
   );
 }
 
@@ -36,7 +86,11 @@ function SourceCard({
   sentence: string;
   hidden: boolean;
 }) {
-  const { source, text } = useMemo(() => {
+  const { source, text, moment } = useMemo(() => {
+    if (original.kind === "recording") {
+      const { text, moment } = momentOf(original, sentence);
+      return { source: original, text, moment };
+    }
     const { passage, text } = excerpt(original, sentence);
     // A file opens at the page the sentence rests on.
     const source =
@@ -50,7 +104,7 @@ function SourceCard({
               `${original.url.split("#")[0]}#page=${passage.page_start}`,
           }
         : original;
-    return { source, text };
+    return { source, text, moment: null };
   }, [original, sentence]);
   return (
     <article className="source-card" inert={hidden}>
@@ -59,7 +113,12 @@ function SourceCard({
       {text && text !== source.title && (
         <p className="source-passage source-excerpt">{text}</p>
       )}
-      {source.url ? (
+      {source.kind === "recording" && source.url ? (
+        <RecordingLink source={source} moment={moment} className="source-open">
+          {moment ? `Open at ${clock(moment.at)}` : "Open the recording"}
+          <ArrowUpRight aria-hidden />
+        </RecordingLink>
+      ) : source.url ? (
         <a
           className="source-open"
           href={source.url}
@@ -71,7 +130,9 @@ function SourceCard({
         </a>
       ) : (
         <p className="source-gone">
-          Original file removed. Saved passages remain available.
+          {source.kind === "recording"
+            ? "The recording was deleted. What the answer used of it is still here."
+            : "Original file removed. Saved passages remain available."}
         </p>
       )}
     </article>

@@ -82,7 +82,13 @@ import {
   type Params,
   type Preset,
 } from "@/lib/api";
-import { fileRef, onAskAboutFile, type AskedFile } from "@/lib/files";
+import {
+  fileRef,
+  onAskAboutFile,
+  onAskAboutRecording,
+  type AskedFile,
+} from "@/lib/files";
+import { asked as askedRecordings, type AskedRecording } from "@/stores/asked";
 import type { components } from "@/lib/api-types";
 import { detachTranscription, attachRun } from "@/lib/sse";
 import { latestLeaf, visiblePath } from "@/lib/tree";
@@ -154,7 +160,9 @@ export function LiveAppShell() {
       });
   }, [routeState, pathname, routeSearch, routeHash, navigate]);
   const routeChatId = useMatch("/c/:chatId")?.params.chatId;
-  const workspace = ["/images", "/files", "/scheduled"].includes(pathname);
+  const workspace =
+    ["/images", "/files", "/meetings", "/scheduled"].includes(pathname) ||
+    pathname.startsWith("/meetings/");
   const routeProjectId = useMatch("/p/:projectId")?.params.projectId;
   const last = useRef({ chat: routeChatId, project: routeProjectId });
   if (!workspace) last.current = { chat: routeChatId, project: routeProjectId };
@@ -651,6 +659,17 @@ export function LiveAppShell() {
       }
     })();
   };
+  /** Into the message box. A new chat's takes a moment to be there. */
+  const writeNow = () => {
+    const focus = (tries: number) => {
+      const field =
+        document.querySelector<HTMLTextAreaElement>(".composer textarea");
+      field?.focus();
+      if (tries && (!field || document.activeElement !== field))
+        requestAnimationFrame(() => focus(tries - 1));
+    };
+    requestAnimationFrame(() => focus(30));
+  };
   // "Ask" in the reader: the open file goes into this chat's message box, or into a new
   // chat's from Files. One that's in the chat already only needs the question.
   const asked = useRef<(file: AskedFile) => void>(() => {});
@@ -669,17 +688,18 @@ export function LiveAppShell() {
       (file) => file.origin === ref || fileRef.attachment(file.id) === ref,
     );
     if (!here) pick(ref, name);
-    // A new chat's message box takes a moment to be there.
-    const focus = (tries: number) => {
-      const field =
-        document.querySelector<HTMLTextAreaElement>(".composer textarea");
-      field?.focus();
-      if (tries && (!field || document.activeElement !== field))
-        requestAnimationFrame(() => focus(tries - 1));
-    };
-    requestAnimationFrame(() => focus(30));
+    writeNow();
   };
   useEffect(() => onAskAboutFile((file) => asked.current(file)), []);
+  // "Ask" in a recording: the same, by name; the model reads it when it's asked.
+  const askedAbout = useRef<(recording: AskedRecording) => void>(() => {});
+  askedAbout.current = (recording) => {
+    if (workspace) void navigate("/");
+    if (!askedRecordings.add(owner, recording))
+      toast.error("A message can ask about five recordings.");
+    writeNow();
+  };
+  useEffect(() => onAskAboutRecording((one) => askedAbout.current(one)), []);
   const saveParams = async (prompt: string | null, params: Params) => {
     if (chatId)
       return mutate(
@@ -1449,7 +1469,9 @@ export function LiveAppShell() {
                     uploads.length > 0
                   }
                   onEdit={(m, text) =>
-                    onSend(text, m.parent_id ?? null, m.tool ?? undefined)
+                    onSend(text, m.parent_id ?? null, m.tool ?? undefined, {
+                      recordings: m.recordings,
+                    })
                   }
                   onBranch={(id) =>
                     void mutate(
@@ -1583,6 +1605,7 @@ export function LiveAppShell() {
             newProject: () => openProject({ kind: "new" }),
             images: () => navigate("/images"),
             files: () => navigate("/files"),
+            meetings: () => navigate("/meetings"),
             scheduled: () => navigate("/scheduled"),
             switchModel: () =>
               window.dispatchEvent(new Event("workbench:choose-model")),

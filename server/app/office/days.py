@@ -15,6 +15,9 @@ DAYS = (
     (re.compile(rf"\b(\d{{1,2}})(?:st|nd|rd|th)?\s+{MONTH},?\s+(20\d\d)\b", re.I), "dmy"),
     (re.compile(r"\b(\d{1,2})/(\d{1,2})/(20\d\d)\b"), "mdy"),
 )
+# The same with their weekday: "Sunday, December 6, 2026".
+WEEKDAY = r"(?:\b(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,?\s+)?"
+WHOLE = [re.compile(WEEKDAY + pattern.pattern, re.I) for pattern, _ in DAYS]
 
 
 def day_in(text: str) -> date | None:
@@ -36,7 +39,7 @@ def day_in(text: str) -> date | None:
 
 
 def undated(title: str) -> str:
-    for pattern, _ in DAYS:
+    for pattern in WHOLE:
         title = pattern.sub("", title)
     title = re.sub(r"\(\s*[,;]?\s*\)|\[\s*\]", "", title)
     return re.sub(r"\s*[-–—,|·(]+\s*$", "", title).strip()

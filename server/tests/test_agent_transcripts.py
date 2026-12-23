@@ -1,5 +1,6 @@
 """The agent's transcript tools: synthetic recordings only, never a real transcript."""
 
+import re
 from typing import Any
 
 import httpx
@@ -57,8 +58,10 @@ async def test_agent_lists_and_reads_a_recording(
     assert system.endswith(prompt.build(ALL)) and "web_search" not in system
     assert "- list_recordings, search_transcripts and read_transcript" in system
     read = calls[2]["messages"][-1]["content"]
-    assert "# Team sync" in read and "Version: best: cleaned up by Qwen Test." in read
-    assert read.endswith("Budget used: 2 of 6 recording look-ups. Steps left: 6.")
+    # A numbered source with the times it was said, in the cleaned-up words (SPEC §F24).
+    assert '<source id="1" recording="Team sync"' in read and re.search(r"\[0:\d\d\] ", read)
+    assert "Citation label: [1]" in read and "Avery owns the lantern cleanup." in read
+    assert read.endswith("Budget used: 2 of 8 recording look-ups. Steps left: 6.")
     activity = (await client.get("/api/activity")).json()["items"]
     assert [(i["tool"], i["summary"], i["client"]) for i in activity[:2]] == [
         ("read_transcript", "Team sync", None),
@@ -77,7 +80,7 @@ async def test_reading_a_transcript_closes_the_web_for_the_chat(
     first = await say(app, client, chat, "#agent:recweb Storage?")
     steps = first.message.agent.steps if first.message.agent else []
     assert [(s.kind, s.status, s.result) for s in steps] == [
-        ("transcript", "done", "2 matches"),
+        ("transcript", "done", "2 recordings"),
         ("search", "failed", "A transcript was read"),
     ]
     # Later answers in the same chat may carry the transcript's words: still no web.

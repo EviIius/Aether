@@ -1734,6 +1734,83 @@ export interface paths {
         patch: operations["patch_api_presets__identifier__patch"];
         trace?: never;
     };
+    "/api/meetings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listing
+         * @description Every recording, newest first.
+         */
+        get: operations["listing_api_meetings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/meetings/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search
+         * @description The moments these words come up in, or something to the same effect.
+         */
+        get: operations["search_api_meetings_search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/meetings/{identifier}/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Write
+         * @description Have its notes written now, in a chat of their own (SPEC §F12).
+         */
+        post: operations["write_api_meetings__identifier__notes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/meetings/{identifier}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Detail */
+        get: operations["detail_api_meetings__identifier__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/memory": {
         parameters: {
             query?: never;
@@ -4757,6 +4834,143 @@ export interface components {
             /** Text */
             text: string;
         };
+        /**
+         * Meeting
+         * @description A recording as the Meetings page shows it (SPEC §F24).
+         */
+        Meeting: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /** Filename */
+            filename: string;
+            /** At */
+            at: string;
+            /**
+             * Timed
+             * @default true
+             */
+            timed: boolean;
+            /**
+             * Added
+             * @default false
+             */
+            added: boolean;
+            /** Duration Seconds */
+            duration_seconds?: number | null;
+            /** Words */
+            words?: number | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "transcribing" | "ready" | "failed" | "cancelled" | "none";
+            /** Chat Id */
+            chat_id?: string | null;
+            /** Message Id */
+            message_id?: string | null;
+            /** Chat Title */
+            chat_title?: string | null;
+            notes?: components["schemas"]["MeetingNotes"] | null;
+            /**
+             * Writing
+             * @default false
+             */
+            writing: boolean;
+        };
+        /** MeetingAction */
+        MeetingAction: {
+            /** Owner */
+            owner: string;
+            /** What */
+            what: string;
+            /**
+             * When
+             * @default
+             */
+            when: string;
+        };
+        /** MeetingDetail */
+        MeetingDetail: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /** Filename */
+            filename: string;
+            /** At */
+            at: string;
+            /**
+             * Timed
+             * @default true
+             */
+            timed: boolean;
+            /**
+             * Added
+             * @default false
+             */
+            added: boolean;
+            /** Duration Seconds */
+            duration_seconds?: number | null;
+            /** Words */
+            words?: number | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "transcribing" | "ready" | "failed" | "cancelled" | "none";
+            /** Chat Id */
+            chat_id?: string | null;
+            /** Message Id */
+            message_id?: string | null;
+            /** Chat Title */
+            chat_title?: string | null;
+            notes?: components["schemas"]["MeetingNotes"] | null;
+            /**
+             * Writing
+             * @default false
+             */
+            writing: boolean;
+            /** Lines */
+            lines?: components["schemas"]["MeetingLine"][];
+            /**
+             * Written
+             * @default
+             */
+            written: string;
+            /**
+             * Cleaned
+             * @default false
+             */
+            cleaned: boolean;
+        };
+        /**
+         * MeetingFound
+         * @description Where something was said, for the search on the Meetings page.
+         */
+        MeetingFound: {
+            /** Id */
+            id: string;
+            /** Moments */
+            moments?: components["schemas"]["MeetingLine"][];
+        };
+        /** MeetingLine */
+        MeetingLine: {
+            /** N */
+            n: number;
+            /** Text */
+            text: string;
+            /**
+             * Speaker
+             * @default
+             */
+            speaker: string;
+            /** Start */
+            start?: number | null;
+            /** End */
+            end?: number | null;
+        };
         /** MeetingNote */
         MeetingNote: {
             /** Attachment Id */
@@ -4785,6 +4999,25 @@ export interface components {
             updated_at: string;
             /** Seen At */
             seen_at?: string | null;
+        };
+        /**
+         * MeetingNotes
+         * @description What was written down about a recording, and what stands in it.
+         */
+        MeetingNotes: {
+            /** Chat Id */
+            chat_id: string;
+            /** Message Id */
+            message_id: string;
+            /**
+             * Gist
+             * @default
+             */
+            gist: string;
+            /** Decisions */
+            decisions?: string[];
+            /** Actions */
+            actions?: components["schemas"]["MeetingAction"][];
         };
         /** Memory */
         Memory: {
@@ -4865,6 +5098,8 @@ export interface components {
             /** Transcript Of */
             transcript_of?: string | null;
             recording?: components["schemas"]["RecordingRef"] | null;
+            /** Recordings */
+            recordings?: components["schemas"]["RecordingRef"][];
             brief?: components["schemas"]["BriefInfo"] | null;
             research?: components["schemas"]["ResearchInfo"] | null;
             watch?: components["schemas"]["WatchInfo"] | null;
@@ -5161,6 +5396,10 @@ export interface components {
              * @default false
              */
             selection_applied: boolean;
+            /** Start */
+            start?: number | null;
+            /** End */
+            end?: number | null;
         };
         /** Preset */
         Preset: {
@@ -5392,13 +5631,15 @@ export interface components {
         };
         /**
          * RecordingRef
-         * @description A recording a message carries by reference (meeting notes).
+         * @description A recording a message carries by reference (meeting notes), or asks about.
          */
         RecordingRef: {
             /** Id */
             id: string;
             /** Filename */
             filename: string;
+            /** Title */
+            title?: string | null;
             /** Duration Seconds */
             duration_seconds?: number | null;
             /** Chat Id */
@@ -5774,6 +6015,8 @@ export interface components {
             attachment_ids?: string[];
             /** Transcript Of */
             transcript_of?: string | null;
+            /** Recordings */
+            recordings?: string[];
             /** Web */
             web?: boolean | null;
             /** Library */
@@ -5808,7 +6051,7 @@ export interface components {
              * @default page
              * @enum {string}
              */
-            kind: "page" | "snippet" | "document";
+            kind: "page" | "snippet" | "document" | "recording";
             /** Document Id */
             document_id?: string | null;
             /** Page Start */
@@ -9883,6 +10126,119 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Preset"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listing_api_meetings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Meeting"][];
+                };
+            };
+        };
+    };
+    search_api_meetings_search_get: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeetingFound"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    write_api_meetings__identifier__notes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeetingDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    detail_api_meetings__identifier__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeetingDetail"];
                 };
             };
             /** @description Validation Error */

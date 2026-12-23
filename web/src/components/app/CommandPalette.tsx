@@ -2,6 +2,7 @@ import { useUI } from "@/stores/ui";
 import { useEffect, useRef, useState } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import {
+  AudioLines,
   FileText,
   FolderPlus,
   Globe,
@@ -40,6 +41,7 @@ import { Button } from "@/components/ui/button";
 export type PaletteActions = {
   images?: () => void;
   files?: () => void;
+  meetings?: () => void;
   scheduled?: () => void;
   toggleLibrary?: () => void;
   applyPreset?: () => void;
@@ -165,6 +167,7 @@ export function CommandPalette({
   ]);
   const destinations = [
     { label: "Files", icon: Files, action: actions.files },
+    { label: "Meetings", icon: AudioLines, action: actions.meetings },
     { label: "Scheduled", icon: CalendarClock, action: actions.scheduled },
     { label: "Images", icon: Images, action: actions.images },
     {

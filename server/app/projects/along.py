@@ -215,16 +215,16 @@ def checked(
     return out + text[at:], moved
 
 
-def resting(text: str, source: Source) -> Source:
+def resting(text: str, source: Source, most: int = KEPT) -> Source:
     """A file with the passages that an answer's sentences rest on, instead of all of it."""
-    if len(source.passages) <= KEPT:
+    if len(source.passages) <= most:
         return source
     bodies = [p.heading + "\n" + p.text for p in source.passages]
     chosen: dict[int, None] = {}
     for claim in proof.claims(text, {source.n: source}):
         scores = bm25(claim.text, bodies)
         for index in sorted(range(len(bodies)), key=lambda i: -scores[i])[:2]:
-            if scores[index] > 0 and len(chosen) < KEPT:
+            if scores[index] > 0 and len(chosen) < most:
                 chosen[index] = None
     kept = [source.passages[i] for i in sorted(chosen or {0: None})]
     pages = [p.page_start for p in kept if p.page_start is not None]

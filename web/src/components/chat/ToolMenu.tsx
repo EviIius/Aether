@@ -10,6 +10,7 @@ import {
   type Ref,
 } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { AudioLines } from "lucide-react";
 import { KINDS, kindOf, type Kind } from "@/components/files/kinds";
 import { docs, fileRef } from "@/lib/files";
 import { api } from "@/lib/api";
@@ -17,6 +18,8 @@ import type { components } from "@/lib/api-types";
 import type { Folder } from "@/lib/projects";
 import { named } from "@/lib/tools";
 import { useProject } from "@/hooks/useProject";
+import { byDay, length, meetings } from "@/lib/meetings";
+import type { AskedRecording } from "@/stores/asked";
 
 export type ToolEntry = {
   id: string;
@@ -45,6 +48,7 @@ export function ToolMenu({
   library = false,
   project,
   onFile,
+  onRecording,
   onActive,
   open,
   ref,
@@ -57,6 +61,8 @@ export function ToolMenu({
   /** List this project's files before the others. */
   project?: Pick<Folder, "id" | "name">;
   onFile?: (ref: string, name: string) => void;
+  /** Ask about a recording that's written down. */
+  onRecording?: (recording: AskedRecording) => void;
   /** The option the keyboard is on, for the message box's aria-activedescendant. */
   onActive: (option: string | undefined) => void;
   /** False for the moment it takes to fade away. */
@@ -113,6 +119,29 @@ export function ToolMenu({
       ]
         .sort((a, b) => b.at.localeCompare(a.at))
         .map((file) => file.entry);
+  const spoken = useQuery({
+    queryKey: ["meetings"],
+    queryFn: meetings.list,
+    enabled: !!onRecording,
+    staleTime: 30_000,
+  });
+  const recordings = (onRecording ? (spoken.data ?? []) : [])
+    .filter((one) => one.status === "ready")
+    .map((one): ToolEntry => ({
+      id: `recording:${one.id}`,
+      label: one.title,
+      note: [byDay([one])[0]?.day, length(one.duration_seconds)]
+        .filter(Boolean)
+        .join(" · "),
+      icon: AudioLines,
+      words: "meeting recording call",
+      onPick: () =>
+        onRecording?.({
+          id: one.id,
+          name: one.title,
+          seconds: one.duration_seconds ?? undefined,
+        }),
+    }));
   const most = query.trim() ? MOST : RECENT;
   const groups = [
     { label: "Tools", shown: false, entries: named(tools, query) },
@@ -125,6 +154,11 @@ export function ToolMenu({
       label: "Files",
       shown: true,
       entries: named(files, query).slice(0, most),
+    },
+    {
+      label: "Meetings",
+      shown: true,
+      entries: named(recordings, query).slice(0, query.trim() ? MOST : 2),
     },
   ].filter((group) => group.entries.length);
   const all = groups.flatMap((group) => group.entries);
