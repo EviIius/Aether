@@ -1,5 +1,3 @@
-import type { FolderAction } from "./FolderDialog";
-import type { Folder } from "@/lib/api";
 import type { Dispatch, ReactNode, SetStateAction } from "react";
 import {
   CalendarClock,
@@ -8,15 +6,21 @@ import {
   FileBraces,
   FileDown,
   FolderInput,
+  FolderMinus,
   PenLine,
   Pin,
   PinOff,
+  Plus,
   Trash2,
 } from "lucide-react";
+import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import type { Chat } from "@/lib/api";
+import { projectPath, type Folder } from "@/lib/projects";
 import type { Routine } from "@/lib/routines";
+import { openProject } from "@/stores/projects";
 import { useUI } from "@/stores/ui";
+import { ProjectIcon } from "@/components/projects/ProjectIcon";
 import { IconButton } from "./IconButton";
 import {
   DropdownMenu,
@@ -34,8 +38,7 @@ export type ChatAction = {
   kind: "rename" | "delete" | "export-md" | "export-json";
 };
 export function ChatMenu({
-  folders = [],
-  onFolderAction,
+  projects,
   chat,
   ui,
   mutate,
@@ -45,8 +48,8 @@ export function ChatMenu({
   first,
   marked = false,
 }: {
-  folders?: Folder[];
-  onFolderAction?: (action: FolderAction) => void;
+  /** Where it can move to. Without them, moving isn't offered. */
+  projects?: Folder[];
   chat: Chat;
   ui: ReturnType<typeof useUI.getState>;
   mutate: (url: string, body: unknown, method?: string) => Promise<boolean>;
@@ -60,6 +63,21 @@ export function ChatMenu({
   /** A dot on the button: something in the menu needs a look. */
   marked?: boolean;
 }) {
+  const navigate = useNavigate();
+  const move = async (to: Folder | null) => {
+    const from = chat.folder_id;
+    const put = (folder_id: string | null | undefined) =>
+      mutate("/chats/" + chat.id, { folder_id: folder_id ?? null }, "PATCH");
+    if (!(await put(to?.id))) return;
+    toast(to ? `Moved to ${to.name}` : "Back in your history", {
+      action: to
+        ? {
+            label: "Open",
+            onClick: () => void navigate(projectPath(to.id)),
+          }
+        : { label: "Undo", onClick: () => void put(from) },
+    });
+  };
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
@@ -101,46 +119,43 @@ export function ChatMenu({
           {chat.pinned ? <PinOff /> : <Pin />}
           {chat.pinned ? "Unpin" : "Pin"}
         </DropdownMenuItem>
-        {onFolderAction && (
+        {projects && (
           <DropdownMenuSub>
             <DropdownMenuSubTrigger>
               <FolderInput />
-              Move to folder
+              Move to project
             </DropdownMenuSubTrigger>
             <DropdownMenuPortal>
-              <DropdownMenuSubContent className="max-h-72 max-w-[calc(100vw-2rem)] overflow-y-auto">
-                {folders.map((folder) => (
-                  <DropdownMenuItem
-                    key={folder.id}
-                    disabled={chat.folder_id === folder.id}
-                    onSelect={() =>
-                      void mutate(
-                        "/chats/" + chat.id,
-                        { folder_id: folder.id },
-                        "PATCH",
-                      )
-                    }
-                  >
-                    {folder.name}
-                  </DropdownMenuItem>
-                ))}
+              <DropdownMenuSubContent className="project-menu">
+                {projects
+                  .filter((project) => project.id !== chat.folder_id)
+                  .map((project) => (
+                    <DropdownMenuItem
+                      key={project.id}
+                      onSelect={() => void move(project)}
+                    >
+                      <ProjectIcon look={project} />
+                      <span>{project.name}</span>
+                    </DropdownMenuItem>
+                  ))}
                 <DropdownMenuItem
-                  onSelect={() => onFolderAction({ kind: "create", chat })}
+                  onSelect={() => {
+                    ui.set({ sidebar: false });
+                    openProject({ kind: "new", chat });
+                  }}
                 >
-                  New folder…
+                  <Plus />
+                  New project…
                 </DropdownMenuItem>
-                <DropdownMenuItem
-                  disabled={!chat.folder_id}
-                  onSelect={() =>
-                    void mutate(
-                      "/chats/" + chat.id,
-                      { folder_id: null },
-                      "PATCH",
-                    )
-                  }
-                >
-                  Remove from folder
-                </DropdownMenuItem>
+                {chat.folder_id && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onSelect={() => void move(null)}>
+                      <FolderMinus />
+                      <span>Remove from {chat.folder_name ?? "project"}</span>
+                    </DropdownMenuItem>
+                  </>
+                )}
               </DropdownMenuSubContent>
             </DropdownMenuPortal>
           </DropdownMenuSub>

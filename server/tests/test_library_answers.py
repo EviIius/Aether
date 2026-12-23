@@ -12,7 +12,7 @@ from fastapi import FastAPI
 
 from app.db.connections import now
 from app.library import prompt
-from app.library.retrieve import candidates, retrieve
+from app.library.retrieve import Within, candidates, retrieve
 from app.providers.base import ChatRequest, ProviderMessage
 from app.schemas import LibraryScope
 from tests.test_chat import finish
@@ -292,19 +292,21 @@ async def test_library_scoped_knn_below_global_cutoff_caps_budget_and_ties(
         )
     await store.batch(statements)
     sources = await candidates(
-        store, vector, "no keyword", LibraryScope(collection_ids=["tiny"]), 1500, 6, 0.3
+        store, vector, "no keyword", Within(LibraryScope(collection_ids=["tiny"])), 1500, 6, 0.3
     )
     assert len(sources) == 1 and sources[0].document_id == "tiny"
     assert len(sources[0].passages) == 3 and sources[0].page_start == sources[0].page_end == 9
     assert sources[0].url.endswith("#page=9")
     assert (
-        await candidates(store, vector, "policy", LibraryScope(collection_ids=[]), 1500, 6, 0.3)
+        await candidates(
+            store, vector, "policy", Within(LibraryScope(collection_ids=[])), 1500, 6, 0.3
+        )
         == []
     )
-    assert await candidates(store, vector, "policy", None, 1, 6, 0.3) == []
-    mixed = await candidates(store, vector, "unique", None, 1500, 1, 0.3)
+    assert await candidates(store, vector, "policy", Within(), 1, 6, 0.3) == []
+    mixed = await candidates(store, vector, "unique", Within(), 1500, 1, 0.3)
     assert len(mixed) == 1 and len(mixed[0].passages) <= 3
-    again = await candidates(store, vector, "unique", None, 1500, 1, 0.3)
+    again = await candidates(store, vector, "unique", Within(), 1500, 1, 0.3)
     assert [p.ord for p in mixed[0].passages] == [p.ord for p in again[0].passages]
 
 

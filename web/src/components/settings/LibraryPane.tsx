@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MoreHorizontal, Upload } from "lucide-react";
 import { LibrarySites } from "./LibrarySites";
-import { api, ApiError, type Model } from "@/lib/api";
+import { api, ApiError, type Bootstrap, type Model } from "@/lib/api";
 import type { components } from "@/lib/api-types";
 import { failureCopy } from "@/lib/errors";
 import { fileRef, openFile, readable } from "@/lib/files";
@@ -49,6 +49,7 @@ export function LibraryView({
   models,
   mutate,
   upload,
+  accept = ".pdf,.docx,.xlsx,.pptx,.md,.txt,.html",
   busy = false,
   error = "",
   initialDialog = null,
@@ -59,6 +60,8 @@ export function LibraryView({
   models: Model[];
   mutate: (url: string, body?: unknown, method?: string) => Promise<boolean>;
   upload: (files: File[], collection?: string) => Promise<void>;
+  /** The kinds of files it keeps, for the file picker. */
+  accept?: string;
   busy?: boolean;
   error?: string;
   initialDialog?: LibraryDialog | null;
@@ -226,8 +229,8 @@ export function LibraryView({
         }}
       >
         <p>
-          Drop PDF, Word, Markdown, text or HTML files here. Up to 100 MB each;
-          selectable text only.
+          Drop PDF, Word, Excel, PowerPoint, text or code files here. Up to 100
+          MB each; selectable text only.
         </p>
         <Select value={collection} onValueChange={setCollection}>
           <SelectTrigger
@@ -250,7 +253,7 @@ export function LibraryView({
           ref={picker}
           className="hidden"
           aria-label="Add files to Library"
-          accept=".pdf,.docx,.md,.txt,.html"
+          accept={accept}
           multiple
           onChange={(e) => {
             void upload(
@@ -405,6 +408,7 @@ export function LibraryView({
               {data.collections.find((c) => c.id === d.collection_id)?.name ??
                 "Unfiled"}{" "}
               · {new Date(d.created_at).toLocaleDateString()}
+              {!!d.projects?.length && ` · In ${d.projects.join(", ")}`}
             </p>
             <p className="text-sm" role="status">
               {d.status === "embedding"
@@ -485,7 +489,12 @@ export function LibraryView({
               : dialog?.kind === "remove-collection"
                 ? "Files become unfiled. Their text and index stay intact."
                 : dialog?.kind === "clear" || dialog?.kind === "delete"
-                  ? "This removes Library originals and their index. Existing chats and saved citation passages are preserved."
+                  ? `This removes Library originals and their index. Existing chats and saved citation passages are preserved.${
+                      dialog.kind === "clear" ||
+                      dialog.document.projects?.length
+                        ? " Projects keep the files they use."
+                        : ""
+                    }`
                   : dialog?.kind === "text"
                     ? dialog.document.filename
                     : "Organize your Library files."}
@@ -652,6 +661,11 @@ export default function LibraryPane({
     queryKey: key,
     queryFn: () => request<Index>("/library"),
   });
+  const kinds = useQuery({
+    queryKey: ["bootstrap"],
+    queryFn: () => request<Bootstrap>("/bootstrap"),
+    staleTime: Infinity,
+  }).data?.attachment_extensions;
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [connected, setConnected] = useState(true);
@@ -735,6 +749,9 @@ export default function LibraryPane({
     <>
       {!connected && <LibraryFeedback kind="disconnected" />}
       <LibraryView
+        accept={
+          kinds && [...(kinds.document ?? []), ...(kinds.text ?? [])].join(",")
+        }
         data={state.data}
         models={models}
         busy={busy}

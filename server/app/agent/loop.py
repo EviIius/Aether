@@ -28,6 +28,7 @@ from ..db.connections import now
 from ..errors import AppError
 from ..forms.service import Forms
 from ..library.privacy import guard
+from ..projects import lookup
 from ..providers.base import ChatRequest, ProviderMessage, ToolCall
 from ..runs import earlier
 from ..schemas import (
@@ -46,10 +47,12 @@ from ..search.fixtures import Fixtures
 from ..search.merge import canonical
 from . import prompt
 from .tools import (
+    FILE_TOOLS,
     FORM_TOOLS,
     NUMBER,
     ORDER,
     PAGE_TOOLS,
+    PROJECT_TOOLS,
     SEEING_TOOLS,
     TOOLS,
     TRANSCRIPT_TOOLS,
@@ -78,6 +81,7 @@ class Budgets:
     reads: int = 6
     calculations: int = 8
     library: int = 3
+    project: int = 8
     transcripts: int = 6
     memory: int = 3
     forms: int = 3  # Drafts per answer; reading a form's fields doesn't count.
@@ -187,10 +191,26 @@ class Agent:
             (chat_id, message_id, "%transcript%"),
         )
         for row in rows:
-            steps = json.loads(row["agent_json"] or "{}").get("steps") or []
-            if any(s.get("kind") == "transcript" and s.get("status") == "done" for s in steps):
+            info = json.loads(row["agent_json"] or "{}")
+            if info.get("recordings") or any(
+                s.get("kind") == "transcript" and s.get("status") == "done"
+                for s in info.get("steps") or []
+            ):
                 return True
         return False
+
+    async def project_ready(self, model: ModelInfo, context: Context, chat_id: str) -> list[str]:
+        """The project's tools: for its long files, and for its other chats, which only a
+        model on this Mac may read."""
+        project = context.project
+        names = list(FILE_TOOLS) if project.longer else []
+        if project.id and await lookup.others(self.store, project.id, chat_id):
+            try:
+                await guard(self.store, model.connection_id, {"library.requires_local": True})
+                names.append("search_chats")
+            except AppError:
+                pass
+        return names
 
     async def library_ready(self, model: ModelInfo, values: dict[str, Any]) -> bool:
         """The Library tool needs ready files, an embedding model and, by default, a model
@@ -203,7 +223,9 @@ class Agent:
             await guard(self.store, model.connection_id, values)
         except AppError:
             return False
-        row = await self.store.one("SELECT id FROM library_documents WHERE status='ready' LIMIT 1")
+        row = await self.store.one(
+            "SELECT id FROM library_documents WHERE status='ready' AND shared=1 LIMIT 1"
+        )
         return row is not None
 
     def offer(
@@ -217,6 +239,7 @@ class Agent:
         transcripts: bool = False,
         memory: bool = False,
         page: list[str] | None = None,
+        project: list[str] | None = None,
     ) -> list[str]:
         """Which tools this answer may use. Empty means today's single-shot path."""
         if not values.get("agent.enabled", True) or not model.tools or not model.chat_capable:
@@ -232,6 +255,7 @@ class Agent:
             and not memory
             and not context.has_form
             and not page
+            and not project
         ):
             return []
         names = set(WEB_TOOLS if web else ["calculate", "current_time"])
@@ -252,6 +276,8 @@ class Agent:
             names.update(FORM_TOOLS)
         if page:
             names.update(page)
+        if project:
+            names.update(project)
         return [name for name in ORDER if name in names]
 
     async def __call__(
@@ -625,6 +651,8 @@ class AgentRun:
             used.append(f"{self.info.reads} of {b.reads} page reads")
         if "library_search" in self.names:
             used.append(f"{self.info.library_searches} of {b.library} Library searches")
+        if any(name in self.names for name in PROJECT_TOOLS):
+            used.append(f"{self.info.project_calls} of {b.project} looks in the project")
         if "read_transcript" in self.names:
             used.append(f"{self.info.transcript_calls} of {b.transcripts} recording look-ups")
         return f"Budget used: {', '.join(used)}. Steps left: {left}."
@@ -674,7 +702,13 @@ class AgentRun:
         index = next(i for i, other in enumerate(self.info.steps) if other is step)
         data: dict[str, Any] = {"index": index, "step": step.model_dump()}
         if self.sources_changed:
-            data["sources"] = [self.by_number[n].model_dump() for n in sorted(self.by_number)]
+            whole = {file.n for file in self.run.files}  # Their text would come along each time.
+            data["sources"] = [
+                (
+                    source.model_copy(update={"passages": []}) if source.n in whole else source
+                ).model_dump()
+                for _, source in sorted(self.by_number.items())
+            ]
             self.sources_changed = False
         await self.run.emit("tool.finished", data)
         await activity.record(
@@ -732,6 +766,7 @@ class AgentRun:
             "read": ("reads", self.info.reads, self.budgets.reads),
             "calculate": (None, self.info.calculations, self.budgets.calculations),
             "library": (None, self.info.library_searches, self.budgets.library),
+            "project": (None, self.info.project_calls, self.budgets.project),
             "transcript": (None, self.info.transcript_calls, self.budgets.transcripts),
             "form": (
                 None,

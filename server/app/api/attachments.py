@@ -15,6 +15,7 @@ from ..db import attachments as records
 from ..db.connections import now, uid
 from ..documents import ocr
 from ..documents.extract import UPLOAD_LIMIT, error
+from ..documents.kinds import DOCUMENT, DOCUMENT_TYPES, TEXT
 from ..errors import AppError, error_response
 from ..forms.service import companions
 from ..images.uploads import HEIF_EXTENSIONS, is_heif, unreadable
@@ -23,49 +24,6 @@ from ..transcribe.engine import AUDIO
 from ..transcribe.jobs import TranscriptionManager
 
 router = APIRouter(prefix="/api/attachments")
-TEXT = {
-    ".txt",
-    ".md",
-    ".csv",
-    ".json",
-    ".yaml",
-    ".yml",
-    ".py",
-    ".js",
-    ".ts",
-    ".tsx",
-    ".html",
-    ".css",
-    ".sql",
-    ".sh",
-    ".log",
-    ".jsx",
-    ".xml",
-    ".toml",
-    ".ini",
-    ".go",
-    ".rs",
-    ".java",
-    ".c",
-    ".cpp",
-    ".h",
-    ".rb",
-    ".swift",
-    ".kt",
-    ".tex",
-    ".srt",
-    ".vtt",
-}
-
-
-DOCUMENT = {".pdf", ".docx", ".xlsx", ".pptx"}
-DOCUMENT_TYPES = {
-    ".pdf": "application/pdf",
-    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-}
-
 AUDIO_LIMIT = 4 * 1024**3
 EDIT_BODY_LIMIT = 40 * 1024**2 + 65536  # Original + optional bounded browser PNG.
 
@@ -88,6 +46,7 @@ class UploadSpaceGuard:
             and scope["method"] == "POST"
             and (
                 scope["path"] in ("/api/attachments", "/api/library/documents", "/api/docs/upload")
+                or (scope["path"].startswith("/api/folders/") and scope["path"].endswith("/files"))
                 or (
                     scope["path"].startswith("/api/chats/")
                     and scope["path"].endswith("/image-references")

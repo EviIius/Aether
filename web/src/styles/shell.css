@@ -203,36 +203,8 @@
 .chat-row > [data-slot="run-dot"] {
   margin-right: 8px;
 }
-.chat-folder {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-  min-height: var(--row-h);
-  padding: 0 0 0 var(--row-pad, 12px);
-  font-size: 14px;
-  line-height: 20px;
-  text-align: left;
-}
-.chat-folder > svg {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  stroke-width: 1.75;
-  color: var(--text-2);
-}
-.chat-folder > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.chat-folder > small {
-  font-size: 12px;
-  color: var(--text-3);
-}
-/* Chats in a folder line up with its name. */
-.chat-folder-list .chat-row > a {
+/* Chats of a project line up with its name. */
+.project-chats-list .chat-row > a {
   padding-left: calc(var(--row-pad, 12px) + 30px);
 }
 .side-foot {
@@ -278,7 +250,7 @@
   .side-group-head .icon-button {
     opacity: 0;
   }
-  .side-folders:hover .side-group-head .icon-button,
+  .side-projects:hover .side-group-head .icon-button,
   .side-group-head .icon-button:focus-visible {
     opacity: 1;
   }
@@ -327,16 +299,14 @@
   font-size: 28px;
   line-height: 36px;
 }
-.side[data-over]
-  :is(.side-row, .side-search input, .chat-row > a, .chat-folder) {
+.side[data-over] :is(.side-row, .side-search input, .chat-row > a) {
   font-size: 16px;
 }
-.side[data-over] .side-row > svg,
-.side[data-over] .chat-folder > svg {
+.side[data-over] .side-row > svg {
   width: 21px;
   height: 21px;
 }
-.side[data-over] :is(.side-row, .chat-folder) {
+.side[data-over] .side-row {
   gap: 14px;
 }
 .side[data-over] [data-slot="history-group"] {
@@ -357,7 +327,7 @@
   height: 32px;
   margin-right: -4px;
 }
-.side[data-over] .chat-folder-list .chat-row > a {
+.side[data-over] .project-chats-list .chat-row > a {
   padding-left: calc(var(--row-pad) + 35px);
 }
 .side[data-over] .side-search kbd {

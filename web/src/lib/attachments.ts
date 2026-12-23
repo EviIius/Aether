@@ -73,16 +73,17 @@ export async function prepareImage(file: File): Promise<File> {
 }
 
 /** Browser transport progress; audio bytes are never read into JS memory. */
-export function uploadWithProgress(
+export function uploadWithProgress<T = import("./api").Attachment>(
   file: File,
   onProgress: (percent: number) => void,
   signal: AbortSignal,
-): Promise<import("./api").Attachment> {
+  url = "/api/attachments",
+): Promise<T> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     const abort = () => xhr.abort();
     const done = () => signal.removeEventListener("abort", abort);
-    xhr.open("POST", "/api/attachments");
+    xhr.open("POST", url);
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable)
         onProgress(Math.round((event.loaded / event.total) * 100));

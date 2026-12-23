@@ -110,7 +110,7 @@ export function TaskSheet({
             <Button
               type="button"
               variant="ghost"
-              className="schedule-remove"
+              className="form-remove"
               onClick={() => {
                 onClose();
                 void actions.remove(routine);
@@ -126,7 +126,7 @@ export function TaskSheet({
         </>
       }
     >
-      <div className="schedule-ask">
+      <div className="form-ask">
         <Textarea
           autoFocus={!routine && !text}
           aria-label="What should Aether do?"

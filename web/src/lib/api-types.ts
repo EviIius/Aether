@@ -366,7 +366,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Project
+         * @description A project with its files, and how its chats get them.
+         */
+        get: operations["project_api_folders__identifier__get"];
         put?: never;
         post?: never;
         /** Delete */
@@ -375,6 +379,77 @@ export interface paths {
         head?: never;
         /** Patch */
         patch: operations["patch_api_folders__identifier__patch"];
+        trace?: never;
+    };
+    "/api/folders/{identifier}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload */
+        post: operations["upload_api_folders__identifier__files_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/folders/{identifier}/files/add": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add
+         * @description Use files of the Library in a project too.
+         */
+        post: operations["add_api_folders__identifier__files_add_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/folders/{identifier}/files/text": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Text */
+        post: operations["text_api_folders__identifier__files_text_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/folders/{identifier}/files/{document}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Take Out */
+        delete: operations["take_out_api_folders__identifier__files__document__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/images/status": {
@@ -2576,10 +2651,20 @@ export interface components {
              */
             library_searches: number;
             /**
+             * Project Calls
+             * @default 0
+             */
+            project_calls: number;
+            /**
              * Transcript Calls
              * @default 0
              */
             transcript_calls: number;
+            /**
+             * Recordings
+             * @default false
+             */
+            recordings: boolean;
             /**
              * Invalid Calls
              * @default 0
@@ -2609,7 +2694,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "search" | "read" | "calculate" | "time" | "invalid" | "limit" | "note" | "library" | "transcript" | "memory" | "weather" | "form" | "page" | "news";
+            kind: "search" | "read" | "calculate" | "time" | "invalid" | "limit" | "note" | "library" | "transcript" | "memory" | "weather" | "form" | "page" | "news" | "project";
             /** Label */
             label: string;
             /**
@@ -2780,6 +2865,11 @@ export interface components {
             original_width?: number | null;
             /** Original Height */
             original_height?: number | null;
+        };
+        /** Body_upload_api_folders__identifier__files_post */
+        Body_upload_api_folders__identifier__files_post: {
+            /** File */
+            file: string;
         };
         /** Body_upload_api_library_documents_post */
         Body_upload_api_library_documents_post: {
@@ -3167,6 +3257,8 @@ export interface components {
         };
         /** ChatCreate */
         ChatCreate: {
+            /** Folder Id */
+            folder_id?: string | null;
             /** Preset Id */
             preset_id?: string | null;
             /** Connection Id */
@@ -3635,7 +3727,11 @@ export interface components {
              */
             owned: boolean;
         };
-        /** Folder */
+        /**
+         * Folder
+         * @description A project (SPEC §F22): chats, with the instructions and files that go along with them.
+         *     A folder is one that has neither.
+         */
         Folder: {
             /** Id */
             id: string;
@@ -3648,6 +3744,20 @@ export interface components {
              * @default 0
              */
             count: number;
+            /**
+             * Files
+             * @default 0
+             */
+            files: number;
+            /**
+             * Instructions
+             * @default
+             */
+            instructions: string;
+            /** Icon */
+            icon?: ("folder" | "briefcase" | "home" | "book" | "school" | "code" | "chart" | "money" | "plane" | "car" | "health" | "fitness" | "food" | "garden" | "tools" | "art" | "music" | "game" | "people" | "notes") | null;
+            /** Color */
+            color?: ("gray" | "red" | "orange" | "yellow" | "green" | "teal" | "blue" | "purple" | "pink") | null;
             /** Created At */
             created_at: string;
             /** Updated At */
@@ -3657,6 +3767,15 @@ export interface components {
         FolderCreate: {
             /** Name */
             name: string;
+            /**
+             * Instructions
+             * @default
+             */
+            instructions: string;
+            /** Icon */
+            icon?: ("folder" | "briefcase" | "home" | "book" | "school" | "code" | "chart" | "money" | "plane" | "car" | "health" | "fitness" | "food" | "garden" | "tools" | "art" | "music" | "game" | "people" | "notes") | null;
+            /** Color */
+            color?: ("gray" | "red" | "orange" | "yellow" | "green" | "teal" | "blue" | "purple" | "pink") | null;
         };
         /** FolderPatch */
         FolderPatch: {
@@ -3664,6 +3783,12 @@ export interface components {
             name?: string | null;
             /** Position */
             position?: number | null;
+            /** Instructions */
+            instructions?: string | null;
+            /** Icon */
+            icon?: ("folder" | "briefcase" | "home" | "book" | "school" | "code" | "chart" | "money" | "plane" | "car" | "health" | "fitness" | "food" | "garden" | "tools" | "art" | "music" | "game" | "people" | "notes") | null;
+            /** Color */
+            color?: ("gray" | "red" | "orange" | "yellow" | "green" | "teal" | "blue" | "purple" | "pink") | null;
         };
         /**
          * FormDraft
@@ -4109,6 +4234,8 @@ export interface components {
              * @default 0
              */
             progress_total: number;
+            /** Projects */
+            projects?: string[];
             /** Created At */
             created_at: string;
             /** Updated At */
@@ -4185,7 +4312,8 @@ export interface components {
         };
         /**
          * LibrarySave
-         * @description Save an answer, or one of its web sources by number, into the Library.
+         * @description Save an answer, or one of its web sources by number, into the Library, or into a
+         *     project's files.
          */
         LibrarySave: {
             /** Message Id */
@@ -4194,6 +4322,8 @@ export interface components {
             source?: number | null;
             /** Collection Id */
             collection_id?: string | null;
+            /** Folder Id */
+            folder_id?: string | null;
         };
         /** LibraryScope */
         LibraryScope: {
@@ -4711,6 +4841,114 @@ export interface components {
             params?: components["schemas"]["Parameters"] | null;
             /** Position */
             position?: number | null;
+        };
+        /**
+         * Project
+         * @description A project's own page: its folder with its files.
+         */
+        Project: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Position */
+            position: number;
+            /**
+             * Count
+             * @default 0
+             */
+            count: number;
+            /**
+             * Files
+             * @default 0
+             */
+            files: number;
+            /**
+             * Instructions
+             * @default
+             */
+            instructions: string;
+            /** Icon */
+            icon?: ("folder" | "briefcase" | "home" | "book" | "school" | "code" | "chart" | "money" | "plane" | "car" | "health" | "fitness" | "food" | "garden" | "tools" | "art" | "music" | "game" | "people" | "notes") | null;
+            /** Color */
+            color?: ("gray" | "red" | "orange" | "yellow" | "green" | "teal" | "blue" | "purple" | "pink") | null;
+            /** Created At */
+            created_at: string;
+            /** Updated At */
+            updated_at: string;
+            /** Documents */
+            documents?: components["schemas"]["ProjectFile"][];
+            /**
+             * Tokens
+             * @default 0
+             */
+            tokens: number;
+            /**
+             * Looked Up
+             * @default true
+             */
+            looked_up: boolean;
+        };
+        /**
+         * ProjectAdd
+         * @description Files of the Library that a project uses too.
+         */
+        ProjectAdd: {
+            /** Document Ids */
+            document_ids: string[];
+        };
+        /**
+         * ProjectFile
+         * @description A file of a project: a Library document, as its chats have it.
+         */
+        ProjectFile: {
+            /** Id */
+            id: string;
+            /** Filename */
+            filename: string;
+            /** Mime Type */
+            mime_type: string;
+            /** Bytes */
+            bytes: number;
+            /** Pages */
+            pages?: number | null;
+            /**
+             * Tokens
+             * @default 0
+             */
+            tokens: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "reading" | "ready" | "failed";
+            /** Problem */
+            problem?: string | null;
+            /**
+             * Along
+             * @default false
+             */
+            along: boolean;
+            /**
+             * Shared
+             * @default false
+             */
+            shared: boolean;
+            /** Created At */
+            created_at: string;
+        };
+        /**
+         * ProjectText
+         * @description Words typed or pasted into a project, kept as a file.
+         */
+        ProjectText: {
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+            /** Text */
+            text: string;
         };
         /** PushDevice */
         PushDevice: {
@@ -6382,6 +6620,37 @@ export interface operations {
             };
         };
     };
+    project_api_folders__identifier__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     delete_api_folders__identifier__delete: {
         parameters: {
             query?: never;
@@ -6433,6 +6702,143 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Folder"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_api_folders__identifier__files_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_api_folders__identifier__files_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_api_folders__identifier__files_add_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectAdd"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    text_api_folders__identifier__files_text_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectText"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    take_out_api_folders__identifier__files__document__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+                document: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
                 };
             };
             /** @description Validation Error */

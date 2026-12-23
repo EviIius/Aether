@@ -23,7 +23,7 @@ sys.path.insert(0, str(ROOT))
 from app.config import Settings  # noqa: E402
 from app.db.connections import now  # noqa: E402
 from app.library import prompt  # noqa: E402
-from app.library.retrieve import candidates, retrieve  # noqa: E402
+from app.library.retrieve import Within, candidates, retrieve  # noqa: E402
 from app.main import create_app  # noqa: E402
 from app.providers.base import ProviderMessage  # noqa: E402
 from app.providers.ollama import Ollama  # noqa: E402
@@ -154,7 +154,7 @@ async def benchmark(app: Any, vector: bytes) -> dict[str, Any]:
             store,
             vector,
             "benchmark ledger",
-            LibraryScope(collection_ids=["benchmark"]),
+            Within(LibraryScope(collection_ids=["benchmark"])),
             12000,
             6,
             0.3,
@@ -258,7 +258,7 @@ async def evaluate(args: argparse.Namespace) -> None:
                         history = [ProviderMessage("user", q) for q in case["turns"][:-1]]
                         query = heuristic(case["turns"][-1], history)
                         sources, info = await retrieve(
-                            app.state.store, adapter, values, query, None, 12000, 0.3
+                            app.state.store, adapter, values, query, Within(), 12000, 0.3
                         )
                         dumped = [s.model_dump() for s in sources]
                         result = {

@@ -108,7 +108,7 @@ export function WatchSheet({
             <Button
               type="button"
               variant="ghost"
-              className="schedule-remove"
+              className="form-remove"
               onClick={() => {
                 onClose();
                 void actions.remove(routine);
@@ -124,7 +124,7 @@ export function WatchSheet({
         </>
       }
     >
-      <div className="schedule-ask">
+      <div className="form-ask">
         <Textarea
           autoFocus={!routine && !text}
           aria-label="What should Aether tell you about?"
@@ -143,7 +143,7 @@ export function WatchSheet({
           onBlur={(event) => move(event.target.value, true)}
         />
       </div>
-      <section className="schedule-part" aria-label="Where it looks">
+      <section className="form-part" aria-label="Where it looks">
         <label className="schedule-address">
           <Link2 aria-hidden />
           <input
@@ -188,7 +188,7 @@ export function WatchSheet({
             : "Without an address it follows the news on this"}
         </p>
       </section>
-      <section className="schedule-part" aria-label="How often it looks">
+      <section className="form-part" aria-label="How often it looks">
         <h3>Look every</h3>
         <div className="when">
           <Choices

@@ -1,0 +1,827 @@
+/* Projects (SPEC §F22): their icons and colours, their list in the side menu, a project's own
+   page, and its sheets. Movement is in motion.css. */
+
+/* The nine colours people pick from. They're the person's choice, so every palette has the
+   same ones; scripts/check_contrast.py checks them against all of its grounds. */
+:root {
+  --project-gray: #6c727d;
+  --project-red: #cf4037;
+  --project-orange: #b45a0a;
+  --project-yellow: #94700a;
+  --project-green: #2f7f4f;
+  --project-teal: #0d7f80;
+  --project-blue: #2f6bd8;
+  --project-purple: #7a58d6;
+  --project-pink: #c03f8a;
+}
+[data-theme="dark"] {
+  --project-gray: #a3abb7;
+  --project-red: #ff857b;
+  --project-orange: #f7a35c;
+  --project-yellow: #e4c04a;
+  --project-green: #66cf93;
+  --project-teal: #4fcac4;
+  --project-blue: #7fb0ff;
+  --project-purple: #b7a1ff;
+  --project-pink: #f396c6;
+}
+:is(.project-icon, .look-icons, .look-colors > label) {
+  --ink: var(--project-gray);
+}
+:is(.project-icon, .look-icons, .look-colors > label)[data-color="red"] {
+  --ink: var(--project-red);
+}
+:is(.project-icon, .look-icons, .look-colors > label)[data-color="orange"] {
+  --ink: var(--project-orange);
+}
+:is(.project-icon, .look-icons, .look-colors > label)[data-color="yellow"] {
+  --ink: var(--project-yellow);
+}
+:is(.project-icon, .look-icons, .look-colors > label)[data-color="green"] {
+  --ink: var(--project-green);
+}
+:is(.project-icon, .look-icons, .look-colors > label)[data-color="teal"] {
+  --ink: var(--project-teal);
+}
+:is(.project-icon, .look-icons, .look-colors > label)[data-color="blue"] {
+  --ink: var(--project-blue);
+}
+:is(.project-icon, .look-icons, .look-colors > label)[data-color="purple"] {
+  --ink: var(--project-purple);
+}
+:is(.project-icon, .look-icons, .look-colors > label)[data-color="pink"] {
+  --ink: var(--project-pink);
+}
+
+.project-icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  color: var(--ink);
+}
+.project-icon > svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.75;
+  color: inherit;
+}
+.project-tile {
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--ink) var(--tile, 14%), transparent);
+}
+[data-theme="dark"] .project-tile {
+  --tile: 20%;
+}
+.project-tile > svg {
+  width: 23px;
+  height: 23px;
+}
+[role="menuitem"] > .project-icon > svg {
+  width: 16px;
+  height: 16px;
+}
+.drawer-row > .project-icon > svg {
+  width: 22px;
+  height: 22px;
+}
+
+/* ---------- In the side menu ---------- */
+
+.project-row > a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: var(--row-h);
+  line-height: 20px;
+  color: var(--text);
+}
+.project-row > a > span:last-child {
+  overflow: hidden;
+  white-space: nowrap;
+}
+/* Under the mouse the icon makes room for the arrow that unfolds the chats. */
+.project-fold {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--row-pad, 12px) - 5px);
+  display: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-top: -14px;
+  border-radius: 8px;
+  color: var(--text-2);
+}
+.project-fold > svg {
+  width: 16px;
+  height: 16px;
+}
+@media (hover: hover) {
+  .project-fold {
+    display: grid;
+    opacity: 0;
+  }
+  .project-row:hover > .project-fold,
+  .project-fold:focus-visible {
+    opacity: 1;
+  }
+  .project-row:hover > a > .project-icon,
+  .project-row:has(> .project-fold:focus-visible) > a > .project-icon {
+    opacity: 0;
+  }
+  .project-fold:hover {
+    background: var(--hover-fill);
+    color: var(--text);
+  }
+}
+.side-more,
+.side-note {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 12px 0 calc(var(--row-pad, 12px) + 30px);
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--text-3);
+}
+.side-more {
+  width: 100%;
+  border-radius: 10px;
+  text-align: left;
+}
+.side-note > button {
+  margin-left: 4px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (hover: hover) {
+  .side-more:hover {
+    background: var(--hover-fill);
+    color: var(--text-2);
+  }
+}
+.side[data-over] :is(.side-more, .side-note) {
+  min-height: 44px;
+  padding-left: calc(var(--row-pad) + 35px);
+  font-size: 15px;
+}
+.side[data-over] .project-row > a {
+  gap: 14px;
+  font-size: 16px;
+}
+.side[data-over] .project-row .project-icon > svg {
+  width: 21px;
+  height: 21px;
+}
+/* A menu of projects is as wide as their names, and scrolls when there are many. */
+.project-menu {
+  max-width: min(280px, calc(100vw - 32px));
+  max-height: min(440px, var(--radix-dropdown-menu-content-available-height));
+  overflow-y: auto;
+}
+.project-menu [role="menuitem"] > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- In a chat's top bar ---------- */
+
+.crumb {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  max-width: min(240px, 34%);
+  height: 32px;
+  margin-left: -8px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-size: 14px;
+  color: var(--text-2);
+}
+.crumb > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.crumb + .topbar-title::before {
+  content: "/";
+  margin-right: 10px;
+  font-weight: 400;
+  color: var(--text-3);
+}
+.crumb + .topbar-title-input {
+  margin-left: 4px;
+}
+@media (hover: hover) {
+  .crumb:hover {
+    background: var(--hover-fill);
+    color: var(--text);
+  }
+}
+.topbar .topbar-project {
+  display: grid;
+  flex: none;
+  place-items: center;
+}
+.topbar-project + .topbar-title {
+  padding-left: 0;
+}
+/* The project's name, once the large one has scrolled away. */
+.topbar-title[data-away="false"] {
+  opacity: 0;
+}
+
+/* ---------- Its page ---------- */
+
+.project-page {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.project-stage {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px 16px 28px;
+}
+.project-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  max-width: 720px;
+  margin: 0 auto;
+}
+.project-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 48px;
+}
+.project-head-icon {
+  flex: none;
+  border-radius: 13px;
+}
+.project-head > h1 {
+  min-width: 0;
+  font-size: 25px;
+  line-height: 31px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.project-head > .icon-button {
+  flex: none;
+  margin-left: -6px;
+  color: var(--text-3);
+}
+.project-head > .loading-rows {
+  width: 260px;
+}
+.project-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  min-width: 0;
+}
+.project-ask {
+  min-width: 0;
+}
+.project-page[data-beside] .project-stage {
+  padding: 28px 36px 48px;
+}
+.project-page[data-beside] .project-grid {
+  grid-template-columns: minmax(0, 1fr) 316px;
+  align-items: start;
+  gap: 24px 40px;
+  max-width: 1080px;
+}
+.project-page[data-beside] .project-head {
+  grid-column: 1 / -1;
+}
+.project-page[data-beside] .project-main {
+  grid-row: 2;
+  grid-column: 1;
+}
+.project-side {
+  position: sticky;
+  top: 0;
+  display: grid;
+  grid-row: 2;
+  grid-column: 2;
+  gap: 14px;
+}
+.project-gone {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  padding-top: 18vh;
+  color: var(--text-2);
+}
+
+/* What its chats know: two cards beside them, or two rows. */
+.project-card {
+  overflow: clip;
+  border-radius: 16px;
+  background: var(--group-bg);
+  box-shadow: 0 0 0 1px var(--line);
+}
+[data-theme="dark"] .project-card {
+  box-shadow: none;
+}
+.project-card > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 6px 0 16px;
+}
+.project-card > header > h2 {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+.project-card > header > .icon-button {
+  width: 36px;
+  height: 36px;
+  color: var(--text-3);
+}
+.project-card > header > .icon-button > svg {
+  width: 17px;
+  height: 17px;
+}
+.project-card-words {
+  display: -webkit-box;
+  width: 100%;
+  margin-bottom: 14px;
+  padding: 0 16px;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 7;
+  font-size: 14px;
+  line-height: 20px;
+  text-align: left;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  color: var(--text-2);
+}
+.project-card-words[data-empty] {
+  color: var(--text-3);
+}
+.project-card .files-list {
+  max-height: 440px;
+  padding-bottom: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.project-card .files-row {
+  min-height: 52px;
+  border: 0;
+}
+.project-card .project-note {
+  padding: 8px 16px 14px;
+  border-top: 1px solid var(--line);
+}
+.project-drop {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  width: calc(100% - 24px);
+  margin: 4px 12px 12px;
+  padding: 18px 16px;
+  border: 1.5px dashed var(--line-strong);
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 18px;
+  text-align: center;
+  text-wrap: balance;
+  color: var(--text-3);
+}
+.project-drop > svg {
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.6;
+}
+@media (hover: hover) {
+  .project-drop:hover {
+    border-color: var(--line-input);
+    color: var(--text-2);
+  }
+}
+.project-rows > .drawer-row > span:nth-of-type(1) {
+  flex: none;
+}
+.project-row-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-3);
+}
+.project-rows > .drawer-row > svg:last-child {
+  width: 17px;
+  height: 17px;
+  margin-left: -8px;
+  color: var(--text-3);
+}
+@media (hover: hover) {
+  .project-rows > .drawer-row {
+    min-height: 48px;
+    font-size: 14px;
+  }
+  .project-rows > .drawer-row > svg:first-child {
+    width: 18px;
+    height: 18px;
+  }
+  .project-rows > .drawer-row:hover:not(:disabled) {
+    background: var(--hover-fill);
+  }
+}
+
+/* A file and how the chats have it. */
+.project-files .files-meta[data-status="failed"] {
+  color: var(--danger);
+  white-space: normal;
+}
+.project-files .files-row {
+  position: relative;
+}
+span.files-open {
+  cursor: default;
+}
+.files-progress {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  background: var(--brand-fill);
+  transform-origin: left;
+}
+.project-note {
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--text-3);
+}
+:is(.project-note, .project-empty, .look-problem) > button {
+  position: relative;
+  color: var(--text-2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+:is(.project-note, .project-empty, .look-problem) > button::after {
+  content: "";
+  position: absolute;
+  inset: -12px -4px;
+}
+
+/* Its chats. */
+.project-chats {
+  margin: 0 -12px;
+}
+.project-chat {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: 12px;
+}
+.project-chat + .project-chat::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 12px;
+  left: 12px;
+  height: 1px;
+  background: var(--line);
+}
+.project-chat > a {
+  display: grid;
+  flex: 1;
+  gap: 1px;
+  min-width: 0;
+  padding: 12px 8px 12px 12px;
+  border-radius: 12px;
+}
+.project-chat > a:focus-visible {
+  outline-offset: -2px;
+}
+.project-chat > a > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.project-chat > a > b {
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 500;
+}
+.project-chat > a > span {
+  font-size: 13.5px;
+  line-height: 19px;
+  color: var(--text-3);
+}
+.project-chat > time {
+  flex: none;
+  padding-right: 12px;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+}
+.project-chat > [data-slot="run-dot"] {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-right: 16px;
+  border-radius: 50%;
+  background: var(--brand);
+}
+.project-chat > .icon-button {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin: 0 2px 0 -8px;
+  color: var(--text-3);
+}
+@media (hover: hover) {
+  .project-chat:hover {
+    background: var(--hover-fill);
+  }
+  .project-chat:hover::before,
+  .project-chat:hover + .project-chat::before {
+    opacity: 0;
+  }
+  .project-chat:hover > a > span {
+    color: var(--text-2);
+  }
+  /* The menu takes the place of the time on the row you're on. */
+  .project-chat > .icon-button {
+    position: absolute;
+    right: 4px;
+    width: 36px;
+    height: 36px;
+    margin: 0;
+    opacity: 0;
+  }
+  .project-chat:is(:hover, :focus-within) > .icon-button,
+  .project-chat > .icon-button[data-state="open"] {
+    opacity: 1;
+  }
+  .project-chat:is(:hover, :focus-within, :has([data-state="open"])) > time {
+    opacity: 0;
+  }
+}
+.project-empty {
+  max-width: 52ch;
+  padding: 6px 0;
+  font-size: 14px;
+  line-height: 21px;
+  color: var(--text-3);
+}
+.project-page[data-docked] .project-empty {
+  padding: 8px 4px;
+  font-size: 15px;
+  line-height: 22px;
+}
+
+/* ---------- Its sheets ---------- */
+
+.look-name {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px 10px 10px;
+  border-radius: 18px;
+  background: var(--group-bg);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.look-name:focus-within {
+  box-shadow: 0 0 0 1.5px var(--line-input);
+}
+.look-name > input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  background: none;
+  outline: none;
+  font-size: 18px;
+  letter-spacing: -0.01em;
+}
+.look-problem {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--danger);
+}
+.look-colors {
+  display: flex;
+}
+.look-colors > label {
+  position: relative;
+  display: grid;
+  flex: 1;
+  place-items: center;
+  height: 40px;
+  cursor: pointer;
+}
+.look-colors > label > span {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow:
+    0 0 0 3px var(--sheet-bg, var(--bg)),
+    0 0 0 3px var(--ink);
+}
+.look-colors > label:has(:checked) > span {
+  box-shadow:
+    0 0 0 3px var(--sheet-bg, var(--bg)),
+    0 0 0 5px var(--ink);
+}
+.look-colors > label:has(:focus-visible) {
+  outline: 2px solid var(--brand);
+  outline-offset: -1px;
+  border-radius: 12px;
+}
+.look-icons {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 2px;
+}
+.look-icons > label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 42px;
+  border-radius: 11px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.look-icons > label > svg {
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.75;
+}
+.look-icons > label:has(:checked) {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
+}
+.look-icons > label:has(:focus-visible) {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+@media (hover: hover) {
+  .look-icons > label:hover:not(:has(:checked)) {
+    background: var(--hover-fill);
+    color: var(--text);
+  }
+}
+/* The choice lies over its picture, also while that gives way under the finger. */
+:is(.look-colors, .look-icons) input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+[data-slot="dialog-content"].form-dialog {
+  --sheet-bg: var(--surface);
+}
+.form-sheet .look-icons {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.form-sheet .look-icons > label {
+  height: 50px;
+}
+.form-sheet .look-icons > label > svg {
+  width: 23px;
+  height: 23px;
+}
+.form-sheet .look-colors > label {
+  height: 44px;
+}
+.form-sheet .look-colors > label > span {
+  width: 26px;
+  height: 26px;
+}
+.project-instructions > [data-slot="textarea"] {
+  min-height: 210px;
+}
+.project-text > input {
+  width: 100%;
+  height: 48px;
+  padding: 6px 16px 0;
+  background: none;
+  outline: none;
+  font-size: 16px;
+  font-weight: 500;
+}
+.project-text > [data-slot="textarea"] {
+  min-height: 230px;
+  padding-top: 6px;
+}
+.project-find {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 0 14px;
+  border-radius: 14px;
+  background: var(--group-bg);
+  box-shadow: 0 0 0 1px var(--line);
+  cursor: text;
+}
+.project-find:focus-within {
+  box-shadow: 0 0 0 1.5px var(--line-input);
+}
+.project-find > svg {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  color: var(--text-3);
+}
+.project-find > input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  background: none;
+  outline: none;
+  font-size: 16px;
+}
+.project-pick {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  align-self: stretch;
+  min-width: 0;
+  padding-right: 8px;
+  cursor: pointer;
+}
+.project-pick:has(:disabled) {
+  cursor: default;
+}
+.project-pick > input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+.project-pick:has(:focus-visible) {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+  border-radius: 10px;
+}
+.project-tick {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--line-input);
+}
+.project-tick > svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 2.6;
+  color: var(--on-brand-fill);
+  opacity: 0;
+}
+.project-pick > input:checked + .project-tick {
+  background: var(--brand-fill);
+  box-shadow: none;
+}
+.project-pick > input:checked + .project-tick > svg {
+  opacity: 1;
+}
+.project-pick > input:disabled + .project-tick {
+  opacity: 0.4;
+}
+
+@media (max-width: 639px) {
+  .files-row {
+    min-height: 60px;
+  }
+  .form-sheet .files-list {
+    border-radius: 16px;
+    box-shadow: none;
+  }
+}

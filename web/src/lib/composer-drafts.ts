@@ -1,5 +1,35 @@
-export const drafts = new Map<string, string>();
+const KEPT = "aether-drafts";
+/** The unsent words that a page kept when it loaded itself again (lib/pwa.ts). */
+function kept(): [string, string][] {
+  try {
+    const value = sessionStorage.getItem(KEPT);
+    sessionStorage.removeItem(KEPT);
+    return value ? (JSON.parse(value) as [string, string][]) : [];
+  } catch {
+    return [];
+  }
+}
+export const drafts = new Map<string, string>(kept());
 export const imageDrafts = new Map<string, string>();
+export function keepDrafts() {
+  const unsent = [...drafts].filter(([, text]) => text.trim());
+  if (!unsent.length) return;
+  try {
+    sessionStorage.setItem(KEPT, JSON.stringify(unsent));
+  } catch {
+    // Without storage they can't be kept.
+  }
+}
+
+/** Whose unsent message it is: a chat's, or that of the next new chat, which every project
+ * has for itself. */
+export const draftOwner = (chatId?: string, projectId?: string) =>
+  chatId ?? (projectId ? `new/${projectId}` : "new");
+export const isNewChat = (key: string) =>
+  key === "new" || key.startsWith("new/");
+/** Where a new chat starts, as the server wants to hear it. */
+export const startsIn = (key: string) =>
+  key.startsWith("new/") ? { folder_id: key.slice(4) } : {};
 
 const listeners = new Map<string, Set<() => void>>();
 const owners = new Map<string, object>();

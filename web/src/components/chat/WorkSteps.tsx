@@ -7,7 +7,9 @@ import {
   Clock,
   CloudSun,
   FileAudio,
+  FileText,
   Globe,
+  MessagesSquare,
   AppWindow,
   Newspaper,
   OctagonAlert,
@@ -21,6 +23,7 @@ import { Favicon } from "./SourceIcon";
 const ICONS: Partial<Record<AgentStep["kind"], ComponentType>> = {
   search: Globe,
   library: BookOpen,
+  project: FileText,
   transcript: FileAudio,
   memory: Brain,
   form: ClipboardPen,
@@ -97,7 +100,9 @@ function ThoughtText({
 function StepText({ step, sources }: { step: AgentStep; sources: Source[] }) {
   // A page's own words, or how many results: beside the step, not in it.
   const aside =
-    step.status === "done" && ["search", "library"].includes(step.kind)
+    step.status === "done" &&
+    (["search", "library"].includes(step.kind) ||
+      (step.kind === "project" && step.tool !== "read_file"))
       ? step.result
       : "";
   const words = stepCopy(aside ? { ...step, result: "" } : step);
@@ -164,7 +169,10 @@ export function WorkSteps({
               </div>
             </li>
           );
-        const Icon = ICONS[item.step.kind] ?? Wrench;
+        const Icon =
+          item.step.tool === "search_chats"
+            ? MessagesSquare
+            : (ICONS[item.step.kind] ?? Wrench);
         return (
           <li
             key={index}

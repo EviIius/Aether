@@ -10,6 +10,7 @@ from pathlib import Path
 STYLES = Path(__file__).resolve().parents[1] / "web/src/styles"
 CSS = STYLES / "globals.css"
 PALETTES = STYLES / "palettes.css"
+PROJECTS = STYLES / "projects.css"
 COMPOSER = STYLES / "composer.css"
 
 
@@ -77,11 +78,33 @@ def top_level_words(css: str) -> dict[tuple[str, str], str]:
     return found
 
 
+def mixed(first: str, second: str, share: float) -> str:
+    """`first` over `second`, as color-mix(in srgb, first share, transparent) looks on it."""
+    pairs_of = zip(*([int(color[i : i + 2], 16) for i in (1, 3, 5)] for color in (first, second)), strict=True)
+    return "#" + "".join(f"{round(a * share + b * (1 - share)):02x}" for a, b in pairs_of)
+
+
+def check_projects(name: str, theme: dict[str, str], inks: dict[str, str], tile: float, failures: list[str]) -> int:
+    """The nine project colours: an icon on its own on every ground, and on its tile."""
+    count = 0
+    for color, ink in inks.items():
+        grounds = {key: theme[key] for key in ("bg", "bg-sidebar", "surface", "surface-2", "surface-3")}
+        grounds |= {f"tile on {key}": mixed(ink, theme[key], tile) for key in ("bg", "surface")}
+        for ground, value in grounds.items():
+            count += 1
+            if (actual := ratio(ink, value)) < 3:
+                failures.append(f"{name}: {color}/{ground} = {actual:.3f}, requires 3")
+    return count
+
+
 def main() -> None:
     css = CSS.read_text()
     words = top_level_words(COMPOSER.read_text())
     blocks = re.findall(r'(?:^:root|^\[data-theme="dark"\])\s*\{([^}]+)\}', css, re.M)
     themes = [tokens(block) for block in blocks[:2]]
+    projects = PROJECTS.read_text()
+    inks = [tokens(block) for block in re.findall(r'(?:^:root|^\[data-theme="dark"\])\s*\{([^}]+)\}', projects, re.M)[:2]]
+    tiles = [int(share) / 100 for share in (*re.findall(r"--tile, (\d+)%", projects), *re.findall(r"--tile: (\d+)%", projects))]
     failures: list[str] = []
     count = 0
     for name, theme in zip(("light", "dark"), themes, strict=True):
@@ -103,6 +126,7 @@ def main() -> None:
             theme.update(modes["light"])
             theme.update(modes.get("dark", {}) if mode == "dark" else {})
             count += check(f"{palette}/{mode}", theme, failures)
+            count += check_projects(f"{palette}/{mode}", theme, inks[mode == "dark"], tiles[mode == "dark"], failures)
             word = words.get((palette, mode), words["", mode])
             for background in ("surface", "surface-2"):
                 count += 1

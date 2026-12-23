@@ -56,6 +56,8 @@ const message = (
     reads: 1,
     calculations: 0,
     library_searches: 0,
+    project_calls: 0,
+    recordings: false,
     transcript_calls: 0,
     invalid_calls: 0,
     answered_early: false,
@@ -84,6 +86,16 @@ const library = (patch: Partial<AgentStep> = {}) =>
     label: "Searched your Library",
     detail: "synthetic orchard ledger",
     result: "2 files",
+    ...patch,
+  });
+
+const project = (patch: Partial<AgentStep> = {}) =>
+  step({
+    tool: "search_files",
+    kind: "project",
+    label: "Searched the project's files",
+    detail: "turning the heap",
+    result: "Soil and compost handbook.pdf",
     ...patch,
   });
 
@@ -512,8 +524,39 @@ const states: {
         searches: 0,
         reads: 0,
         library_searches: 1,
+        project_calls: 0,
+        recordings: false,
         loop_ms: 900,
       },
+    ),
+  },
+  {
+    name: "Live · looking in the project's files",
+    message: message(
+      [project({ status: "running", result: "" })],
+      { status: "streaming", content: "" },
+      { tools: ["search_files", "read_file", "search_chats"] },
+    ),
+    answer: true,
+  },
+  {
+    name: "Done · the project's files and chats",
+    message: message(
+      [
+        project(),
+        project({
+          tool: "read_file",
+          detail: "Soil and compost handbook.pdf",
+          result: "Soil and compost handbook.pdf, part 2 of 9",
+        }),
+        project({
+          tool: "search_chats",
+          detail: "compost timer",
+          result: "2 chats",
+        }),
+      ],
+      { content: "Every five weeks, says the handbook [1]." },
+      { searches: 0, reads: 0, project_calls: 3, loop_ms: 2300 },
     ),
   },
   {

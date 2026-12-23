@@ -2,14 +2,21 @@ import type { ImageComposerCommand } from "@/lib/composer-drafts";
 import type { PhotoEditor } from "@/hooks/usePhotoEdit";
 import type { PhotoCommand } from "@/components/chat/PhotoEditingHost";
 import type { ImageIteration } from "@/components/chat/ImageActions";
-import { FoldersGroup } from "./FoldersGroup";
 import { loadMarkdown } from "@/components/chat/AnswerText";
 import { RoutineOffer, WatchOffer } from "@/components/chat/RoutineOffer";
 import { askedForLater } from "@/lib/routines";
 import { asksToWatch } from "@/lib/watches";
 import { openSchedule, useScheduling } from "@/stores/scheduling";
 import { WorkspaceContext } from "./WorkspaceNavigation";
-import type { FolderAction } from "./FolderDialog";
+import { ProjectIcon } from "@/components/projects/ProjectIcon";
+import { ProjectMenu } from "@/components/projects/ProjectMenu";
+import { ProjectPage } from "@/components/projects/ProjectPage";
+import { ProjectsGroup } from "@/components/projects/ProjectsGroup";
+import { useProject, useProjectFiles } from "@/hooks/useProject";
+import { draftOwner } from "@/lib/composer-drafts";
+import { ChatProject, projectPath, type Folder } from "@/lib/projects";
+import { markUnfinished } from "@/lib/pwa";
+import { openProject, useProjectSheet } from "@/stores/projects";
 import { lazy, Suspense } from "react";
 import { OfflineNotice } from "./OfflineNotice";
 import { ChatTitle } from "./ChatTitle";
@@ -74,7 +81,6 @@ import {
   type Model,
   type Params,
   type Preset,
-  type Folder,
 } from "@/lib/api";
 import type { components } from "@/lib/api-types";
 import { detachTranscription, attachRun } from "@/lib/sse";
@@ -89,7 +95,7 @@ import type { Brief } from "@/lib/brief";
 import type { Scope } from "@/components/chat/LibraryControl";
 import { Loading } from "@/components/ui/loading";
 import { aetherApp } from "@/lib/desktop";
-const FolderDialog = lazy(() => import("./FolderDialog"));
+const ProjectSheets = lazy(() => import("@/components/projects/ProjectSheets"));
 const ScheduleHost = lazy(() => import("@/components/schedule/ScheduleHost"));
 const LiveSettingsPane = lazy(() =>
   import("@/components/settings/LiveSettings").then((module) => ({
@@ -148,10 +154,13 @@ export function LiveAppShell() {
   }, [routeState, pathname, routeSearch, routeHash, navigate]);
   const routeChatId = useMatch("/c/:chatId")?.params.chatId;
   const workspace = ["/images", "/files", "/scheduled"].includes(pathname);
-  const lastChat = useRef<string | undefined>(routeChatId);
-  if (!workspace) lastChat.current = routeChatId;
+  const routeProjectId = useMatch("/p/:projectId")?.params.projectId;
+  const last = useRef({ chat: routeChatId, project: routeProjectId });
+  if (!workspace) last.current = { chat: routeChatId, project: routeProjectId };
   // Keep the current chat state alive while a workspace child occupies the main pane.
-  const chatId = workspace ? lastChat.current : routeChatId;
+  const { chat: chatId, project: projectId } = last.current;
+  // Whose message this is: a new chat's is kept for each project.
+  const owner = draftOwner(chatId, projectId);
   const query = useQueryClient();
   const sendState = useSendState(chatId);
   const { busy, pending, sendError } = sendState;
@@ -182,15 +191,15 @@ export function LiveAppShell() {
     chat: Chat;
     kind: "rename" | "delete" | "export-md" | "export-json";
   } | null>(null);
-  const [folderAction, setFolderAction] = useState<FolderAction | null>(null);
-  const folderList = useQuery({
+  const projectList = useQuery({
     queryKey: ["folders"],
     queryFn: () => api<Folder[]>("/folders"),
   });
-  const onFolderAction = (action: FolderAction) => {
-    ui.set({ sidebar: false });
-    setFolderAction(action);
-  };
+  const project = useProject(projectId);
+  const projectFiles = useProjectFiles(projectId ?? "");
+  // The project sheets' code comes when one is first opened, and stays for its way out.
+  const projectSheet = useProjectSheet((state) => state.key > 0);
+  const [titleAway, setTitleAway] = useState(false);
   const scroll = useRef<HTMLDivElement>(null);
   const toEnd = useRef<(() => void) | null>(null);
   const previousChat = useRef(chatId);
@@ -503,6 +512,7 @@ export function LiveAppShell() {
     void query.invalidateQueries({ queryKey: ["chats"] });
     void query.invalidateQueries({ queryKey: ["folders"] });
     void query.invalidateQueries({ queryKey: ["folder-chats"] });
+    void query.invalidateQueries({ queryKey: ["project"] });
     void query.invalidateQueries({ queryKey: ["bootstrap"] });
     void query.invalidateQueries({ queryKey: ["models"] });
   };
@@ -520,6 +530,7 @@ export function LiveAppShell() {
     query,
     navigate,
     chatId,
+    owner,
     current,
     running,
     modelOperation,
@@ -540,6 +551,9 @@ export function LiveAppShell() {
     refresh,
     ...sendState,
   });
+  const chatProject = projectList.data?.find(
+    (one) => one.id === detail.data?.chat.folder_id,
+  );
   const chatParams = detail.data?.chat.params ?? effectiveDraftParams;
   const thinkValue = chatParams.reasoning as string | undefined;
   const setThinking = (reasoning: string | null) => {
@@ -566,14 +580,26 @@ export function LiveAppShell() {
     setPhotoLoaded(true);
     setPhotoCommand({
       key: crypto.randomUUID(),
-      owner: chatId ?? "new",
+      owner,
       source,
     });
   };
   const iterationChat = useRef(chatId);
   iterationChat.current = chatId;
+  // A new version waits until these are done (lib/pwa.ts). A recording comes back by itself.
+  const busyFiles =
+    uploads.length > 0 || effectiveFiles.some((file) => file.kind !== "audio");
+  useEffect(() => {
+    markUnfinished("files", busyFiles || !!photo);
+    markUnfinished("browser", ui.browser);
+    return () => {
+      markUnfinished("files", false);
+      markUnfinished("browser", false);
+    };
+  }, [busyFiles, photo, ui.browser]);
   const chatImages = useChatImages({
     chatId,
+    owner,
     query,
     navigate,
     current,
@@ -719,7 +745,7 @@ export function LiveAppShell() {
       {photoLoaded && (
         <Suspense fallback={null}>
           <PhotoEditingHost
-            owner={chatId ?? "new"}
+            owner={owner}
             model={current}
             command={photoCommand}
             onChange={setPhoto}
@@ -730,12 +756,18 @@ export function LiveAppShell() {
         </Suspense>
       )}
       <Composer
-        key={chatId ?? "new"}
-        draftKey={chatId ?? "new"}
+        key={owner}
+        draftKey={owner}
+        placeholder={
+          projectId && project.data
+            ? `New chat in ${project.data.name}…`
+            : undefined
+        }
+        project={project.data ?? chatProject}
         images
         imageStatus={imageStatus.data}
         imageBusy={chatImages.busy}
-        photoEdit={photo?.key === (chatId ?? "new") ? photo : undefined}
+        photoEdit={photo?.key === owner ? photo : undefined}
         onPhotoFile={choosePhoto}
         initialImageMode={
           Boolean(routeState?.imageMode) ||
@@ -759,7 +791,7 @@ export function LiveAppShell() {
             : undefined
         }
         optimistic={Boolean(chatId)}
-        suggestions={!chatId}
+        suggestions={!chatId && !projectId}
         audioExtensions={audioExtensions}
         attachmentExtensions={bootstrap.data?.attachment_extensions}
         model={current}
@@ -915,7 +947,7 @@ export function LiveAppShell() {
       <LiveChatSettings
         imageOnly={pictureMode}
         drawer={phone && !wide}
-        key={`${chatId ?? "new"}:${current?.connection_id}:${current?.model_id}:${defaultPreset?.id}`}
+        key={`${owner}:${current?.connection_id}:${current?.model_id}:${defaultPreset?.id}`}
         chat={detail.data?.chat}
         initialPreset={
           !chatId && !draftOverridden ? defaultPreset?.id : undefined
@@ -988,6 +1020,29 @@ export function LiveAppShell() {
       <MenuLines />
     </IconButton>
   );
+  // What a computer has as buttons in the top bar.
+  const chatItems = (
+    <>
+      <DropdownMenuItem onSelect={() => ui.set({ panel: true })}>
+        <SlidersHorizontal />
+        Chat controls
+        {controlsStuck && (
+          <span className="ml-auto text-xs text-fg-3">Not saved</span>
+        )}
+      </DropdownMenuItem>
+      {browserOn && (
+        <DropdownMenuItem onSelect={() => ui.set({ browser: true })}>
+          <AppWindow />
+          Aether’s browser
+        </DropdownMenuItem>
+      )}
+      <DropdownMenuSeparator />
+    </>
+  );
+  // A project that was deleted: its page is gone, a chat of it goes on.
+  const leaveProject = (gone: Folder) => {
+    if (gone.id === projectId) navigate("/");
+  };
   const menu = (chat: Chat, first?: ReactNode) => (
     <ChatMenu
       chat={chat}
@@ -996,12 +1051,14 @@ export function LiveAppShell() {
       ui={ui}
       mutate={mutate}
       setAction={setAction}
-      folders={folderList.data}
-      onFolderAction={onFolderAction}
+      projects={projectList.data}
       routine={routineUI.byChat.get(chat.id)?.kind}
       onRoutine={() => routineUI.edit(chat)}
     />
   );
+  const activeChats = Object.values(runs)
+    .filter((run) => run.stage !== "done")
+    .map((run) => run.chatId);
   const list = (over = false) => (
     <HistoryList
       over={over}
@@ -1012,24 +1069,24 @@ export function LiveAppShell() {
       historyItems={
         search ? historyItems : historyItems.filter((chat) => !chat.folder_id)
       }
-      folders={
-        <FoldersGroup
-          folders={folderList.data ?? []}
-          loading={folderList.isPending}
-          failed={folderList.isError}
-          retry={() => void folderList.refetch()}
-          onAction={onFolderAction}
+      projects={
+        <ProjectsGroup
+          projects={projectList.data ?? []}
+          loading={projectList.isPending}
+          failed={projectList.isError}
+          retry={() => void projectList.refetch()}
           menu={menu}
-          chatId={chatId}
+          over={over}
+          projectId={projectId && !workspace ? projectId : undefined}
+          chat={detail.data?.chat}
           onOpen={() => ui.set({ sidebar: false })}
+          onDeleted={leaveProject}
         />
       }
       chatId={chatId}
       menu={menu}
       ui={ui}
-      activeChats={Object.values(runs)
-        .filter((run) => run.stage !== "done")
-        .map((run) => run.chatId)}
+      activeChats={activeChats}
       routineChats={routineUI.chatIds}
       watchChats={routineUI.watching}
     />
@@ -1082,7 +1139,11 @@ export function LiveAppShell() {
   return (
     <WorkspaceContext.Provider
       value={{
-        chatPath: chatId ? `/c/${chatId}` : "/",
+        chatPath: chatId
+          ? `/c/${chatId}`
+          : projectId
+            ? projectPath(projectId)
+            : "/",
         waiting,
         modelKey: current
           ? `${current.connection_id}/${current.model_id}`
@@ -1098,19 +1159,6 @@ export function LiveAppShell() {
         <aside className="sidebar-desktop" data-collapsed={ui.collapsed}>
           <Sidebar collapsed={ui.collapsed} history={list()} />
         </aside>
-        {folderAction && (
-          <Suspense fallback={null}>
-            <FolderDialog
-              key={
-                folderAction.kind +
-                folderAction.folder?.id +
-                folderAction.chat?.id
-              }
-              action={folderAction}
-              onClose={() => setFolderAction(null)}
-            />
-          </Suspense>
-        )}
         <main
           className="app-main"
           data-file-drag={dragging || undefined}
@@ -1146,12 +1194,23 @@ export function LiveAppShell() {
             dragDepth.current = 0;
             setDragging(false);
             setDropTarget(false);
-            upload(Array.from(e.dataTransfer.files));
+            const dropped = Array.from(e.dataTransfer.files);
+            // On a project's page: with this message, or for all its chats.
+            if (
+              projectId &&
+              project.data &&
+              !(e.target as Element).closest?.(".composer")
+            )
+              projectFiles.upload(dropped);
+            else upload(dropped);
           }}
         >
           {hasDragged && (
             <Suspense fallback={null}>
-              <DropOverlay active={dragging} />
+              <DropOverlay
+                active={dragging}
+                project={dropTarget ? undefined : project.data?.name}
+              />
             </Suspense>
           )}
           {workspace ? (
@@ -1161,8 +1220,21 @@ export function LiveAppShell() {
               <span className="topbar-title" />
             </header>
           ) : (
-            <header data-scrolled={scrolled || undefined} className="topbar">
+            <header
+              data-scrolled={scrolled || titleAway || undefined}
+              className="topbar"
+            >
               {openSidebar}
+              {detail.data && chatProject && (
+                <Link
+                  to={projectPath(chatProject.id)}
+                  className={phone ? "icon-button topbar-project" : "crumb"}
+                  aria-label={`Project ${chatProject.name}`}
+                >
+                  <ProjectIcon look={chatProject} />
+                  {!phone && <span>{chatProject.name}</span>}
+                </Link>
+              )}
               {detail.data ? (
                 <ChatTitle
                   key={detail.data.chat.id}
@@ -1172,10 +1244,23 @@ export function LiveAppShell() {
                   }
                 />
               ) : (
-                <span className="topbar-title" />
+                // A project's name comes up here once it has scrolled away.
+                <span
+                  className="topbar-title"
+                  data-away={projectId ? titleAway : undefined}
+                  aria-hidden={projectId ? true : undefined}
+                >
+                  {projectId ? project.data?.name : ""}
+                </span>
               )}
               {routineUI.chip(detail.data?.chat.id)}
-              {phone && detail.data ? (
+              {phone && projectId && project.data ? (
+                <ProjectMenu
+                  project={project.data}
+                  first={chatItems}
+                  onDeleted={() => navigate("/")}
+                />
+              ) : phone && detail.data ? (
                 <>
                   {/* A phone has room for two buttons beside the title: the rest is in the
                       chat's own menu. */}
@@ -1184,31 +1269,7 @@ export function LiveAppShell() {
                       <SquarePen />
                     </Link>
                   </IconButton>
-                  {menu(
-                    detail.data.chat,
-                    <>
-                      <DropdownMenuItem
-                        onSelect={() => ui.set({ panel: true })}
-                      >
-                        <SlidersHorizontal />
-                        Chat controls
-                        {controlsStuck && (
-                          <span className="ml-auto text-xs text-fg-3">
-                            Not saved
-                          </span>
-                        )}
-                      </DropdownMenuItem>
-                      {browserOn && (
-                        <DropdownMenuItem
-                          onSelect={() => ui.set({ browser: true })}
-                        >
-                          <AppWindow />
-                          Aether’s browser
-                        </DropdownMenuItem>
-                      )}
-                      <DropdownMenuSeparator />
-                    </>,
-                  )}
+                  {menu(detail.data.chat, chatItems)}
                 </>
               ) : (
                 <>
@@ -1265,6 +1326,17 @@ export function LiveAppShell() {
                 })
               }
             />
+          ) : projectId ? (
+            <ProjectPage
+              key={projectId}
+              id={projectId}
+              composer={composer}
+              docked={phone}
+              menu={menu}
+              activeChats={activeChats}
+              onHome={() => navigate("/")}
+              onTitleAway={setTitleAway}
+            />
           ) : !chatId ? (
             <EmptyState
               composer={composer}
@@ -1274,93 +1346,95 @@ export function LiveAppShell() {
             />
           ) : (
             <RoutineRuns.Provider value={routineUI.runIds}>
-              <LiveThread
-                onStop={stop}
-                onAnswerNow={() => {
-                  if (runEntry && runEntry[1].stage !== "done")
-                    void api(`/runs/${runEntry[0]}/answer-now`, {}).catch(() =>
-                      toast.error("Couldn’t skip ahead. Try again."),
-                    );
-                }}
-                onPlan={async (change) => {
-                  if (!runEntry) return false;
-                  try {
-                    await api(`/runs/${runEntry[0]}/plan`, change);
-                    return true;
-                  } catch (e) {
-                    toast.error(failureCopy(e), {
-                      description: failureDetail(e),
-                    });
-                    return false;
+              <ChatProject.Provider value={chatProject}>
+                <LiveThread
+                  onStop={stop}
+                  onAnswerNow={() => {
+                    if (runEntry && runEntry[1].stage !== "done")
+                      void api(`/runs/${runEntry[0]}/answer-now`, {}).catch(
+                        () => toast.error("Couldn’t skip ahead. Try again."),
+                      );
+                  }}
+                  onPlan={async (change) => {
+                    if (!runEntry) return false;
+                    try {
+                      await api(`/runs/${runEntry[0]}/plan`, change);
+                      return true;
+                    } catch (e) {
+                      toast.error(failureCopy(e), {
+                        description: failureDetail(e),
+                      });
+                      return false;
+                    }
+                  }}
+                  attachmentLocal={attachmentLocal}
+                  onImageIteration={iterateImage}
+                  onImageAction={(message, action) =>
+                    void chatImages.action(message, action)
                   }
-                }}
-                attachmentLocal={attachmentLocal}
-                onImageIteration={iterateImage}
-                onImageAction={(message, action) =>
-                  void chatImages.action(message, action)
-                }
-                pending={pending?.chat_id === chatId ? pending : null}
-                position={runEntry?.[1].position}
-                onScrollChange={setScrolled}
-                selectedModel={current}
-                messages={visible}
-                all={all}
-                stage={runEntry?.[1].stage}
-                steps={runEntry?.[1].steps}
-                scrollRef={scroll}
-                endRef={toEnd}
-                onAboveBottomChange={setAbove}
-                onRegenerate={(m, force) =>
-                  m.watch
-                    ? routineUI.look(m.chat_id)
-                    : void regenerate(m, force)
-                }
-                onRegenerateWith={(m, model) =>
-                  void regenerate(m, false, model)
-                }
-                models={models.data ?? []}
-                connections={bootstrap.data?.connections ?? []}
-                onSettings={(pane) =>
-                  ui.set({
-                    settings: true,
-                    ...(pane ? { settingsPane: pane } : {}),
-                  })
-                }
-                onChatSettings={() => ui.set({ panel: true })}
-                onNew={() => navigate("/")}
-                onContinue={(message) =>
-                  void onSend("Continue your previous answer.", message.id)
-                }
-                continueBlocked={
-                  running ||
-                  chatImages.busy ||
-                  !!loadingModel ||
-                  effectiveFiles.length > 0 ||
-                  uploads.length > 0
-                }
-                onEdit={(m, text) =>
-                  onSend(text, m.parent_id ?? null, m.tool ?? undefined)
-                }
-                onBranch={(id) =>
-                  void mutate(
-                    "/chats/" + chatId,
-                    { current_leaf_id: latestLeaf(all, id) },
-                    "PATCH",
-                  )
-                }
-                sources={{
-                  ...detail.data?.sources,
-                  ...(runEntry
-                    ? {
-                        [runEntry[1].message.id]:
-                          runEntry[1].sources ??
-                          detail.data?.sources?.[runEntry[1].message.id] ??
-                          [],
-                      }
-                    : {}),
-                }}
-                reads={detail.data?.reads}
-              />
+                  pending={pending?.chat_id === chatId ? pending : null}
+                  position={runEntry?.[1].position}
+                  onScrollChange={setScrolled}
+                  selectedModel={current}
+                  messages={visible}
+                  all={all}
+                  stage={runEntry?.[1].stage}
+                  steps={runEntry?.[1].steps}
+                  scrollRef={scroll}
+                  endRef={toEnd}
+                  onAboveBottomChange={setAbove}
+                  onRegenerate={(m, force) =>
+                    m.watch
+                      ? routineUI.look(m.chat_id)
+                      : void regenerate(m, force)
+                  }
+                  onRegenerateWith={(m, model) =>
+                    void regenerate(m, false, model)
+                  }
+                  models={models.data ?? []}
+                  connections={bootstrap.data?.connections ?? []}
+                  onSettings={(pane) =>
+                    ui.set({
+                      settings: true,
+                      ...(pane ? { settingsPane: pane } : {}),
+                    })
+                  }
+                  onChatSettings={() => ui.set({ panel: true })}
+                  onNew={() => navigate("/")}
+                  onContinue={(message) =>
+                    void onSend("Continue your previous answer.", message.id)
+                  }
+                  continueBlocked={
+                    running ||
+                    chatImages.busy ||
+                    !!loadingModel ||
+                    effectiveFiles.length > 0 ||
+                    uploads.length > 0
+                  }
+                  onEdit={(m, text) =>
+                    onSend(text, m.parent_id ?? null, m.tool ?? undefined)
+                  }
+                  onBranch={(id) =>
+                    void mutate(
+                      "/chats/" + chatId,
+                      { current_leaf_id: latestLeaf(all, id) },
+                      "PATCH",
+                    )
+                  }
+                  sources={{
+                    ...detail.data?.sources,
+                    ...(runEntry
+                      ? {
+                          [runEntry[1].message.id]:
+                            runEntry[1].sources ??
+                            detail.data?.sources?.[runEntry[1].message.id] ??
+                            [],
+                        }
+                      : {}),
+                  }}
+                  reads={detail.data?.reads}
+                />
+              </ChatProject.Provider>
               <div className="composer-row relative" data-testid="composer-row">
                 <Button
                   data-slot="scroll-bottom"
@@ -1463,10 +1537,13 @@ export function LiveAppShell() {
           open={ui.command}
           onOpenChange={(command) => ui.set({ command })}
           onChat={(chat) => navigate("/c/" + chat.id)}
+          projects={projectList.data}
+          onProject={(one) => navigate(projectPath(one.id))}
           searchDisabled={webBlocked || !bootstrap.data?.features.web_search}
           libraryDisabled={!effectiveLibrary && !!libraryReason}
           actions={{
             newChat: () => navigate("/"),
+            newProject: () => openProject({ kind: "new" }),
             images: () => navigate("/images"),
             files: () => navigate("/files"),
             scheduled: () => navigate("/scheduled"),
@@ -1512,6 +1589,11 @@ export function LiveAppShell() {
         {scheduling && (
           <Suspense fallback={null}>
             <ScheduleHost />
+          </Suspense>
+        )}
+        {projectSheet && (
+          <Suspense fallback={null}>
+            <ProjectSheets />
           </Suspense>
         )}
       </div>

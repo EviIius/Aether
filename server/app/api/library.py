@@ -1,6 +1,3 @@
-import asyncio
-import hashlib
-import os
 import sqlite3
 from pathlib import Path
 from urllib.parse import quote, urlsplit
@@ -13,7 +10,6 @@ from ..db import chats, messages
 from ..db.connections import now, uid
 from ..errors import AppError
 from ..library import files
-from ..library.files import TYPES
 from ..library.ingest import Library
 from ..library.sites import Sites, canonical
 from ..office import export
@@ -33,7 +29,6 @@ from ..schemas import (
 from ..search import cache
 
 router = APIRouter(prefix="/api/library")
-LIMIT = 100 * 1024**2
 
 
 def manager(request: Request) -> Library:
@@ -66,65 +61,8 @@ async def events(request: Request, after: int = 0) -> EventSourceResponse:
 async def upload(
     file: UploadFile, request: Request, collection_id: str | None = Form(None)
 ) -> LibraryDocument | JSONResponse:
-    library = manager(request)
-    identifier = uid()
-    filename = Path(file.filename or "File").name
-    suffix = Path(filename).suffix.lower()
-    target = library.folder / (identifier + suffix)
-    partial = target.with_suffix(suffix + ".part")
-    inserted = False
-    try:
-        if not library.available:
-            raise AppError("library_unavailable", "Library needs SQLite extension support.", 503)
-        if suffix not in TYPES or len(filename) > 512 or any(ord(c) < 32 for c in filename):
-            raise AppError(
-                "unsupported_type", "Choose PDF, Word, Markdown, UTF-8 text or HTML.", 422
-            )
-        # Share the mutation lock, not the background job's embedding capacity.
-        async with library.control:
-            if collection_id and not await library.store.one(
-                "SELECT id FROM library_collections WHERE id=?", (collection_id,)
-            ):
-                raise AppError("not_found", "Collection not found.", 404)
-            total = 0
-            digest = hashlib.sha256()
-            with partial.open("xb") as destination:
-                partial.chmod(0o600)
-                while data := await file.read(1024 * 1024):
-                    total += len(data)
-                    if total > LIMIT:
-                        raise AppError(
-                            "library_too_large", "Library files can be up to 100 MB.", 413
-                        )
-                    digest.update(data)
-                    await asyncio.to_thread(destination.write, data)
-                destination.flush()
-                syncing = asyncio.create_task(asyncio.to_thread(os.fsync, destination.fileno()))
-                try:
-                    await asyncio.shield(syncing)
-                except asyncio.CancelledError:
-                    await syncing
-                    raise
-            answer = await files.record(
-                library,
-                identifier,
-                filename,
-                partial,
-                target,
-                total,
-                digest.hexdigest(),
-                collection_id,
-            )
-            if isinstance(answer, files.Duplicate):
-                return duplicate(answer)
-            inserted = True
-            library.resume()
-        return answer
-    finally:
-        partial.unlink(missing_ok=True)
-        if not inserted:
-            target.unlink(missing_ok=True)
-        await file.close()
+    answer = await files.upload(manager(request), file, files.Place(collection_id))
+    return duplicate(answer) if isinstance(answer, files.Duplicate) else answer
 
 
 async def saved_text(body: LibrarySave, app: FastAPI) -> tuple[str, str]:
@@ -177,7 +115,8 @@ async def keep(app: FastAPI, body: LibrarySave) -> LibraryDocument | JSONRespons
     if not library.available:
         raise AppError("library_unavailable", "Library needs SQLite extension support.", 503)
     markdown, filename = await saved_text(body, app)
-    answer = await files.add_markdown(library, filename, markdown, body.collection_id)
+    place = files.Place(body.collection_id, body.folder_id)
+    answer = await files.add_text(library, filename, markdown, place)
     return duplicate(answer) if isinstance(answer, files.Duplicate) else answer
 
 

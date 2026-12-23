@@ -3,7 +3,6 @@ import {
   useId,
   useImperativeHandle,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
   type ComponentType,
@@ -11,17 +10,13 @@ import {
   type Ref,
 } from "react";
 import { useQuery } from "@tanstack/react-query";
-import {
-  File as OtherFile,
-  FileSpreadsheet,
-  FileText,
-  ImageIcon,
-  Presentation,
-} from "lucide-react";
+import { KINDS, kindOf, type Kind } from "@/components/files/kinds";
 import { docs, fileRef } from "@/lib/files";
 import { api } from "@/lib/api";
 import type { components } from "@/lib/api-types";
+import type { Folder } from "@/lib/projects";
 import { named } from "@/lib/tools";
+import { useProject } from "@/hooks/useProject";
 
 export type ToolEntry = {
   id: string;
@@ -38,22 +33,6 @@ export type ToolMenuKeys = {
   key: (event: KeyboardEvent) => boolean;
 };
 
-const ICONS: Record<string, ComponentType> = {
-  word: FileText,
-  pdf: FileText,
-  text: FileText,
-  sheet: FileSpreadsheet,
-  slides: Presentation,
-  image: ImageIcon,
-};
-const kindOf = (name: string) =>
-  /\.(xlsx|csv|tsv)$/i.test(name)
-    ? "sheet"
-    : /\.pptx$/i.test(name)
-      ? "slides"
-      : /\.(png|jpe?g|gif|webp|heic)$/i.test(name)
-        ? "image"
-        : "text";
 /** Before a name is typed: the last few files. */
 const RECENT = 4;
 const MOST = 8;
@@ -64,6 +43,7 @@ export function ToolMenu({
   query,
   tools,
   library = false,
+  project,
   onFile,
   onActive,
   open,
@@ -74,6 +54,8 @@ export function ToolMenu({
   tools: ToolEntry[];
   /** List the Library's files too. */
   library?: boolean;
+  /** List this project's files before the others. */
+  project?: Pick<Folder, "id" | "name">;
   onFile?: (ref: string, name: string) => void;
   /** The option the keyboard is on, for the message box's aria-activedescendant. */
   onActive: (option: string | undefined) => void;
@@ -92,43 +74,66 @@ export function ToolMenu({
     queryFn: () => api<components["schemas"]["LibraryIndex"]>("/library"),
     enabled: !!onFile && library,
   });
-  const files = useMemo<ToolEntry[]>(() => {
-    if (!onFile) return [];
-    const all = [
-      ...(own.data ?? []).map((doc) => ({
-        ref: doc.ref,
-        name: doc.name,
-        kind: doc.kind as string,
-        at: doc.updated_at,
-        note: "Files",
-      })),
-      ...(library ? (kept.data?.documents ?? []) : []).map((doc) => ({
-        ref: fileRef.library(doc.id),
-        name: doc.filename,
-        kind: kindOf(doc.filename),
-        at: doc.updated_at,
-        note: "Library",
-      })),
-    ].sort((a, b) => b.at.localeCompare(a.at));
-    return all.map((file) => ({
-      id: file.ref,
-      label: file.name,
-      note: file.note,
-      icon: ICONS[file.kind] ?? OtherFile,
-      onPick: () => onFile(file.ref, file.name),
-    }));
-  }, [onFile, own.data, kept.data, library]);
-  const found = useMemo(() => {
-    const first = named(tools, query);
-    const second = named(files, query).slice(0, query.trim() ? MOST : RECENT);
-    return { tools: first, files: second, all: [...first, ...second] };
-  }, [tools, files, query]);
+  const theirs = useProject(onFile && project?.id).data?.documents;
+  const entry = (
+    ref: string,
+    name: string,
+    kind: Kind,
+    note?: string,
+  ): ToolEntry => ({
+    id: ref,
+    label: name,
+    note,
+    icon: (KINDS[kind] ?? KINDS.other).Icon,
+    onPick: () => onFile?.(ref, name),
+  });
+  const first = !onFile
+    ? []
+    : (theirs ?? []).map((doc) =>
+        entry(fileRef.library(doc.id), doc.filename, kindOf(doc.filename)),
+      );
+  const files = !onFile
+    ? []
+    : [
+        ...(own.data ?? []).map((doc) => ({
+          at: doc.updated_at,
+          entry: entry(doc.ref, doc.name, doc.kind, "Files"),
+        })),
+        ...(library ? (kept.data?.documents ?? []) : [])
+          .filter((doc) => !theirs?.some((file) => file.id === doc.id))
+          .map((doc) => ({
+            at: doc.updated_at,
+            entry: entry(
+              fileRef.library(doc.id),
+              doc.filename,
+              kindOf(doc.filename),
+              "Library",
+            ),
+          })),
+      ]
+        .sort((a, b) => b.at.localeCompare(a.at))
+        .map((file) => file.entry);
+  const most = query.trim() ? MOST : RECENT;
+  const groups = [
+    { label: "Tools", shown: false, entries: named(tools, query) },
+    {
+      label: project?.name ?? "",
+      shown: true,
+      entries: named(first, query).slice(0, most),
+    },
+    {
+      label: "Files",
+      shown: true,
+      entries: named(files, query).slice(0, most),
+    },
+  ].filter((group) => group.entries.length);
+  const all = groups.flatMap((group) => group.entries);
   const base = useId();
   const [active, setActive] = useState(0);
   // What's typed picks the best one again.
   useEffect(() => setActive(0), [query]);
-  const at = Math.min(active, Math.max(0, found.all.length - 1));
-  const option = open && found.all[at] ? `${base}-${at}` : undefined;
+  const at = Math.min(active, Math.max(0, all.length - 1));
+  const option = open && all[at] ? `${base}-${at}` : undefined;
   useLayoutEffect(() => {
     onActive(option);
     return () => onActive(undefined);
@@ -140,17 +145,24 @@ export function ToolMenu({
       document.getElementById(option)?.scrollIntoView({ block: "nearest" });
     byKey.current = false;
   }, [option]);
-  // As high as there's room for over the message box.
+  // As high as there's room for: over the message box, or under one that's near the top.
   useLayoutEffect(() => {
     const el = box.current;
     const composer = el?.closest(".composer");
     if (!el || !composer) return;
     const fit = () => {
-      const top = composer
+      const page = composer
         .closest(".app-main, .design-page, body")!
-        .getBoundingClientRect().top;
-      const room = composer.getBoundingClientRect().top - Math.max(0, top) - 64;
-      el.style.setProperty("--room", `${Math.max(150, Math.round(room))}px`);
+        .getBoundingClientRect();
+      const field = composer.getBoundingClientRect();
+      const over = field.top - Math.max(0, page.top) - 64;
+      const under = Math.min(innerHeight, page.bottom) - field.bottom - 24;
+      const below = over < 260 && under > over;
+      el.dataset.side = below ? "bottom" : "top";
+      el.style.setProperty(
+        "--room",
+        `${Math.max(150, Math.round(below ? under : over))}px`,
+      );
     };
     fit();
     addEventListener("resize", fit);
@@ -161,26 +173,25 @@ export function ToolMenu({
   };
   useImperativeHandle(ref, () => ({
     key: (event) => {
-      if (!open || !found.all.length || event.nativeEvent.isComposing)
-        return false;
+      if (!open || !all.length || event.nativeEvent.isComposing) return false;
       const step =
         event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
       if (step) {
         byKey.current = true;
-        setActive((at + step + found.all.length) % found.all.length);
+        setActive((at + step + all.length) % all.length);
         return true;
       }
       if (
         (event.key === "Enter" && !event.shiftKey) ||
         (event.key === "Tab" && !event.shiftKey)
       ) {
-        pick(found.all[at]);
+        pick(all[at]);
         return true;
       }
       return false;
     },
   }));
-  if (!found.all.length) return null;
+  if (!all.length) return null;
   const row = (entry: ToolEntry, index: number) => {
     const Icon = entry.icon;
     return (
@@ -220,21 +231,27 @@ export function ToolMenu({
       aria-hidden={!open || undefined}
     >
       <div className="tool-scroll">
-        {found.tools.length > 0 && (
-          <div role="group" aria-label="Tools">
-            {found.tools.map((entry, index) => row(entry, index))}
-          </div>
-        )}
-        {found.files.length > 0 && (
-          <div role="group" aria-labelledby={`${base}-files`}>
-            <p id={`${base}-files`} role="presentation">
-              Files
-            </p>
-            {found.files.map((entry, index) =>
-              row(entry, found.tools.length + index),
-            )}
-          </div>
-        )}
+        {groups.map((group, index) => {
+          const from = groups
+            .slice(0, index)
+            .reduce((count, before) => count + before.entries.length, 0);
+          return (
+            <div
+              key={index}
+              role="group"
+              {...(group.shown
+                ? { "aria-labelledby": `${base}-group-${index}` }
+                : { "aria-label": group.label })}
+            >
+              {group.shown && (
+                <p id={`${base}-group-${index}`} role="presentation">
+                  {group.label}
+                </p>
+              )}
+              {group.entries.map((entry, at) => row(entry, from + at))}
+            </div>
+          );
+        })}
       </div>
     </div>
   );

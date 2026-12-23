@@ -15,10 +15,26 @@ import sqlite_vec  # type: ignore[import-untyped]
 from ..db import settings
 from ..db.connections import now
 from ..db.core import Store
-from ..documents.extract import ERRORS, error
+from ..documents.extract import ERRORS, Extracted, error
 from ..errors import AppError
 from ..runs.manager import RunManager
+from ..schemas import LibraryDocument
 from .extract import extract, passages
+
+DOCUMENT = (
+    "SELECT id,collection_id,filename,mime_type,bytes,status,error_json,pages,chunk_count,"
+    "token_estimate,embedding_model,progress_done,progress_total,created_at,updated_at,"
+    "(SELECT json_group_array(folders.name) FROM project_files JOIN folders "
+    "ON folders.id=project_files.folder_id WHERE document_id=library_documents.id) AS projects "
+    "FROM library_documents"
+)
+
+
+def shown(row: dict[str, Any]) -> dict[str, Any]:
+    raw = row.pop("error_json")
+    row["error"] = json.loads(raw) if raw else None
+    row["projects"] = json.loads(row["projects"])
+    return row
 
 
 class Library:
@@ -160,11 +176,12 @@ class Library:
                 raise AppError("library_dimension", "Unsupported embedding dimensions.", 422)
             await self.close()
             try:
-                new_status = (
-                    "'stale'"
-                    if values["library.embedding"]
-                    else ("CASE WHEN status='queued' THEN 'queued' ELSE 'stale' END")
-                )
+                # A project's own files aren't listed in the Library, where Re-index is: they're
+                # done again by themselves.
+                again = "shared=0"
+                if not values["library.embedding"]:
+                    again += " OR status='queued'"
+                new_status = f"CASE WHEN {again} THEN 'queued' ELSE 'stale' END"
                 # Only the Library-owned vector index is replaceable.
                 statements: list[tuple[str, tuple[object, ...]]] = [
                     ("DROP TABLE IF EXISTS library_vectors", ()),
@@ -206,7 +223,10 @@ class Library:
                 await self.close()
                 try:
                     if "library.document_prefix" in body:
-                        await self.store.execute("UPDATE library_documents SET status='stale'")
+                        await self.store.execute(
+                            "UPDATE library_documents SET status="
+                            "CASE WHEN shared=0 THEN 'queued' ELSE 'stale' END"
+                        )
                     else:
                         await self.store.execute(
                             "UPDATE library_documents SET status='queued' "
@@ -218,14 +238,12 @@ class Library:
 
     async def snapshot(self) -> dict[str, Any]:
         values = await settings.get(self.store)
-        docs = await self.store.rows(
-            "SELECT id,collection_id,filename,mime_type,bytes,status,error_json,pages,chunk_count,"
-            "token_estimate,embedding_model,progress_done,progress_total,created_at,updated_at "
-            "FROM library_documents ORDER BY created_at DESC,id"
-        )
-        for document in docs:
-            raw = document.pop("error_json")
-            document["error"] = json.loads(raw) if raw else None
+        docs = [
+            shown(row)
+            for row in await self.store.rows(
+                DOCUMENT + " WHERE shared=1 ORDER BY created_at DESC,id"
+            )
+        ]
         counts: dict[str, int] = {}
         for document in docs:
             counts[document["status"]] = counts.get(document["status"], 0) + 1
@@ -245,6 +263,12 @@ class Library:
             ),
             "event_id": last["id"] if last else 0,
         }
+
+    async def document(self, identifier: str) -> LibraryDocument:
+        row = await self.store.one(DOCUMENT + " WHERE id=?", (identifier,))
+        if not row:
+            raise AppError("not_found", "File not found.", 404)
+        return LibraryDocument.model_validate(shown(row))
 
     async def emit(self, kind: str, data: dict[str, Any]) -> None:
         async with self.changed:
@@ -297,12 +321,17 @@ class Library:
             self.wake.clear()
             while self.available:
                 values = await settings.get(self.store)
-                choice = values["library.embedding"]
-                if not choice:
-                    break
+                # Without a model to index with, files wait; a project's are read meanwhile.
+                unread = (
+                    ""
+                    if values["library.embedding"]
+                    else " AND extracted_text IS NULL "
+                    "AND id IN (SELECT document_id FROM project_files)"
+                )
                 row = await self.store.one(
-                    "SELECT * FROM library_documents WHERE status='queued' ORDER BY "
-                    "created_at,id LIMIT 1"
+                    "SELECT * FROM library_documents WHERE status='queued'"
+                    + unread
+                    + " ORDER BY created_at,id LIMIT 1"
                 )
                 if not row:
                     break
@@ -349,13 +378,24 @@ class Library:
         pages = row["pages"]
         full_text = row["extracted_text"]
         if not chunks:
-            await self.status(identifier, "extracting")
-            value = await extract(self.folder / Path(row["path"]).name)
+            if full_text:  # Read already, when there was no model to index it with.
+                value = Extracted(full_text, pages, len(full_text))
+            else:
+                await self.status(identifier, "extracting")
+                value = await extract(self.folder / Path(row["path"]).name)
             pages = value.pages
             full_text = value.text
             chunks = passages(identifier, value)
             if not chunks:
                 raise error("document_unreadable")
+            # Its words are of use before the index is: a project's chats get them now.
+            await self.store.execute(
+                "UPDATE library_documents SET extracted_text=?,pages=?,token_estimate=? WHERE id=?",
+                (full_text, pages, (len(full_text) + 3) // 4, identifier),
+            )
+            if not values["library.embedding"]:
+                await self.status(identifier, "queued")
+                return
         await self.status(identifier, "embedding", 0, len(chunks))
         vectors: list[bytes] = []
         for offset in range(0, len(chunks), 32):
@@ -454,18 +494,33 @@ class Library:
             await self.emit("document.queued", {"id": identifier, "status": "queued"})
             self.resume()
 
-    async def delete(self, identifier: str | None = None) -> None:
+    async def delete(self, identifier: str | None = None, everywhere: bool = False) -> None:
+        """Take a file, or all of them, out of the Library. One that a project uses stays
+        there, for that project alone, unless it goes `everywhere`."""
         async with self.control:
             await self.close()
             try:
                 rows = await self.store.rows(
-                    "SELECT id,path FROM library_documents" + (" WHERE id=?" if identifier else ""),
+                    "SELECT id,path,shared,id IN (SELECT document_id FROM project_files) AS used "
+                    "FROM library_documents" + (" WHERE id=?" if identifier else " WHERE shared=1"),
                     (identifier,) if identifier else (),
                 )
                 if identifier and not rows:
                     raise AppError("not_found", "File not found.", 404)
-                statements: list[tuple[str, tuple[object, ...]]] = []
-                for row in rows:
+                kept = [row for row in rows if row["used"] and not everywhere]
+                gone = [row for row in rows if not row["used"] or everywhere]
+                statements: list[tuple[str, tuple[object, ...]]] = [
+                    (
+                        "UPDATE library_documents SET shared=0,collection_id=NULL,updated_at=? "
+                        "WHERE id=?",
+                        (now(), row["id"]),
+                    )
+                    for row in kept
+                ]
+                vectors = self.available and await self.store.one(
+                    "SELECT name FROM sqlite_master WHERE name='library_vectors'"
+                )
+                for row in gone:
                     statements.append(
                         (
                             "UPDATE message_library_sources SET document_id=NULL WHERE "
@@ -473,9 +528,7 @@ class Library:
                             (row["id"],),
                         )
                     )
-                    if self.available and await self.store.one(
-                        "SELECT name FROM sqlite_master WHERE name='library_vectors'"
-                    ):
+                    if vectors:
                         statements.append(
                             (
                                 (
@@ -494,7 +547,7 @@ class Library:
                         ]
                     )
                 await self.store.batch(statements)
-                for row in rows:
+                for row in gone:
                     (self.folder / Path(row["path"]).name).unlink(missing_ok=True)
                 await self.emit("library.changed", {})
             finally:

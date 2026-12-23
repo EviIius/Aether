@@ -222,6 +222,8 @@ export function stepCopy(step: AgentStep) {
         return `Couldn't search your Library${about}${result}`;
       return `Searched your Library${about}${result}`;
     }
+    case "project":
+      return projectCopy(step, result);
     case "form":
       if (step.tool === "fill_form") {
         if (step.status === "running")
@@ -311,6 +313,24 @@ function transcriptCopy(step: AgentStep, result: string) {
   return `Listed your recordings${matching}${result}`;
 }
 
+/** Looking things up in the chat's project: its long files, and its other chats. */
+function projectCopy(step: AgentStep, result: string) {
+  const failed = step.status === "failed" || step.status === "skipped";
+  if (step.tool === "read_file") {
+    if (step.status === "running") return `Reading ${step.detail}…`;
+    if (failed) return `Couldn't read ${step.detail}${result}`;
+    // "plan.pdf, part 2 of 5": which part, when it isn't all of it.
+    const part = step.result.match(/, (part \d+ of \d+)$/)?.[1];
+    return `Read ${step.detail}${part ? ` · ${part}` : ""}`;
+  }
+  const where = step.tool === "search_chats" ? "chats" : "files";
+  if (step.status === "running")
+    return `Searching the project's ${where} for “${step.detail}”…`;
+  if (failed)
+    return `Couldn't search the project's ${where} for “${step.detail}”${result}`;
+  return `Searched the project's ${where} for “${step.detail}”${result}`;
+}
+
 const ENDINGS = new Set(["limit", "note"]);
 
 /** A finished stretch in a few words: "Searched the web 2×, read 2 pages". */
@@ -333,6 +353,12 @@ export function workSummary(items: WorkItem[]) {
       return step.kind === "search"
         ? "Searched the web"
         : "Searched your Library";
+    if (step.status === "done" && step.kind === "project")
+      return step.tool === "search_chats"
+        ? "Looked in the project's chats"
+        : step.tool === "read_file"
+          ? stepCopy({ ...step, result: "" })
+          : "Searched the project's files";
     return step.kind === "calculate"
       ? stepCopy(step)
       : stepCopy({
@@ -358,6 +384,13 @@ export function workSummary(items: WorkItem[]) {
   add(kind("search"), `searched the web${times(kind("search"))}`);
   add(reads, `read ${reads} page${reads === 1 ? "" : "s"}`);
   add(kind("library"), `searched your Library${times(kind("library"))}`);
+  const files = tool("search_files") + tool("read_file");
+  const chats = tool("search_chats");
+  if (files && chats) parts.push("looked through the project");
+  else {
+    add(files, "looked in the project's files");
+    add(chats, "looked in the project's chats");
+  }
   if (transcripts)
     parts.push(`read ${transcripts} transcript${transcripts === 1 ? "" : "s"}`);
   else add(kind("transcript"), "looked through your recordings");

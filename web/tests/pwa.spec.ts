@@ -70,6 +70,70 @@ test("a waiting PWA update prompts before reload", async ({ page }) => {
   }
 });
 
+test("an unused page switches to a new version by itself, and unsent words stay", async ({
+  page,
+}) => {
+  const path = "../server/app/static/sw.js";
+  const original = await readFile(path, "utf8");
+  const publish = async (name: string) => {
+    await writeFile(
+      path,
+      original.replace("workbench-shell-", `workbench-shell-${name}-`),
+    );
+    await page.evaluate(async () => {
+      const registration = await navigator.serviceWorker.getRegistration();
+      await registration!.update();
+    });
+  };
+  const leave = () =>
+    page.evaluate(() => {
+      Object.defineProperty(document, "hidden", {
+        value: true,
+        configurable: true,
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+  const offer = page.getByText("A new version is available", { exact: true });
+  const box = page.getByRole("textbox", { name: "Message" });
+  try {
+    await page.goto(host + "/");
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await expect
+      .poll(() =>
+        page.evaluate(() => Boolean(navigator.serviceWorker.controller)),
+      )
+      .toBe(true);
+    // With something unsent it only offers, also once you've left.
+    await box.fill("Half a thought");
+    await publish("second");
+    await expect(offer).toBeVisible();
+    let loads = 0;
+    page.on("load", () => loads++);
+    await leave();
+    await page.waitForTimeout(400);
+    expect(loads).toBe(0);
+    await page.getByRole("button", { name: "Reload", exact: true }).click();
+    await expect.poll(() => loads).toBe(1);
+    await expect(box).toHaveValue("Half a thought");
+    // With nothing unsent it switches the moment the page is out of sight.
+    await box.fill("");
+    await publish("third");
+    await expect(offer).toBeVisible();
+    await leave();
+    await expect.poll(() => loads).toBe(2);
+    await expect(
+      page.getByText("Updated to the newest version", { exact: true }),
+    ).toBeVisible();
+    expect(
+      await page.evaluate(async () =>
+        (await caches.keys()).every((key) => key.includes("third")),
+      ),
+    ).toBe(true);
+  } finally {
+    await writeFile(path, original);
+  }
+});
+
 test("offline PWA navigation", async ({ page, context, browserName }) => {
   test.skip(
     browserName === "webkit",

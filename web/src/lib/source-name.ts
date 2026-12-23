@@ -42,7 +42,7 @@ const squash = (text: string) =>
 export function sourceName(
   source: Pick<Source, "domain" | "kind" | "title"> & { site_name?: string },
 ) {
-  if (source.kind === "document") return source.title || "Library file";
+  if (source.kind === "document") return source.title || "Your file";
   const address = site(source.domain);
   if (KNOWN[address]) return KNOWN[address];
   const given = source.site_name?.trim() ?? "";

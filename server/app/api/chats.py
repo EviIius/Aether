@@ -15,6 +15,7 @@ from ..db.connections import now, uid
 from ..db.legacy import import_legacy
 from ..errors import AppError
 from ..forms.service import companions
+from ..push import preview
 from ..runs.context import assemble, path
 from ..schemas import (
     BriefInfo,
@@ -134,6 +135,12 @@ async def listing(
                 (item.id, typed),
             )
             item.snippet = str(row["content"])[:160] if row else None
+    elif folder and folder != "none":  # A project's page shows where each of its chats stands.
+        for item in items:
+            row = await store.one(
+                "SELECT content FROM messages WHERE id=? AND kind='text'", (item.current_leaf_id,)
+            )
+            item.snippet = preview(str(row["content"])) if row else None
     next_cursor = None
     if len(rows) > 50:
         r = rows[49]

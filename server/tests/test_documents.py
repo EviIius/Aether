@@ -16,6 +16,7 @@ from pypdf import PdfWriter
 from app.api import attachments as upload_api
 from app.db.core import MIGRATIONS, migrate
 from app.documents import extract as extraction
+from app.documents import kinds
 from app.documents.extract import ERRORS, extract
 from app.documents.service import Extractor
 from app.documents.worker import main as worker
@@ -310,7 +311,7 @@ async def test_phase5a_rows_and_meta_nullable_survive_migration(tmp_path: Path) 
     async with aiosqlite.connect(target) as db:
         await migrate(db)
         version = await (await db.execute("PRAGMA user_version")).fetchone()
-        assert version and version[0] == 34
+        assert version and version[0] == 35
         assert all(
             row[0] is None
             for row in await (await db.execute("SELECT meta_json FROM attachments")).fetchall()
@@ -323,7 +324,7 @@ async def test_bootstrap_extensions_are_the_upload_list(
 ) -> None:
     _, client, _ = chat_app
     extensions = (await client.get("/api/bootstrap")).json()["attachment_extensions"]
-    assert extensions == {"text": sorted(upload_api.TEXT), "document": sorted(upload_api.DOCUMENT)}
+    assert extensions == {"text": sorted(kinds.TEXT), "document": sorted(kinds.DOCUMENT)}
     for suffix in (
         ".jsx",
         ".xml",

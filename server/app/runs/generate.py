@@ -28,7 +28,7 @@ from ..providers.base import (
     ToolCall,
     Usage,
 )
-from ..schemas import AgentThought, Chat, ErrorDetail, ModelInfo, Stats, WebInfo
+from ..schemas import AgentThought, Chat, ErrorDetail, ModelInfo, Source, Stats, WebInfo
 from . import earlier
 from .context import Context, learned
 
@@ -135,6 +135,18 @@ async def finish_notes(
         for thought in run.message.agent.thoughts:
             thought.offset = 0
     run.message.content = draft
+
+
+def retell(context: Context, labelled: bool, looks: bool) -> None:
+    """The project's part of the system prompt, for how this answer finds its sources."""
+    first, project = context.messages[0], context.project
+    if project.name and first.role == "system":
+        first.content = first.content.replace(project.told(), project.told(labelled, looks), 1)
+
+
+def unread(file: Source) -> Source:
+    """A project's file for the app while the answer is written: its name, without the text."""
+    return file.model_copy(update={"passages": []})
 
 
 def where_named(chat: Chat, tool: str | None) -> Chat:
@@ -294,7 +306,15 @@ async def generate(
                 queued = False
             # The brief, deep research and watches number their own sources from 1.
             own = bool(run.message.brief or run.message.research or run.message.watch)
-            given = [] if own else [source.model_dump() for source in context.earlier.sources]
+            project = context.project
+            given = (
+                []
+                if own
+                else [
+                    source.model_dump()
+                    for source in [*map(unread, project.sources), *context.earlier.sources]
+                ]
+            )
             await run.emit(
                 "run.started",
                 {
@@ -319,6 +339,7 @@ async def generate(
                 else None
             )
             if staged:
+                retell(context, labelled=False, looks=False)
                 await staged(
                     run,
                     model,
@@ -388,6 +409,7 @@ async def generate(
                     )
                     and await memory.usable(manager.store, values, model.connection_id),
                     await manager.agent.page_ready(model, values, typed),
+                    await manager.agent.project_ready(model, context, run.message.chat_id),
                 )
                 if manager.agent
                 else []
@@ -396,11 +418,13 @@ async def generate(
                 bool(chat.library_enabled and manager.library_hook)
                 or bool(manager.web_hook and (chat.web_enabled or force_web))
             )
-            if context.earlier.sources and not searches:  # A single search numbers from 1.
-                run.earlier = context.earlier.sources
+            retell(context, labelled=not searches, looks="read_file" in tools)
+            if not searches:  # A single search numbers from 1.
+                run.files = project.sources
+                run.earlier = [*project.sources, *context.earlier.sources]
                 for said, labelled in context.earlier.labelled:
                     said.content = labelled
-                if context.messages[0].role == "system":
+                if context.earlier.sources and context.messages[0].role == "system":
                     context.messages[0].content += "\n\n" + agent_prompt.EARLIER
             if tools and manager.agent:
                 if adapter.capacity and adapter.capacity.busy:
@@ -455,7 +479,7 @@ async def generate(
             )
         if not stats.tokens_per_sec and first:
             stats.tokens_per_sec = stats.completion_tokens / max(0.001, last_delta - first)
-        await earlier.settle(manager.store, run.message, run.earlier)
+        await earlier.settle(manager.store, run.message, run.earlier, run.files)
         if manager.agent:
             await manager.agent.finalize(run)
         if manager.web_finalize:

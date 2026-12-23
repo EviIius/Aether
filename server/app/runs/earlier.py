@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 
 from ..db import messages
 from ..db.core import Store
+from ..projects.along import checked, resting
 from ..providers.base import ProviderMessage
 from ..schemas import AgentStep, AgentThought, Message, Source
 from ..search import citations
@@ -23,7 +24,7 @@ LATEST = 3  # Answers whose sources come along.
 
 @dataclass
 class Earlier:
-    sources: list[Source] = field(default_factory=list)  # Numbered 1, 2, 3, …
+    sources: list[Source] = field(default_factory=list)  # Numbered on from the project's files.
     # The answers they're from, with their labels under these numbers.
     labelled: list[tuple[ProviderMessage, str]] = field(default_factory=list)
 
@@ -45,15 +46,19 @@ async def numbered(store: Store, identifiers: Sequence[str]) -> dict[str, bool]:
 
 
 async def gather(
-    store: Store, answers: Sequence[tuple[Message, ProviderMessage]], cite: dict[str, bool]
+    store: Store,
+    answers: Sequence[tuple[Message, ProviderMessage]],
+    cite: dict[str, bool],
+    files: Sequence[Source] = (),
 ) -> Earlier:
-    """The sources of the latest answers that cite some, numbered as they first come up."""
+    """The sources of the latest answers that cite some, numbered as they first come up, after
+    the project's `files`, which have the first numbers in every answer."""
     out = Earlier()
     latest = [(m, said) for m, said in answers if cite.get(m.id)][-LATEST:]
     if not latest:
         return out
     known = await messages.sources(store, latest[0][0].chat_id, [m.id for m, _ in latest])
-    places: dict[str, int] = {}
+    places = {file.document_id or file.title: file.n for file in files}
     for message, said in latest:
         by_number = {source.n: source for source in known.get(message.id, [])}
         numbers: dict[int, int] = {}
@@ -63,7 +68,7 @@ async def gather(
                 continue
             place = source.document_id or source.url or source.title
             if place not in places:
-                places[place] = len(out.sources) + 1
+                places[place] = len(files) + len(out.sources) + 1
                 out.sources.append(source.model_copy(update={"n": places[place], "cited": False}))
             numbers[n] = places[place]
         out.labelled.append((said, citations.renumber(message.content, numbers)))
@@ -106,8 +111,11 @@ async def save(store: Store, message: Message, source: Source, cited: bool) -> N
     )
 
 
-async def settle(store: Store, message: Message, sources: Sequence[Source]) -> None:
-    """At the end of an answer: the earlier sources it cites are its own from now on."""
+async def settle(
+    store: Store, message: Message, sources: Sequence[Source], files: Sequence[Source] = ()
+) -> None:
+    """At the end of an answer: the earlier sources it cites, and its project's files, are its
+    own from now on; a file with the passages it rests on."""
     if not sources:
         return
     rows = await store.rows(
@@ -124,7 +132,13 @@ async def settle(store: Store, message: Message, sources: Sequence[Source]) -> N
     )
     for mark in marks:
         mark.offset = moved[min(max(0, mark.offset), size)]
+    if files:
+        message.content, moved = checked(message.content, files, [mark.offset for mark in marks])
+        for mark in marks:
+            mark.offset = moved[mark.offset]
     used = citations.cited(message.content)
+    whole = {file.n for file in files}
     for source in sources:
         if source.n in used:
-            await save(store, message, source, True)
+            kept = resting(message.content, source) if source.n in whole else source
+            await save(store, message, kept, True)

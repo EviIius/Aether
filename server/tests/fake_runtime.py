@@ -40,6 +40,12 @@ def agent_script(
     def call(name: str, arguments: dict[str, Any]) -> list[dict[str, Any]]:
         return [{"function": {"name": name, "arguments": arguments}}]
 
+    # A script of its own: "#do <tool> {…}" lines, one a step, then "#say <the answer>".
+    scripted = re.findall(r"(?m)^#do (\w+) (\{.*\})$", prompt)
+    if offered and done < len(scripted):
+        return call(scripted[done][0], json.loads(scripted[done][1])), ""
+    if answer := re.search(r"(?m)^#say (.*)$", prompt):
+        return [], answer[1]
     if not offered:
         return [], "Synthetic closing answer from the results so far [1]."
     if mode == "steps":  # Thinks before each step and writes between them.
@@ -501,6 +507,8 @@ def create_fake_runtime() -> FastAPI:
                 for message in messages
             )
             text = f"Fake runtime received an image: {has_image}"
+        if said := re.search(r"(?m)^#say (.*)$", prompt):
+            text = said[1]
         tool_calls: list[dict[str, Any]] = []
         if body.get("model") == "fake-tools" and (
             body.get("tools") is not None or any(m.get("role") == "tool" for m in messages)

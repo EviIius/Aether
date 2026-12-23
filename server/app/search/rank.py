@@ -110,7 +110,11 @@ def rank(
 
 
 def select(
-    ranked: list[tuple[Passage, float]], budget: int, maximum: int, ratio: float = 0.3
+    ranked: list[tuple[Passage, float]],
+    budget: int,
+    maximum: int,
+    ratio: float = 0.3,
+    each: int = 3,
 ) -> list[list[Passage]]:
     if not ranked:
         return []
@@ -135,7 +139,7 @@ def select(
     for p, _ in ranked:
         chosen = selected.get(p.source_url)
         cost = math.ceil(len(p.text) * ratio) + 20
-        if chosen is not None and p not in chosen and len(chosen) < 3 and used + cost <= budget:
+        if chosen is not None and p not in chosen and len(chosen) < each and used + cost <= budget:
             chosen.append(p)
             used += cost
     return [sorted(group, key=lambda p: p.ord) for group in selected.values()]

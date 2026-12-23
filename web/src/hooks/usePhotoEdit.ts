@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { create } from "zustand";
 import { api, ApiError, type Chat, type Model } from "@/lib/api";
 import type { components } from "@/lib/api-types";
+import { isNewChat, startsIn } from "@/lib/composer-drafts";
 import type { ImageJob } from "@/lib/image-events";
 import { uploadPhoto } from "@/lib/photo-upload";
 
@@ -80,7 +81,7 @@ export function photoSubmission(key: string): PhotoSubmission | undefined {
         revoke(current.input?.preview);
         write(key, { text: "", input: undefined });
       }
-      if (adopt && key === "new") {
+      if (adopt && isNewChat(key)) {
         usePhotoDrafts.setState((state) => {
           const entries = { ...state.entries, [chat]: read(key) };
           delete entries[key];
@@ -104,18 +105,18 @@ export function usePhotoEdit(key: string, model?: Model) {
   const draft = usePhotoDrafts((state) => state.entries[key] ?? empty);
   return useMemo(() => {
     const owner = async () => {
-      if (key !== "new") return key;
+      if (!isNewChat(key)) return key;
       let pending = chats.get(key);
       if (!pending) {
-        pending = api<Chat>(
-          "/chats",
-          model
+        pending = api<Chat>("/chats", {
+          ...startsIn(key),
+          ...(model
             ? {
                 connection_id: model.connection_id,
                 model_id: model.model_id,
               }
-            : {},
-        );
+            : {}),
+        });
         chats.set(key, pending);
         void pending.catch(() => {
           if (chats.get(key) === pending) chats.delete(key);

@@ -4,10 +4,10 @@ from fastapi import APIRouter, Request
 
 from ..config import APP_NAME, VERSION
 from ..db import settings
+from ..documents.kinds import DOCUMENT, TEXT
 from ..errors import AppError
 from ..schemas import AttachmentExtensions, Bootstrap
 from ..search.providers import Providers
-from .attachments import DOCUMENT, TEXT
 from .connections import listing
 
 router = APIRouter(prefix="/api")

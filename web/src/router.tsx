@@ -17,6 +17,7 @@ export const router = createBrowserRouter([
         children: [
           { index: true, element: null },
           { path: "/c/:chatId", element: null },
+          { path: "/p/:projectId", element: null },
           {
             path: "/images",
             lazy: async () => {

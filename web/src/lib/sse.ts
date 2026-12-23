@@ -23,10 +23,17 @@ const NO_STEPS: AgentInfo = {
   reads: 0,
   calculations: 0,
   library_searches: 0,
+  project_calls: 0,
   transcript_calls: 0,
+  recordings: false,
   invalid_calls: 0,
   answered_early: false,
   loop_ms: 0,
+};
+/** The history, and the lists of the chat's project: titles and times change. */
+const refreshLists = (query: QueryClient) => {
+  void query.invalidateQueries({ queryKey: ["chats"] });
+  void query.invalidateQueries({ queryKey: ["folder-chats"] });
 };
 const attached = new Map<string, EventSource>();
 const finished = new Set<string>();
@@ -308,7 +315,7 @@ export function attachRun(
           stage: "done",
         });
         void query.invalidateQueries({ queryKey: ["chat", chatId] });
-        void query.invalidateQueries({ queryKey: ["chats"] });
+        refreshLists(query);
         void query.invalidateQueries({ queryKey: ["models"] });
         // An answer may have left something waiting for you (a memory, form values).
         void query.invalidateQueries({ queryKey: ["inbox"] });
@@ -332,7 +339,7 @@ export function attachRun(
         }
       }
       if (type === "chat.title") {
-        void query.invalidateQueries({ queryKey: ["chats"] });
+        refreshLists(query);
         // Research is named after its plan, long before the answer is done.
         query.setQueryData<Detail>(["chat", chatId], (detail) =>
           detail
@@ -376,7 +383,7 @@ export function attachRun(
             useRuns.getState().remove(id);
           });
         void query.invalidateQueries({ queryKey: ["active"] });
-        void query.invalidateQueries({ queryKey: ["chats"] });
+        refreshLists(query);
       }
     });
   }

@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 
 from ..db.core import Store
 from ..errors import AppError
+from ..projects.along import Project, project_of
 from ..providers.base import ChatRequest, ProviderMessage
 from ..schemas import Chat, Message, ModelInfo
 from ..search import citations
@@ -27,6 +28,7 @@ class Context:
     memory: list[str] = field(default_factory=list)  # Facts from memory in the system prompt.
     has_form: bool = False  # A fillable PDF is attached in this branch: offer the form tools.
     earlier: Earlier = field(default_factory=Earlier)  # What earlier answers cite.
+    project: Project = field(default_factory=Project)  # What the chat's project sends along.
 
 
 def path(messages: list[Message], leaf: str | None) -> list[Message]:
@@ -84,6 +86,32 @@ async def watched(store: Store, chat_id: str) -> str:
         (chat_id,),
     )
     return "\n\n" + standing(row) if row else ""
+
+
+async def projected(
+    store: Store,
+    chat: Chat,
+    model: ModelInfo,
+    settings: dict[str, Any],
+    ratio: float,
+    recording: bool,
+) -> Project:
+    """What the chat's project sends along. A recording's chat, like the meeting notes, hears of
+    a project only when that has something to say."""
+    return await project_of(
+        store,
+        chat,
+        model.connection_id,
+        bool(settings.get("library.requires_local", True)),
+        model.context_length or 8192,
+        ratio,
+        named=not recording,
+    )
+
+
+def told(project: Project) -> str:
+    """Its part of the system prompt (projects/prompt.py, frozen with it)."""
+    return "\n\n" + project.told() if project.name else ""
 
 
 def image_text(file: Path, filename: str) -> str:
@@ -144,6 +172,8 @@ async def assemble(
     has_recording = any(a.kind == "audio" for m in selected for a in m.attachments)
     # A notes chat carries its recording by reference; it is a recording chat all the same.
     has_recording = has_recording or any(m.transcript_of for m in selected)
+    project = await projected(store, chat, model, settings, ratio, has_recording)
+    system += told(project)
     if has_recording:
         connection = await store.one(
             "SELECT base_url FROM connections WHERE id=?", (model.connection_id,)
@@ -241,5 +271,11 @@ async def assemble(
         has_recording,
         facts,
         has_form,
-        await earlier.gather(store, [(m, said) for m, said in answers if id(said) in kept], cite),
+        await earlier.gather(
+            store,
+            [(m, said) for m, said in answers if id(said) in kept],
+            cite,
+            project.sources,
+        ),
+        project,
     )

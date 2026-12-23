@@ -30,8 +30,9 @@ from ..errors import AppError
 from ..forms import checks as form_checks
 from ..forms import fields as form_fields_module
 from ..forms import service as forms_service
-from ..library.retrieve import retrieve
+from ..library.retrieve import Within
 from ..mcp import catalog
+from ..projects import lookup
 from ..schemas import FormDraftField, PageDraftField, PageSensitive, Passage, Source
 from ..search import cache
 from ..search import weather as live_weather
@@ -100,6 +101,26 @@ class LibrarySearchArgs(Arguments):
         min_length=1,
         max_length=200,
         description="What to look for in the user's files, in a few words.",
+    )
+
+
+class SearchFilesArgs(Arguments):
+    query: str = Field(
+        min_length=1, max_length=200, description="What to look for, in a few words."
+    )
+    name: str = Field(
+        default="", max_length=300, description="Only in this file. Leave empty for all of them."
+    )
+
+
+class ReadFileArgs(Arguments):
+    name: str = Field(min_length=1, max_length=300, description="The file's name.")
+    part: int = Field(default=1, ge=1, le=1000, description="Which part of a very long file.")
+
+
+class SearchChatsArgs(Arguments):
+    query: str = Field(
+        min_length=1, max_length=200, description="Words that were said there, in a few words."
     )
 
 
@@ -236,6 +257,7 @@ class Tool:
         "weather",
         "form",
         "page",
+        "project",
     ]
     label: str
     description: str
@@ -293,8 +315,11 @@ def shingles(text: str, size: int = 8) -> set[tuple[str, ...]]:
 
 
 def private_text(agent: AgentRun) -> set[tuple[str, ...]]:
-    """8-word runs from files attached to this chat. A query may not repeat them."""
+    """8-word runs from files attached to this chat, and from its project's. A query may not
+    repeat them."""
     found: set[tuple[str, ...]] = set()
+    for file in agent.context.project.along:
+        found |= shingles(file.text)
     for message in agent.request.messages:
         if message.role == "user":
             for match in PRIVATE_BLOCKS.finditer(message.content):
@@ -634,27 +659,14 @@ def library_block(source: Source, passages: list[Passage]) -> str:
 async def library_search(agent: AgentRun, args: LibrarySearchArgs) -> Outcome:
     """Search the user's Library with its local embedding model. Passages never leave the Mac:
     the tool is only offered to local models (library.requires_local)."""
-    library, values = agent.agent.library, agent.values
-    choice = values.get("library.embedding")
-    if library is None or not library.available or not choice:
-        return Outcome("The Library isn't available right now.", "failed", "Library unavailable")
     agent.info.library_searches += 1
-    manager = agent.agent.manager
+    within = Within(without=agent.context.project.id or None)
     try:
-        connection = await library.model(choice, values["library.requires_local"])
+        found = await lookup.by_meaning(
+            agent.agent, agent.values, args.query, within, LIBRARY_TOKENS, agent.context.ratio
+        )
     except AppError:
         return Outcome("The Library isn't available right now.", "failed", "Library unavailable")
-    adapter = await manager.registry.adapter(choice["connection_id"])
-    conn = choice["connection_id"]
-    if conn not in manager.semaphores:
-        limit = int(connection["max_concurrent"])
-        manager.semaphores[conn] = asyncio.Semaphore(limit)
-        manager.limits[conn] = limit
-    # The answer's own slot is released while tools run, so this can't deadlock.
-    async with manager.semaphores[conn]:
-        found, _ = await retrieve(
-            agent.store, adapter, values, args.query, None, LIBRARY_TOKENS, agent.context.ratio
-        )
     if not found:
         return Outcome("Nothing in the user's files matches.", detail="No matches")
     blocks: list[str] = []
@@ -669,6 +681,95 @@ async def library_search(agent: AgentRun, args: LibrarySearchArgs) -> Outcome:
         "\n".join(blocks),
         detail=f"{files} file{'' if files == 1 else 's'}",
         sources=list(dict.fromkeys(numbers)),
+    )
+
+
+async def search_files(agent: AgentRun, args: SearchFilesArgs) -> Outcome:
+    """Passages from the project's long files: by meaning and by words once they're indexed,
+    by words alone until then."""
+    agent.info.project_calls += 1
+    files = agent.context.project.longer
+    if args.name:
+        named = lookup.closest(args.name, files)
+        if named is None:
+            return lookup.unknown(files)
+        files = [named]
+    found = await lookup.search(agent.agent, agent.values, args.query, files, agent.context.ratio)
+    if not found:
+        return Outcome(
+            "Nothing in the project's long files matches. Try other words, or read_file.",
+            detail="No matches",
+        )
+    blocks: list[str] = []
+    numbers: list[int] = []
+    for source in found:
+        issued = await agent.issue_document(source)
+        blocks.append(library_block(issued, source.passages))
+        numbers.append(issued.n)
+        agent.private |= shingles(" ".join(p.text for p in source.passages))
+    names = [source.title for source in found]
+    return Outcome(
+        "\n".join(blocks),
+        detail=names[0] if len(names) == 1 else f"{len(names)} files",
+        sources=list(dict.fromkeys(numbers)),
+    )
+
+
+async def read_file(agent: AgentRun, args: ReadFileArgs) -> Outcome:
+    """One of the project's files from the start, in parts when it's very long."""
+    agent.info.project_calls += 1
+    project = agent.context.project
+    file = lookup.closest(args.name, [*project.longer, *project.along])
+    if file is None:
+        return lookup.unknown(project.longer)
+    if file in project.along:
+        return Outcome(
+            f"{clean(file.name)} stands in full in the project's files above.",
+            detail="Read already",
+            label=file.name,
+        )
+    parts = lookup.parts(
+        file.text, lookup.part_size(agent.request.context_length, agent.context.ratio)
+    )
+    if args.part > len(parts):
+        return Outcome(f"{clean(file.name)} has {len(parts)} parts.", "failed", "No such part")
+    text = parts[args.part - 1]
+    found = lookup.source_part(file, text)
+    issued = await agent.issue_document(found)
+    agent.private |= shingles(text)
+    of = f", part {args.part} of {len(parts)}" if len(parts) > 1 else ""
+    more = (
+        f"\n(Part {args.part} of {len(parts)}. Read part {args.part + 1} when the question needs "
+        "the rest.)"
+        if args.part < len(parts)
+        else ""
+    )
+    name = escape(clean(file.name), quote=True)
+    return Outcome(
+        f'<source id="{issued.n}" file="{name}" site="Your files">\nCitation label: [{issued.n}]'
+        f"\n\n{clean(text)}\n</source>{more}",
+        detail=file.name + of,
+        sources=[issued.n],
+        label=file.name,
+    )
+
+
+async def search_chats(agent: AgentRun, args: SearchChatsArgs) -> Outcome:
+    """What was said in the project's other chats."""
+    agent.info.project_calls += 1
+    said = await lookup.chats(
+        agent.store, agent.context.project.id, agent.run.message.chat_id, args.query
+    )
+    if not said:
+        return Outcome("Nothing in the project's other chats matches.", detail="No matches")
+    if any(one.recording for one in said):
+        agent.transcript_read = agent.info.recordings = True  # They keep to this Mac.
+    text = "\n\n".join(clean(one.block) for one in said)
+    agent.private |= shingles(text)
+    titles = list(dict.fromkeys(one.title for one in said))
+    return Outcome(
+        text + "\nName the chat you take something from. It has no citation label.",
+        detail=titles[0] if len(titles) == 1 else f"{len(titles)} chats",
     )
 
 
@@ -1227,6 +1328,37 @@ TOOLS: dict[str, Tool] = {
             lambda args: args.query,
         ),
         Tool(
+            "search_files",
+            "read",
+            "project",
+            "Searched the project's files",
+            "Find passages in this project's long files. Returns numbered passages.",
+            SearchFilesArgs,
+            search_files,
+            lambda args: args.query,
+        ),
+        Tool(
+            "read_file",
+            "read",
+            "project",
+            "Read a file",
+            "Read one of this project's files from the start. Very long ones come in parts.",
+            ReadFileArgs,
+            read_file,
+            lambda args: args.name,
+        ),
+        Tool(
+            "search_chats",
+            "read",
+            "project",
+            "Looked in the project's chats",
+            "Find what was said in this project's other chats. Returns short excerpts with the "
+            "chat's title and date.",
+            SearchChatsArgs,
+            search_chats,
+            lambda args: args.query,
+        ),
+        Tool(
             "list_recordings",
             "read",
             "transcript",
@@ -1377,6 +1509,9 @@ TOOLS: dict[str, Tool] = {
 WEB_TOOLS = ["web_search", "read_page", "calculate", "current_time"]
 # The order tools are offered in; a web-only set keeps P1's exact order and payload.
 TRANSCRIPT_TOOLS = ["list_recordings", "search_transcripts", "read_transcript"]
+# In a chat of a project: its long files, and its other chats.
+FILE_TOOLS = ["search_files", "read_file"]
+PROJECT_TOOLS = [*FILE_TOOLS, "search_chats"]
 FORM_TOOLS = ["form_fields", "fill_form"]
 PAGE_TOOLS = ["open_page", "page_fields", "look_at_page", "scroll_page", "fill_page"]
 # Tools that send the model a picture of the page: only for a model that sees.
@@ -1385,6 +1520,7 @@ ORDER = [
     "web_search",
     "read_page",
     "weather",
+    *PROJECT_TOOLS,
     "library_search",
     *FORM_TOOLS,
     *PAGE_TOOLS,

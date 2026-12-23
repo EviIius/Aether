@@ -21,5 +21,7 @@
   "research/prompts.py": "0f5534a0433092b2f1a46eac53090e58dbbe79d55e98b23ad1ea2abc0c4ad7a7",
   "agent/prompt.py recordings first": "53516de90a286edb0df438d938f1f5f9c24aa78db3251ad7e3f188a737de819f",
   "agent/prompt.py earlier sources": "87335d85aa9119dc66d817f9642b3f52b2e17166afdc7ca66b23e0ebefa8226a",
-  "watch/prompt.py": "a606c32857c8506d8768fe831ab22f06ce13c5407ec6e98b2734043e61e81795"
+  "watch/prompt.py": "a606c32857c8506d8768fe831ab22f06ce13c5407ec6e98b2734043e61e81795",
+  "projects/prompt.py": "9660ca0a7d8bd1bf88e73745677d178bfd6eee56f6b0edcad566d1633474de6b",
+  "agent/prompt.py projects": "79133ef60207d92e6ed994cf6a515f1542c7869fcb9b76a7646e053b7cc30e3c"
 }

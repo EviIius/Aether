@@ -362,6 +362,8 @@ const making = (steps: ReturnType<typeof step>[], content = "") =>
       reads: 0,
       calculations: 0,
       library_searches: 0,
+      project_calls: 0,
+      recordings: false,
       transcript_calls: 0,
       invalid_calls: 0,
       answered_early: false,

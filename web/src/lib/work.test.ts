@@ -42,6 +42,8 @@ const message = (
     reads: 1,
     calculations: 0,
     library_searches: 0,
+    project_calls: 0,
+    recordings: false,
     transcript_calls: 0,
     invalid_calls: 0,
     answered_early: false,
@@ -53,6 +55,54 @@ const message = (
 /** The line a finished stretch with these steps shows. */
 const summary = (...steps: AgentStep[]) =>
   workSummary(steps.map((step): WorkItem => ({ kind: "step", step })));
+
+describe("a project's steps", () => {
+  const files = step({
+    tool: "search_files",
+    kind: "project",
+    detail: "turning the heap",
+    result: "2 files",
+  });
+  const read = step({
+    tool: "read_file",
+    kind: "project",
+    detail: "Handbook.pdf",
+    result: "Handbook.pdf, part 2 of 5",
+  });
+  const chats = step({
+    tool: "search_chats",
+    kind: "project",
+    detail: "timer",
+    result: "Watering plan",
+  });
+
+  it("say what was looked for, and where", () => {
+    expect(stepCopy(files)).toBe(
+      "Searched the project's files for “turning the heap” · 2 files",
+    );
+    expect(stepCopy({ ...files, status: "running", result: "" })).toBe(
+      "Searching the project's files for “turning the heap”…",
+    );
+    expect(stepCopy(read)).toBe("Read Handbook.pdf · part 2 of 5");
+    expect(stepCopy({ ...read, result: "Handbook.pdf" })).toBe(
+      "Read Handbook.pdf",
+    );
+    expect(
+      stepCopy({ ...read, status: "failed", result: "No such file" }),
+    ).toBe("Couldn't read Handbook.pdf · No such file");
+    expect(stepCopy(chats)).toBe(
+      "Searched the project's chats for “timer” · Watering plan",
+    );
+  });
+
+  it("make one line together", () => {
+    expect(summary(files)).toBe("Searched the project's files");
+    expect(summary(read)).toBe("Read Handbook.pdf");
+    expect(summary(files, read)).toBe("Looked in the project's files");
+    expect(summary(chats)).toBe("Looked in the project's chats");
+    expect(summary(files, chats)).toBe("Looked through the project");
+  });
+});
 
 describe("agent step copy", () => {
   it("describes each tool in plain words", () => {

@@ -27,10 +27,12 @@ async def chat(store: Store, identifier: str) -> Chat:
 
 
 async def create(store: Store, body: ChatCreate, preset: Preset | None = None) -> Chat:
+    if body.folder_id:
+        await folders.get(store, body.folder_id)
     identifier, date = uid(), now()
     await store.execute(
         "INSERT INTO chats(id,connection_id,model_id,web_enabled,created_at,updat"
-        "ed_at,system_prompt,params_json) VALUES (?,?,?,?,?,?,?,?)",
+        "ed_at,system_prompt,params_json,folder_id) VALUES (?,?,?,?,?,?,?,?,?)",
         (
             identifier,
             body.connection_id,
@@ -40,6 +42,7 @@ async def create(store: Store, body: ChatCreate, preset: Preset | None = None) -
             date,
             preset.system_prompt if preset else None,
             json.dumps(preset.params if preset else {}),
+            body.folder_id,
         ),
     )
     return await chat(store, identifier)

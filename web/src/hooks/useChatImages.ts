@@ -17,7 +17,7 @@ import {
   receiveImages,
   useImageJobs,
 } from "@/lib/image-events";
-import { drafts } from "@/lib/composer-drafts";
+import { drafts, startsIn } from "@/lib/composer-drafts";
 import { useFreshRows } from "@/stores/fresh";
 import type { PhotoSubmission } from "./usePhotoEdit";
 import type { PhotoReference } from "./usePhotoEdit";
@@ -36,6 +36,7 @@ const submissions = new Map<string, Submission>();
 
 export function useChatImages({
   chatId,
+  owner,
   query,
   navigate,
   current,
@@ -44,6 +45,8 @@ export function useChatImages({
   enabled,
 }: {
   chatId?: string;
+  /** Whose message box it is: this chat's, or a new one's (lib/composer-drafts.ts). */
+  owner: string;
   query: QueryClient;
   navigate: NavigateFunction;
   current?: Model;
@@ -112,7 +115,7 @@ export function useChatImages({
     followup?: ImageJob,
   ) {
     if (busy || blocked) return false;
-    const origin = chatId ?? "new";
+    const origin = owner;
     const parent = followup
       ? messages.find(
           (row) =>
@@ -157,15 +160,15 @@ export function useChatImages({
           ? query.getQueryData<Detail>(["chat", chatId])?.chat
           : photo
             ? (await api<Detail>(`/chats/${photo.reference.chat_id}`)).chat
-            : await api<Chat>(
-                "/chats",
-                current
+            : await api<Chat>("/chats", {
+                ...startsIn(origin),
+                ...(current
                   ? {
                       connection_id: current.connection_id,
                       model_id: current.model_id,
                     }
-                  : {},
-              );
+                  : {}),
+              });
       const id = chatId ?? saved.chat!.id;
       if (followup && !saved.reference)
         saved.reference = await api<PhotoReference>(
@@ -190,7 +193,7 @@ export function useChatImages({
       submissions.delete(origin);
       photo?.accepted(id, !chatId && activeChat.current === chatId);
       if (!chatId && activeChat.current === chatId) {
-        if (drafts.has("new")) drafts.set(id, drafts.get("new")!);
+        if (drafts.has(origin)) drafts.set(id, drafts.get(origin)!);
         navigate(`/c/${id}`, { flushSync: true, state: { imageMode: !photo } });
       }
       return true;

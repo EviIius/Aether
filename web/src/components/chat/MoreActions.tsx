@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { IconButton } from "@/components/app/IconButton";
 import { SheetHead } from "@/components/app/SheetHead";
+import { ProjectIcon } from "@/components/projects/ProjectIcon";
 import {
   Drawer,
   DrawerContent,
@@ -33,8 +34,9 @@ import { api, type Message, type Model } from "@/lib/api";
 import type { components } from "@/lib/api-types";
 import { modelLabel } from "@/lib/chat-presentation";
 import { focusBack } from "@/lib/focus-back";
+import { ChatProject } from "@/lib/projects";
 import { downloadUrl, hasTable } from "./AnswerFiles";
-import { saveToLibrary } from "./SaveToLibrary";
+import { saveToLibrary, saveToProject } from "./SaveToLibrary";
 
 /** What the model reported about an answer, as label and value. */
 export function answerFacts(message: Message): [string, string][] {
@@ -86,6 +88,7 @@ export const OtherModels = createContext<{ current: Model[] }>({ current: [] });
  * these buttons. */
 function useAnswer(message: Message) {
   const models = useContext(OtherModels).current;
+  const project = useContext(ChatProject);
   const query = useQueryClient();
   const library = useQuery({
     queryKey: ["library", "save"],
@@ -98,6 +101,14 @@ function useAnswer(message: Message) {
   ];
   return {
     models,
+    project,
+    keep: () =>
+      project &&
+      void saveToProject(
+        query,
+        { message_id: message.id, source: null },
+        project,
+      ),
     finished:
       message.kind !== "image" &&
       !!message.content.trim() &&
@@ -181,7 +192,7 @@ function SheetRows({
   onSearch,
   close,
 }: Props & { close: () => void }) {
-  const { models, finished, noLibrary, places, facts, save } =
+  const { models, project, keep, finished, noLibrary, places, facts, save } =
     useAnswer(message);
   const then = (action: () => void) => () => {
     close();
@@ -222,6 +233,17 @@ function SheetRows({
                 Download as Excel workbook
               </span>
             </a>
+          )}
+          {project && (
+            <button
+              type="button"
+              className="drawer-row"
+              disabled={noLibrary}
+              onClick={then(keep)}
+            >
+              <ProjectIcon look={project} />
+              <span className="drawer-row-text">Save to {project.name}</span>
+            </button>
           )}
           {places.map((place) => (
             <button
@@ -270,7 +292,7 @@ function SheetRows({
 }
 
 function MenuItems({ message, onRegenerateWith, onSearch }: Props) {
-  const { models, finished, noLibrary, places, facts, save } =
+  const { models, project, keep, finished, noLibrary, places, facts, save } =
     useAnswer(message);
   return (
     <>
@@ -294,6 +316,12 @@ function MenuItems({ message, onRegenerateWith, onSearch }: Props) {
                 <FileSpreadsheet />
                 Download as Excel workbook
               </a>
+            </DropdownMenuItem>
+          )}
+          {project && (
+            <DropdownMenuItem disabled={noLibrary} onSelect={keep}>
+              <ProjectIcon look={project} />
+              Save to {project.name}
             </DropdownMenuItem>
           )}
           <DropdownMenuSub>

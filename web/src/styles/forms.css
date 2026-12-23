@@ -1,0 +1,152 @@
+/* Forms you fill in on their own (a schedule, a project): a bottom sheet on a phone, a dialog
+   on a computer. What's filled in scrolls; the button that saves it stays in reach. */
+
+.form-frame {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.form-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 18px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.form-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.form-remove {
+  margin-right: auto;
+  color: var(--danger);
+}
+[data-slot="dialog-content"].form-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 480px;
+  max-height: min(720px, calc(var(--viewport-h, 100dvh) - 48px));
+  padding: 22px 0 0;
+  overflow: hidden;
+  border-radius: 20px;
+}
+.form-dialog
+  > :is([data-slot="dialog-title"], [data-slot="dialog-description"]) {
+  padding: 0 52px 0 24px;
+}
+.form-dialog > [data-slot="dialog-title"] {
+  font-size: 18px;
+  line-height: 24px;
+}
+.form-dialog .form-body {
+  padding: 14px 24px 20px;
+}
+.form-dialog .form-foot {
+  padding: 14px 24px 18px;
+  border-top: 1px solid var(--line);
+}
+.form-dialog .form-foot > [data-slot="button"] {
+  border-radius: 10px;
+}
+.form-sheet .form-body {
+  padding: 6px 16px 18px;
+}
+.form-sheet .form-foot {
+  padding: 10px 16px 12px;
+  border-top: 1px solid var(--line);
+}
+.form-sheet .form-foot > [data-slot="button"] {
+  height: 50px;
+  border-radius: 999px;
+  font-size: 16px;
+}
+.form-sheet .form-foot > [type="submit"] {
+  flex: 1;
+}
+.form-part {
+  display: grid;
+  gap: 8px;
+}
+.form-part > h3 {
+  padding-left: 4px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.form-ask {
+  border-radius: 16px;
+  background: var(--group-bg);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.form-ask:focus-within {
+  box-shadow: 0 0 0 1.5px var(--line-input);
+}
+.form-ask > [data-slot="textarea"] {
+  min-height: 104px;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 16px;
+  background: none;
+  box-shadow: none;
+  outline: none;
+  font-size: 16px;
+  line-height: 23px;
+  resize: none;
+}
+
+/* A sheet of more than one page: it keeps its height, and has a way back. */
+.form-page {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.form-sheet[data-tall] {
+  height: calc(var(--viewport-h, 100dvh) * 0.88);
+}
+[data-slot="dialog-content"].form-dialog[data-tall] {
+  min-height: min(480px, calc(var(--viewport-h, 100dvh) - 48px));
+}
+.form-dialog[data-tall] > [data-slot="dialog-description"] {
+  max-width: 44ch;
+}
+.form-back {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: var(--text-2);
+}
+.form-back > svg {
+  width: 24px;
+  height: 24px;
+}
+.form-dialog > .form-back {
+  position: absolute;
+  top: 16px;
+  left: 14px;
+  width: 36px;
+  height: 36px;
+}
+.form-dialog > .form-back > svg {
+  width: 20px;
+  height: 20px;
+}
+.form-dialog[data-back]
+  > :is([data-slot="dialog-title"], [data-slot="dialog-description"]) {
+  padding-left: 56px;
+}
+@media (hover: hover) {
+  .form-back:hover {
+    background: var(--hover-fill);
+    color: var(--text);
+  }
+}

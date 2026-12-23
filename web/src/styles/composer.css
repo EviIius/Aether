@@ -1353,6 +1353,12 @@
   box-shadow: var(--elev-pop), var(--edge);
   transform-origin: 24px 100%;
 }
+/* Under a message box that's near the top of its page (a project's). */
+.tool-menu[data-side="bottom"] {
+  top: calc(100% + 8px);
+  bottom: auto;
+  transform-origin: 24px 0;
+}
 /* What's being typed is something a tool does: offered over the box, which stays as it is. */
 .composer-hint {
   position: absolute;

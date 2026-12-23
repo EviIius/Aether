@@ -14,7 +14,7 @@ from ..search import citations, planner
 from . import prompt
 from .ingest import Library
 from .privacy import guard
-from .retrieve import retrieve
+from .retrieve import Within, retrieve
 
 
 class Pipeline:
@@ -34,17 +34,10 @@ class Pipeline:
             return
         await guard(self.store, run.message.model.connection_id, values)
         chat = await chats.chat(self.store, run.message.chat_id)
-        where = "status='ready'"
-        params: tuple[object, ...] = ()
-        if chat.library_scope is not None:
-            ids = chat.library_scope.collection_ids
-            if not ids:
-                await self.fail(run, "library_empty", "No ready files in this scope.")
-                return
-            where += " AND collection_id IN (" + ",".join("?" for _ in ids) + ")"
-            params = tuple(ids)
+        within = Within(chat.library_scope, chat.folder_id)
+        where, params = within.where()
         if not await self.store.one(
-            "SELECT id FROM library_documents WHERE " + where + " LIMIT 1", params
+            f"SELECT d.id FROM library_documents d WHERE {where} LIMIT 1", params
         ):
             await self.fail(run, "library_empty", "No ready files in this scope.")
             return
@@ -66,7 +59,7 @@ class Pipeline:
             # that slot for embedding on the same connection rather than deadlock.
             if choice["connection_id"] == run.message.model.connection_id:
                 sources, info = await retrieve(
-                    self.store, adapter, values, query, chat.library_scope, budget, context.ratio
+                    self.store, adapter, values, query, within, budget, context.ratio
                 )
             else:
                 conn = choice["connection_id"]
@@ -80,7 +73,7 @@ class Pipeline:
                         adapter,
                         values,
                         query,
-                        chat.library_scope,
+                        within,
                         budget,
                         context.ratio,
                     )

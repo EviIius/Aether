@@ -12,7 +12,7 @@ from app.agent.prompt import PROMPT as AGENT
 from app.agent.prompt import RECORDINGS_FIRST as AGENT_RECORDINGS_FIRST
 from app.agent.prompt import SEARCH_FIRST as AGENT_SEARCH_FIRST
 from app.agent.prompt import build as agent_prompt
-from app.agent.tools import FORM_TOOLS, ORDER, TRANSCRIPT_TOOLS
+from app.agent.tools import FORM_TOOLS, ORDER, PROJECT_TOOLS, TRANSCRIPT_TOOLS
 from app.brief.prompt import PROMPT as BRIEF
 from app.browser.hint import HINT as BROWSER_HINT
 from app.db.settings import DEFAULTS
@@ -21,6 +21,7 @@ from app.office.intent import EXCEL_LINE, FLOW_LINE, NOTES_LINE, WORD_LINE
 from app.office.owners import ASK as OWNERS_ASK
 from app.office.owners import CHECK as OWNERS_CHECK
 from app.office.terms import HEADER as TERMS_HEADER
+from app.projects import prompt as project
 from app.research import prompts as research
 from app.search.planner import PROMPT as PLANNER
 from app.search.prompt import PROMPT as ANSWER
@@ -58,7 +59,9 @@ def test_phase3_prompt_hashes() -> None:
         "agent/prompt.py transcripts": json.dumps(
             [
                 agent_prompt(TRANSCRIPT_TOOLS + ["calculate", "current_time"]),
-                agent_prompt([n for n in ORDER if n != "remember" and n not in FORM_TOOLS]),
+                agent_prompt(
+                    [n for n in ORDER if n != "remember" and n not in (*FORM_TOOLS, *PROJECT_TOOLS)]
+                ),
             ]
         ),
         # Agent with remember (6 December 2026): one more tool line, only offered when the
@@ -162,6 +165,27 @@ def test_phase3_prompt_hashes() -> None:
     # Watches (22 December 2026): only for their own looks, and in their own chats. Tried on
     # Qwen4 with 34 invented situations; what they showed is in SPEC §F21.
     values["watch/prompt.py"] = json.dumps([watch.SETUP, watch.JUDGE, watch.STANDING])
+    # Projects (22 December 2026): only in chats of a project, and the tools only when it has long
+    # files or other chats. Tried on Qwen4 with an invented kitchen: SPEC §F22.
+    values["projects/prompt.py"] = json.dumps(
+        [
+            project.ABOUT,
+            project.INSTRUCTIONS,
+            project.FILES,
+            project.LABELLED,
+            project.PLAIN,
+            project.RULES,
+            project.LONGER,
+            project.UNSEEN,
+            project.HELD,
+        ]
+    )
+    values["agent/prompt.py projects"] = json.dumps(
+        [
+            agent_prompt([*PROJECT_TOOLS, "calculate", "current_time"]),
+            agent_prompt(["web_search", "read_page", *PROJECT_TOOLS, "calculate", "current_time"]),
+        ]
+    )
     match = re.search(
         r"### 6\.2 Prompt.*?```text\n(.*?)\n```",
         (ROOT / "docs/TRANSCRIPTION-SPEC.md").read_text(),

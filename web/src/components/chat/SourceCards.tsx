@@ -15,7 +15,7 @@ export function sourcePages(source: Pick<Source, "page_start" | "page_end">) {
 export function SourceSite({ source }: { source: Source }) {
   const file = source.kind === "document";
   const facts = [
-    file ? sourcePages(source) || "Library file" : sourceName(source),
+    file ? sourcePages(source) || "Your file" : sourceName(source),
     file ? "" : sourceDate(source.published_at),
     source.kind === "snippet" ? "search result" : "",
   ].filter(Boolean);

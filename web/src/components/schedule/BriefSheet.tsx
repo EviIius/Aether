@@ -183,7 +183,7 @@ function BriefForm({
             <Button
               type="button"
               variant="ghost"
-              className="schedule-remove"
+              className="form-remove"
               onClick={() => {
                 onClose();
                 void actions.remove(routine);
@@ -199,11 +199,11 @@ function BriefForm({
         </>
       }
     >
-      <section className="schedule-part" aria-label="News">
+      <section className="form-part" aria-label="News">
         <h3>News on</h3>
         <Topics topics={topics} ideas={ideas(place)} onChange={setTopics} />
       </section>
-      <section className="schedule-part" aria-label="Weather">
+      <section className="form-part" aria-label="Weather">
         <h3>Weather</h3>
         <div className="inset-group">
           <FieldRow title="Place">
@@ -225,7 +225,7 @@ function BriefForm({
           </FieldRow>
         </div>
       </section>
-      <section className="schedule-part" aria-label="When">
+      <section className="form-part" aria-label="When">
         <h3>When</h3>
         <WhenField
           value={when}

@@ -1107,6 +1107,131 @@ html[data-theme-reveal="circle"]::view-transition-new(root) {
     both;
 }
 
+/* ---------- Projects ---------- */
+
+/* The page comes in from the top down: its name, what its chats know, the chats. */
+@keyframes project-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--shift-md));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.project-grid > * {
+  animation: project-in 320ms var(--ease-out) both;
+}
+.project-grid > :nth-child(2) {
+  animation-delay: 45ms;
+}
+.project-grid > :nth-child(3) {
+  animation-delay: 80ms;
+}
+/* Another icon drops into its tile. */
+.project-tile > svg {
+  animation: small-pop 320ms var(--spring) both;
+}
+.project-tile {
+  transition: background-color var(--dur-med) var(--ease);
+}
+.project-head-icon {
+  transition: transform 260ms var(--spring);
+}
+.project-head-icon:active {
+  transform: scale(0.94);
+}
+@media (hover: hover) {
+  .project-head-icon:hover {
+    transform: scale(1.05);
+  }
+}
+/* In the side menu the icon and the arrow change places, and the arrow points down once the
+   chats are out. */
+.project-row .project-icon,
+.project-fold {
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    background-color var(--dur-fast) var(--ease);
+}
+.project-fold[data-slot="collapsible-trigger"] > svg:last-child {
+  transition: transform 260ms var(--spring);
+}
+.project-fold[data-slot="collapsible-trigger"][data-state="open"]
+  > svg:last-child {
+  transform: rotate(90deg);
+}
+.topbar-title[data-away] {
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    transform 240ms var(--ease-out);
+}
+.topbar-title[data-away="false"] {
+  transform: translateY(var(--shift-sm));
+}
+.project-chat > :is(time, .icon-button),
+.project-chat::before {
+  transition: opacity var(--dur-fast) var(--ease);
+}
+.files-progress {
+  transition: transform 260ms var(--ease-out);
+}
+/* Picking a colour, an icon, a file. */
+.look-colors > label > span {
+  transition:
+    box-shadow 200ms var(--ease-out),
+    transform 260ms var(--spring);
+}
+.look-colors > label:active > span,
+.look-icons > label:active > svg {
+  transform: scale(0.86);
+}
+.look-icons > label {
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+.look-icons > label > svg {
+  transition: transform 260ms var(--spring);
+}
+.project-tick {
+  transition: background-color var(--dur-fast) var(--ease);
+}
+.project-pick > input:checked:not(:disabled) + .project-tick > svg {
+  animation: small-pop 260ms var(--spring) both;
+}
+/* One page of a sheet makes room for the next. */
+@keyframes page-on {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+@keyframes page-back {
+  from {
+    opacity: 0;
+    transform: translateX(-28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+.form-page[data-enter="on"] {
+  animation: page-on 260ms var(--ease-out) both;
+}
+.form-page[data-enter="back"] {
+  animation: page-back 260ms var(--ease-out) both;
+}
+.form-back {
+  animation: small-pop 220ms var(--ease-out) both;
+}
+
 /* ---------- Scheduled tasks and the daily brief ---------- */
 
 /* A task that moves to another day glides there, over the others; its card doesn't
@@ -1421,6 +1546,9 @@ html[data-glide] .brief > [data-slot="collapsible-content"] {
   --motion-x: 0px;
   --motion-y: 6px;
   animation: floating-in 160ms var(--ease-out) both;
+}
+.tool-menu[data-side="bottom"] {
+  --motion-y: -6px;
 }
 .composer-hint {
   animation-duration: 220ms;

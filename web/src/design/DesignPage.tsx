@@ -14,7 +14,7 @@ import { RecordingReference } from "@/components/chat/RecordingReference";
 import { MeetingNotesPane } from "@/components/settings/MeetingNotesPane";
 import { SchedulePreview } from "./SchedulePreview";
 import { CleanupPreview } from "./CleanupPreview";
-import { OrganizationPreview } from "./OrganizationPreview";
+import { ProjectsPreview } from "./ProjectsPreview";
 import { DocumentsPreview } from "./DocumentsPreview";
 import { WebsitesPreview } from "./WebsitesPreview";
 import { EverydayPreview } from "./EverydayPreview";
@@ -161,7 +161,7 @@ export function DesignPage() {
   if (new URLSearchParams(location.search).has("cleanup"))
     return <CleanupPreview />;
   if (new URLSearchParams(location.search).has("organize"))
-    return <OrganizationPreview />;
+    return <ProjectsPreview />;
   if (new URLSearchParams(location.search).has("documents"))
     return <DocumentsPreview />;
   if (new URLSearchParams(location.search).has("websites"))

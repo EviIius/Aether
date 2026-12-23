@@ -43,7 +43,10 @@ class Run:
     again: bool = False  # A scheduled run that gets one more try if it fails.
     tool: MessageTool | None = None  # What the message was sent with.
     plan: Waiting | None = None  # A research plan the user can still change.
-    earlier: list[Source] = field(default_factory=list)  # Sources of the answers it goes on from.
+    # Sources that are numbered before it starts: its project's files, and those of the answers
+    # it goes on from.
+    earlier: list[Source] = field(default_factory=list)
+    files: list[Source] = field(default_factory=list)  # The project's, which the model has whole.
 
     async def emit(self, kind: Any, data: dict[str, Any]) -> None:
         async with self.changed:

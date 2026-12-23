@@ -12,7 +12,7 @@ import { Search, X } from "lucide-react";
 import { ChatList } from "./ChatList";
 import { WorkspaceNavigation } from "./WorkspaceNavigation";
 export function HistoryList({
-  folders,
+  projects,
   activeChats,
   routineChats,
   watchChats,
@@ -26,7 +26,7 @@ export function HistoryList({
   over = false,
   settled = false,
 }: {
-  folders?: ReactNode;
+  projects?: ReactNode;
   activeChats?: string[];
   routineChats?: string[];
   watchChats?: string[];
@@ -101,7 +101,7 @@ export function HistoryList({
         }
       />
       <div className="side-scroll">
-        {!search && folders}
+        {!search && projects}
         {history.isLoading ? (
           <div
             role="status"

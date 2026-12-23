@@ -21,6 +21,15 @@ _WEB = (
     "read_page before relying on details that matter.\n"
     "- read_page reads one result, given its number such as 3, or a link the user gave you.\n"
 )
+_FILES = (
+    "- search_files finds passages in this project's long files; read_file reads one of the "
+    "project's files from the start. Use them for anything those files could say, before the "
+    "web.\n"
+)
+_CHATS = (
+    "- search_chats finds what was said in this project's other chats. Use it when the user means "
+    "something that was said or settled before and isn't in this chat.\n"
+)
 _LIBRARY = (
     "- library_search searches the user's own files (their Library) and returns numbered "
     "passages. Use it when the request is about something the user saved, wrote or keeps in "
@@ -76,6 +85,8 @@ def build(names: list[str]) -> str:
     return (
         _INTRO
         + (_WEB if "web_search" in names else "")
+        + (_FILES if "read_file" in names else "")
+        + (_CHATS if "search_chats" in names else "")
         + (_LIBRARY if "library_search" in names else "")
         + (_FORMS if "fill_form" in names else "")
         + (_TRANSCRIPTS if "read_transcript" in names else "")

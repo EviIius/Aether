@@ -1,7 +1,14 @@
 import { useEffect, useState } from "react";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 
-export default function DropOverlay({ active }: { active: boolean }) {
+export default function DropOverlay({
+  active,
+  project,
+}: {
+  active: boolean;
+  /** Files go into this project, unless they're dropped on the message box. */
+  project?: string;
+}) {
   const [visible, setVisible] = useState(active);
   const reduced = useReducedMotion();
   useEffect(() => {
@@ -24,7 +31,7 @@ export default function DropOverlay({ active }: { active: boolean }) {
       <div className="attachment-drop-card">
         <div className="attachment-drop-fan" aria-hidden>
           <span className="attachment-badge" data-tone="input">
-            IMG
+            {project ? "DOC" : "IMG"}
           </span>
           <span className="attachment-badge" data-tone="review">
             PDF
@@ -33,8 +40,12 @@ export default function DropOverlay({ active }: { active: boolean }) {
             TXT
           </span>
         </div>
-        <h2>Drop to attach</h2>
-        <p>Images, PDF, Word, text and recordings · up to 8 files</p>
+        <h2>{project ? `Drop to add to ${project}` : "Drop to attach"}</h2>
+        <p>
+          {project
+            ? "PDF, Word, Excel, PowerPoint and text · or drop on the message box to send them once"
+            : "Images, PDF, Word, text and recordings · up to 8 files"}
+        </p>
       </div>
     </div>
   );

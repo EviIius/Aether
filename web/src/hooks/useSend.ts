@@ -23,6 +23,7 @@ import {
   type Params,
   type RunResponse,
 } from "@/lib/api";
+import { startsIn } from "@/lib/composer-drafts";
 import { errorCopy } from "@/lib/errors";
 import { offersThinking } from "@/lib/thinking";
 import type { MessageTool } from "@/lib/tools";
@@ -64,6 +65,7 @@ export function useSend({
   query,
   navigate,
   chatId,
+  owner,
   current,
   running,
   modelOperation,
@@ -91,6 +93,8 @@ export function useSend({
   query: QueryClient;
   navigate: NavigateFunction;
   chatId?: string;
+  /** Whose message box it is: this chat's, or a new one's (lib/composer-drafts.ts). */
+  owner: string;
   current?: Model;
   running: boolean;
   modelOperation: RefObject<boolean>;
@@ -143,6 +147,7 @@ export function useSend({
       let chat = detail.data?.chat;
       if (!id) {
         chat = await api<Chat>("/chats", {
+          ...startsIn(owner),
           connection_id: current.connection_id,
           model_id: current.model_id,
           web_enabled: web,
@@ -241,6 +246,10 @@ export function useSend({
       }
       void query.invalidateQueries({ queryKey: ["chat", id] });
       void query.invalidateQueries({ queryKey: ["chats"] });
+      if (chat?.folder_id) {
+        void query.invalidateQueries({ queryKey: ["folders"] });
+        void query.invalidateQueries({ queryKey: ["folder-chats"] });
+      }
       // From here on the chat has a watch: its header and the Scheduled page show it.
       if (tool === "watch")
         void query.invalidateQueries({ queryKey: ["routines"] });

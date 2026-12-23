@@ -281,22 +281,97 @@ class Preset(BaseModel):
     updated_at: str
 
 
+ProjectIcon = Literal[
+    "folder",
+    "briefcase",
+    "home",
+    "book",
+    "school",
+    "code",
+    "chart",
+    "money",
+    "plane",
+    "car",
+    "health",
+    "fitness",
+    "food",
+    "garden",
+    "tools",
+    "art",
+    "music",
+    "game",
+    "people",
+    "notes",
+]
+ProjectColor = Literal["gray", "red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"]
+
+
 class FolderCreate(Input):
     name: str = Field(min_length=1, max_length=80)
+    instructions: str = Field(default="", max_length=8000)
+    icon: ProjectIcon | None = None
+    color: ProjectColor | None = None
 
 
 class FolderPatch(Input):
     name: str | None = Field(None, min_length=1, max_length=80)
     position: int | None = Field(None, ge=0)
+    instructions: str | None = Field(None, max_length=8000)
+    icon: ProjectIcon | None = None
+    color: ProjectColor | None = None
 
 
 class Folder(BaseModel):
+    """A project (SPEC §F22): chats, with the instructions and files that go along with them.
+    A folder is one that has neither."""
+
     id: str
     name: str
     position: int
     count: int = 0
+    files: int = 0
+    instructions: str = ""
+    icon: ProjectIcon | None = None
+    color: ProjectColor | None = None
     created_at: str
     updated_at: str
+
+
+class ProjectFile(BaseModel):
+    """A file of a project: a Library document, as its chats have it."""
+
+    id: str
+    filename: str
+    mime_type: str
+    bytes: int
+    pages: int | None = None
+    tokens: int = 0
+    status: Literal["reading", "ready", "failed"]
+    problem: str | None = None  # Why it couldn't be read.
+    along: bool = False  # In full with every message. Otherwise it's looked up when needed.
+    shared: bool = False  # In the Library too, for every chat.
+    created_at: str
+
+
+class Project(Folder):
+    """A project's own page: its folder with its files."""
+
+    documents: list[ProjectFile] = Field(default_factory=list)
+    tokens: int = 0  # What goes along with every message: the instructions and short files.
+    looked_up: bool = True  # Long files can be searched by meaning, not only by their words.
+
+
+class ProjectAdd(Input):
+    """Files of the Library that a project uses too."""
+
+    document_ids: list[str] = Field(min_length=1, max_length=100)
+
+
+class ProjectText(Input):
+    """Words typed or pasted into a project, kept as a file."""
+
+    title: str = Field(default="", max_length=120)
+    text: str = Field(min_length=1, max_length=400_000)
 
 
 class BackupStatus(BaseModel):
@@ -311,6 +386,7 @@ class LibraryScope(Input):
 
 
 class ChatCreate(Input):
+    folder_id: str | None = None  # The project it starts in.
     preset_id: str | None = None
     connection_id: str | None = None
     model_id: str | None = None
@@ -645,6 +721,7 @@ class AgentStep(BaseModel):
         "form",
         "page",
         "news",
+        "project",
     ]
     label: str
     detail: str = ""
@@ -674,7 +751,9 @@ class AgentInfo(BaseModel):
     reads: int = 0
     calculations: int = 0
     library_searches: int = 0
+    project_calls: int = 0
     transcript_calls: int = 0
+    recordings: bool = False  # What a project's chats said about a recording was read.
     invalid_calls: int = 0
     limit_reached: Literal["steps", "searches", "reads", "time", "context"] | None = None
     answered_early: bool = False
@@ -1116,11 +1195,13 @@ class LibrarySite(BaseModel):
 
 
 class LibrarySave(Input):
-    """Save an answer, or one of its web sources by number, into the Library."""
+    """Save an answer, or one of its web sources by number, into the Library, or into a
+    project's files."""
 
     message_id: str = Field(min_length=1, max_length=64)
     source: int | None = Field(default=None, ge=1, le=500)
     collection_id: str | None = None
+    folder_id: str | None = None
 
 
 class LibraryDelete(Input):
@@ -1141,6 +1222,7 @@ class LibraryDocument(BaseModel):
     embedding_model: str | None = None
     progress_done: int = 0
     progress_total: int = 0
+    projects: list[str] = Field(default_factory=list)  # The names of those that use it.
     created_at: str
     updated_at: str
 

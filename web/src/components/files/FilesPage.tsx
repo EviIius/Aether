@@ -4,8 +4,6 @@ import {
   Download,
   FileSpreadsheet,
   FileText,
-  FileType2,
-  Image as ImageIcon,
   MoreHorizontal,
   Pencil,
   Presentation,
@@ -28,16 +26,7 @@ import { ask } from "@/lib/ask";
 import { fileSize } from "@/lib/file-kinds";
 import { docs, files, openFile, readable, type Doc } from "@/lib/files";
 import { useUI } from "@/stores/ui";
-
-const KINDS = {
-  word: { label: "Document", Icon: FileText },
-  sheet: { label: "Spreadsheet", Icon: FileSpreadsheet },
-  slides: { label: "Presentation", Icon: Presentation },
-  pdf: { label: "PDF", Icon: FileType2 },
-  image: { label: "Picture", Icon: ImageIcon },
-  text: { label: "Text", Icon: FileText },
-  other: { label: "File", Icon: FileText },
-} as const;
+import { KINDS } from "./kinds";
 
 const NEW = [
   { kind: "word", label: "Blank document", Icon: FileText },

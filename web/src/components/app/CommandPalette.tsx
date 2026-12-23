@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import {
   FileText,
+  FolderPlus,
   Globe,
   Keyboard,
   Moon,
@@ -19,6 +20,8 @@ import {
 } from "lucide-react";
 import { api, type Chat } from "@/lib/api";
 import type { components } from "@/lib/api-types";
+import type { Folder } from "@/lib/projects";
+import { ProjectIcon } from "@/components/projects/ProjectIcon";
 import {
   Dialog,
   DialogContent,
@@ -41,6 +44,7 @@ export type PaletteActions = {
   toggleLibrary?: () => void;
   applyPreset?: () => void;
   newChat: () => void;
+  newProject?: () => void;
   switchModel: () => void;
   toggleSearch: () => void;
   chatSettings: () => void;
@@ -53,6 +57,8 @@ export function CommandPalette({
   onOpenChange,
   actions,
   onChat,
+  projects = [],
+  onProject,
   searchDisabled,
   libraryDisabled,
   previewChats,
@@ -63,6 +69,9 @@ export function CommandPalette({
   onOpenChange: (open: boolean) => void;
   actions: PaletteActions;
   onChat: (chat: Chat) => void;
+  /** Found by name, once there's something typed. */
+  projects?: Folder[];
+  onProject?: (project: Folder) => void;
   searchDisabled?: boolean;
   libraryDisabled?: boolean;
   previewChats?: Chat[];
@@ -100,6 +109,15 @@ export function CommandPalette({
       ? []
       : [
           { label: "New chat", icon: Plus, action: actions.newChat },
+          ...(actions.newProject
+            ? [
+                {
+                  label: "New project…",
+                  icon: FolderPlus,
+                  action: actions.newProject,
+                },
+              ]
+            : []),
           { label: "Switch model…", icon: Layers, action: actions.switchModel },
           {
             label: "Toggle web search",
@@ -159,6 +177,12 @@ export function CommandPalette({
       item.action &&
       item.label.toLocaleLowerCase().includes(text.toLocaleLowerCase().trim()),
   );
+  const words = text.toLocaleLowerCase().trim();
+  const named = words
+    ? projects
+        .filter((project) => project.name.toLocaleLowerCase().includes(words))
+        .slice(0, 5)
+    : [];
   const chats =
     text !== query && !previewChats
       ? []
@@ -218,6 +242,21 @@ export function CommandPalette({
                     </CommandItem>
                   );
                 })}
+              </CommandGroup>
+            )}
+            {named.length > 0 && (
+              <CommandGroup heading="Projects">
+                {named.map((project) => (
+                  <CommandItem
+                    key={project.id}
+                    value={project.id}
+                    className="min-h-11"
+                    onSelect={() => choose(() => onProject?.(project))}
+                  >
+                    <ProjectIcon look={project} />
+                    {project.name}
+                  </CommandItem>
+                ))}
               </CommandGroup>
             )}
             {commands.length > 0 && (
@@ -303,6 +342,7 @@ export function CommandPalette({
               </CommandGroup>
             )}
             {!commands.length &&
+              !named.length &&
               !chats.length &&
               (!previewState || previewState === "empty") &&
               (previewChats || (!history.isFetching && !history.isError)) && (

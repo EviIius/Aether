@@ -329,15 +329,21 @@ class Sites:
         library = self.app.state.library
         if before and before["sha256"] == digest and before["document_id"]:
             return
+        projects: list[dict[str, Any]] = []
         if before and before["document_id"]:
+            projects = await self.store.rows(
+                "SELECT folder_id FROM project_files WHERE document_id=?", (before["document_id"],)
+            )
             try:
-                await library.delete(before["document_id"])
+                await library.delete(before["document_id"], everywhere=True)
             except AppError:
                 pass  # Already removed by hand.
-        answer = await files.add_markdown(
-            library, file_name(title or url, "md"), markdown, row["collection_id"]
+        answer = await files.add_text(
+            library, file_name(title or url, "md"), markdown, files.Place(row["collection_id"])
         )
         document = answer.document_id if isinstance(answer, files.Duplicate) else answer.id
+        for project in projects:  # They have the page as it is now.
+            await files.join(library, str(project["folder_id"]), [document])
         await self.store.execute(
             "INSERT INTO library_site_pages(site_id,url,sha256,document_id,read_at) "
             "VALUES (?,?,?,?,?) ON CONFLICT(site_id,url) DO UPDATE SET sha256=excluded.sha256,"

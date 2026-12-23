@@ -4,6 +4,7 @@ import asyncio
 import math
 import re
 from array import array
+from dataclasses import dataclass
 from time import monotonic
 from typing import Any
 
@@ -15,12 +16,42 @@ from ..search.rank import rrf, select
 from .prompt import sanitize
 
 
+@dataclass(frozen=True)
+class Within:
+    """Which files a search looks in: the Library, or its collections in `scope`; for a chat
+    in a project that project's files too; or just the ones named in `only`."""
+
+    scope: LibraryScope | None = None
+    folder_id: str | None = None
+    only: tuple[str, ...] | None = None
+    without: str | None = None  # A project whose files have ways of their own.
+    each: int = 3  # Passages of one file.
+
+    def where(self) -> tuple[str, tuple[object, ...]]:
+        """As a condition on `library_documents d`."""
+
+        def among(values: list[str] | tuple[str, ...]) -> str:
+            return "(" + ",".join("?" for _ in values) + ")"
+
+        if self.only is not None:
+            return f"d.status='ready' AND d.id IN {among(self.only)}", self.only
+        if self.scope is not None:
+            ids = list(dict.fromkeys(self.scope.collection_ids))
+            return f"d.status='ready' AND d.shared=1 AND d.collection_id IN {among(ids)}", tuple(
+                ids
+            )
+        files = "(SELECT document_id FROM project_files WHERE folder_id=?)"
+        if self.without:
+            return f"d.status='ready' AND d.shared=1 AND d.id NOT IN {files}", (self.without,)
+        return f"d.status='ready' AND (d.shared=1 OR d.id IN {files})", (self.folder_id,)
+
+
 async def retrieve(
     store: Store,
     adapter: Adapter,
     settings: dict[str, Any],
     query: str,
-    scope: LibraryScope | None,
+    within: Within,
     budget_tokens: int,
     ratio: float,
 ) -> tuple[list[Source], LibraryInfo]:
@@ -43,7 +74,13 @@ async def retrieve(
         status="used", queries=[query], timings={"embed": (monotonic() - start) * 1000}
     )
     sources = await candidates(
-        store, packed.tobytes(), query, scope, budget_tokens, settings["library.max_sources"], ratio
+        store,
+        packed.tobytes(),
+        query,
+        within,
+        budget_tokens,
+        settings["library.max_sources"],
+        ratio,
     )
     info.timings["retrieve"] = (monotonic() - start) * 1000 - info.timings["embed"]
     info.source_count = len(sources)
@@ -55,19 +92,12 @@ async def candidates(
     store: Store,
     vector: bytes,
     query: str,
-    scope: LibraryScope | None,
+    within: Within,
     budget: int,
     maximum: int,
     ratio: float,
 ) -> list[Source]:
-    where = "d.status='ready'"
-    params: tuple[object, ...] = ()
-    if scope is not None:
-        ids = list(dict.fromkeys(scope.collection_ids))
-        if not ids:
-            return []
-        where += " AND d.collection_id IN (" + ",".join("?" for _ in ids) + ")"
-        params = tuple(ids)
+    where, params = within.where()
     eligible = (
         "SELECT c.id FROM library_chunks c JOIN library_documents d ON d.id=c.document_id WHERE "
         + where
@@ -116,7 +146,7 @@ async def candidates(
         for k in keys
         if k in metadata
     ]
-    groups = select(passages, budget, maximum, ratio)
+    groups = select(passages, budget, maximum, ratio, within.each)
     sources = []
     for n, group in enumerate(groups, 1):
         doc = group[0].source_url

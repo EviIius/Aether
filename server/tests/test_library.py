@@ -395,14 +395,14 @@ async def test_library_guards_limits_active_and_collection_validation(
     chat_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from app.api import library as api
+    from app.library import files
 
     app, client, _ = chat_app
-    monkeypatch.setattr(api, "LIMIT", 1)
+    monkeypatch.setattr(files, "LIMIT", 1)
     assert (
         await client.post("/api/library/documents", files={"file": ("Invented.md", b"xx")})
     ).status_code == 413
-    monkeypatch.setattr(api, "LIMIT", 100 * 1024**2)
+    monkeypatch.setattr(files, "LIMIT", 100 * 1024**2)
     assert (
         await client.post(
             "/api/library/documents",

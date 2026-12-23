@@ -78,6 +78,7 @@ import {
 import { modelLabel } from "@/lib/chat-presentation";
 import { validImageSeed } from "@/lib/image-seeds";
 import type { ImageJob } from "@/lib/image-events";
+import type { Folder } from "@/lib/projects";
 const AttachmentTray = lazy(() =>
   import("./AttachmentTray").then((m) => ({ default: m.AttachmentTray })),
 );
@@ -153,9 +154,15 @@ export function Composer({
   onNewChat,
   onRoom,
   tools = false,
+  placeholder = "Message…",
+  project,
 }: {
   /** Offer tools by name for one message: with @, and in the + menu. */
   tools?: boolean;
+  /** What stands in the empty box, where a message does something else. */
+  placeholder?: string;
+  /** The project it's in: its files come first in the @ menu. */
+  project?: Pick<Folder, "id" | "name">;
   onPictureModeChange?: (value: boolean) => void;
   followupJob?: ImageJob;
   /** The model and thinking pill, beside the +. */
@@ -930,6 +937,7 @@ export function Composer({
             query={lastQuery.current}
             tools={entries}
             library={!!libraryControl}
+            project={project}
             onFile={onAttach && fileCount < 8 ? attachFile : undefined}
             onActive={setOption}
           />
@@ -981,7 +989,7 @@ export function Composer({
                 : tool
                   ? TOOLS[tool].hint
                   : model || !disabled
-                    ? "Message…"
+                    ? placeholder
                     : "Choose a model to begin…"
           }
           aria-autocomplete={tools ? "list" : undefined}
