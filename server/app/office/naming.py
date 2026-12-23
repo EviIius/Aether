@@ -4,7 +4,7 @@ underscores, "Notes" for notes, and the day they're about, such as
 
 Notes are about the day of their recording, anything else about the day it was written. The
 title of notes is "<meeting>: <its subject>": the meeting's name stays as it is, and the model
-that wrote them shortens the subject to a few words (`ASK`, frozen in
+that wrote them puts the subject in two words or so (`ASK`, frozen in
 tests/test_prompt_hashes.py). Everything else is called after its title by the code here.
 """
 
@@ -19,12 +19,12 @@ from .markdown import first_heading, parse
 
 LONGEST = 64  # Characters of the title's words: with "_Notes_2026-12-22" a chat title fits too.
 ASK = (
-    "Shorten the subject of a meeting to one to three words for the name of a file, keeping its "
-    "own words where you can. Each word has a capital letter. Examples:\n"
+    "Label a folder: put the subject of a meeting in its two most telling words. Keep its own "
+    "words where you can. How something is done is its process. Examples:\n"
     "Who Restores What From the Nightly Backups -> Backup Restores\n"
-    "How Seed Orders Go Through and Who Signs Them -> Seed Order Process\n"
+    "How a Garden Plot Request Is Handled and Who Signs It -> Plot Process\n"
     "Priya and Drew on hiring for the spring -> Spring Hiring\n"
-    "Reply with the words and nothing else. The subject:\n"
+    "Reply with the two words alone, without marks. The subject:\n"
 )
 SMALL = set("a an and as at but by for from in into of on or the to via vs with".split())
 WORD = re.compile(r"[^\W_]+(?:-[^\W_]+|(?<=\d)\.(?=\d)[^\W_]+)*")
@@ -87,15 +87,22 @@ def short(title: str, notes: bool = False) -> str:
     return head if rest.strip() and long and len(words(head)) > 1 else title
 
 
+def label(subject: str) -> str:
+    """A subject that's a label already: one or two words. Nothing for a longer one, which a
+    model shortens."""
+    return subject if len(words(subject)) <= 2 else ""
+
+
 def about(name: str, raw: str) -> str:
     """The meeting's name and the words a model shortened its subject to, without the ones the
-    name has already. Nothing is added when it said something longer."""
+    name has already. Nothing is added when it began to explain itself instead."""
     text = re.sub(r"<think>.*?</think>", "", raw, flags=re.S).strip()
-    line = undated((text.splitlines() or [""])[0].replace("_", " "))
+    line = undated((text.splitlines() or [""])[0].replace("_", " ")).strip(' *"“”')
     had = {part.casefold() for word in words(name) for part in (word, *word.split("-"))}
     found = words(line)
-    new = [word for word in found if word.casefold() not in had]
-    return " ".join([name, *new]) if len(found) <= 6 else name
+    if len(found) > 4 or line.endswith(":"):
+        return name
+    return " ".join([name, *(word for word in found if word.casefold() not in had)])
 
 
 def local(stamp: str) -> datetime:

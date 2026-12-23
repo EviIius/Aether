@@ -125,11 +125,13 @@ async def named(
     blocks = parse(run.message.content)
     title = first_heading(blocks)
     name, subject = naming.meeting(title) if notes else (naming.short(title), "")
-    if subject:
+    if label := naming.label(subject):
+        name = naming.about(name, label)
+    elif subject:
         request = ChatRequest(
             model.model_id,
             [ProviderMessage("user", naming.ASK + subject)],
-            {"temperature": 0.2, "max_tokens": 24},
+            {"temperature": 0, "max_tokens": 24},
             model.context_length,
             "off",
         )

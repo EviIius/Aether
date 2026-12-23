@@ -517,7 +517,7 @@ def create_fake_runtime() -> FastAPI:
             text = prompt.split("#owners:", 1)[1].split("\n", 1)[0]
         elif prompt.startswith("#planner:"):
             text = prompt.removeprefix("#planner:")
-        elif prompt.startswith("Shorten the subject of a meeting"):
+        elif prompt.startswith("Label a folder: "):
             # Its first words: "Who Buys the Seeds, and When" is "Who Buys the Seeds".
             text = " ".join(re.findall(r"[\w-]+", prompt.rsplit("\n", 1)[1])[:4])
         elif prompt.startswith("#cite"):

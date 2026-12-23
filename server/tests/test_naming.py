@@ -63,6 +63,7 @@ def test_the_title_of_notes_is_the_meeting_and_its_subject(
         ("<think>Hm.</think>Garden Seed Orders", "Garden co-op sync 3 Seed Orders"),
         ("Garden Sync", "Garden co-op sync 3"),
         ("I would call it the seed order process for spring", "Garden co-op sync 3"),
+        ("Thinking Process:\nThe subject is short.", "Garden co-op sync 3"),
         ("", "Garden co-op sync 3"),
     ],
 )
@@ -70,17 +71,37 @@ def test_the_model_only_adds_what_it_was_about(said: str, name: str) -> None:
     assert naming.about("Garden co-op sync 3", said) == name
 
 
+def notes_on(subject: str) -> str:
+    return (
+        f"#planner:# Garden sync 3: {subject}\n\n| Item | Detail |\n|---|---|\n"
+        "| Date | December 6, 2026 |\n\n## 1. Summary\n\n1. **Seeds.** Blake buys them.\n\n"
+        "Take notes on this."
+    )
+
+
 async def test_notes_keep_the_meetings_name_and_shorten_its_subject(
     chat_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],  # noqa: F811
 ) -> None:
     app, client, runtime = chat_app
-    text = (
-        "#planner:# Garden sync 3: Seed Orders\n\n| Item | Detail |\n|---|---|\n"
-        "| Date | December 6, 2026 |\n\n## 1. Summary\n\n1. **Seeds.** Blake buys them.\n\n"
-        "Take notes on this."
-    )
-    run = await finish(app, await ask(client, text))
-    asked = runtime.state.captures[-1]["messages"]
-    assert [m["content"] for m in asked] == [naming.ASK + "Seed Orders"]
+    run = await finish(app, await ask(client, notes_on("Seed Orders and Who Signs Them")))
+    asked = runtime.state.captures[-1]
+    assert [m["content"] for m in asked["messages"]] == [
+        naming.ASK + "Seed Orders and Who Signs Them"
+    ]
+    assert asked["options"]["temperature"] == 0  # The same title always gets the same name.
     assert run.message.document and run.message.document.notes
+    assert run.message.document.name == "Garden_Sync_3_Seed_Orders_and_Who_Notes_2026-12-06"
+
+
+async def test_a_subject_of_two_words_is_a_name_already(
+    chat_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],  # noqa: F811
+) -> None:
+    app, client, runtime = chat_app
+    run = await finish(app, await ask(client, notes_on("Seed Orders")))
+    assert not any(
+        str(call["messages"][-1]["content"]).startswith(naming.ASK[:20])
+        for call in runtime.state.captures
+        if "messages" in call
+    )
+    assert run.message.document
     assert run.message.document.name == "Garden_Sync_3_Seed_Orders_Notes_2026-12-06"
