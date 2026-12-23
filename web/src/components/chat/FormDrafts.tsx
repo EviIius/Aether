@@ -8,6 +8,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { toast } from "sonner";
+import { Tick } from "./FileDrafts";
 import { Button } from "@/components/ui/button";
 import { fileRef, openFile } from "@/lib/files";
 import { Input } from "@/components/ui/input";
@@ -215,9 +216,7 @@ function FieldRow({
       data-kept={row.keep || undefined}
       data-check={check ? "" : undefined}
     >
-      <input
-        type="checkbox"
-        className="form-draft-keep"
+      <Tick
         checked={row.keep}
         aria-label={`Fill ${field.label}`}
         onChange={(e) => onChange({ keep: e.target.checked })}

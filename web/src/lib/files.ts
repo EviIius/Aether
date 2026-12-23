@@ -53,6 +53,26 @@ export async function closeReader() {
   useUI.getState().set({ reader: null });
 }
 
+const ASK = "aether:ask-about-file";
+export type AskedFile = { ref: string; name: string };
+
+/** Put the open file into the message box, to ask about it or have it changed. On a phone the
+ * reader makes room for the chat. */
+export function askAboutFile(file: AskedFile, close: boolean) {
+  if (close) {
+    readerState.place = null;
+    useUI.getState().set({ reader: null });
+  }
+  window.dispatchEvent(new CustomEvent<AskedFile>(ASK, { detail: file }));
+}
+
+export function onAskAboutFile(listen: (file: AskedFile) => void) {
+  const heard = (event: Event) =>
+    listen((event as CustomEvent<AskedFile>).detail);
+  window.addEventListener(ASK, heard);
+  return () => window.removeEventListener(ASK, heard);
+}
+
 const READABLE = new Set([
   ".docx",
   ".xlsx",

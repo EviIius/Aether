@@ -526,6 +526,11 @@ async def test_a_workbook_is_opened_changed_applied_and_taken_back(chat_app: App
         ("edit", "Garden budget.xlsx", 2)
     ]
 
+    store = app.state.store
+    await store.execute("UPDATE file_drafts SET created_at='2026-01-01T00:00:00+00:00'")
+    assert not (await client.get("/api/inbox")).json()["items"]  # Long seen in its chat.
+    await store.execute("UPDATE file_drafts SET created_at=updated_at")
+
     # How it would look with only the second one: nothing of it is kept.
     preview = await client.post(f"/api/edits/{draft['id']}/preview", json={"keep": [2]})
     assert preview.status_code == 200, preview.text
@@ -654,6 +659,33 @@ async def test_a_file_of_aethers_own_changes_in_place(chat_app: App) -> None:  #
         parent_id=message.id,
     )
     assert again.agent.steps[0].status == "failed"
+
+
+async def test_a_file_made_from_an_answer_can_be_changed_too(chat_app: App) -> None:  # noqa: F811
+    app, client, _ = chat_app
+    written = await ask(app, client, "Write it.\n#say The rent is $400 a month.")
+    ref = f"answer:{written.id}:docx"
+    item = (await client.post("/api/attachments/from", json={"ref": ref})).json()
+    assert item["origin"] == ref and item["filename"].endswith(".docx")
+    message = await ask(
+        app,
+        client,
+        "Rent goes up.\n"
+        + do("edit_file", changes=[{"find": "$400", "text": "$450"}])
+        + "#say Drafted.",
+        attachment_ids=[item["id"]],
+    )
+    (draft,) = await drafts(client, message)
+    assert draft["ref"] == ref
+    applied = await client.post(f"/api/edits/{draft['id']}/apply", json={"keep": [1]})
+    assert applied.status_code == 200, applied.text
+    assert (await client.get(f"/api/files/info?ref={ref}")).json()["edited"]
+    (line,) = [line for line in listing(await model(client, ref)).lines if "a month" in line.text]
+    assert line.text == "The rent is $450 a month."
+    # Where it came from is only a file's own reference.
+    for wrong in ("answer:../x:docx", "https://larch.example/a", "docs"):
+        refused = await client.post("/api/attachments/from", json={"ref": wrong})
+        assert refused.status_code == 422
 
 
 async def test_a_projects_file_changes_for_all_its_chats(chat_app: App) -> None:  # noqa: F811

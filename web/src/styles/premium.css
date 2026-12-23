@@ -505,12 +505,6 @@
   color: var(--text-3);
   text-decoration: line-through;
 }
-.form-draft-keep {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  accent-color: var(--brand-fill);
-}
 .form-draft-label {
   display: block;
   font-size: 14px;
@@ -1825,8 +1819,30 @@
   font-size: 13px;
   font-weight: 500;
 }
-/* A narrow reader (a phone, or a thin panel) keeps the buttons as icons. */
+.reader-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+/* A narrow reader (a phone, or a thin panel) keeps the buttons as icons, and what the file is
+   under its name. */
 @container (max-width: 560px) {
+  .reader-title {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+  .reader-title > .reader-status {
+    overflow: hidden;
+    line-height: 16px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* Save comes when there's something to save. */
+  .reader-save:disabled {
+    display: none;
+  }
   .reader-label {
     position: absolute;
     width: 1px;

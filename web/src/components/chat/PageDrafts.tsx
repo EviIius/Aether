@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Globe, Lock, TriangleAlert, X } from "lucide-react";
 import { toast } from "sonner";
+import { Tick } from "./FileDrafts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -248,9 +249,7 @@ function FieldRow({
       data-kept={row.keep || undefined}
       data-check={check ? "" : undefined}
     >
-      <input
-        type="checkbox"
-        className="form-draft-keep"
+      <Tick
         checked={row.keep}
         aria-label={`Type ${field.label}`}
         onChange={(e) => onChange({ keep: e.target.checked })}

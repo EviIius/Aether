@@ -264,6 +264,15 @@ def test_excel_workbook_sheets_formats_and_fallback() -> None:
     assert sheet.find(f"{S}autoFilter") is not None
     assert sheet.find(f".//{S}pane").get("state") == "frozen"  # type: ignore[union-attr]
 
+    # A column of formulas alone takes the look of what they add up; a share isn't a price.
+    table = "| Month | Rent | Food | Total | Share |\n| --- | --- | --- | --- | --- |\n"
+    table += "| July | $1,250.00 | $410.00 | =SUM(B2:C2) | =B2/D2 |\n"
+    table += "| Total | =SUM(B2:B2) | =SUM(C2:C2) | =SUM(D2:D2) | =COUNT(B2:C2) |\n"
+    sheet = ET.fromstring(parts(xlsx.build(table))["xl/worksheets/sheet1.xml"])
+    looks = {c.get("r"): c.get("s") for c in sheet.iter(f"{S}c")}
+    assert looks["D2"] == looks["D3"] == looks["B3"] == str(xlsx.DOLLARS)
+    assert looks["E2"] == looks["E3"] == str(xlsx.TEXT)
+
     names = xlsx.sheet_names(
         [("Rent: 2026/27", Table([], [], [])), ("rent  2026 27", Table([], [], []))]
     )

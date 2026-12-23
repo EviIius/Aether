@@ -4,6 +4,7 @@ import {
   Copy,
   Download,
   FolderPlus,
+  MessageSquareText,
   FileText,
   MoreHorizontal,
   RotateCcw,
@@ -30,6 +31,7 @@ import {
 import { ApiError } from "@/lib/api";
 import { ask } from "@/lib/ask";
 import {
+  askAboutFile,
   closeReader,
   docs,
   files,
@@ -221,28 +223,58 @@ export function ReaderBody({
     }
   };
 
+  /** The model reads the file as it's saved: what's typed is saved first. */
+  const askAbout = async () => {
+    try {
+      if (dirty && editor.current) {
+        await editor.current.save();
+        setDirty(false);
+        await reload();
+      }
+      readerState.unsaved = false;
+      askAboutFile({ ref: fileRef, name: file.name }, layout === "sheet");
+    } catch (problem) {
+      toast.error(
+        problem instanceof Error ? problem.message : "Couldn't save the file.",
+      );
+    }
+  };
+
   return (
     <div className="reader" data-slot="reader" data-layout={layout}>
       <div className="reader-bar">
         <span className="reader-name">
           <Icon aria-hidden />
-          <span className="truncate" title={file.name}>
-            {file.name}
-          </span>
-          <span
-            className="reader-status"
-            data-dirty={dirty || undefined}
-            aria-live="polite"
-          >
-            {status}
+          <span className="reader-title">
+            <span className="truncate" title={file.name}>
+              {file.name}
+            </span>
+            <span
+              className="reader-status"
+              data-dirty={dirty || undefined}
+              aria-live="polite"
+            >
+              {status}
+            </span>
           </span>
         </span>
         <span className="flex flex-none items-center gap-1">
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={saving}
+            aria-label={`Ask about ${file.name}, or have it changed`}
+            onClick={() => void askAbout()}
+          >
+            <MessageSquareText aria-hidden />
+            <span className="reader-label">Ask</span>
+          </Button>
           {file.editable && (
             <Button
               size="sm"
               variant={dirty ? "default" : "ghost"}
               disabled={!dirty || saving}
+              className="reader-save"
               onClick={() => void save()}
             >
               <Save aria-hidden />

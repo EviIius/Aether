@@ -1883,9 +1883,12 @@ class FilePreview(BaseModel):
 
 
 class AttachmentFrom(Input):
-    """A file Aether has, picked by name: one of its own, the Library's or a project's."""
+    """A file Aether has: picked by name (one of its own, the Library's or a project's), or the
+    one that's open in the reader."""
 
-    ref: str = Field(min_length=5, max_length=120, pattern=r"^(doc|library):[A-Za-z0-9_-]+$")
+    ref: str = Field(
+        max_length=120, pattern=r"^(doc|library|attachment|form|answer):[A-Za-z0-9_-]+(:\w+)?$"
+    )
 
 
 class FileDraftApply(Input):

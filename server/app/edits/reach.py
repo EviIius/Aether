@@ -1,5 +1,5 @@
 """Which files an answer can draft changes for: the ones attached in its chat, and those of the
-chat's project. A file that was picked from Files or the Library is that file itself."""
+chat's project. A file that was picked by name or from the reader is that file itself."""
 
 from __future__ import annotations
 
@@ -15,7 +15,14 @@ from ..projects.along import Project
 from ..schemas import Message
 
 KINDS = ("word", "sheet", "slides", "text")
-OWN = {"doc": "docs", "library": "library_documents"}
+# Where each kind of file a picked one can be is kept (files/service.py).
+OWN = {
+    "doc": "docs",
+    "library": "library_documents",
+    "attachment": "attachments",
+    "form": "form_drafts",
+    "answer": "messages",
+}
 
 
 @dataclass(frozen=True)
@@ -39,7 +46,7 @@ async def editable(store: Store, messages: list[Message], project: Project) -> l
             origin = str(row["origin"] or "")
             source, _, ident = origin.partition(":")
             if source in OWN and await store.one(
-                f"SELECT id FROM {OWN[source]} WHERE id=?", (ident,)
+                f"SELECT id FROM {OWN[source]} WHERE id=?", (ident.partition(":")[0],)
             ):
                 found.setdefault(origin, Editable(origin, item.filename, kind))
                 continue

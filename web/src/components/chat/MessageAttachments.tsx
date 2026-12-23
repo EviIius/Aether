@@ -7,6 +7,7 @@ import { AudioChip } from "./AudioChip";
 import { DocumentChip } from "./DocumentChip";
 import { FileBadge, FileName } from "./AttachmentTile";
 import { fileSize, suffix } from "@/lib/file-kinds";
+import { fileRef, openFile, readable } from "@/lib/files";
 const ImageViewer = lazy(() =>
   import("./ImageViewer").then((m) => ({ default: m.ImageViewer })),
 );
@@ -104,7 +105,14 @@ export default function MessageAttachments({
                   type="button"
                   className="attachment-file-card message-text-file"
                   aria-label={`Review file ${file.filename}`}
-                  onClick={() => setText(file)}
+                  onClick={() =>
+                    fixtures || !readable(file.filename)
+                      ? setText(file)
+                      : void openFile(
+                          file.origin ?? fileRef.attachment(file.id),
+                          file.filename,
+                        )
+                  }
                 >
                   <FileBadge name={file.filename} />
                   <span className="attachment-file-info">

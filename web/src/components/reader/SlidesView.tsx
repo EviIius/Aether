@@ -263,7 +263,12 @@ export default function SlidesView({
           </span>
         </div>
       )}
-      <div ref={frame} className="slides-frame" onScroll={follow}>
+      <div
+        ref={frame}
+        className="slides-frame"
+        onScroll={follow}
+        tabIndex={marks ? 0 : undefined}
+      >
         <div
           ref={deck}
           className="slides-deck"

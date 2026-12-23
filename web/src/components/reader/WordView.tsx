@@ -147,7 +147,13 @@ export default function WordView({
           </IconButton>
         </div>
       )}
-      <div ref={frame} className="word-frame" data-reflow={reflow || undefined}>
+      <div
+        ref={frame}
+        className="word-frame"
+        data-reflow={reflow || undefined}
+        // With nothing to type in, the arrow keys still scroll it.
+        tabIndex={marks ? 0 : undefined}
+      >
         <div
           className="word-sheet"
           style={

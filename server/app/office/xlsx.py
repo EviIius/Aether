@@ -136,6 +136,8 @@ NUMBER = re.compile(
 )
 ISO_DATE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
 EPOCH = date(1899, 12, 30)
+# Functions whose result is an amount of the same kind as what they add up.
+AMOUNTS = {"SUM", "AVERAGE", "MIN", "MAX", "MEDIAN", "ROUND"}
 
 # Cell formats (index into cellXfs below).
 TEXT, HEADER, INTEGER, DECIMAL, DOLLARS, EUROS, POUNDS, PERCENT, PERCENT_2, DAY, WRAP = range(11)
@@ -229,6 +231,25 @@ def worksheet(rows: list[list[str]], sheets: set[str], first: bool) -> str:
             if cell[0] == "n"
         ]
         formats.append(max(set(seen), key=seen.count) if seen else TEXT)
+
+    def look(r: int, c: int, deep: int = 0) -> int:
+        """A formula's number format. In a column of formulas alone it's that of the first cell
+        it adds up, as in Excel: the total of three prices is a price."""
+        body = str(cells_by_row[r][c][1])
+        if formats[c] != TEXT or deep > 8 or re.search(r"[/&<>=^]", body):
+            return formats[c]
+        name = re.match(r"\s*([A-Z]+)\(", body)
+        first = re.search(r"(?<![A-Z$!'])\$?([A-Z]{1,3})\$?(\d{1,7})(?!\()", body)
+        if first is None or (name and name[1] not in AMOUNTS):
+            return TEXT
+        row, col = int(first[2]) - 1, sum(
+            (ord(letter) - 64) * 26**n for n, letter in enumerate(reversed(first[1]))
+        ) - 1  # fmt: skip
+        if row >= height or col >= len(cells_by_row[row]) or (row, col) == (r, c):
+            return TEXT
+        kind, _, form = cells_by_row[row][col]
+        return form if kind == "n" else look(row, col, deep + 1) if kind == "f" else TEXT
+
     body = []
     for r, row in enumerate(cells_by_row, 1):
         cells = []
@@ -242,7 +263,7 @@ def worksheet(rows: list[list[str]], sheets: set[str], first: bool) -> str:
             longest = max(len(line) for line in shown.split("\n"))
             widths[c] = max(widths[c], min(60.0, longest * 1.1 + 2))
             if kind == "f":
-                cells.append(f'<c r="{ref}" s="{formats[c]}"><f>{xml(str(content))}</f></c>')
+                cells.append(f'<c r="{ref}" s="{look(r - 1, c)}"><f>{xml(str(content))}</f></c>')
             elif kind == "n":
                 cells.append(f'<c r="{ref}" s="{form}"><v>{float(content):.15g}</v></c>')
             else:

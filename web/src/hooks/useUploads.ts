@@ -39,6 +39,7 @@ export function useUploads({
   const previews = useRef(new Map<string, HTMLImageElement>());
   const completed = useRef(new Map<string, string>());
   const originals = useRef(new Map<string, File>());
+  const picked = useRef(new Map<string, string>());
   const slots = useRef(new Set<string>());
   const uploadControllers = useRef(new Map<string, AbortController>());
   const queue = useRef(Promise.resolve());
@@ -137,8 +138,37 @@ export function useUploads({
     uploadControllers.current.get(id)?.abort();
     uploadControllers.current.delete(id);
     originals.current.delete(id);
+    picked.current.delete(id);
     slots.current.delete(id);
     releasePreview(id);
+    setUploads((old) => old.filter((item) => item.id !== id));
+  };
+  /** The file is here: its place in the tray goes from the upload to the attachment. */
+  const arrived = (id: string, attachment: Attachment) => {
+    const url = resources.current.get(id);
+    if (url) {
+      resources.current.delete(id);
+      resources.current.set(attachment.id, url);
+    }
+    setLocal((old) => {
+      const next = { ...old, [attachment.id]: old[id] };
+      delete next[id];
+      return next;
+    });
+    slots.current.delete(id);
+    slots.current.add(attachment.id);
+    completed.current.set(id, attachment.id);
+    setFiles((old) => [...old, attachment]);
+    if (url) {
+      const image = new Image();
+      previews.current.set(attachment.id, image);
+      image.onload = () => {
+        if (mounted.current) releasePreview(attachment.id);
+      };
+      image.onerror = () => previews.current.delete(attachment.id);
+      image.src = `/api/attachments/${attachment.id}`;
+    }
+    setAttachmentVersion((version) => version + 1);
     setUploads((old) => old.filter((item) => item.id !== id));
   };
   const execute = async (
@@ -189,32 +219,8 @@ export function useUploads({
         controller.signal,
       );
       if (controller.signal.aborted || !mounted.current) return;
-      const url = resources.current.get(id);
-      if (url) {
-        resources.current.delete(id);
-        resources.current.set(attachment.id, url);
-      }
-      setLocal((old) => {
-        const next = { ...old, [attachment.id]: old[id] };
-        delete next[id];
-        return next;
-      });
-      slots.current.delete(id);
-      slots.current.add(attachment.id);
-      completed.current.set(id, attachment.id);
-      setFiles((old) => [...old, attachment]);
-      if (url) {
-        const image = new Image();
-        previews.current.set(attachment.id, image);
-        image.onload = () => {
-          if (mounted.current) releasePreview(attachment.id);
-        };
-        image.onerror = () => previews.current.delete(attachment.id);
-        image.src = `/api/attachments/${attachment.id}`;
-      }
-      setAttachmentVersion((version) => version + 1);
+      arrived(id, attachment);
       if (kind === "audio") attachTranscription(attachment);
-      setUploads((old) => old.filter((item) => item.id !== id));
       originals.current.delete(id);
     } catch (error) {
       if (controller.signal.aborted) return;
@@ -281,6 +287,71 @@ export function useUploads({
     }
     return ids;
   };
+  const fetchPicked = async (id: string, ref: string) => {
+    const controller = new AbortController();
+    uploadControllers.current.set(id, controller);
+    try {
+      const attachment = await api<Attachment>("/attachments/from", { ref });
+      if (controller.signal.aborted || !mounted.current) {
+        // Taken out again while it was read.
+        void api(`/attachments/${attachment.id}`, undefined, "DELETE").catch(
+          () => undefined,
+        );
+        return;
+      }
+      arrived(id, attachment);
+      picked.current.delete(id);
+    } catch (error) {
+      if (controller.signal.aborted || !mounted.current) return;
+      slots.current.delete(id);
+      setUploads((old) =>
+        old.map((item) =>
+          item.id === id
+            ? {
+                ...item,
+                failed: true,
+                phase: "error",
+                reason:
+                  error instanceof Error && error.message
+                    ? error.message
+                    : `Couldn't open ${item.filename}.`,
+                retryable: true,
+              }
+            : item,
+        ),
+      );
+    } finally {
+      uploadControllers.current.delete(id);
+    }
+  };
+  /** A file Aether has, picked by name. It's that file, not a copy: what a model drafts for
+   * it changes the file itself, and what the chat reads follows it. */
+  const pick = (ref: string, name: string) => {
+    const id = crypto.randomUUID();
+    const limit = slots.current.size >= 8;
+    if (!limit) slots.current.add(id);
+    picked.current.set(id, ref);
+    const order = ++serial.current;
+    setLocal((old) => ({ ...old, [id]: { key: id, order } }));
+    setUploads((old) => [
+      ...old,
+      {
+        id,
+        filename: name,
+        kind: fileKind(
+          new File([], name),
+          bootstrap.data?.attachment_extensions ?? { text: [], document: [] },
+          [],
+        ),
+        percent: 100,
+        phase: limit ? "error" : "reading",
+        failed: limit,
+        reason: limit ? "8 files is the limit for one message." : undefined,
+      },
+    ]);
+    setAttachmentVersion((version) => version + 1);
+    if (!limit) void fetchPicked(id, ref);
+  };
   const discardPasted = (key: string) => {
     const id = completed.current.get(key);
     if (!id) {
@@ -296,7 +367,12 @@ export function useUploads({
   };
   const retryUpload = (id: string) => {
     const file = originals.current.get(id);
-    if (!file || slots.current.size >= 8 || uploadControllers.current.has(id))
+    const ref = picked.current.get(id);
+    if (
+      (!file && !ref) ||
+      slots.current.size >= 8 ||
+      uploadControllers.current.has(id)
+    )
       return;
     slots.current.add(id);
     setUploads((old) =>
@@ -306,13 +382,14 @@ export function useUploads({
               ...item,
               failed: false,
               reason: undefined,
-              phase: "preparing",
+              phase: ref ? "reading" : "preparing",
               percent: 0,
             }
           : item,
       ),
     );
-    enqueue(id, file);
+    if (ref) void fetchPicked(id, ref);
+    else if (file) enqueue(id, file);
   };
   return {
     files,
@@ -328,6 +405,7 @@ export function useUploads({
     dragDepth,
     audioExtensions,
     upload,
+    pick,
     local,
     releasePreview,
     cancelUpload,

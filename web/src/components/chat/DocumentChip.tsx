@@ -49,23 +49,27 @@ export function DocumentChip({
   const [open, setOpen] = useState(false);
   const client = useQueryClient();
   const meta = attachment.document;
-  const ref = fileRef.attachment(attachment.id);
   const openable = !fixture && readable(attachment.filename);
   // The file itself opens in the reader; a document attached before Aether kept originals
   // (or a design-page sample) shows the text Aether read instead.
   const show = async () => {
     if (!openable) return setOpen(true);
-    try {
-      await client.fetchQuery({
-        queryKey: ["file-info", ref],
-        queryFn: () => files.info(ref),
-        retry: false,
-        staleTime: 0,
-      });
-      openFile(ref, attachment.filename);
-    } catch {
-      setOpen(true);
+    // Picked by name, it's that file; once that's deleted, the chat's own copy is left.
+    for (const ref of [attachment.origin, fileRef.attachment(attachment.id)]) {
+      if (!ref) continue;
+      try {
+        await client.fetchQuery({
+          queryKey: ["file-info", ref],
+          queryFn: () => files.info(ref),
+          retry: false,
+          staleTime: 0,
+        });
+        return void openFile(ref, attachment.filename);
+      } catch {
+        /* The next one, or the text Aether read. */
+      }
     }
+    setOpen(true);
   };
   const budget = contextBudget(model, reserve);
   const tooLarge = (meta?.token_estimate ?? 0) > budget.available;

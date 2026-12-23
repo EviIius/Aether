@@ -75,6 +75,7 @@ import {
   imageRefinements,
   type ImageComposerCommand,
 } from "@/lib/composer-drafts";
+import { kindOf } from "@/components/files/kinds";
 import { modelLabel } from "@/lib/chat-presentation";
 import { validImageSeed } from "@/lib/image-seeds";
 import type { ImageJob } from "@/lib/image-events";
@@ -122,6 +123,7 @@ export function Composer({
   web = false,
   onWebChange,
   onAttach,
+  onPick,
   files = [],
   attachmentVersion = 0,
   onRemove,
@@ -224,6 +226,8 @@ export function Composer({
     files: File[],
     pasted?: { characters: number },
   ) => string[] | void;
+  /** A file Aether has, picked by name: it's that file, not a copy of it. */
+  onPick?: (ref: string, name: string) => void;
   files?: import("@/lib/api").Attachment[];
   attachmentVersion?: number;
   onRemove?: (id: string) => void;
@@ -663,6 +667,8 @@ export function Composer({
       ];
   const attachFile = (ref: string, name: string) =>
     instead(() => {
+      // A picture is made ready for the model here, as one that's dropped in.
+      if (onPick && kindOf(name) !== "image") return onPick(ref, name);
       void (async () => {
         try {
           const response = await fetch(

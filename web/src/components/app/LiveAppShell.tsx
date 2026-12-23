@@ -82,6 +82,7 @@ import {
   type Params,
   type Preset,
 } from "@/lib/api";
+import { fileRef, onAskAboutFile, type AskedFile } from "@/lib/files";
 import type { components } from "@/lib/api-types";
 import { detachTranscription, attachRun } from "@/lib/sse";
 import { latestLeaf, visiblePath } from "@/lib/tree";
@@ -427,6 +428,7 @@ export function LiveAppShell() {
     dragDepth,
     audioExtensions,
     upload,
+    pick,
   } = useUploads({ query, bootstrap, current, retainedPreviewIds });
   const allowFileDrop = !workspace && !ui.settings && !ui.panel && !ui.sidebar;
   const [dropTarget, setDropTarget] = useState(false);
@@ -649,6 +651,35 @@ export function LiveAppShell() {
       }
     })();
   };
+  // "Ask" in the reader: the open file goes into this chat's message box, or into a new
+  // chat's from Files. One that's in the chat already only needs the question.
+  const asked = useRef<(file: AskedFile) => void>(() => {});
+  asked.current = ({ ref, name }) => {
+    if (workspace) void navigate("/");
+    const said = workspace
+      ? []
+      : visiblePath(
+          detail.data?.messages ?? [],
+          detail.data?.chat.current_leaf_id ?? null,
+        );
+    const here = [
+      ...effectiveFiles,
+      ...said.flatMap((message) => message.attachments ?? []),
+    ].some(
+      (file) => file.origin === ref || fileRef.attachment(file.id) === ref,
+    );
+    if (!here) pick(ref, name);
+    // A new chat's message box takes a moment to be there.
+    const focus = (tries: number) => {
+      const field =
+        document.querySelector<HTMLTextAreaElement>(".composer textarea");
+      field?.focus();
+      if (tries && (!field || document.activeElement !== field))
+        requestAnimationFrame(() => focus(tries - 1));
+    };
+    requestAnimationFrame(() => focus(30));
+  };
+  useEffect(() => onAskAboutFile((file) => asked.current(file)), []);
   const saveParams = async (prompt: string | null, params: Params) => {
     if (chatId)
       return mutate(
@@ -840,6 +871,7 @@ export function LiveAppShell() {
         }
         onCancelUpload={cancelUpload}
         onAttach={upload}
+        onPick={pick}
         onDiscardPasted={discardPasted}
         onRemove={(id) => {
           const remove = () => {

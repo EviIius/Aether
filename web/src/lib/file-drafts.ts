@@ -51,15 +51,22 @@ export function about(change: FileChange): string {
   return place;
 }
 
+/** What one change is about, on its own: cells by what they stand for. */
+export function named(change: FileChange): string {
+  const [first] = change.cells ?? [];
+  const words = about(change);
+  if (first?.cell && !/^(Added|Removed) /.test(words))
+    return first.label || first.cell;
+  return words || "Change";
+}
+
 /** The same for someone who doesn't see which words are green or struck through. */
 export function spoken(change: FileChange): string {
-  const [first] = change.cells ?? [];
-  const words =
-    about(change) ||
-    (first ? first.label || first.cell : "") ||
-    (change.kind === "add" ? "New" : "Words");
-  if (/^(Added|Removed|New)/.test(words)) return words;
-  return `${{ add: "Add under", remove: "Remove from", change: "Change" }[change.kind]} ${words}`;
+  const words = named(change);
+  if (/^(Added|Removed|New) /.test(words)) return words;
+  if (change.kind === "change" || change.cells?.[0]?.cell)
+    return `Change ${words}`;
+  return `${change.kind === "add" ? "Add under" : "Remove from"} ${words}`;
 }
 
 const EDGE = 70;

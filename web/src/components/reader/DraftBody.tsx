@@ -8,9 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Loading } from "@/components/ui/loading";
 import { useFileDraft, useFilePreview } from "@/hooks/useFileDraft";
 import {
-  about,
   changesCopy,
   fileDrafts,
+  named,
   spoken,
   type FileDraft,
 } from "@/lib/file-drafts";
@@ -86,9 +86,6 @@ function Draft({
     at: current?.id,
   };
   const model = look.data?.model as unknown as FileModel | undefined;
-  const [cell] = current?.cells ?? [];
-  const words =
-    (current && about(current)) || cell?.label || cell?.cell || "Change";
   const applyAll = async () => {
     const after = await apply(kept);
     if (after)
@@ -102,11 +99,13 @@ function Draft({
       <div className="reader-bar">
         <span className="reader-name">
           <Icon aria-hidden />
-          <span className="truncate" title={draft.filename}>
-            {draft.filename}
-          </span>
-          <span className="reader-status" data-draft>
-            Not applied yet
+          <span className="reader-title">
+            <span className="truncate" title={draft.filename}>
+              {draft.filename}
+            </span>
+            <span className="reader-status" data-draft>
+              Not applied yet
+            </span>
           </span>
         </span>
         <IconButton label="Close the file" onClick={() => void closeReader()}>
@@ -147,7 +146,7 @@ function Draft({
               }
             />
             <span>
-              <b>{words}</b>
+              <b>{named(current)}</b>
               <small aria-live="polite">
                 {index + 1} of {changes.length}
               </small>

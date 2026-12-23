@@ -22,6 +22,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
+import { fileRef, openFile, readable } from "@/lib/files";
 const ImageViewer = lazy(() =>
   import("./ImageViewer").then((m) => ({ default: m.ImageViewer })),
 );
@@ -329,7 +330,14 @@ export function AttachmentTray({
                           (file?.kind ?? item.upload?.kind) === "image"
                             ? (frame) => openPhoto(item, frame)
                             : file
-                              ? () => setText(file)
+                              ? () =>
+                                  fixtures || !readable(file.filename)
+                                    ? setText(file)
+                                    : void openFile(
+                                        file.origin ??
+                                          fileRef.attachment(file.id),
+                                        file.filename,
+                                      )
                               : undefined
                         }
                       />

@@ -2911,7 +2911,8 @@ export interface components {
         };
         /**
          * AttachmentFrom
-         * @description A file Aether has, picked by name: one of its own, the Library's or a project's.
+         * @description A file Aether has: picked by name (one of its own, the Library's or a project's), or the
+         *     one that's open in the reader.
          */
         AttachmentFrom: {
             /** Ref */
