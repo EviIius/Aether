@@ -20,18 +20,23 @@ export const meetings = {
 /** A place in a recording, in seconds. */
 export type Moment = { at: number; until?: number };
 
+const STAMP =
+  /(?<!\d)(20\d\d)[-_.]?(0[1-9]|1[0-2])[-_.]?(0[1-9]|[12]\d|3[01])(?:(?:[ _T-]+|\s+at\s+)([01]?\d|2[0-3])[.:_-]?([0-5]\d)(?:[.:_-]?[0-5]\d)?(?:\s*([AaPp])[Mm])?)?(?!\d)/;
+
 /** A file name without its ending and the date and time in it: "2026-12-16 093000 Storage
- * sync.m4a" is about "Storage sync". */
+ * sync.m4a" is about "Storage sync". A recorder that only numbers its files leaves when it
+ * was: "Recording, Dec 16". */
 export function called(filename: string) {
   const stem = filename.replace(/\.[^./]+$/, "");
   const name = stem
-    .replace(
-      /(?<!\d)20\d\d[-_.]?(?:0[1-9]|1[0-2])[-_.]?(?:0[1-9]|[12]\d|3[01])(?:(?:[ _T-]+|\s+at\s+)(?:[01]?\d|2[0-3])[.:_-]?[0-5]\d(?:[.:_-]?[0-5]\d)?(?:\s*[AaPp][Mm])?)?(?!\d)/,
-      " ",
-    )
+    .replace(STAMP, " ")
     .replace(/[_\s]+/g, " ")
     .replace(/^[ \-–—.,]+|[ \-–—.,]+$/g, "");
-  return name || stem;
+  if (/\p{L}/u.test(name)) return name;
+  const at = STAMP.exec(stem);
+  if (!at) return stem;
+  const day = new Date(Number(at[1]), Number(at[2]) - 1, Number(at[3]));
+  return `Recording, ${day.toLocaleDateString(undefined, { month: "short", day: "numeric" })}`;
 }
 
 /** The meeting without its subject: "Storage sync 3" of "Storage sync 3: The Bill". */

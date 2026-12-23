@@ -11,7 +11,6 @@ import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 
-from ..mcp import catalog
 from ..mcp.catalog import STAMP, Recording
 from ..schemas import Transcript, TranscriptSegment
 
@@ -48,11 +47,16 @@ class Stretch:
 
 def called(recording: Recording) -> str:
     """What a recording is about: its notes' title, or its file name without the date and time
-    in it, which stand beside it everywhere."""
+    in it, which stand beside it everywhere. A recorder that numbers its files ("2026-12-14
+    100500_000") leaves nothing that names it."""
     if recording.about:
         return recording.about
     name = " ".join(STAMP.sub(" ", recording.title).replace("_", " ").split()).strip(" -–—.,")
-    return name or f"Recording, {catalog.day(recording.moment)}"
+    if re.search(r"[^\W\d_]", name):
+        return name
+    at = recording.moment
+    time = f", {at.hour % 12 or 12}:{at:%M %p}" if recording.exact else ""
+    return f"Recording, {at:%b} {at.day}{time}"
 
 
 def clock(seconds: float) -> str:

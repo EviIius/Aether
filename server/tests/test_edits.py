@@ -1036,6 +1036,61 @@ def test_lists_count_on_after_a_change() -> None:
     assert markdown.counted(code) == code
 
 
+def test_a_row_is_a_row_however_its_bars_are_written() -> None:
+    """In the numbered lines a row reads "L4 | Casey | Friday |", and a model leaves out the
+    first bar: it takes it for part of the number."""
+    table = (
+        "## Actions\n\n| Action | Owner | When |\n|---|---|---|\n"
+        "| Write the card | Casey | Friday |\n| Call Larch and Sons | Blake | Monday |\n\nEnd.\n"
+    )
+    page = listing({"kind": "text", "text": table})
+
+    def drafted(**asked: Any) -> tuple[list[str], str]:
+        known: list[Any] = []
+        problems = text.draft(page, [LineChange(**asked)], known)
+        out: list[str] = []
+        for line in page.lines:
+            mine = [change for change in known if change["line"] == line.id]
+            words = [change for change in mine if change["do"] == "words"]
+            out.append("".join(run["text"] for run in text.composed(line, words)))
+            out += [one["text"] for c in mine if c["do"] == "add" for one in c["lines"]]
+        return problems, "\n".join(out)
+
+    added = "| Change the deposit on the site | Mara | January 4 |"
+    for written in (
+        added,
+        added.removeprefix("| "),
+        added.strip("| "),
+        "L6 " + added,
+        added + " |",
+    ):
+        for action in ("insert_after", "add_row_after"):
+            problems, after = drafted(line=5, action=action, text=written)
+            assert problems == []
+            assert f"| Friday |\n{added}\n| Call" in after
+    # A row without its last cell is still a whole row; after the heads it's the first one.
+    after = drafted(line=3, action="insert_after", text="Order tags | Drew")[1]
+    assert "|---|---|---|\n| Order tags | Drew |  |\n| Write" in after
+    problems, after = drafted(line=5, action="insert_after", text="| a | b | c | d |")
+    assert after == table and "3 columns, not 4" in problems[0]
+
+    changed = "| Write the card | Casey | Thursday |"
+    for asked in (
+        {"text": changed},
+        {"text": changed.removeprefix("| ")},
+        {"text": changed.strip("| ")},
+        {"find": "Casey | Friday |", "text": "Casey | Thursday |"},
+        {"find": "Friday", "text": "Thursday |"},
+        {"find": "Friday |", "text": "Thursday"},
+        {"find": "Write the card | Casey | Friday", "text": changed.removeprefix("| ")},
+    ):
+        problems, after = drafted(line=5, **asked)
+        assert problems == [], asked
+        assert f"|---|---|---|\n{changed}\n| Call" in after, asked
+    problems, _ = drafted(line=5, text="Casey | Thursday")
+    assert "that row has 3 cells" in problems[0]
+
+
 def test_a_paragraph_after_a_table_is_no_row() -> None:
     table = "| Check | Why |\n|---|---|\n| Member | This year's card |\n| Deposit | $20 |\n"
     page = listing({"kind": "text", "text": table})

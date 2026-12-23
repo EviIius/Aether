@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Source } from "./api";
 import {
   byDay,
+  called,
   clock,
   dayLabel,
   findable,
@@ -180,5 +181,22 @@ describe("the transcript", () => {
       ["Fence", true],
     ]);
     expect(split("Nothing", " ")).toEqual([["Nothing", false]]);
+  });
+});
+
+describe("a recording's name", () => {
+  it("is what its file is called, without the date and time", () => {
+    expect(called("2026-12-16 093000 Storage sync.m4a")).toBe("Storage sync");
+    expect(called("Storage sync_2026-12-16_09-30.m4a")).toBe("Storage sync");
+    expect(called("Team sync.m4a")).toBe("Team sync");
+  });
+  it("is when it was, where a recorder only numbers its files", () => {
+    for (const name of [
+      "2026-12-16_093000_000.wav",
+      "20261216-093000.m4a",
+      "2026-12-16 093000 (2).wav",
+    ])
+      expect(called(name)).toBe("Recording, Dec 16");
+    expect(called("0042.wav")).toBe("0042");
   });
 });

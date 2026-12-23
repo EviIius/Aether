@@ -10,6 +10,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+from ..office.markdown import DIVIDER
+from ..office.markdown import cells as cells_of
 from ..schemas import FileCell, FileChange, FileLook, FilePiece
 from .lines import Line, Listing, short
 from .marks import (
@@ -339,6 +341,8 @@ def replace(listing: Listing, line: Line, asked: LineChange) -> list[Change]:
     if wanted:
         said = plain(first) if words else first
         start, end = widened(line.text, start, end, said, len(fresh) == 1)
+    if not words and ROW.match(line.text) and not DIVIDER.match(line.text):
+        first = in_row(line.text, start, end, first)
     change = at(
         line,
         "words",
@@ -352,6 +356,36 @@ def replace(listing: Listing, line: Line, asked: LineChange) -> list[Change]:
         out += insert(listing, line, fresh[1:])
     if not out:
         raise Already(f"L{line.n} says that already")
+    return out
+
+
+def in_row(text: str, start: int, end: int, fresh: str) -> str:
+    """New words for a stretch of a table's row in Markdown, with the row's bars where they
+    belong. In the numbered lines a row reads "L9 | Avery | Friday |": a model takes the first
+    bar for part of the number and leaves it out, or adds one that's there already."""
+    size, bare_words = len(cells_of(text)), fresh.strip().strip("|").strip()
+    for one in (fresh, bare_words, f"{bare_words} |", f"| {bare_words}", f"| {bare_words} |"):
+        whole = (text[:start] + one + text[end:]).strip()
+        if whole[:1] == whole[-1:] == "|" and len(whole) > 1 and len(cells_of(whole)) == size:
+            return one
+    raise Refused(f"that row has {size} cells: give all of them, with | between them")
+
+
+def as_rows(row: Line, fresh: list[str]) -> list[str] | None:
+    """New lines after a table's row in Markdown, each as a row of it; nothing where the first
+    isn't one."""
+    if "|" not in fresh[0]:
+        return None
+    size, out = len(cells_of(row.text)), []
+    for one in fresh:
+        cells = cells_of(re.sub(r"^\s*L\d+ ", "", one))
+        if DIVIDER.match(one) or not any(cells):
+            continue
+        while len(cells) > size and not (cells[0] and cells[-1]):
+            cells = cells[1:] if not cells[0] else cells[:-1]
+        if len(cells) > size:
+            raise Refused(f"that table has {size} columns, not {len(cells)}")
+        out.append("| " + " | ".join([*cells, *[""] * (size - len(cells))]) + " |")
     return out
 
 
@@ -455,7 +489,12 @@ def insert(listing: Listing, line: Line | None, fresh: list[str]) -> list[Change
     if anchor is None:
         raise Refused("this file is empty: give line 0")
     if listing.kind == "text" and line is not None:
-        if apart(listing, line, fresh[0]):
+        below = listing.line(line.n + 1)
+        if ROW.match(line.text) and (rows := as_rows(line, fresh)):
+            fresh = rows
+            if below is not None and "|" in below.text and DIVIDER.match(below.text):
+                anchor = below  # After the heads comes the line under them, then the rows.
+        elif apart(listing, line, fresh[0]):
             fresh = ["", *fresh]
         elif ROW.match(line.text) and not ROW.match(fresh[0]):
             fresh = ["", *fresh, ""]  # In a table it would be one more row.

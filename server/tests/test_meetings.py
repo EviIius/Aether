@@ -4,6 +4,7 @@ import json
 import math
 from array import array
 from collections.abc import Sequence
+from datetime import datetime
 from typing import Any
 
 import httpx
@@ -13,7 +14,7 @@ from fastapi import FastAPI
 from app.db import settings
 from app.db.connections import now
 from app.mcp import catalog
-from app.mcp.catalog import Recording
+from app.mcp.catalog import Recording, recorded_at
 from app.meetings import asked, notes
 from app.meetings import index as index_module
 from app.meetings.index import Index
@@ -536,13 +537,22 @@ async def test_a_file_called_by_its_time_is_found_by_its_notes(
 def test_a_recording_is_called_by_what_it_is_about() -> None:
     def name(filename: str) -> str:
         added = "2026-12-16T20:00:00+00:00"
-        one = Recording("x", filename, added, "ready", None, None, None, False, False, None)
-        return called(one)
+        at, exact = recorded_at(filename, datetime.fromisoformat(added)) or (None, False)
+        rest = ("ready", None, None, None, False, False, None)
+        return called(Recording("x", filename, added, *rest, at, exact))
 
     assert name("2026-12-14 100500 Garden planning.m4a") == "Garden planning"
     assert name("Garden planning_2026-12-14_10-05.m4a") == "Garden planning"
     assert name("Team sync.m4a") == "Team sync"
-    assert name("20261214-100500.m4a").startswith("Recording, Wed 16 Dec 2026")
+    # A recorder's own names say nothing but when.
+    for filename in (
+        "20261214-100500.m4a",
+        "2026-12-14_100500_000.wav",
+        "2026-12-14 100500 (2).wav",
+    ):
+        assert name(filename) == "Recording, Dec 14, 10:05 AM"
+    assert name("2026-12-14.m4a") == "Recording, Dec 14"
+    assert name("0042.m4a").startswith("Recording, Dec 16")
 
 
 def test_titles_and_tables_of_notes() -> None:
