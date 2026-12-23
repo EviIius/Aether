@@ -6,6 +6,7 @@ const RATE = 24_000;
 const STEP = 0.02; // Seconds that one loudness stands for.
 const KEPT = 6_000; // Loudnesses: two minutes.
 const START = 0.2; // Seconds of a line that are there before it begins.
+const LEAD = 0.15; // And how much longer it waits while the rest of it is still made.
 const EDGE = 960; // Samples kept around what can be heard: a soft "f" is hardly there.
 const SOFT = 0.008; // Quieter than this is a pause.
 const PACE = 1 / 15; // Seconds a character takes, until the voice is known.
@@ -46,6 +47,10 @@ export class Mouth {
   private until = 0;
   private held = false;
   private ducked = false;
+  /** It grows when a line's sound didn't come in time. */
+  private lead = LEAD;
+  /** How often that was. */
+  late = 0;
   private pace = PACE;
   private levels = new Float32Array(KEPT);
   private stamps = new Int32Array(KEPT).fill(-1);
@@ -186,7 +191,7 @@ export class Mouth {
         if (line.ready) {
           const before = this.lines[index - 1];
           line.from = Math.max(
-            frame(this.now + 0.03),
+            frame(this.now + (line.whole ? 0.03 : this.lead)),
             this.until + frame((before?.rest ?? 0) / 1000),
           );
           this.until = line.from;
@@ -200,7 +205,11 @@ export class Mouth {
         }
         // It wasn't made in time: a short breath rather than a stutter.
         const soon = frame(this.now + 0.01);
-        if (this.until < soon) this.until = soon + frame(0.08);
+        if (this.until < soon) {
+          this.late++;
+          this.lead = Math.min(0.6, this.lead + LEAD);
+          this.until = soon + frame(0.08);
+        }
         const buffer = context.createBuffer(1, part.length, RATE);
         buffer.copyToChannel(part, 0);
         const source = context.createBufferSource();

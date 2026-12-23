@@ -6468,6 +6468,11 @@ export interface components {
              */
             nothing: number;
             /**
+             * Late
+             * @default 0
+             */
+            late: number;
+            /**
              * Noise
              * @default 0
              */
@@ -6498,6 +6503,21 @@ export interface components {
              * @default 0
              */
             written: number;
+            /**
+             * Sent
+             * @default 0
+             */
+            sent: number;
+            /**
+             * Word
+             * @default 0
+             */
+            word: number;
+            /**
+             * Line
+             * @default 0
+             */
+            line: number;
             /**
              * First
              * @default 0

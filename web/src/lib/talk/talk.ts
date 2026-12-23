@@ -116,13 +116,14 @@ let loud = 0; // The microphone, for the ring.
 let deaf = 0; // Until when it only hears its own small sound.
 let awake: { release(): Promise<void> } | null = null;
 
+type Turn = Partial<components["schemas"]["TalkTurn"]>;
 /** How it goes, in numbers only (server: GET /api/speech/talks): what was said isn't in it. */
 type Numbers = Required<
   Pick<
     components["schemas"]["TalkNumbers"],
     "soft" | "nods" | "echoes" | "nothing"
   >
-> & { began: number; turns: components["schemas"]["TalkTurn"][] };
+> & { began: number; turns: Turn[] };
 const fresh = (): Numbers => ({
   began: performance.now(),
   turns: [],
@@ -132,8 +133,13 @@ const fresh = (): Numbers => ({
   nothing: 0,
 });
 let numbers = fresh();
-/** His last word, and when it was written down: until the answer's first word is heard. */
-let since: { spoke: number; written: number; broke_in: boolean } | null = null;
+/** His last word, and what has happened since: until the answer's first word is heard. */
+let since: { spoke: number; turn: Turn } | null = null;
+/** How long after his last word something happened, the first time it does. */
+const mark = (step: "sent" | "word" | "line") => {
+  if (since && !since.turn[step])
+    since.turn[step] = Math.round(now() - since.spoke);
+};
 
 const on = () => !["off", "failed", "asleep"].includes(get().phase);
 const now = () => performance.now();
@@ -286,7 +292,8 @@ async function over() {
   // He went on: this belongs to what he's saying now.
   if (turns.open) return;
   if (pending) {
-    since = { spoke, written: now() - spoke, broke_in: !!cutOff };
+    const written = Math.round(now() - spoke);
+    since = { spoke, turn: { written, broke_in: !!cutOff } };
     return respond(pending);
   }
   mouth.hold(false);
@@ -394,6 +401,7 @@ async function respond(text: string) {
     settle();
     return;
   }
+  mark("sent");
   set({ chat: sent.chat });
   follow(sent.run);
 }
@@ -420,6 +428,7 @@ function follow(run: string) {
       const { message, stage, steps, position } = live;
       mine.done = stage === "done" || message.status !== "streaming";
       const count = mine.written.sentences.length;
+      if (message.content) mark("word");
       mine.written.feed(message.content, mine.done);
       if (mine.written.sentences.length !== count)
         set({ told: [...mine.written.sentences] });
@@ -483,6 +492,7 @@ function pump() {
 }
 
 async function speak(mine: Answer | null, line: Line) {
+  if (mine && !line.aside) mark("line");
   const sound = mouth.add(line);
   const signal = mine?.stop.signal;
   try {
@@ -544,13 +554,9 @@ mouth.onQuiet = () => {
 mouth.onLine = (line) => {
   latest = now();
   if (since && !line.aside) {
-    const { spoke, written, broke_in } = since;
+    const { spoke, turn } = since;
     since = null;
-    numbers.turns.push({
-      written: Math.round(written),
-      first: Math.round(now() - spoke),
-      broke_in,
-    });
+    numbers.turns.push({ ...turn, first: Math.round(now() - spoke) });
   }
   if (on()) set({ phase: "speaking" });
 };
@@ -610,6 +616,7 @@ function tellNumbers() {
     body: JSON.stringify({
       ...rest,
       turns: rest.turns.slice(-500),
+      late: mouth.late,
       seconds: Math.round((now() - began) / 1000),
       noise: +noise.toFixed(4),
       echo: +echo.toFixed(3),
@@ -725,7 +732,10 @@ export const talk = {
   async start(large: boolean) {
     if (on()) return;
     const again = get().phase === "asleep" || get().phase === "failed";
-    if (!again) numbers = fresh();
+    if (!again) {
+      numbers = fresh();
+      mouth.late = 0;
+    }
     since = null;
     const mine = ++round;
     speech.stop();

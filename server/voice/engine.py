@@ -25,7 +25,9 @@ import numpy as np
 RATE = 24_000  # Samples a second, of what's said.
 HEARD = 16_000  # And of what's listened to.
 FRAME = 0.08  # Seconds of speech in a frame.
-FIRST, NEXT = 3, (6, 12, 25)  # Frames that are made into sound at a time: soon, then in bulk.
+# Frames that are made into sound at a time: few for the first word, then slowly more, so that
+# there's always more sound waiting than the next piece takes to make.
+FIRST, NEXT = 3, (4, 5, 6, 8, 10, 13, 17, 25)
 ROOM = 256  # Places by which a sentence's memory grows.
 KEEP = 1_500_000_000  # Bytes that may be held on to between two frames.
 

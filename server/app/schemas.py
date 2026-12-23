@@ -2032,8 +2032,11 @@ class SpeechHeard(BaseModel):
 class TalkTurn(Input):
     """One thing he said, in milliseconds after his last word."""
 
-    written: int = Field(0, ge=0, le=600_000)  # Until it was written down.
-    first: int = Field(0, ge=0, le=600_000)  # Until the answer's first word was heard.
+    written: int = Field(0, ge=0, le=600_000)  # Until it was written down,
+    sent: int = Field(0, ge=0, le=600_000)  # the message was with the server,
+    word: int = Field(0, ge=0, le=600_000)  # the answer's first word was on the screen,
+    line: int = Field(0, ge=0, le=600_000)  # its first sentence was given to the voice,
+    first: int = Field(0, ge=0, le=600_000)  # and it was heard.
     broke_in: bool = False
 
 
@@ -2046,6 +2049,7 @@ class TalkNumbers(Input):
     nods: int = 0  # and it went on,
     echoes: int = 0  # because it had heard itself.
     nothing: int = 0  # A cough, a chair.
+    late: int = 0  # How often the voice wasn't made in time, and it paused.
     noise: float = 0  # How loud the room was, from 0 to 1,
     echo: float = 0  # and how much of Aether's voice came back.
     voice: str = Field("", max_length=80)
