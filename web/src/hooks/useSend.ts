@@ -120,9 +120,10 @@ export function useSend({
     /** Another message's recordings, for one that's sent again: the ones that stand in the
      * message box stay there. */
     from?: { recordings?: Message["recordings"] },
-    /** It was said aloud, in a conversation, and where he broke into the answer before.
+    /** It was said aloud, in a conversation: where he broke into the answer before, and
+     * what this one's run is called, since the conversation listens for it already.
      * A recording that waits in the message box isn't what he's talking about. */
-    aloud?: { heard?: string },
+    aloud?: { heard?: string; run: string },
   ): Promise<RunResponse | false> => {
     const files = aloud
       ? effectiveFiles.filter((file) => file.kind !== "audio")
@@ -213,7 +214,9 @@ export function useSend({
         web: library ? false : (chat?.web_enabled ?? web),
         ...(library ? { library: true } : {}),
         ...(tool ? { tool } : {}),
-        ...(aloud ? { spoken: true, heard: aloud.heard ?? null } : {}),
+        ...(aloud
+          ? { spoken: true, heard: aloud.heard ?? null, run_id: aloud.run }
+          : {}),
       });
       // Commit the confirmed rows atomically before removing the optimistic row.
       const rows = [response.user_message, response.assistant_message].filter(

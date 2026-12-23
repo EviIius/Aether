@@ -44,7 +44,7 @@ from ..schemas import (
     WebInfo,
 )
 from ..speech import talk
-from . import earlier
+from . import ahead, earlier
 from .context import Context, learned
 
 if TYPE_CHECKING:
@@ -298,10 +298,21 @@ async def generate(
     queued = False
     stream: AsyncGenerator[ProviderEvent, None] | None = None
 
+    def crowded(adapter: Any) -> bool:
+        """Whether it has to wait for another answer. What's read ahead makes way for it, or
+        is its own beginning."""
+        return bool(adapter.capacity and adapter.capacity.busy and not manager.ahead.now)
+
     async def step(adapter: Any, request: ChatRequest, aside: bool = False) -> Step:
         """One provider call, streamed into the message. Returns any tool calls. What's said
         `aside` leads up to the answer, and goes with the thinking."""
         nonlocal stream, first, reasoning_started, last_delta, last_flush, generated_ms
+        if run.ahead:
+            await manager.ahead.read(adapter, request)
+            raise ahead.Read
+        manager.ahead.make_way(request)
+        if run.spoken and not aside:
+            request = replace(request, messages=talk.aloud(request.messages))
         result = Step()
         # Agent steps continue one answer: keep their text and thinking apart.
         text_gap = "\n\n" if run.message.content.strip() else ""
@@ -402,8 +413,60 @@ async def generate(
             await thought_over(monotonic())
         return result
 
+    async def finish() -> None:
+        """What was written is kept, checked and told."""
+        nonlocal stream
+        if queued:
+            manager.waiting[conn] -= 1
+        if stream:
+            await stream.aclose()
+        stats.total_ms = (monotonic() - started) * 1000
+        if run.message.agent and run.message.agent.thoughts:
+            stats.reasoning_ms = sum(t.ms or 0 for t in run.message.agent.thoughts)
+        if stats.tokens_estimated:
+            stats.completion_tokens = round(
+                len(run.message.content + str(run.message.reasoning or "")) * 0.3
+            )
+        if not stats.tokens_per_sec and first:
+            stats.tokens_per_sec = stats.completion_tokens / max(0.001, last_delta - first)
+        await earlier.settle(manager.store, run.message, run.earlier, run.files)
+        if manager.agent:
+            await manager.agent.finalize(run)
+        if manager.web_finalize:
+            await manager.web_finalize(run)
+        if manager.library_finalize:
+            await manager.library_finalize(run)
+        await messages.save(manager.store, run.message, True)
+        manager.registry.updated = 0  # A generation may have loaded/ejected a model.
+        if run.message.error:
+            await run.emit(
+                "message.error",
+                {
+                    **run.message.error.model_dump(),
+                    "message_snapshot": run.message.model_dump(),
+                },
+            )
+        else:
+            await run.emit("message.done", {"message": run.message.model_dump()})
+        if run.message.status == "complete":
+            from .titles import title
+
+            try:
+                await title(manager, run, model)
+            except (Exception, asyncio.CancelledError):
+                pass  # Title failure/cancellation keeps the completed answer and fallback.
+        # A scheduled run that failed is tried once more, and the phone hears about that. When a
+        # model is stuck it hears at once: it takes someone to free it.
+        error = run.message.error
+        if manager.push and not (run.again and error and error.code != "runtime_stuck"):
+            manager.push.later(run.message, stats.total_ms / 1000, run.routine, run.notes)
+        await run.emit("run.closed", {})
+        asyncio.get_running_loop().call_later(900, manager.runs.pop, run.id, None)
+
     try:
-        if semaphore.locked():
+        if run.ahead:
+            slot = Slot(asyncio.Semaphore(1))  # It waits behind whoever is asking something.
+        elif semaphore.locked():
             manager.waiting[conn] = manager.waiting.get(conn, 0) + 1
             queued = True
             await run.emit("run.queued", {"position": manager.waiting[conn]})
@@ -516,7 +579,8 @@ async def generate(
                 model.context_length,
                 params.get("reasoning"),
             )
-            chat = where_named(await chats.chat(manager.store, run.message.chat_id), run.tool)
+            chat = run.ahead or await chats.chat(manager.store, run.message.chat_id)
+            chat = where_named(chat, run.tool)
             force_web = force_web or run.tool == "search"
             tools = (
                 manager.agent.offer(
@@ -543,6 +607,8 @@ async def generate(
                 bool(chat.library_enabled and manager.library_hook)
                 or bool(manager.web_hook and (chat.web_enabled or force_web))
             )
+            if run.ahead and searches:
+                raise ahead.Read  # What's found for the question comes before it.
             retell(context, labelled=not searches, looks="read_file" in tools)
             if not searches:  # A single search numbers from 1.
                 run.files = project.sources
@@ -551,8 +617,6 @@ async def generate(
                     said.content = labelled
                 if context.earlier.sources and context.messages[0].role == "system":
                     context.messages[0].content += "\n\n" + agent_prompt.EARLIER
-            if run.spoken and system.role == "system" and not tools:
-                system.content += "\n\n" + talk.RULE  # With tools it comes after theirs.
             if run.heard:
                 latest = next(m for m in reversed(context.messages) if m.role == "user")
                 latest.content = f"{talk.cut(run.heard)}\n\n{latest.content}"
@@ -565,11 +629,11 @@ async def generate(
                 )
                 await run.emit("search.skipped", {"reason": "recording"})
             if close:
-                if adapter.capacity and adapter.capacity.busy:
+                if crowded(adapter):
                     await run.emit("run.queued", {"position": 1})
-                ahead = replace(request, messages=closely)
+                before = replace(request, messages=closely)
                 recorded = "<transcript name=" in source
-                findings = await read_closely(run, step(adapter, ahead, aside=True), recorded)
+                findings = await read_closely(run, step(adapter, before, aside=True), recorded)
                 close = bool(findings.strip())  # Not when it was cut short.
                 kind = reading.kind(findings) if close else ""
                 system.content += intent.guide_prompt(found, words, when, kind) + known
@@ -579,7 +643,7 @@ async def generate(
                 request.reasoning = reading.quick(model) or request.reasoning
                 await step(adapter, request)
             elif tools and manager.agent:
-                if adapter.capacity and adapter.capacity.busy:
+                if crowded(adapter):
                     await run.emit("run.queued", {"position": 1})
 
                 async def agent_step(request: ChatRequest) -> Step:
@@ -593,7 +657,7 @@ async def generate(
                     await manager.library_hook(run, request, context)
                 elif not private and manager.web_hook and (chat.web_enabled or force_web):
                     await manager.web_hook(run, request, context, force_web)
-                if adapter.capacity and adapter.capacity.busy:
+                if crowded(adapter):
                     await run.emit("run.queued", {"position": 1})
                 await step(adapter, request)
             if notes and run.message.content.strip():
@@ -605,6 +669,8 @@ async def generate(
             run.message.status = "complete"
         finally:
             slot.release()
+    except ahead.Read:
+        pass
     except asyncio.CancelledError:
         run.message.status = "stopped"
         stats.finish_reason = "stopped"
@@ -616,49 +682,5 @@ async def generate(
             message=exc.message if isinstance(exc, AppError) else "Generation failed.",
         )
     finally:
-        if queued:
-            manager.waiting[conn] -= 1
-        if stream:
-            await stream.aclose()
-        stats.total_ms = (monotonic() - started) * 1000
-        if run.message.agent and run.message.agent.thoughts:
-            stats.reasoning_ms = sum(t.ms or 0 for t in run.message.agent.thoughts)
-        if stats.tokens_estimated:
-            stats.completion_tokens = round(
-                len(run.message.content + str(run.message.reasoning or "")) * 0.3
-            )
-        if not stats.tokens_per_sec and first:
-            stats.tokens_per_sec = stats.completion_tokens / max(0.001, last_delta - first)
-        await earlier.settle(manager.store, run.message, run.earlier, run.files)
-        if manager.agent:
-            await manager.agent.finalize(run)
-        if manager.web_finalize:
-            await manager.web_finalize(run)
-        if manager.library_finalize:
-            await manager.library_finalize(run)
-        await messages.save(manager.store, run.message, True)
-        manager.registry.updated = 0  # A generation may have loaded/ejected a model.
-        if run.message.error:
-            await run.emit(
-                "message.error",
-                {
-                    **run.message.error.model_dump(),
-                    "message_snapshot": run.message.model_dump(),
-                },
-            )
-        else:
-            await run.emit("message.done", {"message": run.message.model_dump()})
-        if run.message.status == "complete":
-            from .titles import title
-
-            try:
-                await title(manager, run, model)
-            except (Exception, asyncio.CancelledError):
-                pass  # Title failure/cancellation keeps the completed answer and fallback.
-        # A scheduled run that failed is tried once more, and the phone hears about that. When a
-        # model is stuck it hears at once: it takes someone to free it.
-        error = run.message.error
-        if manager.push and not (run.again and error and error.code != "runtime_stuck"):
-            manager.push.later(run.message, stats.total_ms / 1000, run.routine, run.notes)
-        await run.emit("run.closed", {})
-        asyncio.get_running_loop().call_later(900, manager.runs.pop, run.id, None)
+        if not run.ahead:
+            await finish()

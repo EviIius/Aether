@@ -526,6 +526,7 @@ def create_fake_runtime() -> FastAPI:
             "",
         )
         prompt = last if isinstance(last, str) else json.dumps(last)
+        prompt = prompt.partition("\n\n<spoken>")[0]  # How to answer someone who listens.
         # A close reading before notes, and what was typed once its findings are in.
         closely = prompt.endswith(READING)
         prompt = prompt.removesuffix(READING).rpartition("</findings>\n\n")[2]

@@ -247,10 +247,12 @@ class Speech:
             self.waking = asyncio.create_task(load())
         return await self.state()
 
-    async def say(self, text: str, wanted: str | None, soon: bool) -> AsyncGenerator[bytes] | None:
+    async def say(
+        self, text: str, wanted: str | None, soon: bool, reader: Reader | None = None
+    ) -> AsyncGenerator[bytes] | None:
         """A sentence of an answer that's being written, as its sound is made; nothing when
-        there's nothing to say in it."""
-        reader = await self.reader()
+        there's nothing to say in it. Who reads may have been found out before."""
+        reader = reader or await self.reader()
         if not reader:
             raise AppError("speech_missing", "Aether has no voice yet.", 409)
         voice = chosen(reader.voices, wanted) if wanted else reader.voice

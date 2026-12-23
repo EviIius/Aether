@@ -15,7 +15,7 @@ finer ones, so a small decoder runs fifteen times a frame:
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -288,7 +288,7 @@ class Voice:
         seed: int | None = None,
         soon: bool = True,
         between: Callable[[], object] = lambda: None,
-    ) -> Iterator[bytes]:
+    ) -> Generator[bytes]:
         """A text in a voice: 16-bit samples, a piece at a time. `soon` when someone is waiting
         for its first word; `between` is called with every frame."""
         decoder = self.model.audio_tokenizer.decoder
@@ -307,6 +307,12 @@ class Voice:
         finally:
             decoder.reset_streaming_state()
 
+    def warm(self, name: str) -> None:
+        """Begins a word nobody hears: the first one takes longer than all that follow."""
+        pieces = self.say(name, "Hello.", seed=1)
+        next(pieces, None)
+        pieces.close()
+
     @staticmethod
     def _sound(decoder: Any, frames: list[Any]) -> bytes:
         made = decoder.streaming_step(mx.stack(frames, axis=1)[None])
@@ -319,6 +325,9 @@ class Ears:
         from mlx_audio.stt.utils import load_model
 
         self.model = load_model(str(folder))
+
+    def warm(self) -> None:
+        self.hear(np.zeros(HEARD // 2, dtype=np.float32), [])
 
     def hear(self, samples: np.ndarray[Any, Any], names: list[str]) -> str:
         """What's said in a clip of 16,000 samples a second, from -1 to 1."""

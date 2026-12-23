@@ -21,6 +21,7 @@ import { lazy, Suspense } from "react";
 import { OfflineNotice } from "./OfflineNotice";
 import { ChatTitle } from "./ChatTitle";
 import { failureCopy, failureDetail } from "@/lib/errors";
+import { useReadAhead } from "@/hooks/useReadAhead";
 import { useSend, useSendState } from "@/hooks/useSend";
 import { useChatImages } from "@/hooks/useChatImages";
 import { useUploads } from "@/hooks/useUploads";
@@ -591,6 +592,16 @@ export function LiveAppShell() {
     refresh,
     ...sendState,
   });
+  const readAhead = useReadAhead({
+    chatId,
+    owner,
+    current,
+    running,
+    library: detail.data?.chat.library_enabled ?? library,
+    web,
+    draftOverridden,
+    draftPrompt: effectiveDraftPrompt,
+  });
   // Talking with the model (lib/talk): what's said goes through this message box's chat.
   const talking = useTalk((state) => state.phase !== "off");
   // Once there was one, its views stay for their way out.
@@ -607,17 +618,15 @@ export function LiveAppShell() {
     talk.open({
       chat: chatId,
       free: !running && !loadingModel && !!current,
-      send: async (text, heard) => {
-        const sent = await onSend(text, undefined, undefined, undefined, {
-          heard,
-        });
-        return sent
-          ? { run: sent.run_id, chat: sent.assistant_message.chat_id }
-          : null;
+      send: async (text, run, heard) => {
+        const aloud = { heard, run };
+        const sent = await onSend(text, undefined, undefined, undefined, aloud);
+        return sent ? sent.assistant_message.chat_id : null;
       },
-      wake: () => {
-        if (current?.loaded === false)
-          void api("/models/load", {
+      ahead: async () => {
+        // Reading loads the model as well. Where there's nothing to read, that's done here.
+        if (!(await readAhead()) && current?.loaded === false)
+          await api("/models/load", {
             connection_id: current.connection_id,
             model_id: current.model_id,
           }).catch(() => {});
@@ -925,6 +934,7 @@ export function LiveAppShell() {
         disabled={!current || busy || chatImages.busy || !!loadingModel}
         running={running}
         onStop={stop}
+        onBegin={() => void readAhead()}
         tools
         // While they talk, something typed is answered aloud too.
         onSend={async (text, tool) =>

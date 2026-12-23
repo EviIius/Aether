@@ -123,6 +123,7 @@ export function Composer({
   model,
   disabled = false,
   onStop,
+  onBegin,
   web = false,
   onWebChange,
   onAttach,
@@ -229,6 +230,8 @@ export function Composer({
   model?: import("@/lib/api").Model;
   disabled?: boolean;
   onStop?: () => void;
+  /** Someone begins to write a message. */
+  onBegin?: () => void;
   web?: boolean;
   onWebChange?: (value: boolean) => void;
   onAttach?: (
@@ -312,6 +315,7 @@ export function Composer({
       mounted.current = false;
     };
   }, []);
+  const began = useRef(0);
   const updateDraft = (text: string) => {
     revision.current++;
     if (editing) {
@@ -324,7 +328,15 @@ export function Composer({
       setImageValue(text.slice(7));
       setValue("");
     } else if (imageMode) setImageValue(text);
-    else setValue(text);
+    else {
+      // From the first character, and again after a pause: the model may have been busy with
+      // something else since.
+      if (text && (!value || Date.now() - began.current > 300_000)) {
+        began.current = Date.now();
+        onBegin?.();
+      }
+      setValue(text);
+    }
   };
   const toggleImage = () => {
     photoEdit?.setActive(false);

@@ -11,6 +11,7 @@ from ..providers.base import ChatRequest
 from ..providers.registry import Registry
 from ..schemas import (
     ActiveRun,
+    Chat,
     Message,
     MessageTool,
     ModelInfo,
@@ -18,6 +19,7 @@ from ..schemas import (
     RunEvent,
     Source,
 )
+from .ahead import Ahead
 from .context import Context
 
 if TYPE_CHECKING:
@@ -43,6 +45,7 @@ class Run:
     again: bool = False  # A scheduled run that gets one more try if it fails.
     tool: MessageTool | None = None  # What the message was sent with.
     spoken: bool = False  # It was said aloud, and the answer is heard.
+    ahead: Chat | None = None  # Only what comes before a question is read, for this chat.
     heard: str | None = None  # Where the answer before was cut off.
     plan: Waiting | None = None  # A research plan the user can still change.
     # Sources that are numbered before it starts: its project's files, and those of the answers
@@ -92,6 +95,8 @@ class RunManager:
         self.research: Research | None = None  # And those that are deep research.
         self.watches: Watches | None = None  # And a watch's first look.
         self.chat_locks: dict[str, asyncio.Lock] = {}
+        self.ahead = Ahead(self)
+        self.arrived = asyncio.Event()  # Another answer has begun.
 
     def chat_lock(self, chat_id: str) -> asyncio.Lock:
         return self.chat_locks.setdefault(chat_id, asyncio.Lock())
@@ -113,13 +118,29 @@ class RunManager:
         tool: MessageTool | None = None,
         spoken: bool = False,
         heard: str | None = None,
+        name: str | None = None,
     ) -> Run:
-        run = Run(uid(), message, tool=tool, spoken=spoken, heard=heard)
+        """Begins an answer. Its `name` may be the page's own, which listens for it already."""
+        run = Run(name or uid(), message, tool=tool, spoken=spoken, heard=heard)
+        if self.ahead.chat and self.ahead.chat.id not in ("", message.chat_id):
+            self.ahead.stop()  # Another chat. For this one, or a new one, step() looks closer.
         self.runs[run.id] = run
+        self.arrived.set()
+        self.arrived = asyncio.Event()
         run.task = asyncio.create_task(
             self.generate(run, model, context, params, force_web), name="answer-" + run.id
         )
         return run
+
+    async def coming(self, identifier: str, wait: float) -> Run:
+        """An answer whose message may still be on its way."""
+        try:
+            async with asyncio.timeout(wait):
+                while identifier not in self.runs:
+                    await self.arrived.wait()
+        except TimeoutError:
+            raise AppError("not_found", "Run not found.", 404) from None
+        return self.runs[identifier]
 
     async def active(self) -> list[ActiveRun]:
         return [
@@ -163,6 +184,7 @@ class RunManager:
         run.plan.change(body)
 
     async def close(self) -> None:
+        self.ahead.stop()
         for run in list(self.runs.values()):
             if not run.closed:
                 await self.cancel(run.id)

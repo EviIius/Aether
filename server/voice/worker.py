@@ -98,9 +98,10 @@ class Worker:
                 raise Stopped
             if asked["do"] == "wake":
                 if "ears" in asked["parts"]:
-                    self.listening()
+                    self.listening().warm()
                 if "voice" in asked["parts"]:
-                    self.speaking(asked.get("voice") or next(iter(self.recipes)))
+                    name = asked.get("voice") or next(iter(self.recipes))
+                    self.speaking(name).warm(name)
             elif asked["do"] == "hear":
                 samples = np.frombuffer(asked["sound"], dtype="<i2").astype(np.float32) / 32_768
                 self.tell({"id": mine, "text": self.listening().hear(samples, asked["names"])})

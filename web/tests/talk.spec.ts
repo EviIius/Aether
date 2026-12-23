@@ -142,6 +142,39 @@ test("he talks, it answers aloud, and all of it is in the chat", async ({
   expect(JSON.stringify(last)).not.toContain("lease");
 });
 
+test("the first sentence comes by itself; without that way, the page asks", async ({
+  page,
+}) => {
+  const asked: string[] = [];
+  page.on("request", (one) => {
+    if (one.url().endsWith("/api/speech/say"))
+      asked.push(one.postDataJSON().text);
+  });
+  const lines = ["It's cheaper by the month.", "But you never own it."];
+  await open(page, {
+    heard: [
+      answer("Leasing or buying?", lines.join(" ")),
+      answer("And after that?", "Then you give it back. Or you buy it."),
+    ],
+  });
+  const reads = page.waitForRequest((one) => /\/chats\/ahead$/.test(one.url()));
+  await begin(page);
+  await reads; // The model reads the chat while he takes a breath.
+  const state = bar(page).getByRole("status");
+  await expect(state).toHaveText("Listening");
+  await talks(page, 900);
+  await expect(state).toHaveText("Speaking");
+  await expect(state).toHaveText("Listening");
+  expect(asked).toEqual(lines.slice(1));
+
+  await page.route("**/api/speech/answers/*", (route) => route.abort());
+  await talks(page, 900);
+  await expect(state).toHaveText("Speaking");
+  await expect(state).toHaveText("Listening");
+  expect(asked.slice(1)).toEqual(["Then you give it back.", "Or you buy it."]);
+  await expect(bar(page)).not.toContainText("voice stopped");
+});
+
 test("a nod lets it go on, and someone who breaks in is heard", async ({
   page,
 }) => {

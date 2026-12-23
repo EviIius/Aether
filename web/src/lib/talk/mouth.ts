@@ -118,7 +118,12 @@ export class Mouth {
     };
     this.lines.push(live);
     return {
-      push: (bytes: Uint8Array) => this.push(live, bytes),
+      /** With its `last` part it's here as a whole, and begins without a reserve. */
+      push: (bytes: Uint8Array, last = false) => {
+        live.whole ||= last;
+        this.push(live, bytes);
+        if (last) this.flow();
+      },
       end: () => {
         if (live.whole) return;
         live.whole = true;

@@ -1419,6 +1419,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/chats/ahead": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read Ahead
+         * @description He begins to type or to talk: the model reads what's before his message, so that the
+         *     answer begins sooner (runs/ahead.py). Nothing is kept of it.
+         */
+        post: operations["read_ahead_api_chats_ahead_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/chats/{identifier}": {
         parameters: {
             query?: never;
@@ -2888,6 +2909,27 @@ export interface paths {
          *     listening stops the voice.
          */
         post: operations["say_api_speech_say_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/speech/answers/{run}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Answer
+         * @description An answer while it's written, for someone who listens: its words, and the sound of its
+         *     first sentence. It may be asked for before its message has arrived.
+         */
+        get: operations["answer_api_speech_answers__run__get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5811,6 +5853,26 @@ export interface components {
             type: "run.queued";
             data: components["schemas"]["QueuedData"];
         };
+        /**
+         * ReadAhead
+         * @description A chat he begins to type or talk in: one that's there, or how a new one would be.
+         */
+        ReadAhead: {
+            /** Folder Id */
+            folder_id?: string | null;
+            /** Preset Id */
+            preset_id?: string | null;
+            /** Connection Id */
+            connection_id?: string | null;
+            /** Model Id */
+            model_id?: string | null;
+            /** Web Enabled */
+            web_enabled?: boolean | null;
+            /** Chat Id */
+            chat_id?: string | null;
+            /** System Prompt */
+            system_prompt?: string | null;
+        };
         /** ReasoningCaps */
         ReasoningCaps: {
             /** Options */
@@ -6225,6 +6287,8 @@ export interface components {
             spoken: boolean;
             /** Heard */
             heard?: string | null;
+            /** Run Id */
+            run_id?: string | null;
         };
         /** Source */
         Source: {
@@ -9766,6 +9830,41 @@ export interface operations {
             };
         };
     };
+    read_ahead_api_chats_ahead_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadAhead"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: boolean;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     detail_api_chats__identifier__get: {
         parameters: {
             query?: never;
@@ -12436,6 +12535,37 @@ export interface operations {
                 "application/json": components["schemas"]["SpeechSay"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    answer_api_speech_answers__run__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

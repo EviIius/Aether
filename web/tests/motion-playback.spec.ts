@@ -52,6 +52,7 @@ async function syntheticChat(
           422,
         );
       }
+      if (path === "/chats/ahead") return respond({ reading: false });
       throw new Error(`Unexpected synthetic mutation: ${path}`);
     }
     if (path === "/bootstrap")

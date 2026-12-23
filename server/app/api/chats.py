@@ -15,6 +15,7 @@ from ..db.connections import now, uid
 from ..db.legacy import import_legacy
 from ..errors import AppError
 from ..forms.service import companions
+from ..library.privacy import local
 from ..meetings import asked
 from ..office.reading import quick
 from ..push import preview
@@ -30,6 +31,8 @@ from ..schemas import (
     DeleteChats,
     LegacyImport,
     LegacyStatus,
+    Preset,
+    ReadAhead,
     ResearchInfo,
     RunResponse,
     Send,
@@ -152,8 +155,8 @@ async def listing(
     return ChatList(items=items, next_cursor=next_cursor)
 
 
-@router.post("", status_code=201)
-async def create(body: ChatCreate, request: Request) -> Chat:
+async def filled(body: ChatCreate, request: Request) -> Preset | None:
+    """Fills in what a new chat takes from the settings. Returns its preset."""
     values = await settings.get(request.app.state.store)
     if not body.model_id:
         if values["default_connection_id"] and values["default_model_id"]:
@@ -169,8 +172,49 @@ async def create(body: ChatCreate, request: Request) -> Chat:
     identifier = (
         body.preset_id if "preset_id" in body.model_fields_set else values["default_preset_id"]
     )
-    preset = await presets.get(request.app.state.store, identifier) if identifier else None
+    return await presets.get(request.app.state.store, identifier) if identifier else None
+
+
+@router.post("", status_code=201)
+async def create(body: ChatCreate, request: Request) -> Chat:
+    preset = await filled(body, request)
     return await chats.create(request.app.state.store, body, preset)
+
+
+@router.post("/ahead", status_code=202)
+async def read_ahead(body: ReadAhead, request: Request) -> dict[str, bool]:
+    """He begins to type or to talk: the model reads what's before his message, so that the
+    answer begins sooner (runs/ahead.py). Nothing is kept of it."""
+    state, before = request.app.state, []
+    if body.chat_id:
+        chat = await chats.chat(state.store, body.chat_id)
+        before = await messages.list_messages(state.store, chat.id)
+    else:
+        preset = await filled(body, request)
+        own = preset.system_prompt if preset else None
+        chat = Chat(
+            id="",
+            title="",
+            connection_id=body.connection_id,
+            model_id=body.model_id,
+            system_prompt=body.system_prompt if body.system_prompt is not None else own,
+            params=preset.params if preset else {},
+            web_enabled=bool(body.web_enabled),
+            folder_id=body.folder_id,
+            created_at="",
+            updated_at="",
+        )
+    # A Library chat reads the passages it finds for the question; those come first there. And
+    # nothing goes to another computer before he has sent it.
+    if (
+        chat.library_enabled
+        or any(run.chat_id == chat.id for run in await state.runs.active())
+        or not await local(state.store, str(chat.connection_id))
+    ):
+        return {"reading": False}
+    model = await state.registry.resolve(chat.connection_id, chat.model_id)
+    state.runs.ahead.start(chat, before, model)
+    return {"reading": True}
 
 
 @router.get("/{identifier}")
@@ -340,6 +384,8 @@ async def start_message(
     data = await detail(identifier, request)
     if any(r.chat_id == identifier for r in await request.app.state.runs.active()):
         raise AppError("run_active", "This chat is still generating.", 409)
+    if body.run_id in request.app.state.runs.runs:
+        raise AppError("run_active", "This message was sent already.", 409)
     model = await request.app.state.registry.resolve(data.chat.connection_id, data.chat.model_id)
     parent = next((m for m in data.messages if m.id == body.parent_id), None)
     if body.library is True and body.web is True:
@@ -493,5 +539,6 @@ async def start_message(
         tool=body.tool,
         spoken=body.spoken,
         heard=body.heard if body.spoken else None,
+        name=body.run_id,
     )
     return RunResponse(run_id=run.id, user_message=user, assistant_message=assistant)

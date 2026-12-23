@@ -395,6 +395,13 @@ class ChatCreate(Input):
     web_enabled: bool | None = None
 
 
+class ReadAhead(ChatCreate):
+    """A chat he begins to type or talk in: one that's there, or how a new one would be."""
+
+    chat_id: str | None = None
+    system_prompt: str | None = None  # Of a new chat, when he has changed it already.
+
+
 class ChatPatch(Input):
     library_enabled: bool | None = None
     library_scope: LibraryScope | None = None
@@ -1011,6 +1018,8 @@ class Send(Input):
     spoken: bool = False  # Said aloud, and its answer is heard (SPEC §F26).
     # The last they heard of the answer before, when they broke in.
     heard: str | None = Field(default=None, max_length=400)
+    # What the answer's run is called, for a page that listens for it already.
+    run_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
 
 
 class ResearchPlan(Input):

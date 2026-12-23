@@ -49,7 +49,6 @@ from ..schemas import (
 from ..search import citations
 from ..search.fixtures import Fixtures
 from ..search.merge import canonical
-from ..speech import talk
 from . import prompt
 from .outcome import Outcome
 from .tools import (
@@ -597,8 +596,6 @@ class AgentRun:
             loop.messages[0].content += "\n" + prompt.SEARCH_FIRST
         if self.run.tool == "recordings":
             loop.messages[0].content += "\n" + prompt.RECORDINGS_FIRST
-        if self.run.spoken:
-            loop.messages[0].content += "\n\n" + talk.RULE
         window = self.request.context_length or 8192
         closing = False
         try:

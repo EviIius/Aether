@@ -46,6 +46,9 @@ class Voice:
         assert codes.shape == (9, 16) and said
         self.known[name] = said
 
+    def warm(self, name: str) -> None:
+        assert name in self.known
+
     def say(
         self,
         name: str,
@@ -77,6 +80,9 @@ class Voice:
 class Ears:
     def __init__(self, folder: str) -> None:
         self.home = Path(folder).parent
+
+    def warm(self) -> None:
+        pass
 
     def hear(self, samples: Any, names: list[str]) -> str:
         with (self.home / "names.txt").open("a") as log:

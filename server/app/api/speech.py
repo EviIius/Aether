@@ -1,6 +1,7 @@
 """Answers read aloud (SPEC §F25): the voices there are, passages in, and their sound. And a
 conversation (§F26): what was said in, words out, and an answer said while it's written."""
 
+import json
 from collections.abc import AsyncIterator
 
 from fastapi import APIRouter, Request, Response
@@ -16,6 +17,7 @@ from ..schemas import (
     SpeechState,
     TalkNumbers,
 )
+from ..speech.live import live
 from ..speech.service import Speech
 
 LONGEST = 100 * 32_000  # Bytes of someone talking: a hundred seconds.
@@ -89,6 +91,26 @@ async def say(body: SpeechSay, request: Request) -> Response:
             await parts.aclose()
 
     return StreamingResponse(whole(), media_type="application/octet-stream", headers=headers)
+
+
+@router.get("/answers/{run}")
+async def answer(run: str, request: Request) -> EventSourceResponse:
+    """An answer while it's written, for someone who listens: its words, and the sound of its
+    first sentence. It may be asked for before its message has arrived."""
+
+    async def stream() -> AsyncIterator[dict[str, str]]:
+        told = live(request.app.state.runs, speech(request), run)
+        try:
+            async for kind, data in told:
+                yield {"event": kind, "data": json.dumps(data)}
+        except AppError:
+            yield {"event": "done", "data": '{"ok": false}'}  # Its message never came.
+        finally:
+            await told.aclose()
+
+    return EventSourceResponse(
+        stream(), ping=15, headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
+    )
 
 
 @router.post("/hear")

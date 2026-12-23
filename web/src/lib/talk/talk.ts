@@ -61,17 +61,21 @@ export type Door = {
   chat?: string;
   /** Nothing is being answered or loaded. */
   free: boolean;
-  send: (
-    text: string,
-    heard?: string,
-  ) => Promise<{ run: string; chat: string } | null>;
-  /** Gets the model ready while he takes a breath. */
-  wake: () => void;
+  /** Its answer's run gets the name `run`. Returns the chat, or nothing when it failed. */
+  send: (text: string, run: string, heard?: string) => Promise<string | null>;
+  /** The model reads the chat while he talks, so that only his words are left. */
+  ahead: () => void;
 };
 let door: Door | null = null;
 
 type Answer = {
   run: string;
+  /** Its words as they're written, and the sound of its first sentence, straight from the
+   * Mac (server: speech/live.py). Null once that's over, or when it failed. */
+  live: EventSource | null;
+  /** All that has come that way, until it failed: then the chat's own words count. */
+  text: string | null;
+  opening?: Opening;
   written: Written;
   /** How many of its sentences the voice was given. */
   asked: number;
@@ -81,6 +85,16 @@ type Answer = {
   stop: AbortController;
   off: () => void;
   timers: ReturnType<typeof setTimeout>[];
+};
+
+/** The first sentence, which the Mac says without being asked. */
+type Opening = {
+  text: string;
+  /** What has come of its sound before it was wanted, each with whether it's the last. */
+  parts: [Uint8Array, boolean][];
+  sound?: ReturnType<Mouth["add"]>;
+  /** It's all here; or the voice failed. */
+  end?: "whole" | "failed";
 };
 
 const BEFORE = 20; // Pieces of sound kept from before he was heard: 0.4 seconds.
@@ -226,12 +240,14 @@ function piece({ pcm, level, voiced }: Piece) {
       } else {
         mouth.hold(true);
         set({ phase: "hearing", problem: "" });
+        if (!answer) door?.ahead();
       }
       break;
     case "firm":
       breakIn();
       mouth.hold(true);
       set({ phase: "hearing", problem: "" });
+      door?.ahead();
       break;
     case "quiet":
       look();
@@ -362,10 +378,13 @@ function drop() {
   if (!mine) return;
   answer = null;
   mine.off();
+  mine.live?.close();
   mine.stop.abort();
   mine.timers.forEach(clearTimeout);
-  if (!mine.done) void api(`/runs/${mine.run}/cancel`, {}).catch(() => {});
+  if (!mine.done) cancel(mine.run);
 }
+const cancel = (run: string) =>
+  void api(`/runs/${run}/cancel`, {}).catch(() => {});
 
 /** The chat answers one message at a time. */
 async function free() {
@@ -392,23 +411,97 @@ async function respond(text: string) {
   });
   await free();
   if (mine !== round) return;
+  // The answer has its name before it exists: whoever listens for it and sends the message at
+  // the same time waits for one way to the Mac and back, not for two.
+  const run = crypto.randomUUID().replaceAll("-", "");
   sending = true;
-  const sent = await (door?.send(text, heard) ?? null);
+  const waiting = follow(run);
+  const chat = await (door?.send(text, run, heard) ?? null);
   sending = false;
+  // He broke in before there was an answer to stop.
+  if (chat && answer !== waiting && !waiting.done) cancel(run);
   if (mine !== round) return;
-  if (!sent) {
+  if (!chat) {
+    if (answer === waiting) {
+      waiting.done = true; // There's nothing to stop.
+      drop();
+    }
     set({ problem: "That didn't reach your Mac. Say it again." });
     settle();
     return;
   }
   mark("sent");
-  set({ chat: sent.chat });
-  follow(sent.run);
+  set({ chat });
+}
+
+const bytes = (base64: string) =>
+  Uint8Array.from(atob(base64), (letter) => letter.charCodeAt(0));
+
+/** Listens to an answer whose message may still be on its way. */
+function listen(mine: Answer, read: () => void) {
+  const source = new EventSource(`/api/speech/answers/${mine.run}`);
+  const close = () => {
+    source.close();
+    if (mine.live === source) mine.live = null;
+  };
+  const on = <T>(kind: string, then: (data: T) => void) =>
+    source.addEventListener(kind, (event) => {
+      if (answer !== mine) return close();
+      then(JSON.parse((event as MessageEvent<string>).data) as T);
+    });
+  const opens = (text?: string) => {
+    if (text) mine.opening = { text, parts: [] };
+  };
+  on<{ text: string; says?: string }>("text", ({ text, says }) => {
+    mine.text += text;
+    opens(says);
+    read();
+  });
+  on<{ says?: string; ok: boolean }>("done", ({ says, ok }) => {
+    opens(says);
+    if (!mine.opening || mine.opening.end) close();
+    if (ok) mine.done = true;
+    else mine.text = null; // Why, stands in the chat's own message.
+    read();
+  });
+  on<{ pcm: string; last: boolean }>("sound", ({ pcm, last }) => {
+    const { opening } = mine;
+    if (opening?.sound) opening.sound.push(bytes(pcm), last);
+    else opening?.parts.push([bytes(pcm), last]);
+  });
+  on<{ ok: boolean }>("said", ({ ok }) => {
+    const opening = mine.opening!;
+    opening.end = ok ? "whole" : "failed";
+    if (mine.done) close();
+    opening.sound?.end();
+    if (opening.sound && !ok) voiceless(mine);
+    pump();
+  });
+  source.onerror = () => {
+    // The connection broke. The chat has one of its own, and the voice can be asked.
+    if (mine.live !== source) return;
+    close();
+    mine.text = null;
+    if (mine.opening?.sound && !mine.opening.end) {
+      mine.opening.end = "whole";
+      mine.opening.sound.end();
+    }
+    if (answer === mine) read();
+  };
+  return source;
+}
+
+/** The voice failed: the rest of the answer is only shown. */
+function voiceless(mine: Answer) {
+  mine.silent = true;
+  set({ problem: "The voice stopped. The answer is on your screen." });
 }
 
 function follow(run: string) {
   const mine: Answer = {
     run,
+    live: null,
+    text: "",
     written: new Written(),
     asked: 0,
     done: false,
@@ -423,15 +516,17 @@ function follow(run: string) {
   const read = () => {
     if (answer !== mine) return;
     const live = useRuns.getState().runs[run];
+    const count = mine.written.sentences.length;
+    if (mine.text === null && live)
+      mine.done = live.stage === "done" || live.message.status !== "streaming";
+    const content = mine.text ?? live?.message.content;
+    if (content) mark("word");
+    mine.written.feed(content ?? "", mine.done);
+    if (mine.written.sentences.length !== count)
+      set({ told: [...mine.written.sentences] });
     if (live) {
       seen = true;
       const { message, stage, steps, position } = live;
-      mine.done = stage === "done" || message.status !== "streaming";
-      const count = mine.written.sentences.length;
-      if (message.content) mark("word");
-      mine.written.feed(message.content, mine.done);
-      if (mine.written.sentences.length !== count)
-        set({ told: [...mine.written.sentences] });
       const doing = workingPhase(message, stage, steps, position);
       const working =
         doing && !["working", "thinking"].includes(doing.kind)
@@ -449,6 +544,7 @@ function follow(run: string) {
     } else if (seen) mine.done = true;
     pump();
   };
+  mine.live = listen(mine, read);
   mine.off = useRuns.subscribe(read);
   // Someone who looks something up says so.
   const filler = (texts: string[], when: () => boolean) => () => {
@@ -471,7 +567,7 @@ function follow(run: string) {
       5_000,
     ),
   ];
-  read();
+  return mine;
 }
 
 /** Gives the voice what's ready, two lines ahead at most. */
@@ -486,9 +582,22 @@ function pump() {
     const tag = mine.asked;
     mine.asked = to;
     lines.set(tag, to);
-    if (!mine.silent) void speak(mine, { ...line, tag });
+    if (mine.silent) continue;
+    const { opening } = mine;
+    if (!tag && opening?.text === line.text && opening.end !== "failed")
+      begins(opening, { ...line, tag });
+    else void speak(mine, { ...line, tag });
   }
   if (!mouth.busy) finished();
+}
+
+/** The first sentence: its sound is here already, or on its way. */
+function begins(opening: Opening, line: Line) {
+  mark("line");
+  const sound = (opening.sound = mouth.add(line));
+  for (const [pcm, last] of opening.parts) sound.push(pcm, last);
+  opening.parts = [];
+  if (opening.end) sound.end();
 }
 
 async function speak(mine: Answer | null, line: Line) {
@@ -510,10 +619,7 @@ async function speak(mine: Answer | null, line: Line) {
       sound.push(part.value);
     }
   } catch {
-    if (!signal?.aborted && mine && answer === mine) {
-      mine.silent = true;
-      set({ problem: "The voice stopped. The answer is on your screen." });
-    }
+    if (!signal?.aborted && mine && answer === mine) voiceless(mine);
   } finally {
     sound.end();
     if (mine && answer === mine) pump();
@@ -526,6 +632,7 @@ function finished() {
   const mine = answer;
   if (mine?.done && mine.asked >= mine.written.sentences.length) {
     mine.off();
+    mine.live?.close();
     mine.timers.forEach(clearTimeout);
     answer = null;
     cutOff = undefined;
@@ -752,7 +859,7 @@ export const talk = {
     });
     markUnfinished("talk", true);
     document.addEventListener("visibilitychange", returned);
-    door?.wake();
+    door?.ahead();
     const waking = api("/speech/wake", {}).then(
       () => "",
       (error: unknown) => reason(error, "Your Mac didn't answer."),

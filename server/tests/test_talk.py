@@ -213,26 +213,36 @@ async def told(chat_app: App, model: str, **said: Any) -> dict[str, Any]:
     return next(
         dict(one)
         for one in reversed(runtime.state.captures)
-        if str(one["messages"][-1]["content"]).endswith("#say Yes.")
+        if "messages" in one and "#say Yes." in str(one["messages"][-1]["content"])
     )
 
 
 async def test_what_the_model_is_told_when_someone_talks(chat_app: App) -> None:
     aloud = await told(chat_app, "fake-reasoning", spoken=True)
-    assert aloud["messages"][0]["content"].endswith(talk.RULE)
-    assert aloud["messages"][-1]["content"] == talk.cut("renting 'a car") + "\n\n#say Yes."
+    said = talk.cut("renting 'a car") + "\n\n#say Yes."
+    assert aloud["messages"][-1]["content"] == f"{said}\n\n<spoken>\n{talk.RULE}\n</spoken>"
+    # Only behind his last words: neither the system's rules nor what was said before change.
+    assert sum(talk.RULE in m["content"] for m in aloud["messages"]) == 1
     assert aloud["think"] is False  # Someone waits, whatever the chat's level is.
     written = await told(chat_app, "fake-reasoning")
-    assert talk.RULE not in written["messages"][0]["content"]
+    assert written["messages"][0] == aloud["messages"][0]
     assert written["messages"][-1]["content"] == "#say Yes."
     assert written["think"] is not False
 
 
-async def test_with_tools_it_stands_after_their_rules(chat_app: App) -> None:
-    aloud = await told(chat_app, "fake-tools", spoken=True)
-    assert aloud["tools"]
-    assert aloud["messages"][0]["content"].count(talk.RULE) == 1
-    assert aloud["messages"][0]["content"].endswith(talk.RULE)
+async def test_with_tools_the_rule_stays_with_his_words(chat_app: App) -> None:
+    app, client, runtime = chat_app
+    connection = (await client.get("/api/connections")).json()[0]["id"]
+    new = {"connection_id": connection, "model_id": "fake-tools", "web_enabled": True}
+    chat = (await client.post("/api/chats", json=new)).json()["id"]
+    words = '#do calculate {"expression": "2+2"}\n#say Four.'
+    body = {"content": words, "spoken": True}
+    await finish(app, (await client.post(f"/api/chats/{chat}/messages", json=body)).json())
+    sent = [one for one in runtime.state.captures if one.get("tools")]
+    # Also when it answers after what a tool found.
+    assert [m["role"] for m in sent[-1]["messages"]] == ["system", "user", "assistant", "tool"]
+    for one in sent:
+        assert one["messages"][1]["content"] == f"{words}\n\n<spoken>\n{talk.RULE}\n</spoken>"
 
 
 async def test_ears_alone_are_enough_to_talk(chat_app: App, tmp_path: Path) -> None:
