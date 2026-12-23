@@ -13,7 +13,15 @@ from fastapi import FastAPI
 from app.agent import calculator, prompt, tools
 from app.agent.loop import Agent, Budgets
 from app.agent.tools import TOOLS, clean, shingles
-from app.providers.base import ChatRequest, ProviderEvent, ProviderMessage, ReasoningDelta
+from app.providers.base import (
+    ChatRequest,
+    Finish,
+    ProviderEvent,
+    ProviderMessage,
+    ReasoningDelta,
+    TextDelta,
+    ToolCall,
+)
 from app.providers.ollama import Ollama
 from app.schemas import SearchResult
 from app.search import cache, providers
@@ -696,6 +704,41 @@ async def test_thinking_and_steps_keep_their_place_in_the_answer(
     assert [t["step"] for t in stored["agent"]["thoughts"]] == [0, 1, 2, 3]
     replay = (await client.get(f"/api/runs/{run.id}/events")).text
     assert replay.count("event: thought.started") == replay.count("event: thought.finished") == 4
+
+
+async def test_an_answer_written_twice_around_a_tool_is_kept_once(
+    chat_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    early = (
+        "Casey waters the south beds on Fridays, 1.5 gallons a bed. That's 8 beds, so "
+        "12 gallons a week in total."
+    )
+    final = (
+        "Casey waters the south beds (17 to 24) every Friday at 1.5 gallons a bed. With 8 "
+        "beds that makes **12 gallons a week** in total."
+    )
+    said = [early, final]
+
+    async def stream(self: Ollama, request: ChatRequest) -> AsyncGenerator[ProviderEvent, None]:
+        first = request.messages[-1].role != "tool"
+        yield TextDelta(said[0] if first else said[1])
+        if first:
+            yield ToolCall("1", "calculate", '{"expression": "8 * 1.5"}')
+        yield Finish("stop")
+
+    monkeypatch.setattr(Ollama, "stream", stream)
+    app, client, _ = chat_app
+    message = (await finish(app, await ask(client, "How much water?"))).message
+    assert message.content == final
+    assert message.agent and [s.offset for s in message.agent.steps] == [0]
+    # What only leads up to the tool stays, and so does an answer the tool adds to.
+    said[0] = "Let me work that out."
+    message = (await finish(app, await ask(client, "How much water?"))).message
+    assert message.content == "Let me work that out.\n\n" + final
+    said[:] = [early, "So one refill of the 15 gallon tank is enough."]
+    message = (await finish(app, await ask(client, "How much water?"))).message
+    assert message.content == "\n\n".join(said)
 
 
 async def test_stopping_while_it_thinks_closes_the_thought(

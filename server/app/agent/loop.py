@@ -57,6 +57,7 @@ from .tools import (
     TOOLS,
     TRANSCRIPT_TOOLS,
     WEB_TOOLS,
+    WORDS,
     Outcome,
     private_text,
     shingles,
@@ -345,6 +346,16 @@ class Agent:
                 run.message.web.notice = ErrorDetail(code="uncited", message="")
 
 
+def repeats(early: str, final: str) -> bool:
+    """Whether a text says again what an earlier one said: most of its words and numbers."""
+    telling = [w for w in WORDS.findall(early.casefold()) if len(w) > 3 or w.isdigit()]
+    after = WORDS.findall(final.casefold())
+    if len(telling) < 10 or len(after) < 0.6 * len(telling):
+        return False
+    known = set(after)
+    return sum(word in known for word in telling) >= 0.7 * len(telling)
+
+
 class AgentRun:
     """State for one agent answer."""
 
@@ -568,6 +579,7 @@ class AgentRun:
                 self.info.model_calls += 1
                 result = await self.step(loop)
                 if not result.calls:
+                    self.say_once()
                     return
                 loop.messages.append(
                     ProviderMessage(
@@ -610,6 +622,23 @@ class AgentRun:
                 self.run.message.web.timings["agent"] = self.info.loop_ms
             await messages.save(self.store, self.run.message)
 
+    def say_once(self) -> None:
+        """An answer that was begun before a tool call and written again in full after it is
+        kept once, the second time, which has what the tool found."""
+        message, tools = self.run.message, [step.offset for step in self.info.steps if step.tool]
+        if not tools:
+            return
+        last = max(tools)
+        first = max((offset for offset in tools if offset < last), default=0)
+        if not repeats(message.content[first:last], message.content[last:]):
+            return
+        rest = message.content[last:]
+        message.content = message.content[:first] + (rest if first else rest.lstrip())
+        marks: list[AgentStep | AgentThought] = [*self.info.steps, *self.info.thoughts]
+        for mark in marks:
+            if mark.offset > first:
+                mark.offset = max(first, mark.offset - (last - first))
+
     async def close(self, loop: ChatRequest) -> None:
         """One call without tools: the model writes the answer from what it has."""
         if self.info.limit_reached:
@@ -628,6 +657,7 @@ class AgentRun:
         loop.tools = None
         self.info.model_calls += 1
         await self.step(loop)
+        self.say_once()
 
     async def note(self, kind: str, label: str) -> None:
         step = AgentStep(
