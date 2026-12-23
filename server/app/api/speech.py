@@ -63,9 +63,10 @@ async def ask(body: SpeechAsk, request: Request) -> SpeechMade:
 
 
 @router.post("/wake")
-async def wake(request: Request, voice: str | None = None) -> SpeechState:
-    """A conversation begins: its voice and its ears are loaded."""
-    return await speech(request).wake(voice)
+async def wake(request: Request, voice: str | None = None, ears: bool = True) -> SpeechState:
+    """A conversation begins: its voice and its ears are loaded. Or, without the ears, someone
+    is about to try the voices."""
+    return await speech(request).wake(voice, ears)
 
 
 @router.post("/say")

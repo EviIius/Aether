@@ -229,7 +229,7 @@ class Speech:
 
     # ------------------------------------------------------------------ in a conversation
 
-    async def wake(self, wanted: str | None) -> SpeechState:
+    async def wake(self, wanted: str | None, ears: bool = True) -> SpeechState:
         """Someone is about to talk: what that takes is loaded while they take a breath."""
         reader = await self.reader()
         if not reader:
@@ -239,7 +239,7 @@ class Speech:
 
         async def load() -> None:
             try:
-                await self.breeze.wake(name if engine == "breeze" else None)
+                await self.breeze.wake(name if engine == "breeze" else None, ears)
             except AppError as exc:
                 log.warning("The voice couldn't be loaded: %s", exc.message)
 

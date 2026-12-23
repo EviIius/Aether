@@ -61,6 +61,8 @@ class Breeze:
         self.numbers = count(1)
         self.leaving: asyncio.TimerHandle | None = None
         self.awake: set[str] = set()  # What's loaded: "voice", "ears".
+        self.making: asyncio.Task[None] | None = None
+        self.complete: asyncio.subprocess.Process | None = None  # Has been asked to make all.
 
     # ------------------------------------------------------------------ what there is
 
@@ -90,7 +92,10 @@ class Breeze:
         told = json.loads(self.recipes.read_text())
         return [
             SpeechVoice(
-                id=f"breeze/{one['id']}", name=one["name"], about=one["about"], group="best"
+                id=f"breeze/{one['id']}",
+                name=one["name"],
+                about=one["about"],
+                group=one.get("group", "best"),
             )
             for one in told
         ]
@@ -144,8 +149,8 @@ class Breeze:
         if child and child.stdin and child.returncode is None:
             child.stdin.close()  # It ends when its input does.
             await gone(child)
-        if reader:
-            await asyncio.gather(reader, return_exceptions=True)
+        others = [task for task in (reader, self.making) if task]
+        await asyncio.gather(*others, return_exceptions=True)
 
     def rest(self) -> None:
         """Lets the program go when it hasn't been wanted for a while."""
@@ -201,16 +206,33 @@ class Breeze:
 
     # ------------------------------------------------------------------ what it's asked for
 
-    async def wake(self, voice: str | None) -> None:
+    async def wake(self, voice: str | None, ears: bool = True) -> None:
         """Loads what a conversation needs, before the first word."""
         parts = [
             part
-            for part, wanted in (("voice", bool(voice) and self.speaks), ("ears", self.hears))
+            for part, wanted in (
+                ("voice", bool(voice) and self.speaks),
+                ("ears", ears and self.hears),
+            )
             if wanted and part not in self.awake
         ]
         if parts:
             async for _ in self.ask({"do": "wake", "parts": parts, "voice": voice}):
                 self.awake.update(parts)
+        if voice and self.speaks:
+            self.make()
+
+    def make(self) -> None:
+        """The other voices are made in between, once and for all, so that each is there when
+        he tries it."""
+        if self.child and self.child is not self.complete:
+            self.complete = self.child
+            self.making = asyncio.create_task(self.make_all())
+
+    async def make_all(self) -> None:
+        with suppress(AppError):
+            async for _ in self.ask({"do": "make"}, patience=600):
+                pass
 
     async def say(self, voice: str, text: str, soon: bool) -> AsyncGenerator[bytes]:
         """A text in a voice, as sound: 16 bits, 24,000 samples a second, a piece at a time."""
@@ -218,6 +240,7 @@ class Breeze:
             if part:
                 self.awake.add("voice")
                 yield part
+        self.make()
 
     async def hear(self, sound: bytes, names: list[str]) -> str:
         """What's said in a clip: 16 bits, 16,000 samples a second."""

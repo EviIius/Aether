@@ -7,6 +7,7 @@ or hears, opens no port, fetches nothing, and ends when its input does.
     {"id": 1, "do": "wake", "parts": ["voice", "ears"]}      → {"id": 1, "done": true}
     {"id": 2, "do": "say", "voice": "mara", "text": "…", "soon": true}
                                    → {"id": 2, "bytes": 15360} + sound, again and again, then done
+    {"id": 4, "do": "make"}                  (every voice that hasn't been made yet, in between)
     {"id": 3, "do": "hear", "names": ["Avery"], "bytes": 64000} + sound → {"id": 3, "text": "…"}
     {"id": 2, "do": "stop"}                                  (whatever is left of 2 isn't said)
 """
@@ -20,6 +21,7 @@ import os
 import queue
 import sys
 import threading
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, BinaryIO
 
@@ -27,6 +29,9 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 LOUD = 0.085  # How strong every voice is made: the average of its samples, squared.
+BLOCK = 480  # Samples in 20 ms.
+STILL = 130  # A block that's softer is silence,
+PAUSE = 25  # and so many of them are as long as anyone pauses inside a sentence.
 
 
 class Stopped(Exception):
@@ -61,15 +66,17 @@ class Worker:
             if asked["do"] == "hear":
                 asked["sound"] = self.source.read(asked["bytes"])
             # Listening goes before speaking, and a word that's waited for before the rest.
-            order = {"hear": 0, "say": 1 if asked.get("soon") else 2}.get(asked["do"], 1)
+            order = {"hear": 0, "say": 1 if asked.get("soon") else 2, "make": 3}
+            order = order.get(asked["do"], 1)
             self.wanted.put((order, turn, asked))
         self.wanted.put((-1, 0, {"id": 0, "do": "end"}))
 
-    def between(self, mine: int) -> None:
-        """Called with every frame that's made: someone may have begun to talk."""
+    def between(self, mine: int, before: int = 0) -> None:
+        """Called with every frame that's made: someone may have begun to talk. What's wanted
+        up to `before` in the order goes first."""
         if mine in self.stopped:
             raise Stopped
-        while not self.wanted.empty() and self.wanted.queue[0][0] <= 0:
+        while not self.wanted.empty() and self.wanted.queue[0][0] <= before:
             order, turn, asked = self.wanted.get()
             if asked["do"] == "end":
                 self.wanted.put((order, turn, asked))
@@ -100,6 +107,9 @@ class Worker:
                 return
             elif asked["do"] == "say":
                 self.say(asked)
+            elif asked["do"] == "make":
+                for name in self.recipes:
+                    self.clip(name, lambda: self.between(mine, 2))
             self.tell({"id": mine, "done": True})
         except Stopped:
             self.tell({"id": mine, "done": True, "stopped": True})
@@ -115,17 +125,19 @@ class Worker:
             self.ears = self.engine.Ears(self.home / "Qwen3-ASR-1.7B-8bit")
         return self.ears
 
-    def speaking(self, name: str) -> Any:
-        """The model, and the voice it's asked for: made the first time, then read back."""
+    def model(self) -> Any:
         if self.voice is None:
             self.voice = self.engine.Voice(self.home / "Breeze-TTS-2-mlx")
-        if name in self.strong:
-            return self.voice
-        recipe = self.recipes[name]
+        return self.voice
+
+    def clip(self, name: str, between: Callable[[], None] = lambda: None) -> Path:
+        """What a voice is copied from: made from its description the first time, then kept."""
+        # Only what it's made of counts: another word about it in the list changes nothing.
+        recipe = {part: self.recipes[name][part] for part in ("said", "sounds", "seed")}
         made = hashlib.sha256(json.dumps(recipe, sort_keys=True).encode()).hexdigest()[:12]
         file = self.home / "voices" / f"{name}-{made}.npz"
         if not file.is_file():
-            codes, level = self.voice.design(recipe["said"], recipe["sounds"], recipe["seed"])
+            codes, level = self.model().design(**recipe, between=between)
             file.parent.mkdir(mode=0o700, exist_ok=True)
             half = file.with_suffix(".part.npz")
             np.savez(half, codes=np.array(codes), level=np.float32(level))
@@ -133,10 +145,16 @@ class Worker:
             for old in file.parent.glob(f"{name}-*.npz"):
                 if old != file:
                     old.unlink()
-        with np.load(file) as kept:
-            self.voice.learn(name, kept["codes"], recipe["said"])
-            self.strong[name] = min(4.0, LOUD / max(float(kept["level"]), 1e-3))
-        return self.voice
+        return file
+
+    def speaking(self, name: str) -> Any:
+        """The model, with the voice it's asked for."""
+        voice = self.model()
+        if name not in self.strong:
+            with np.load(self.clip(name)) as kept:
+                voice.learn(name, kept["codes"], self.recipes[name]["said"])
+                self.strong[name] = min(4.0, LOUD / max(float(kept["level"]), 1e-3))
+        return voice
 
     def say(self, asked: dict[str, Any]) -> None:
         mine, name = asked["id"], asked["voice"]
@@ -145,8 +163,18 @@ class Worker:
             name, asked["text"], asked.get("seed"), bool(asked.get("soon")),
             lambda: self.between(mine),
         )  # fmt: skip
+        still = 0
         for piece in pieces:
             loud = np.frombuffer(piece, dtype="<i2").astype(np.float32) * self.strong[name]
+            # Now and then a voice falls silent for two seconds between two words: that's cut.
+            kept = []
+            for block in np.split(loud, range(BLOCK, len(loud), BLOCK)):
+                still = 0 if np.sqrt(np.mean(block**2)) > STILL else still + 1
+                if still <= PAUSE:
+                    kept.append(block)
+            if not kept:
+                continue
+            loud = np.concatenate(kept)
             # What would be too strong is rounded off, not cut.
             over = np.abs(loud) > 26_000
             loud[over] = np.sign(loud[over]) * (

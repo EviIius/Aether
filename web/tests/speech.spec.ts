@@ -221,6 +221,42 @@ test("Settings › Voice: choosing a voice is hearing it", async ({ page }) => {
   await expect(pane).toBeHidden();
 });
 
+test("the best voices come first, and the funny ones stay under For fun", async ({
+  page,
+}) => {
+  const request = await ready(page, { installed: true, pace: 0.05 });
+  await request.post(`${fakeAppURL}/tests/talk`, { data: { pace: 0.1 } });
+  try {
+    await page.goto("/");
+    const woken = page.waitForResponse(/\/speech\/wake\?ears=false/);
+    await page.getByRole("button", { name: "Settings" }).first().click();
+    await page.getByRole("button", { name: "Voice", exact: true }).click();
+    const pane = page.getByRole("region", { name: "Voice", exact: true });
+    // Nobody has chosen one yet: the first of the best reads.
+    const best = pane.getByRole("radiogroup", { name: "Best voices" });
+    await expect(best.getByRole("radio")).toHaveCount(2);
+    await expect(best.getByRole("radio", { name: /^Mara/ })).toBeChecked();
+    await expect((await woken).ok()).toBe(true);
+    const theo = best.getByRole("radio", { name: /^Theo/ });
+    await theo.click();
+    await expect(theo).toHaveAttribute("data-status", "playing");
+    await expect(theo).toBeChecked();
+    await expect(pane.getByRole("radio", { name: /^Rex/ })).toHaveCount(0);
+    await pane.getByRole("button", { name: "For fun" }).click();
+    const rex = pane.getByRole("radio", { name: /^Rex/ });
+    await rex.click();
+    await expect(rex).toHaveAttribute("data-status", "playing");
+    const told = await request.post(`${fakeAppURL}/tests/talk/said`);
+    const by = ((await told.json()).said as [string, string][]).map(
+      ([who]) => who,
+    );
+    expect(by).toEqual(["theo", "rex"]);
+  } finally {
+    await request.post(`${fakeAppURL}/tests/talk`, { data: {} });
+    await request.patch("/api/settings", { data: { "speech.voice": "" } });
+  }
+});
+
 test("a recording's notes are read in the sheet that shows them on a phone", async ({
   page,
 }) => {

@@ -22,7 +22,10 @@ export function spokenBrief(info: BriefInfo, content: string): Passage[] {
   const told: Passage[] = [];
   const say = (text: string, rest: number, key?: string) => {
     const whole = plain(text);
-    const parts = grouped(whole);
+    const parts = grouped(
+      whole,
+      told.reduce((sum, one) => sum + one.text.length, 0),
+    );
     parts.forEach(([from, to], index) => {
       const words = whole.slice(from, to).trim();
       if (words)

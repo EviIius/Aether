@@ -19,6 +19,7 @@ def settings(home: Path) -> dict[str, Any]:
     return {
         "pace": 0.02,
         "slow": 0.0,
+        "designs": 0.0,
         "heard": [],
         **(json.loads(file.read_text()) if file.exists() else {}),
     }
@@ -29,7 +30,14 @@ class Voice:
         self.home = Path(folder).parent
         self.known: dict[str, str] = {}
 
-    def design(self, said: str, sounds: str, seed: int) -> tuple[Any, float]:
+    def design(
+        self, said: str, sounds: str, seed: int, between: Callable[[], None]
+    ) -> tuple[Any, float]:
+        until = time.monotonic() + settings(self.home)["designs"]
+        between()
+        while time.monotonic() < until:
+            time.sleep(0.02)
+            between()
         with (self.home / "designed.txt").open("a") as log:
             log.write(f"{seed} {sounds}\n")
         return np.full((9, 16), seed), 0.05
@@ -52,6 +60,8 @@ class Voice:
         told = settings(self.home)
         with (self.home / "said.txt").open("a") as log:
             log.write(json.dumps([name, text, soon]) + "\n")
+        if "hesitate" in text:
+            yield bytes(RATE * 2 * 2)
         count = int(RATE * told["pace"] * len(text.split()))
         size = RATE * 32 // 100
         for start in range(0, count, size):

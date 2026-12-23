@@ -1,1 +1,84 @@
-[]
+[
+  {
+    "id": "mara",
+    "name": "Mara",
+    "about": "American, warm and clear",
+    "sounds": "A warm, friendly American woman in her thirties with a clear, natural voice, relaxed and conversational, as if talking to a friend.",
+    "said": "Good to hear from you. I've had a look at everything, and there are really only two things to talk about today.",
+    "seed": 6
+  },
+  {
+    "id": "theo",
+    "name": "Theo",
+    "about": "American, deep and easygoing",
+    "sounds": "A relaxed American man in his late thirties with a deep, smooth voice, an easy pace and a quiet, confident delivery.",
+    "said": "Good to hear from you. I've had a look at everything, and there are really only two things to talk about today.",
+    "seed": 3
+  },
+  {
+    "id": "nell",
+    "name": "Nell",
+    "about": "American, bright and quick",
+    "sounds": "A bright, cheerful American woman in her twenties with a light, lively voice and a quick, expressive delivery.",
+    "said": "Good to hear from you. I've had a look at everything, and there are really only two things to talk about today.",
+    "seed": 3
+  },
+  {
+    "id": "elias",
+    "name": "Elias",
+    "about": "American, a storyteller",
+    "sounds": "A thoughtful American man in his fifties with a rich, slightly husky voice, unhurried, like a good storyteller.",
+    "said": "Good to hear from you. I've had a look at everything, and there are really only two things to talk about today.",
+    "seed": 1
+  },
+  {
+    "id": "isla",
+    "name": "Isla",
+    "about": "British, soft and melodic",
+    "sounds": "A friendly British woman in her thirties with a soft, melodic voice and clear diction.",
+    "said": "Good to hear from you. I've had a look at everything, and there are really only two things to talk about today.",
+    "seed": 1
+  },
+  {
+    "id": "rupert",
+    "name": "Rupert",
+    "about": "British, like a good documentary",
+    "sounds": "A well-spoken British man in his forties with a warm baritone, crisp diction and gentle humour, like a documentary narrator.",
+    "said": "Good to hear from you. I've had a look at everything, and there are really only two things to talk about today.",
+    "seed": 1
+  },
+  {
+    "id": "nadia",
+    "name": "Nadia",
+    "about": "American, confident, like on the radio",
+    "sounds": "A confident, energetic American woman in her forties with a strong, clear voice, like an experienced radio host.",
+    "said": "Good to hear from you. I've had a look at everything, and there are really only two things to talk about today.",
+    "seed": 4
+  },
+  {
+    "id": "sam",
+    "name": "Sam",
+    "about": "American, young and upbeat",
+    "sounds": "An American man in his late twenties with a natural, friendly baritone voice, relaxed and upbeat.",
+    "said": "Good to hear from you. I've had a look at everything, and there are really only two things to talk about today.",
+    "seed": 3
+  },
+  {
+    "id": "ruby",
+    "name": "Ruby",
+    "about": "Smoky, slow and a little too close",
+    "group": "character",
+    "sounds": "A sultry, smoky woman's voice in her forties: low, velvety and a little breathy, slow and playful, speaking close to the microphone, like the mysterious stranger in an old black-and-white detective film.",
+    "said": "Good to hear from you. I've had a look at everything, and there are really only two things to talk about today.",
+    "seed": 2
+  },
+  {
+    "id": "dante",
+    "name": "Dante",
+    "about": "Very deep, very slow, very aware of it",
+    "group": "character",
+    "sounds": "A sultry man's voice, in his forties, very deep, velvety and slow, with a hint of a smile, like a late-night radio host who knows he has a nice voice.",
+    "said": "Good to hear from you. I've had a look at everything, and there are really only two things to talk about today.",
+    "seed": 1
+  }
+]

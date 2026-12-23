@@ -8,6 +8,7 @@ import {
 } from "@/components/ui/collapsible";
 import { Loading } from "@/components/ui/loading";
 import { VoiceBars } from "@/components/speech/ListenButton";
+import { api } from "@/lib/api";
 import { RATES, speech, useSpeech, type Voices } from "@/lib/speech/player";
 import { SelectRow, SettingGroup } from "./rows";
 
@@ -203,7 +204,18 @@ export function VoicePane() {
   const voices = useSpeech((state) => state.voices);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
-    speech.voices().catch(() => setFailed(true));
+    speech.voices().then(
+      ({ voices }) => {
+        // The best ones take a moment to load: that's done before the first tap.
+        const best = voices?.find((one) => one.group === "best");
+        if (best)
+          void api(
+            `/speech/wake?ears=false&voice=${encodeURIComponent(best.id)}`,
+            {},
+          ).catch(() => {});
+      },
+      () => setFailed(true),
+    );
     // A sample stops with its page.
     return () => {
       if (useSpeech.getState().reading?.id.startsWith("sample:")) speech.stop();

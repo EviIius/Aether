@@ -37,7 +37,7 @@ async def said(breeze: Breeze, text: str, soon: bool = True) -> bytes:
 
 async def test_it_speaks_and_listens_in_a_program_of_its_own(breeze: Breeze) -> None:
     assert breeze.speaks and breeze.hears
-    assert [one.group for one in breeze.voices()] == ["best"] * len(RECIPES)
+    assert [one.group for one in breeze.voices()] == ["best", "best", "character"]
     await breeze.wake(FIRST)
     assert breeze.awake == {"voice", "ears"}
     sound = await said(breeze, "One two three four.")
@@ -46,14 +46,32 @@ async def test_it_speaks_and_listens_in_a_program_of_its_own(breeze: Breeze) -> 
     assert np.abs(np.frombuffer(sound, dtype="<i2")).max() > 6_000
     assert await breeze.hear(b"\0\0" * 16_000, ["Avery"]) == "Hello there."
     assert lines(breeze.home, "names.txt") == [[16_000, ["Avery"]]]
-    # The voice is designed once, and then known.
+    # Two seconds of silence are half a second at most.
+    assert len(await said(breeze, "hesitate a little")) == (12_000 + int(24_000 * 0.05 * 3)) * 2
+    # The others are made in between, each once, and then they're known.
+    assert breeze.making is not None
+    await breeze.making
     child = breeze.child
     assert child is not None
     await breeze.close()
     assert child.returncode == 0 and breeze.child is None
     assert len(await said(breeze, "Again.")) > 0
-    assert len((breeze.home / "designed.txt").read_text().splitlines()) == 1
-    assert len(list((breeze.home / "voices").iterdir())) == 1
+    await breeze.making
+    assert len((breeze.home / "designed.txt").read_text().splitlines()) == len(RECIPES)
+    assert len(list((breeze.home / "voices").iterdir())) == len(RECIPES)
+
+
+async def test_voices_that_are_made_give_way_to_someone_who_talks(breeze: Breeze) -> None:
+    (breeze.home / "test.json").write_text(
+        json.dumps({"pace": 0.05, "heard": ["Wait."], "designs": 1.5})
+    )
+    await asyncio.wait_for(breeze.wake(FIRST), 5)
+    # The second voice is being made now, which takes a while: neither has to wait for it.
+    assert await asyncio.wait_for(breeze.hear(b"\0\0" * 800, []), 1) == "Wait."
+    assert await asyncio.wait_for(said(breeze, "Yes."), 1)
+    assert breeze.making is not None and not breeze.making.done()
+    await breeze.close()  # And the program ends without finishing it.
+    assert breeze.making.done()
 
 
 async def test_whoever_stops_listening_stops_the_voice(breeze: Breeze) -> None:

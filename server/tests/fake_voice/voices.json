@@ -14,5 +14,14 @@
     "sounds": "A calm, invented voice.",
     "said": "Good to hear from you.",
     "seed": 8
+  },
+  {
+    "id": "rex",
+    "name": "Rex",
+    "about": "For laughs",
+    "group": "character",
+    "sounds": "A funny, invented voice.",
+    "said": "Good to hear from you.",
+    "seed": 9
   }
 ]

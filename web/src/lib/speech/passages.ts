@@ -14,7 +14,8 @@ export type Placed = Passage & { from: Edge; to: Edge; box?: Element };
 /** A place between two characters of the page. */
 export type Edge = { node: Node; at: number };
 
-const LONG = 220; // Characters that short sentences are joined up to.
+const LONG = 220; // Characters that short sentences are joined up to,
+const SHORT = 90; // and those of the first passages.
 const MOST = 1_200; // What a voice is given at most.
 const REST = {
   sentence: 110,
@@ -54,14 +55,21 @@ export function sentences(text: string): [number, number][] {
   return found;
 }
 
-/** Sentences joined into what's read in one go. The first of an answer stands alone when
- * it can: the sooner it's made, the sooner the voice starts. */
-export function grouped(text: string, first = false): [number, number][] {
+/** Sentences joined into what's read in one go, `before` being the characters that are read
+ * before them. The best voices need half as long to make a passage as to say it. So the first
+ * sentence of all stands alone when it can, for the voice to start soon, and a passage is no
+ * longer than all that's said while it's made. */
+export function grouped(text: string, before = LONG): [number, number][] {
   const found: [number, number][] = [];
   for (const [from, to] of sentences(text)) {
     const last = found.at(-1);
-    const alone = first && found.length === 1 && last![1] - last![0] > 24;
-    if (last && !alone && to - last[0] <= LONG) last[1] = to;
+    const said = before + (last?.[0] ?? 0);
+    const joins =
+      last &&
+      (said
+        ? to - last[0] <= Math.min(LONG, Math.max(SHORT, said))
+        : last[1] - last[0] <= 24 && to <= LONG);
+    if (joins) last[1] = to;
     else found.push([from, to]);
   }
   // A sentence that never ends is cut between two words.
@@ -174,9 +182,10 @@ function inline(element: Element, line: Line, inside: Element[]) {
 /** Every passage under an element, in the order it's read. */
 export function passages(roots: Iterable<Element>): Placed[] {
   const found: Placed[] = [];
+  const said = () => found.reduce((sum, { text }) => sum + text.length, 0);
   const say = (line: Line, rest: number, lead = "") => {
     if (!/[\p{L}\p{N}]/u.test(line.text)) return;
-    const parts = grouped(line.text, !found.length && !lead);
+    const parts = grouped(line.text, said());
     parts.forEach(([start, end], index) => {
       // Its edges are around words, not around the spaces between sentences.
       const raw = line.text.slice(start, end);

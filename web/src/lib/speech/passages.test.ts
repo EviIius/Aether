@@ -29,14 +29,25 @@ describe("what's read in one go", () => {
     const text =
       "The change went live on Friday. It works. Drew checks the copies.";
     expect(cut(text, grouped(text))).toEqual([text]);
-    expect(cut(text, grouped(text, true))).toEqual([
+    expect(cut(text, grouped(text, 0))).toEqual([
       "The change went live on Friday.",
       "It works. Drew checks the copies.",
     ]);
     // A first word alone would leave a gap before the rest.
-    expect(cut("Yes. It works.", grouped("Yes. It works.", true))).toEqual([
+    expect(cut("Yes. It works.", grouped("Yes. It works.", 0))).toEqual([
       "Yes. It works.",
     ]);
+  });
+  it("is never longer than what's said while it's made", () => {
+    const text = "Someone in the co-op looks after the seeds. ".repeat(20);
+    const lengths = cut(text, grouped(text, 0)).map((one) => one.length);
+    expect(lengths.slice(0, 4)).toEqual([43, 87, 131, 219]);
+    lengths.forEach((length, index) => {
+      const said = lengths.slice(0, index).reduce((a, b) => a + b, 0);
+      expect(length).toBeLessThanOrEqual(Math.max(90, said + index));
+    });
+    // In the middle of something they're as long as they may be.
+    expect(cut(text, grouped(text))[0]!.length).toBe(219);
   });
   it("cuts a sentence that never ends between two words", () => {
     const text = "word ".repeat(600).trim();

@@ -2863,7 +2863,8 @@ export interface paths {
         put?: never;
         /**
          * Wake
-         * @description A conversation begins: its voice and its ears are loaded.
+         * @description A conversation begins: its voice and its ears are loaded. Or, without the ears, someone
+         *     is about to try the voices.
          */
         post: operations["wake_api_speech_wake_post"];
         delete?: never;
@@ -12375,6 +12376,7 @@ export interface operations {
         parameters: {
             query?: {
                 voice?: string | null;
+                ears?: boolean;
             };
             header?: never;
             path?: never;
