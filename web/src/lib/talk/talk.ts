@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { api, ApiError } from "@/lib/api";
 import type { components } from "@/lib/api-types";
 import { givesWay, micProblem, transcribeClip } from "@/lib/dictation";
+import { stuckModel } from "@/lib/errors";
 import { markUnfinished } from "@/lib/pwa";
 import { speech, useSpeech } from "@/lib/speech/player";
 import { workingPhase } from "@/lib/status-words";
@@ -428,8 +429,14 @@ function follow(run: string) {
           ? doing.label
           : "";
       if (working !== get().working) set({ working });
-      if (mine.done && message.status === "error" && !count)
-        set({ problem: "No answer came. Say it again." });
+      if (mine.done && message.status === "error" && !count) {
+        const stuck = stuckModel(message);
+        set({
+          problem: stuck
+            ? `${stuck.model_id} is stuck in Ollama. You can free it in the chat.`
+            : "No answer came. Say it again.",
+        });
+      }
     } else if (seen) mine.done = true;
     pump();
   };
