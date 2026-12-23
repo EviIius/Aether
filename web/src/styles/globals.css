@@ -641,6 +641,14 @@ html
     ) !important;
   }
 }
+/* On a computer they come up at the bottom right: above the message box, never over it, or
+   over an open file. */
+@media (min-width: 640px) {
+  body:has([data-testid="composer-row"]):not(:has([data-slot="reader"]))
+    [data-sonner-toaster] {
+    --offset-bottom: 148px !important;
+  }
+}
 @media (max-width: 639px) {
   [data-slot="tooltip-content"] {
     display: none;

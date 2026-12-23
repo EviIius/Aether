@@ -27,6 +27,7 @@ import {
   leftOut,
   useLeftOut,
 } from "@/stores/file-drafts";
+import { useUI } from "@/stores/ui";
 
 /** Changes, results and new rows shown before "Show all". */
 const FIRST = 8;
@@ -80,6 +81,7 @@ export function FileDrafts({
 function DraftCard({ draft }: { draft: FileDraft }) {
   const left = useLeftOut(leftOut(draft.id));
   const { busy, apply, undo, dismiss, restore } = useFileDraft(draft);
+  const beside = useUI((ui) => ui.reader?.ref === draft.ref); // It's open already.
   const pending = draft.status === "pending";
   const [open, setOpen] = useState(pending);
   const [status, setStatus] = useState(draft.status);
@@ -248,12 +250,14 @@ function DraftCard({ draft }: { draft: FileDraft }) {
                 Download
               </a>
             </Button>
-            <Button
-              variant="outline"
-              onClick={() => void openFile(draft.ref, draft.filename)}
-            >
-              Open
-            </Button>
+            {!beside && (
+              <Button
+                variant="outline"
+                onClick={() => void openFile(draft.ref, draft.filename)}
+              >
+                Open
+              </Button>
+            )}
           </>
         )}
       </footer>
