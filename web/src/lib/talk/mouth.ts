@@ -6,7 +6,11 @@ const RATE = 24_000;
 const STEP = 0.02; // Seconds that one loudness stands for.
 const KEPT = 6_000; // Loudnesses: two minutes.
 const START = 0.2; // Seconds of a line that are there before it begins.
-const LEAD = 0.15; // And how much longer it waits while the rest of it is still made.
+// And how much longer it waits while the rest of it is still made. The Mac makes sound twice as
+// fast as it's heard, so this is for the way here. In his first five talks none came too late
+// with 0.15.
+const LEAD = 0.09;
+const MORE = 0.15; // Each time some did.
 const EDGE = 960; // Samples kept around what can be heard: a soft "f" is hardly there.
 const SOFT = 0.008; // Quieter than this is a pause.
 const PACE = 1 / 15; // Seconds a character takes, until the voice is known.
@@ -212,7 +216,7 @@ export class Mouth {
         const soon = frame(this.now + 0.01);
         if (this.until < soon) {
           this.late++;
-          this.lead = Math.min(0.6, this.lead + LEAD);
+          this.lead = Math.min(0.6, this.lead + MORE);
           this.until = soon + frame(0.08);
         }
         const buffer = context.createBuffer(1, part.length, RATE);

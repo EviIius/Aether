@@ -27,6 +27,7 @@ OFFICE = re.compile(
     r"|\b(office|official|court|bank|agency|internal|staff|administrative|department|clerk) use\b",
     re.IGNORECASE,
 )
+COUNTED = re.compile(r", row (\d+)$")
 HEAD = re.compile(r"^(part|section|step|schedule|teil|abschnitt)\b", re.IGNORECASE)
 SMALL = {"a", "an", "and", "at", "by", "day", "for", "from", "in", "is", "of", "on", "or", "the"}
 SMALL |= {"this", "to", "was", "with", "i", "we", "that", "are", "as", "be", "were", "am", "my"}
@@ -389,9 +390,11 @@ class Captions:
     def place(self, cell: Rect) -> str:
         """The name of a cell by its row and its column."""
         row, (column, down, own) = self.row_name(cell), self.column_name(cell)
+        # At the head of a column a small word says it all: "Day", "From", "To".
+        tells = content(column) or (own and any(c.isalpha() for c in column))
         if content(row):
-            return f"{row} · {column}" if own and content(column) and column != row else row
-        if content(column):
+            return f"{row} · {column}" if own and tells and column != row else row
+        if tells:
             # The rows of a list that nothing names: "Employer, row 2".
             below = self.near_cell(cell, "down")
             many = down > 1 or (below is not None and not self.held[below])
@@ -779,7 +782,15 @@ def name(layout: Layout, page: int = 1) -> list[Named]:
         same = [c for c, n in layout.cells.items() if n == table]
         columns, rows = steps([c[0] for c in same]), steps([c[1] for c in same])
         column = sum(x <= blank.cell[0] + 3 for x in columns)
-        row = sum(y <= blank.cell[1] + 3 for y in rows)
+        # Counted like the cells beside it whose heads could be read.
+        beside = [
+            COUNTED.search(o.label)
+            for o in found
+            if o.blank.cell
+            and layout.cells.get(o.blank.cell) == table
+            and abs(o.blank.cell[1] - blank.cell[1]) < 3
+        ]
+        row = next((m[1] for m in beside if m), sum(y <= blank.cell[1] + 3 for y in rows))
         found.append(Named(blank, f"Table, row {row}, column {column}", page))
     order = {id(blank): n for n, blank in enumerate(layout.blanks)}
     return sorted(found, key=lambda o: order[id(o.blank)])

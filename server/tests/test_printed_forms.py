@@ -121,6 +121,20 @@ def test_labels_in_boxes_tables_and_choices() -> None:
     ]
 
 
+def test_the_heads_of_a_table_may_be_small_words_or_hard_to_read() -> None:
+    s = Sheet()
+    s.text(54, 60, "Time sheet", 14, True)
+    s.table(
+        [54, 180, 300, 420, 540],
+        [80, 98, 116, 134],
+        [["Day", "From", "To", "Hours"], ["", "", "", ""], ["", "", "", ""]],
+    )
+    heads = ["Day", "From", "To", "Hours"]
+    assert labels(s) == [f"{head}, row {row}" for row in (1, 2) for head in heads]
+    s.words = [word for word in s.words if word[0] != "To"]  # Too faint for a scanner.
+    assert labels(s)[:4] == ["Day, row 1", "From, row 1", "Table, row 1, column 3", "Hours, row 1"]
+
+
 def test_blanks_in_a_sentence_one_letter_boxes_dots_and_tinted_fields() -> None:
     s = Sheet()
     x = s.text(54, 80, "I,")
