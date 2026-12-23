@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from tempfile import mkdtemp
 
+import httpx
 from fastapi import FastAPI
 
 from app.config import Settings
@@ -28,6 +29,12 @@ app = create_app(
     )
 )
 original = app.router.lifespan_context
+
+
+async def end_fake_program(model: list[str], others: list[list[str]]) -> bool:
+    async with httpx.AsyncClient() as client:
+        await client.post("http://127.0.0.1:18080/tests/stuck", json={})
+    return True
 
 
 @asynccontextmanager
@@ -53,6 +60,11 @@ async def lifespan(server: FastAPI) -> AsyncIterator[None]:
         invented = Fake(site())
         server.state.sites.fetch = invented.fetch
         server.state.sites.pause = invented.pause
+        # A model that's stuck is found soon, and its program is the fake runtime's to end.
+        from app.providers import runners
+
+        runners.LOOK = 0.3
+        runners.end = end_fake_program
         # The daily brief gets invented weather and news.
         from tests import invented_news
 

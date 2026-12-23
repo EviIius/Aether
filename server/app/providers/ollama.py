@@ -2,8 +2,9 @@ import asyncio
 import base64
 import json
 import re
-from collections.abc import AsyncGenerator
-from contextlib import nullcontext
+from collections.abc import AsyncGenerator, Awaitable
+from contextlib import nullcontext, suppress
+from datetime import datetime
 from time import monotonic
 from typing import Any
 
@@ -12,7 +13,7 @@ import httpx
 from ..capacity import Capacity
 from ..errors import AppError
 from ..schemas import ModelInfo, ReasoningCaps
-from . import room
+from . import room, runners
 from .base import (
     ChatRequest,
     Finish,
@@ -54,6 +55,9 @@ class Ollama:
         )
         self.shows: dict[str, tuple[float, dict[str, Any]]] = {}
         self.idle_timeout = idle_timeout
+        self.look = runners.LOOK
+        self.quit: set[str] = set()  # Models that stopped in the middle of an answer,
+        self.holding: set[str] = set()  # and those that couldn't be freed.
         self.models: dict[str, ModelInfo] = {}
         self.capacity: Capacity | None = None
 
@@ -195,7 +199,8 @@ class Ollama:
         if context_length:
             payload["options"] = {"num_ctx": context_length}
         async with self.capacity.lease() if self.capacity else nullcontext():
-            await self.json("POST", "/api/chat", payload)
+            loading = self.json("POST", "/api/chat", payload)
+            await self.answered(loading, model_id, room.FIRST_WORD)
 
     async def unload(self, model_id: str) -> None:
         async with self.capacity.lease() if self.capacity else nullcontext():
@@ -204,6 +209,92 @@ class Ollama:
                 "/api/chat",
                 {"model": model_id, "messages": [], "keep_alive": 0, "stream": False},
             )
+
+    async def loaded(self) -> list[runners.Loaded] | None:
+        """The models in memory. None when Ollama doesn't say."""
+        try:
+            async with asyncio.timeout(5):
+                models = (await self.json("GET", "/api/ps")).get("models") or []
+        except (AppError, TimeoutError):
+            return None
+        found = []
+        for model in models:
+            try:
+                until = datetime.fromisoformat(str(model.get("expires_at"))).astimezone()
+            except (ValueError, OverflowError):
+                until = None
+            size = int(model.get("size_vram") or 0)
+            found.append(runners.Loaded(str(model.get("name")), until, size))
+        return found
+
+    async def answered[T](self, waiting: Awaitable[T], wanted: str, patience: float) -> T:
+        """The first thing a model says. While nothing comes it's looked now and then whether
+        one that's stuck is in the way (runners.py): better said at once than after minutes."""
+        task = asyncio.ensure_future(waiting)
+        since, began, looks = datetime.now().astimezone(), monotonic(), 0
+        try:
+            while True:
+                left = max(0.0, began + patience - monotonic())
+                if (await asyncio.wait({task}, timeout=min(self.look, left)))[0]:
+                    return task.result()
+                looks, over = looks + 1, monotonic() - began >= patience
+                loaded = await self.loaded() or []
+                name = next((m.name for m in loaded if m.name in self.holding), None)
+                name = name or runners.in_the_way(loaded, wanted, since, looks, over)
+                if task.done():
+                    return task.result()
+                if name:
+                    raise AppError("runtime_stuck", runners.said(name, wanted), 503)
+                if over:
+                    raise AppError("idle_timeout", f"{wanted} didn't start to answer.", 504)
+        finally:
+            if not task.done():
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+
+    async def free(self, model_id: str) -> bool:
+        """Lets go of a model that's stuck. Ollama is asked to; when that does nothing, the
+        program it runs in is ended."""
+        if not room.here(self.base_url):
+            raise AppError("not_here", "That only works for Ollama on Aether's own Mac.", 409)
+        self.quit.discard(model_id)
+        self.holding.discard(model_id)
+        if await self.gone(model_id, 0):
+            return True
+        with suppress(AppError, TimeoutError):
+            async with asyncio.timeout(5):
+                body = {"model": model_id, "keep_alive": 0, "stream": False}
+                await self.json("POST", "/api/generate", body)
+        if await self.gone(model_id, 2):
+            return True
+        others = [model.name for model in await self.loaded() or [] if model.name != model_id]
+        ended = await runners.end(
+            await self.traces(model_id), [await self.traces(name) for name in others]
+        )
+        if ended and await self.gone(model_id, 15):
+            return True
+        # Being asked to made it look as if its time was only just over.
+        self.holding.add(model_id)
+        return False
+
+    async def gone(self, model_id: str, patience: float) -> bool:
+        """Whether a model leaves the memory in so many seconds."""
+        until = monotonic() + patience
+        while True:
+            loaded = await self.loaded()
+            if loaded is not None and all(model.name != model_id for model in loaded):
+                return True
+            if monotonic() >= until:
+                return False
+            await asyncio.sleep(0.25)
+
+    async def traces(self, model_id: str) -> list[str]:
+        """What a program that runs a model may have been started with: its name, its file."""
+        show: dict[str, Any] = {}
+        with suppress(AppError, TimeoutError):
+            async with asyncio.timeout(5):
+                show = await self.json("POST", "/api/show", {"model": model_id})
+        return [model_id, *re.findall(r"sha256[-:][0-9a-f]{12,}", str(show.get("modelfile")))]
 
     async def stream(
         self, req: ChatRequest, *, background: bool = False
@@ -220,26 +311,34 @@ class Ollama:
         splitter = ThinkSplitter()
         native = False
         calls = 0
-        patience = room.first_word(req.characters())
+        patience = room.first_word(req.characters(), quick=req.model_id in self.quit)
+        first = True
         try:
-            async with self.client.stream(
+            # Ollama says nothing at all before the model is loaded and has its first word.
+            request = self.client.build_request(
                 "POST",
                 self.base_url + "/api/chat",
                 json=self.payload(req),
-                timeout=httpx.Timeout(patience, connect=5),
-            ) as response:
+                timeout=httpx.Timeout(patience + 30, connect=5),
+            )
+            sent = self.client.send(request, stream=True)
+            response = await self.answered(sent, req.model_id, patience)
+            try:
                 if response.is_error:
                     await response.aread()
                     raise runtime_error(response.status_code, response.text)
                 lines = response.aiter_lines().__aiter__()
-                first = True
                 while True:
                     try:
-                        async with asyncio.timeout(patience if first else self.idle_timeout):
-                            line = await anext(lines)
-                        first = False
+                        if first:
+                            line = await self.answered(anext(lines), req.model_id, patience)
+                        else:
+                            async with asyncio.timeout(self.idle_timeout):
+                                line = await anext(lines)
                     except StopAsyncIteration:
                         break
+                    first = False
+                    self.quit.discard(req.model_id)
                     if not line:
                         continue
                     chunk = json.loads(line)
@@ -284,11 +383,14 @@ class Ollama:
                         return
                 for event in splitter.end():
                     yield event
-                yield Finish("error", "provider_error")
+                yield Finish("error", "provider_error:The answer ended early.")
+            finally:
+                await response.aclose()
         except (TimeoutError, httpx.ReadTimeout):
-            yield Finish("error", "idle_timeout")
+            self.quit.add(req.model_id)
+            yield Finish("error", f"idle_timeout:{req.model_id} stopped in the middle.")
         except httpx.RequestError:
-            yield Finish("error", "runtime_unreachable")
+            yield Finish("error", "runtime_unreachable:Ollama can't be reached.")
         except AppError as exc:
             yield Finish("error", exc.code + ":" + exc.message)
         except (ValueError, KeyError, TypeError, AttributeError):
@@ -300,7 +402,7 @@ class Ollama:
             if isinstance(event, TextDelta):
                 text += event.text
             elif isinstance(event, Finish) and event.reason == "error":
-                raise AppError("provider_error", event.detail or "Utility request failed", 502)
+                raise event.error()
         return dict(json.loads(text.strip().removeprefix("```json").removesuffix("```")))
 
     async def version(self) -> tuple[int, ...]:
@@ -347,5 +449,6 @@ class Ollama:
 
     async def embed(self, model_id: str, texts: list[str]) -> list[list[float]]:
         async with self.capacity.lease() if self.capacity else nullcontext():
-            result = await self.json("POST", "/api/embed", {"model": model_id, "input": texts})
+            asked = self.json("POST", "/api/embed", {"model": model_id, "input": texts})
+            result = await self.answered(asked, model_id, room.FIRST_WORD)
         return [[float(v) for v in vector] for vector in result["embeddings"]]

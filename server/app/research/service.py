@@ -267,7 +267,7 @@ class Job:
                     if isinstance(event, TextDelta):
                         text += event.text
                     elif isinstance(event, Finish) and event.reason == "error":
-                        raise AppError("provider_error", event.detail or "provider_error", 502)
+                        raise event.error()
         except TimeoutError:
             raise AppError("provider_timeout", "The model took too long.", 504) from None
         finally:

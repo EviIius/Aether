@@ -86,7 +86,7 @@ async def reply_to(adapter: Any, request: ChatRequest) -> str:
             if isinstance(event, TextDelta):
                 reply += event.text
             elif isinstance(event, Finish) and event.reason == "error":
-                raise AppError("provider_error", event.detail or "provider_error", 502)
+                raise event.error()
     finally:
         await stream.aclose()
     return reply
@@ -394,8 +394,7 @@ async def generate(
                     result.calls.append(event)
                 elif isinstance(event, Finish):
                     if event.reason == "error":
-                        code, _, detail = (event.detail or "provider_error").partition(":")
-                        raise AppError(code, detail or code, 502)
+                        raise event.error()
                     stats.finish_reason = event.reason
         finally:
             await stream.aclose()
@@ -656,8 +655,10 @@ async def generate(
                 await title(manager, run, model)
             except (Exception, asyncio.CancelledError):
                 pass  # Title failure/cancellation keeps the completed answer and fallback.
-        # A scheduled run that failed is tried once more: the phone hears about the result.
-        if manager.push and not (run.again and run.message.status == "error"):
+        # A scheduled run that failed is tried once more, and the phone hears about that. When a
+        # model is stuck it hears at once: it takes someone to free it.
+        error = run.message.error
+        if manager.push and not (run.again and error and error.code != "runtime_stuck"):
             manager.push.later(run.message, stats.total_ms / 1000, run.routine, run.notes)
         await run.emit("run.closed", {})
         asyncio.get_running_loop().call_later(900, manager.runs.pop, run.id, None)

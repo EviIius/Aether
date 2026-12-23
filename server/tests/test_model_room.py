@@ -78,4 +78,5 @@ async def test_the_wait_for_the_first_word_goes_out_with_the_request() -> None:
         for text in ("Hello", "word " * 200_000):
             request = ChatRequest("big", [ProviderMessage("user", text)])
             assert [event async for event in adapter.stream(request)]
-    assert seen[0] == 300 and seen[1] > 600
+    # A little more than Aether itself waits, so that it says what happened.
+    assert seen[0] == 330 and seen[1] > 600

@@ -22,12 +22,7 @@ import {
   useState,
   type RefObject,
 } from "react";
-import {
-  AudioLines,
-  BellRing,
-  CalendarClock,
-  TriangleAlert,
-} from "lucide-react";
+import { AudioLines, BellRing, CalendarClock } from "lucide-react";
 import { RoutineRuns } from "@/lib/routines";
 import { modelLabel, replyState } from "@/lib/chat-presentation";
 import { Button } from "@/components/ui/button";
@@ -45,7 +40,7 @@ import { MessageActions } from "./MessageActions";
 import { OtherModels } from "./MoreActions";
 import { AnswerFiles } from "./AnswerFiles";
 import { RecordingReference } from "./RecordingReference";
-import { messageError } from "@/lib/errors";
+import { Trouble } from "./Trouble";
 import { SourcesSheet } from "./SourcesSheet";
 import MessageAttachments from "./MessageAttachments";
 import { Loading } from "@/components/ui/loading";
@@ -656,60 +651,15 @@ export const MessageRow = memo(function MessageRow({
             onPlan={onPlan}
           />
           {message.error && (
-            <div
-              role="alert"
-              className="mt-4 rounded-lg border border-line p-4"
-            >
-              <p className="flex items-start gap-2 text-sm text-danger">
-                <TriangleAlert className="size-4 shrink-0" />
-                {messageError(message, models, connections)}
-              </p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {message.error.code !== "context_overflow" &&
-                  message.error.code !== "model_not_found" && (
-                    <Button
-                      variant="outline"
-                      onClick={() => onRegenerate(message)}
-                    >
-                      Retry
-                    </Button>
-                  )}
-                {message.error.code === "runtime_unreachable" && (
-                  <Button
-                    variant="outline"
-                    onClick={() => onSettings?.("Connections")}
-                  >
-                    Open settings
-                  </Button>
-                )}
-                {message.error.code === "model_not_found" && (
-                  <Button
-                    variant="outline"
-                    onClick={() => onSettings?.("Models")}
-                  >
-                    Choose model
-                  </Button>
-                )}
-                {message.error.code === "model_load_failed" && (
-                  <Button
-                    variant="outline"
-                    onClick={() => onSettings?.("Models")}
-                  >
-                    Models
-                  </Button>
-                )}
-                {message.error.code === "context_overflow" && (
-                  <>
-                    <Button variant="outline" onClick={onNew}>
-                      Start new chat
-                    </Button>
-                    <Button variant="outline" onClick={onChatSettings}>
-                      Chat controls
-                    </Button>
-                  </>
-                )}
-              </div>
-            </div>
+            <Trouble
+              message={message}
+              models={models}
+              connections={connections}
+              onRetry={() => onRegenerate(message)}
+              onSettings={onSettings}
+              onNew={onNew}
+              onChatSettings={onChatSettings}
+            />
           )}
           <AnswerFiles message={message} />
           {replyState(message) && (

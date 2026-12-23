@@ -1,4 +1,17 @@
 import type { Message, Model, Bootstrap } from "./api";
+
+export type StuckModel = { connection_id: string; model_id: string };
+/** The model that's stuck in Ollama and kept this answer from being written. The server's
+ * sentence begins with its name (server/app/providers/runners.py). */
+export function stuckModel(
+  message: Pick<Message, "error" | "model">,
+): StuckModel | null {
+  const model_id = message.error?.message.split(" ")[0];
+  return message.error?.code === "runtime_stuck" && model_id && message.model
+    ? { connection_id: message.model.connection_id, model_id }
+    : null;
+}
+
 export function errorCopy(
   code: string,
   detail: string,
@@ -30,6 +43,10 @@ export function errorCopy(
     model_load_failed: `${name} couldn't load ${title}, most likely not enough memory. Eject other models or pick a smaller one.`,
     context_overflow: `This chat is longer than ${title}'s context window (${n} tokens).`,
     idle_timeout: "The model stopped responding. The partial answer is kept.",
+    no_answer: `${title} didn't start to answer. Try again in a moment.`,
+    runtime_stuck: detail
+      ? `${detail} is stuck in ${name}, and ${title} has to wait for it.`
+      : `${title} is stuck in ${name}.`,
     interrupted: "Interrupted because the server restarted.",
     provider_error: `${name} returned an error: ${detail}`,
   };
@@ -49,9 +66,19 @@ export function messageError(
     (message.model
       ? ({ display_name: message.model.display_name } as Model)
       : undefined);
+  const { code = "provider_error", message: detail = "" } = message.error ?? {};
+  const stuck = stuckModel(message);
+  const held = models.find(
+    (m) =>
+      m.model_id === stuck?.model_id && m.connection_id === stuck.connection_id,
+  );
   return errorCopy(
-    message.error?.code ?? "provider_error",
-    message.error?.message ?? "",
+    code === "idle_timeout" && !message.content.trim() ? "no_answer" : code,
+    stuck
+      ? stuck.model_id === message.model?.model_id
+        ? ""
+        : (held?.display_name ?? stuck.model_id)
+      : detail,
     model,
     connections.find((c) => c.id === message.model?.connection_id),
     message.stats?.context_length,

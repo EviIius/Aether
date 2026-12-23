@@ -387,6 +387,8 @@ export function DesignPage() {
           "model_load_failed",
           "context_overflow",
           "idle_timeout",
+          "no_answer",
+          "runtime_stuck",
           "provider_error",
           "interrupted",
           "image_unreadable",
@@ -396,7 +398,10 @@ export function DesignPage() {
             key={code}
             className="mb-3 rounded-lg border border-line p-3 text-sm text-danger"
           >
-            {errorCopy(code, "Synthetic runtime error")}
+            {errorCopy(
+              code,
+              code === "runtime_stuck" ? "Gemma 4" : "Synthetic runtime error",
+            )}
           </p>
         ))}
       </section>

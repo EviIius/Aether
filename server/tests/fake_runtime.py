@@ -8,6 +8,7 @@ import re
 import time
 from array import array
 from collections.abc import AsyncIterator
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -357,6 +358,8 @@ def create_fake_runtime() -> FastAPI:
     app.state.first_tokens = []
     app.state.loaded = {"fake-chat": 16384}
     app.state.plan = PLAN  # What it answers when asked to plan research.
+    # A model that hangs, and since when it should have been gone: the others wait for it.
+    app.state.stuck = None
     # Its voice, once it's downloaded, and how many seconds it takes to say a word.
     app.state.voice = {
         "installed": False,
@@ -469,12 +472,29 @@ def create_fake_runtime() -> FastAPI:
 
     @app.get("/api/ps")
     async def ps() -> dict[str, Any]:
-        return {
-            "models": [
-                {"name": model, "size_vram": 1024, "context_length": context}
-                for model, context in app.state.loaded.items()
-            ]
-        }
+        models = [
+            {"name": model, "size_vram": 1024, "context_length": context}
+            for model, context in app.state.loaded.items()
+        ]
+        if stuck := app.state.stuck:
+            models.append({"name": stuck["model"], "size_vram": 1024, "expires_at": stuck["until"]})
+        return {"models": models}
+
+    @app.post("/tests/stuck")
+    async def hang(state: dict[str, Any]) -> dict[str, bool]:
+        """A model hangs, `minutes` past its time; without one, it's gone."""
+        app.state.stuck = None
+        if state.get("model"):
+            until = datetime.now().astimezone() - timedelta(minutes=state.get("minutes", 80))
+            app.state.stuck = {"model": state["model"], "until": until.isoformat()}
+        return {"ok": True}
+
+    @app.post("/api/generate")
+    async def generate(request: Request) -> dict[str, Any]:
+        """Asked to let go of a model, it says yes, whatever comes of it."""
+        body = await request.json()
+        app.state.loaded.pop(body.get("model"), None)
+        return {"model": body.get("model"), "response": "", "done": True, "done_reason": "unload"}
 
     @app.get("/tests/state")
     async def state() -> dict[str, Any]:
@@ -513,6 +533,12 @@ def create_fake_runtime() -> FastAPI:
         error = re.match(r"#error:(\d+)", prompt)
         if error:
             return JSONResponse({"error": "Fake runtime scripted error"}, status_code=int(error[1]))
+        # Whoever wants another model waits for the one that's stuck.
+        while ollama and app.state.stuck and app.state.stuck["model"] != body.get("model"):
+            if await request.is_disconnected():
+                app.state.disconnected += 1
+                return JSONResponse({"error": "gone"}, status_code=499)
+            await asyncio.sleep(0.05)
         if ollama and not messages:
             if body.get("keep_alive") == 0:
                 app.state.loaded.pop(body.get("model"), None)

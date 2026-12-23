@@ -17,6 +17,7 @@ SIZES = (65_536, 131_072, EVERYDAY, 524_288, 1_048_576)
 TOKEN_BYTES = 40_000  # A little above what was measured.
 GPU_SHARE = 0.8  # Of the memory; macOS keeps the rest from the GPU.
 LOADED_SHARE = 0.75  # Of a model's size on disk; the parts for pictures load when needed.
+FIRST_WORD = 300.0  # Seconds a model has for its first word, and for being loaded before.
 
 
 def here(base_url: str) -> bool:
@@ -45,6 +46,7 @@ def room(maximum: int, disk: int, total: int | None) -> int | None:
     return max(fits, default=None)
 
 
-def first_word(characters: int) -> float:
-    """Seconds to wait for a model's first word: a long chat is read before it answers."""
-    return max(300.0, characters / 1200)
+def first_word(characters: int, quick: bool = False) -> float:
+    """Seconds to wait for a model's first word: a long chat is read before it answers. One
+    that just stopped in the middle of an answer gets less time."""
+    return max(60.0 if quick else FIRST_WORD, characters / 1200)

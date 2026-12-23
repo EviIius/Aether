@@ -311,6 +311,8 @@ class Routines:
             if row["watch_json"]:  # Looks by itself, and only says something when it has to.
                 self.app.state.watches.soon(str(row["id"]))
                 return None
+            if retry and await self.done_by_hand(str(row["id"])):
+                return None
             if moment - scheduled > useful_until(str(row["kind"]), schedule):
                 await self.record(row, scheduled, "skipped", "Aether wasn't running then.")
                 return None
@@ -333,6 +335,23 @@ class Routines:
         user = response.user_message.id if response.user_message else None
         await self.record(row, scheduled, "running", None, user, response.assistant_message.id, run)
         return response
+
+    async def done_by_hand(self, identifier: str) -> bool:
+        """Whether someone was faster than the second try, with Run now or Retry."""
+        last = await self.store.one(
+            "SELECT r.status,r.started_at,m.parent_id FROM routine_runs r LEFT JOIN messages m "
+            "ON m.id=r.assistant_message_id WHERE r.routine_id=? "
+            "ORDER BY r.started_at DESC,r.rowid DESC LIMIT 1",
+            (identifier,),
+        )
+        if not last or last["status"] in ("complete", "running"):
+            return last is not None
+        again = await self.store.one(
+            "SELECT 1 FROM messages WHERE parent_id=? AND created_at>? "
+            "AND status IN ('complete','streaming') LIMIT 1",
+            (last["parent_id"], last["started_at"]),
+        )
+        return again is not None
 
     async def once_more(self, identifier: str) -> None:
         """Try a failed run again in ten minutes: Ollama or the network may just be restarting.

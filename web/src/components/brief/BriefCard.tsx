@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useNavigate } from "react-router";
 import { AtelierMark } from "@/components/chat/AtelierMark";
+import { FreeModel } from "@/components/chat/FreeModel";
 import { Button } from "@/components/ui/button";
 import {
   Collapsible,
@@ -38,6 +39,7 @@ import {
   placeOnHome,
   type Brief,
 } from "@/lib/brief";
+import { stuckModel } from "@/lib/errors";
 import { glide } from "@/lib/glide";
 import { timeOf, type Routine } from "@/lib/routines";
 import type { WorkingPhase } from "@/lib/status-words";
@@ -51,6 +53,10 @@ const INVITE = "brief-invite-closed";
 const ARRIVED = "brief-arrived";
 /** Shown this long in full, it counts as read once you go elsewhere. */
 const READ_AFTER = 5000;
+
+/** What went wrong, in the server's words. */
+const reason = ({ error }: Message) =>
+  error && error.message !== error.code ? error.message : "";
 
 function stored(key: string) {
   try {
@@ -277,6 +283,7 @@ function Edition({
   const weather = info.weather;
   const day = dayLabel(info.day);
   const name = briefName(info.day, now);
+  const stuck = stuckModel(message);
   const again =
     routine.retrying && routine.next_run_at
       ? ` Trying again at ${timeOf(routine.next_run_at)}.`
@@ -351,16 +358,26 @@ function Edition({
                 <p>
                   {status === "stopped"
                     ? "This brief was stopped."
-                    : `This brief didn't get finished. ${message.error?.message ?? ""}`}
+                    : `This brief didn't get finished. ${reason(message)}`}
                   {again}
                 </p>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => void actions.runNow(routine)}
-                >
-                  Try now
-                </Button>
+                {stuck ? (
+                  <FreeModel
+                    size="sm"
+                    model={stuck}
+                    onFreed={() => actions.runNow(routine)}
+                  >
+                    Free it and try now
+                  </FreeModel>
+                ) : (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void actions.runNow(routine)}
+                  >
+                    Try now
+                  </Button>
+                )}
               </div>
             ) : (
               <ul className="topic-list" aria-label="Topics">

@@ -296,6 +296,8 @@ class Push:
                 if notes
                 else "This run failed. Open it to see why."
             )
+            if message.error and message.error.code == "runtime_stuck":
+                failed = f"{message.error.message} Open this to free it."
             said = notes_line(message.content) if notes else preview(message.content)
             await self.send(
                 title,

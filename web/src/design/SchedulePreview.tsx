@@ -412,6 +412,26 @@ export const briefStates: [name: string, brief: Brief, story?: string][] = [
       { retrying: true, next_run_at: at(22, 9, 20), last_status: "error" },
     ),
   ],
+  [
+    "Didn't finish · a model is stuck",
+    brief(
+      edition({
+        status: "error",
+        content: "",
+        error: {
+          code: "runtime_stuck",
+          message:
+            "gemma4:12b is stuck in Ollama, and qwen4:35b has to wait for it.",
+        },
+        model: {
+          connection_id: "design",
+          model_id: "qwen4:35b",
+          display_name: "qwen4:35b",
+        },
+      }),
+      { retrying: true, next_run_at: at(22, 9, 20), last_status: "error" },
+    ),
+  ],
 ];
 
 export function SchedulePreview() {

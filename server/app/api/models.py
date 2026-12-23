@@ -39,6 +39,26 @@ async def unload(body: ModelAction, request: Request) -> dict[str, bool]:
     return {"ok": True}
 
 
+@router.post("/free")
+async def free(body: ModelAction, request: Request) -> dict[str, bool]:
+    """Lets go of a model that's stuck in Ollama, so that others can answer again."""
+    for run in list(request.app.state.runs.runs.values()):
+        message, model = run.message, run.message.model
+        writing = message.status == "streaming" and (message.content or message.reasoning)
+        if writing and model and model.model_id == body.model_id:
+            raise AppError("model_busy", "It's writing an answer again. Just retry.", 409)
+    registry = request.app.state.registry
+    freed = await (await registry.adapter(body.connection_id)).free(body.model_id)
+    registry.updated = 0
+    if not freed:
+        raise AppError(
+            "still_stuck",
+            "Ollama still holds on to it. Quit Ollama on the Mac and open it again.",
+            409,
+        )
+    return {"ok": True}
+
+
 @router.put("/prefs")
 async def prefs(body: ModelPrefs, request: Request) -> dict[str, bool]:
     store = request.app.state.store
