@@ -246,7 +246,7 @@ class Deck:
                         {
                             "type": "other",
                             **box,
-                            "label": "Table or chart" if tag == p("graphicFrame") else "",
+                            "label": framed(node) if tag == p("graphicFrame") else "",
                         }
                     )
 
@@ -766,6 +766,14 @@ def looks(para: ET.Element) -> list[Dressed]:
             continue
         found.extend((char, child.find(a("rPr")), "") for char in text)
     return found
+
+
+def framed(node: ET.Element) -> str:
+    """What a frame on a slide holds: a table, a chart, a diagram."""
+    data = node.find(f"{a('graphic')}/{a('graphicData')}")
+    uri = (data.get("uri") if data is not None else "") or ""
+    kinds = {"table": "Table", "chart": "Chart", "chartex": "Chart", "diagram": "Diagram"}
+    return kinds.get(uri.rsplit("/", 1)[-1], "Object")
 
 
 def group_frame(

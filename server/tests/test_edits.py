@@ -267,6 +267,18 @@ def test_a_preview_marks_what_is_different() -> None:
     ]
 
 
+def test_a_slide_says_what_it_holds_besides_text() -> None:
+    model = Deck(deck()).model()
+    boxes = [{"type": "picture"}, {"type": "picture"}, {"type": "other", "label": "Table"}]
+    model["slides"][0]["shapes"] += [*boxes, {"type": "other", "label": ""}]
+    bare = {"index": 2, "shapes": [{"type": "other", "label": "Object"}]}
+    model["slides"].append(bare)
+    told = listing(model).told()
+    assert told[0] == "--- Slide 1 --- (also here, not readable: 2 pictures, a table)"
+    assert "--- Slide 2 ---" in told
+    assert told[-1] == "--- Slide 3 --- (also here, not readable: an object)"
+
+
 def test_a_deck_gets_slides_and_words() -> None:
     page, known, problems = drafted(
         Deck(deck()).model(),

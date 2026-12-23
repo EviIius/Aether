@@ -39,6 +39,7 @@ class Listing:
     kind: str  # word, slides, text
     lines: list[Line]
     slides: list[str] = field(default_factory=list)  # Each slide's title.
+    others: dict[int, list[str]] = field(default_factory=dict)  # A slide's tables, pictures…
     notes: dict[int, str] = field(default_factory=dict)
 
     def line(self, number: int) -> Line | None:
@@ -55,11 +56,11 @@ class Listing:
     def told(self) -> list[str]:
         """The lines as a model gets them; the empty ones are left out."""
         out: list[str] = []
-        slide, row = None, None
+        slide, row = -1, None
         for line in self.lines:
             if line.slide is not None and line.slide != slide:
+                out += [self.head(index) for index in range(slide + 1, line.slide + 1)]
                 slide = line.slide
-                out.append(f"--- Slide {slide + 1} ---")
             if not line.text.strip():
                 continue
             words = line.shown.replace("\n", " / ")
@@ -75,7 +76,14 @@ class Listing:
                 continue
             row = None
             out.append(f"L{line.n} " + (f"[{line.tag}] " if line.tag else "") + words)
-        return out
+        return out + [self.head(index) for index in range(slide + 1, len(self.slides))]
+
+    def head(self, slide: int) -> str:
+        """A slide's number, and what's on it besides its text."""
+        also = ", ".join(self.others.get(slide, []))
+        return f"--- Slide {slide + 1} ---" + (
+            f" (also here, not readable: {also})" if also else ""
+        )
 
 
 def listing(model: dict[str, Any]) -> Listing:
@@ -136,8 +144,21 @@ def word(
 def deck(model: dict[str, Any]) -> Listing:
     lines: list[Line] = []
     titles: list[str] = []
+    others: dict[int, list[str]] = {}
     for slide in model["slides"]:
         index, title = int(slide["index"]), ""
+        kinds = [
+            "picture" if shape["type"] == "picture" else str(shape.get("label") or "").lower()
+            for shape in slide["shapes"]
+            if shape["type"] != "text"
+        ]
+        others[index] = [
+            f"{'an' if kind[0] in 'aeiou' else 'a'} {kind}"
+            if (many := kinds.count(kind)) == 1
+            else f"{many} {kind}s"
+            for kind in dict.fromkeys(kinds)
+            if kind
+        ]
         for box, shape in enumerate(slide["shapes"]):
             for paragraph in shape.get("paragraphs", []):
                 runs = runs_of(paragraph)
@@ -160,7 +181,7 @@ def deck(model: dict[str, Any]) -> Listing:
                     )
                 )
         titles.append(title)
-    return Listing("slides", lines, titles)
+    return Listing("slides", lines, titles, others)
 
 
 def placed(lines: list[Line]) -> list[Line]:
