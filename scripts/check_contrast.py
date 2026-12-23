@@ -12,6 +12,7 @@ CSS = STYLES / "globals.css"
 PALETTES = STYLES / "palettes.css"
 PROJECTS = STYLES / "projects.css"
 COMPOSER = STYLES / "composer.css"
+EDITS = STYLES / "edits.css"
 
 
 def luminance(hex_color: str) -> float:
@@ -97,7 +98,30 @@ def check_projects(name: str, theme: dict[str, str], inks: dict[str, str], tile:
     return count
 
 
+def check_edits(name: str, theme: dict[str, str], shares: dict[str, float], failures: list[str]) -> int:
+    """Drafted changes to files: new words on green, words that go on red, on a card and on the
+    page of a text file, and the tick on the file's icon."""
+    count = 0
+    card = mixed(theme["surface-2"], theme["surface"], 0.45)
+    for ground, value in {"card": card, "bg": theme["bg"]}.items():
+        fresh, gone = (mixed(theme[ink], value, shares[ink]) for ink in ("success", "danger"))
+        for words, on, tone, least in (
+            ("text", "added", fresh, 7), ("text-2", "removed", gone, 4.5), ("text-2", "same", value, 4.5),
+        ):
+            count += 1
+            if (actual := ratio(theme[words], tone)) < least:
+                failures.append(f"{name}: {words} on {on}/{ground} = {actual:.3f}, requires {least}")
+    count += 1
+    if (actual := ratio(theme["success"], card)) < 3:
+        failures.append(f"{name}: success/card = {actual:.3f}, requires 3")
+    return count
+
+
 def main() -> None:
+    edits = [
+        {ink: int(share) / 100 for ink, share in re.findall(r"var\(--(success|danger)\) (\d+)%", block)}
+        for block in re.findall(r'(?:^:root|^\[data-theme="dark"\])\s*\{([^}]+)\}', EDITS.read_text(), re.M)[:2]
+    ]
     css = CSS.read_text()
     words = top_level_words(COMPOSER.read_text())
     blocks = re.findall(r'(?:^:root|^\[data-theme="dark"\])\s*\{([^}]+)\}', css, re.M)
@@ -127,6 +151,7 @@ def main() -> None:
             theme.update(modes.get("dark", {}) if mode == "dark" else {})
             count += check(f"{palette}/{mode}", theme, failures)
             count += check_projects(f"{palette}/{mode}", theme, inks[mode == "dark"], tiles[mode == "dark"], failures)
+            count += check_edits(f"{palette}/{mode}", theme, edits[mode == "dark"], failures)
             word = words.get((palette, mode), words["", mode])
             for background in ("surface", "surface-2"):
                 count += 1

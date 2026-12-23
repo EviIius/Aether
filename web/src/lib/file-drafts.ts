@@ -44,8 +44,13 @@ export function about(change: FileChange): string {
   const [cell] = change.cells ?? [];
   // A row of a document's table: the table's heading says where, its columns say what.
   if (cell && !cell.cell) return place.replace(/,? ?table row \d+$/i, "");
-  if (cell && change.kind !== "change" && place)
-    return `${change.kind === "add" ? "Added" : "Removed"} ${low(place)}`;
+  if (cell && change.kind !== "change" && place) {
+    const [, sheet, rows] = /^(.*), ((?:row|column)s? .+)$/.exec(place) ?? [];
+    return (
+      `${change.kind === "add" ? "Added" : "Removed"} ${rows ?? low(place)}` +
+      (sheet ? ` · ${sheet}` : "")
+    );
+  }
   if (change.kind === "remove" && /^Slide \d+$/.test(place))
     return (change.looks?.length ?? 0) > 1 ? `Removed ${low(place)}` : place;
   return place;

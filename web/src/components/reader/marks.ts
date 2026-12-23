@@ -1,7 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import type { FilePiece, FilePreview } from "@/lib/file-drafts";
-import { readerState, type WordRun } from "@/lib/files";
+import type { WordRun } from "@/lib/files";
 import { drawRuns } from "./paragraphs";
 
 /** A file as its drafted changes would leave it: what the views mark, and where to look. */
@@ -126,29 +126,4 @@ export function useLookedAt(
     });
     opened.current = true;
   }, [page, drawn, at, still]);
-}
-
-/** After a save, or once changes are applied, the file is drawn anew: it stays where it was. */
-export function useKeptPlace(
-  frame: RefObject<HTMLElement | null>,
-  ref: string,
-) {
-  useLayoutEffect(() => {
-    const element = frame.current;
-    if (!element) return;
-    const place = readerState.place;
-    if (place?.ref === ref) {
-      element.scrollTop = place.top;
-      element.scrollLeft = place.left;
-    }
-    const keep = () => {
-      readerState.place = {
-        ref,
-        top: element.scrollTop,
-        left: element.scrollLeft,
-      };
-    };
-    element.addEventListener("scroll", keep, { passive: true });
-    return () => element.removeEventListener("scroll", keep);
-  }, [frame, ref]);
 }

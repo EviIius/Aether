@@ -1,0 +1,105 @@
+import { useLayoutEffect, type RefObject } from "react";
+import { readerState } from "@/lib/files";
+
+/* After a save, or once drafted changes are applied, a view is drawn anew from the file. It
+   stays where it was, and whoever was typing goes on typing. */
+
+type Caret = { paragraph: number; from: number; to: number };
+let caret: { ref: string; at: Caret } | null = null;
+
+const paragraphs = (page: HTMLElement) => [
+  ...page.querySelectorAll<HTMLElement>("p, div.word-p"),
+];
+
+/** The paragraph the caret is in, and the characters before both of its ends there. */
+function caretIn(page: HTMLElement): Caret | null {
+  if (page instanceof HTMLTextAreaElement)
+    return document.activeElement === page
+      ? { paragraph: 0, from: page.selectionStart, to: page.selectionEnd }
+      : null;
+  const selection = getSelection();
+  if (!page.contains(document.activeElement) || !selection?.rangeCount)
+    return null;
+  const range = selection.getRangeAt(0);
+  const all = paragraphs(page);
+  const paragraph = all.findIndex((one) => one.contains(range.startContainer));
+  if (paragraph < 0) return null;
+  const before = document.createRange();
+  before.selectNodeContents(all[paragraph]!);
+  before.setEnd(range.startContainer, range.startOffset);
+  const from = before.toString().length;
+  const inside = all[paragraph]!.contains(range.endContainer);
+  return {
+    paragraph,
+    from,
+    to: inside ? from + range.toString().length : from,
+  };
+}
+
+function putCaret(page: HTMLElement, at: Caret) {
+  if (page instanceof HTMLTextAreaElement) {
+    page.focus({ preventScroll: true });
+    page.setSelectionRange(at.from, at.to);
+    return;
+  }
+  const paragraph = paragraphs(page)[at.paragraph];
+  if (!paragraph) return;
+  paragraph
+    .closest<HTMLElement>('[contenteditable="true"]')
+    ?.focus({ preventScroll: true });
+  const range = document.createRange();
+  const place = (offset: number, end: boolean) => {
+    const walk = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT);
+    let left = offset;
+    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+      const length = node.textContent!.length;
+      if (left <= length) {
+        if (end) range.setEnd(node, left);
+        else range.setStart(node, left);
+        return;
+      }
+      left -= length;
+    }
+    if (end) range.setEnd(paragraph, paragraph.childNodes.length);
+    else range.setStart(paragraph, 0);
+  };
+  place(at.from, false);
+  place(at.to, true);
+  const selection = getSelection();
+  selection?.removeAllRanges();
+  selection?.addRange(range);
+}
+
+/** Keeps how far `frame` is scrolled, and the caret in `page`, for the next view of the same
+ * file. Used after the view has drawn it. */
+export function useKeptPlace(
+  frame: RefObject<HTMLElement | null>,
+  ref: string,
+  page?: RefObject<HTMLElement | null>,
+) {
+  useLayoutEffect(() => {
+    const element = frame.current;
+    if (!element) return;
+    const typed = page?.current;
+    if (caret?.ref === ref && typed) putCaret(typed, caret.at);
+    caret = null;
+    const place = readerState.place;
+    if (place?.ref === ref) {
+      element.scrollTop = place.top;
+      element.scrollLeft = place.left;
+    }
+    const keep = () => {
+      readerState.place = {
+        ref,
+        top: element.scrollTop,
+        left: element.scrollLeft,
+      };
+    };
+    element.addEventListener("scroll", keep, { passive: true });
+    return () => {
+      element.removeEventListener("scroll", keep);
+      const at = typed && caretIn(typed);
+      caret = at ? { ref, at } : null;
+    };
+  }, [frame, ref, page]);
+}

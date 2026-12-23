@@ -7,7 +7,7 @@ import {
   Presentation,
 } from "lucide-react";
 import type { FileInfo } from "@/lib/api";
-import type { FileModel, SlideOp } from "@/lib/files";
+import type { FileModel, GridOp, SlideOp } from "@/lib/files";
 import type { Marks } from "./marks";
 
 const WordView = lazy(() => import("./WordView"));
@@ -30,8 +30,9 @@ export type EditorProps<T = FileModel> = {
   /** Something changed that isn't saved yet. */
   onDirty: (dirty: boolean) => void;
   register: (editor: Editor | null) => void;
-  /** Saves what's typed, then changes the file's structure (slides added, removed, moved). */
-  change: (ops: SlideOp[]) => Promise<boolean>;
+  /** Saves what's typed, then changes the file's structure: slides, or rows and columns that
+   * come and go. */
+  change: (change: { ops?: SlideOp[]; edits?: GridOp[] }) => Promise<boolean>;
   /** Drafted changes to look at: the file as they'd leave it, with nothing to type. */
   marks?: Marks;
 };

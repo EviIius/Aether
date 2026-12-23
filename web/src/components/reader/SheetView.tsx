@@ -1,7 +1,30 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { files, type Cell, type SheetModel } from "@/lib/files";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  ArrowDownToLine,
+  ArrowLeftToLine,
+  ArrowRightToLine,
+  ArrowUpToLine,
+  Rows3,
+  Trash2,
+} from "lucide-react";
+import { IconButton } from "@/components/app/IconButton";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { ask } from "@/lib/ask";
+import {
+  files,
+  readerState,
+  type Cell,
+  type GridOp,
+  type SheetModel,
+} from "@/lib/files";
 import type { EditorProps } from "./views";
-import { useKeptPlace } from "./marks";
+import { useKeptPlace } from "./place";
 
 const ROW = 26; // Height of a row, px.
 const COL = 96; // Width of a column without its own, px.
@@ -39,21 +62,34 @@ function find(edges: Float64Array, at: number) {
 /** A workbook (or a CSV) as Excel draws it: sheets as tabs, the grid with its column
  * widths, merged cells, number formats, bold and fills. Click a cell and type, or use the
  * formula bar: Enter moves down, Tab right, the arrow keys move, Delete clears. A formula
- * starts with "=" and is worked out by Excel when the file opens. Only what's on screen is
- * drawn, so a sheet of thousands of rows scrolls smoothly. */
+ * starts with "=" and is worked out when it's saved. Rows and columns come and go at the
+ * selected cell. Only what's on screen is drawn, so a sheet of thousands of rows scrolls
+ * smoothly. */
 export default function SheetView({
   model,
   ref_,
   onDirty,
   register,
   marks,
+  change,
 }: EditorProps<SheetModel>) {
   const sheets = model.sheets.filter((sheet) => !sheet.hidden);
-  const [current, setCurrent] = useState(sheets[0]?.index ?? 0);
+  // Drawn anew after a save, it's on the same sheet and cell.
+  const [was] = useState(() =>
+    readerState.cell?.ref === ref_ ? readerState.cell : null,
+  );
+  const [current, setCurrent] = useState(
+    sheets.find((item) => item.index === was?.sheet)?.index ??
+      sheets[0]?.index ??
+      0,
+  );
   const sheet =
     model.sheets.find((item) => item.index === current) ?? sheets[0];
   const [pending, setPending] = useState<Map<string, string>>(new Map());
-  const [selected, setSelected] = useState({ r: 0, c: 0 });
+  const [selected, setSelected] = useState({ r: was?.r ?? 0, c: was?.c ?? 0 });
+  useEffect(() => {
+    readerState.cell = { ref: ref_, sheet: current, ...selected };
+  }, [ref_, current, selected]);
   const [editing, setEditing] = useState<string | null>(null);
   const [scroll, setScroll] = useState({
     top: 0,
@@ -133,6 +169,16 @@ export default function SheetView({
   }, []);
 
   useKeptPlace(grid, ref_);
+  // Whoever goes through the cells by keyboard goes on after a save.
+  useLayoutEffect(() => {
+    const element = grid.current;
+    if (was?.typing) element?.focus({ preventScroll: true });
+    return () => {
+      const box = element?.closest(".sheet");
+      if (readerState.cell)
+        readerState.cell.typing = !!box?.contains(document.activeElement);
+    };
+  }, [was]);
 
   // The change being looked at is the selected cell.
   const spot =
@@ -198,6 +244,35 @@ export default function SheetView({
     if (left < element.scrollLeft) element.scrollLeft = left;
     else if (right > element.scrollLeft + element.clientWidth)
       element.scrollLeft = right - element.clientWidth;
+  };
+
+  /** Rows and columns come and go at the selected cell; what points at them moves along. */
+  const restructure = async (op: GridOp["op"], at: number) => {
+    const row = op.endsWith("rows");
+    if (op.startsWith("delete")) {
+      const filled = [...cells.values()].some(
+        (cell) => cell[row ? 0 : 1] === at && cell[3] !== "",
+      );
+      const name = row ? `row ${at + 1}` : `column ${letters(at)}`;
+      if (
+        filled &&
+        !(await ask({
+          title: `Delete ${name}?`,
+          text: "What's in it goes too, and a formula that points at it shows an error.",
+          confirm: "Delete",
+          danger: true,
+        }))
+      )
+        return;
+    }
+    if (op.startsWith("insert"))
+      readerState.cell = {
+        ref: ref_,
+        sheet: sheet.index,
+        r: row ? at : selected.r,
+        c: row ? selected.c : at,
+      };
+    await change({ edits: [{ sheet: sheet.index, op, at, count: 1 }] });
   };
 
   const firstRow = find(ys, scroll.top);
@@ -298,6 +373,52 @@ export default function SheetView({
             }
           }}
         />
+        {!looking && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <IconButton label="Rows and columns">
+                <Rows3 />
+              </IconButton>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem
+                onSelect={() => void restructure("insert_rows", selected.r)}
+              >
+                <ArrowUpToLine aria-hidden /> Insert a row above
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onSelect={() => void restructure("insert_rows", selected.r + 1)}
+              >
+                <ArrowDownToLine aria-hidden /> Insert a row below
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onSelect={() => void restructure("insert_columns", selected.c)}
+              >
+                <ArrowLeftToLine aria-hidden /> Insert a column left
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onSelect={() =>
+                  void restructure("insert_columns", selected.c + 1)
+                }
+              >
+                <ArrowRightToLine aria-hidden /> Insert a column right
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                variant="destructive"
+                onSelect={() => void restructure("delete_rows", selected.r)}
+              >
+                <Trash2 aria-hidden /> Delete row {selected.r + 1}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                variant="destructive"
+                onSelect={() => void restructure("delete_columns", selected.c)}
+              >
+                <Trash2 aria-hidden /> Delete column {letters(selected.c)}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
         {looking && marked.has(`${selected.r}:${selected.c}`) && (
           <span className="sheet-was">
             {marked.get(`${selected.r}:${selected.c}`)!.before

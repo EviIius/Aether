@@ -56,6 +56,54 @@ const message = (
 const summary = (...steps: AgentStep[]) =>
   workSummary(steps.map((step): WorkItem => ({ kind: "step", step })));
 
+describe("changes to files", () => {
+  const edit = (patch: Partial<AgentStep> = {}) =>
+    step({
+      tool: "edit_file",
+      kind: "edit",
+      label: "Drafted changes",
+      detail: "Room rental.docx",
+      result: "3 changes to review",
+      ...patch,
+    });
+  const open = (patch: Partial<AgentStep> = {}) =>
+    edit({ tool: "open_file", label: "Opened a file", result: "", ...patch });
+
+  it("says what was opened and drafted", () => {
+    expect(stepCopy(open())).toBe("Opened Room rental.docx");
+    expect(stepCopy(open({ result: "Part 2 of 5" }))).toBe(
+      "Opened Room rental.docx · part 2 of 5",
+    );
+    expect(stepCopy(open({ status: "running" }))).toBe(
+      "Opening Room rental.docx…",
+    );
+    expect(stepCopy(edit())).toBe("Drafted 3 changes to Room rental.docx");
+    expect(stepCopy(edit({ result: "1 change to review" }))).toBe(
+      "Drafted 1 change to Room rental.docx",
+    );
+    expect(stepCopy(edit({ status: "running", result: "" }))).toBe(
+      "Drafting changes to Room rental.docx…",
+    );
+    // It gets the file with its numbers first: that's no mistake.
+    expect(
+      stepCopy(edit({ status: "failed", result: "Opened it first" })),
+    ).toBe("Opened Room rental.docx");
+    expect(
+      stepCopy(edit({ status: "failed", result: "Nothing to change" })),
+    ).toBe("Couldn't change Room rental.docx · Nothing to change");
+  });
+
+  it("sums them up by the file", () => {
+    expect(summary(open(), edit())).toBe("Drafted changes to Room rental.docx");
+    expect(summary(open(), edit(), edit({ detail: "Budget.xlsx" }))).toBe(
+      "Drafted changes to 2 files",
+    );
+    expect(summary(open(), open({ detail: "Budget.xlsx" }))).toBe(
+      "Opened files",
+    );
+  });
+});
+
 describe("a project's steps", () => {
   const files = step({
     tool: "search_files",

@@ -39,6 +39,19 @@ describe("waiting for you", () => {
       }).detail,
     ).toBe("1,204 values drafted · Synthetic taxes");
     expect(
+      itemCopy({
+        ...base,
+        kind: "edit",
+        id: "e",
+        text: "Budget.xlsx",
+        values: 3,
+      }),
+    ).toEqual({
+      kind: "Changes to review",
+      title: "Budget.xlsx",
+      detail: "3 changes drafted · Synthetic taxes",
+    });
+    expect(
       itemCopy({ ...base, kind: "notes", id: "n", text: "Weekly sync" }).kind,
     ).toBe("Meeting notes are ready");
     expect(

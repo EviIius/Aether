@@ -15,12 +15,25 @@ export const fileRef = {
 /** A file in Aether's own Files (edited in place). */
 export type Doc = components["schemas"]["Doc"];
 
-/** Whether the open file has changes not yet saved, and how far it's scrolled (the reader
- * keeps this up to date). */
+/** Whether the open file has changes not yet saved, how far it's scrolled, and in a
+ * spreadsheet the cell that's selected (the reader keeps this up to date). */
 export const readerState = {
   unsaved: false,
   place: null as { ref: string; top: number; left: number } | null,
+  cell: null as {
+    ref: string;
+    sheet: number;
+    r: number;
+    c: number;
+    /** The keyboard was in the grid. */
+    typing?: boolean;
+  } | null,
 };
+
+function forgetPlace() {
+  readerState.place = null;
+  readerState.cell = null;
+}
 
 async function giveUpChanges() {
   const yes = await ask({
@@ -42,14 +55,14 @@ export async function openFile(ref: string, name: string, draft?: ReaderDraft) {
   const open = useUI.getState().reader;
   if (open?.ref === ref && open.draft?.id === draft?.id) return;
   if (readerState.unsaved && !(await giveUpChanges())) return;
-  if (open?.ref !== ref) readerState.place = null;
+  if (open?.ref !== ref) forgetPlace();
   useUI.getState().set({ reader: { ref, name, draft } });
 }
 
 /** Close the reader, asking first if there are unsaved changes. */
 export async function closeReader() {
   if (readerState.unsaved && !(await giveUpChanges())) return;
-  readerState.place = null;
+  forgetPlace();
   useUI.getState().set({ reader: null });
 }
 
@@ -60,7 +73,7 @@ export type AskedFile = { ref: string; name: string };
  * reader makes room for the chat. */
 export function askAboutFile(file: AskedFile, close: boolean) {
   if (close) {
-    readerState.place = null;
+    forgetPlace();
     useUI.getState().set({ reader: null });
   }
   window.dispatchEvent(new CustomEvent<AskedFile>(ASK, { detail: file }));
@@ -320,6 +333,14 @@ export type SlideOp =
   | { op: "add_slide"; after: number }
   | { op: "delete_slide"; slide: number }
   | { op: "move_slide"; slide: number; to: number };
+
+/** Rows or columns that come before `at` (from 0), or go from there on. */
+export type GridOp = {
+  sheet: number;
+  op: "insert_rows" | "delete_rows" | "insert_columns" | "delete_columns";
+  at: number;
+  count: number;
+};
 
 /** Files: Aether's own files. */
 export const docs = {

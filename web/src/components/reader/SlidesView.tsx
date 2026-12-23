@@ -27,7 +27,8 @@ import {
   normalize,
   plainPaste,
 } from "./paragraphs";
-import { markParagraphs, useKeptPlace, useLookedAt } from "./marks";
+import { markParagraphs, useLookedAt } from "./marks";
+import { useKeptPlace } from "./place";
 
 const PT = 4 / 3;
 /** The slide to show after the deck reloads (a slide just added or moved). */
@@ -120,7 +121,7 @@ export default function SlidesView({
       target?.scrollIntoView({ block: "center" });
     }
   }, [model, ref_, slidePx, drafted, runs]);
-  useKeptPlace(frame, ref_);
+  useKeptPlace(frame, ref_, deck);
   useLookedAt(deck, marks);
 
   // The slide being worked on: the one clicked or typed in, else the one most in view.
@@ -150,7 +151,7 @@ export default function SlidesView({
   const restructure = async (op: SlideOp, next: number) => {
     setBusy(true);
     showNext = next;
-    const done = await change([op]);
+    const done = await change({ ops: [op] });
     if (!done) showNext = null;
     setBusy(false);
   };

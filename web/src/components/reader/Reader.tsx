@@ -38,11 +38,17 @@ import {
   openFile,
   readerState,
   type FileModel,
-  type SlideOp,
 } from "@/lib/files";
 import { useUI } from "@/stores/ui";
 import { DraftBody } from "./DraftBody";
-import { ICONS, ImageView, ModelView, PdfView, type Editor } from "./views";
+import {
+  ICONS,
+  ImageView,
+  ModelView,
+  PdfView,
+  type Editor,
+  type EditorProps,
+} from "./views";
 
 /** Aether's file reader: the file as it looks, editable where Aether can write it back,
  * with Save, Download and Back to original. The original is never changed; saving keeps an
@@ -136,13 +142,13 @@ export function ReaderBody({
     return () => window.removeEventListener("keydown", keys);
   });
 
-  const change = async (ops: SlideOp[]) => {
+  const change: EditorProps["change"] = async (what) => {
     if (saving) return false;
     setSaving(true);
     try {
       if (dirty && editor.current) await editor.current.save();
       const fresh = await files.info(fileRef);
-      const saved = await files.edit(fileRef, fresh.version, { ops });
+      const saved = await files.edit(fileRef, fresh.version, what);
       setDirty(false);
       client.setQueryData(["file-info", fileRef], saved);
       await reload();

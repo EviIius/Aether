@@ -23,7 +23,8 @@ import {
   normalize,
   plainPaste,
 } from "./paragraphs";
-import { markParagraphs, useKeptPlace, useLookedAt } from "./marks";
+import { markParagraphs, useLookedAt } from "./marks";
+import { useKeptPlace } from "./place";
 
 const PT = 4 / 3; // CSS pixels in a point.
 
@@ -84,7 +85,7 @@ export default function WordView({
     if (drafted)
       markParagraphs(element, drafted, (id) => runs.get(id) ?? [], picture);
   }, [model, ref_, drafted, runs]);
-  useKeptPlace(frame, ref_);
+  useKeptPlace(frame, ref_, page);
   useLookedAt(page, marks);
 
   useEffect(() => {

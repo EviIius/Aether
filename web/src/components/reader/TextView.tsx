@@ -2,7 +2,8 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { Piece } from "@/components/chat/FileDrafts";
 import { files, type TextModel } from "@/lib/files";
 import type { EditorProps } from "./views";
-import { useKeptPlace, useLookedAt, type Marks } from "./marks";
+import { useLookedAt, type Marks } from "./marks";
+import { useKeptPlace } from "./place";
 
 const CODE =
   /\.(json|ya?ml|html|css|jsx?|tsx?|py|sql|sh|log|xml|toml|ini|go|rs|java|c|cpp|h|rb|swift|kt)$/i;
@@ -78,7 +79,7 @@ function Editor({
   register,
 }: EditorProps<TextModel>) {
   const field = useRef<HTMLTextAreaElement>(null);
-  useKeptPlace(field, ref_);
+  useKeptPlace(field, ref_, field);
   const [text, setText] = useState(model.text);
   const latest = useRef(text);
   latest.current = text;
