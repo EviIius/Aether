@@ -2,7 +2,7 @@
 runs only while someone listens or talks.
 
 Breeze TTS 2 speaks and Qwen3-ASR listens, both on this Mac's graphics chip. They take 11 GB
-together, so the program is started when it's wanted and let go ten minutes after the last word.
+together, so the program is started when it's wanted and let go half an hour after the last word.
 Nothing it says or hears is written to disk, and it opens no port.
 """
 
@@ -24,7 +24,7 @@ from ..schemas import SpeechVoice
 
 PROGRAM = Path(__file__).resolve().parents[2] / "voice"
 MODELS = ("Breeze-TTS-2-mlx", "Qwen3-ASR-1.7B-8bit")
-IDLE = 600.0  # Seconds without a word before the program is let go.
+IDLE = 1800.0  # Seconds without a word before the program is let go.
 START = 90.0  # What loading the models may take.
 log = logging.getLogger(__name__)
 

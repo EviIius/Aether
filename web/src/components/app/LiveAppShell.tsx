@@ -104,7 +104,7 @@ import { latestLeaf, visiblePath } from "@/lib/tree";
 import { followupImage, modelLabel } from "@/lib/chat-presentation";
 import { sizeLabel } from "@/lib/context-sizes";
 import { speech, useSpeech } from "@/lib/speech/player";
-import { talk, useTalk } from "@/lib/talk/talk";
+import { talk, useAtHand, useTalk } from "@/lib/talk/talk";
 import { useTranscripts } from "@/stores/transcripts";
 import { usePreferenceSync } from "@/hooks/usePreferenceSync";
 import { useAppEntrance } from "@/hooks/useAppEntrance";
@@ -614,6 +614,7 @@ export function LiveAppShell() {
     // Its code is there before the first tap.
     if (mayTalk) void talkCode().catch(() => {});
   }, [mayTalk]);
+  useAtHand(mayTalk);
   useLayoutEffect(() => {
     talk.open({
       chat: chatId,

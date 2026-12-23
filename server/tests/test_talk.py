@@ -258,6 +258,8 @@ async def test_ears_alone_are_enough_to_talk(chat_app: App, tmp_path: Path) -> N
     assert state["hears"] and state["voice"].startswith("phonon/")
     await app.state.speech.waking
     assert breeze.awake == {"ears"}
+    # The quick voice has said something nobody hears: its model is loaded, too.
+    assert [text for _, text in runtime.state.voice["said"]] == ["Hello."]
     assert (await client.post("/api/speech/hear", content=b"\0\0" * 800)).json()["text"] == "Hello."
     said = await client.post("/api/speech/say", json={"text": "Good morning."})
     assert said.status_code == 200 and said.content

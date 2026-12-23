@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { create } from "zustand";
 import { api, ApiError } from "@/lib/api";
 import type { components } from "@/lib/api-types";
@@ -701,6 +702,36 @@ function letSleep() {
   awake = null;
 }
 
+const TALKED = "aether-talked"; // When he last did, on this device.
+const LATELY = 14 * 24 * 60 * 60_000;
+const LOADED = 20 * 60_000; // What's loaded stays for half an hour.
+let loading = 0;
+
+/** Someone who talks with Aether has opened it: what listens and what speaks take some seconds
+ * to load, so that begins now, and not with his first word. */
+function atHand() {
+  if (document.visibilityState !== "visible" || on()) return;
+  if (Date.now() - loading < LOADED) return;
+  try {
+    const last = Number(localStorage.getItem(TALKED));
+    if (Date.now() - last > LATELY) return;
+  } catch {
+    return;
+  }
+  loading = Date.now();
+  void api("/speech/wake", {}).catch(() => (loading = 0));
+}
+
+/** Keeps a conversation at hand while the button for it is there. */
+export function useAtHand(can: boolean) {
+  useEffect(() => {
+    if (!can) return;
+    atHand();
+    document.addEventListener("visibilitychange", atHand);
+    return () => document.removeEventListener("visibilitychange", atHand);
+  }, [can]);
+}
+
 async function returned() {
   if (document.visibilityState !== "visible" || !on()) return;
   awake = null;
@@ -858,6 +889,11 @@ export const talk = {
       ...(again ? {} : { large, chat: door?.chat, said: "", told: [] }),
     });
     markUnfinished("talk", true);
+    try {
+      localStorage.setItem(TALKED, String(Date.now()));
+    } catch {
+      // Then it's loaded when he taps.
+    }
     document.addEventListener("visibilitychange", returned);
     door?.ahead();
     const waking = api("/speech/wake", {}).then(

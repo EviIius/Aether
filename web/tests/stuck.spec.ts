@@ -27,6 +27,17 @@ for (const width of [390, 1280])
     request,
   }) => {
     await page.setViewportSize({ width, height: 844 });
+    // Whatever model the tests before this one left new chats with.
+    const connection = (
+      await (await request.get("/api/connections")).json()
+    )[0];
+    await request.patch("/api/settings", {
+      data: {
+        default_connection_id: connection.id,
+        default_model_id: "fake-chat",
+        new_chat_model: "fixed",
+      },
+    });
     await stuck(request, "gemma4:12b-mlx");
     await page.goto("/");
     await expect(

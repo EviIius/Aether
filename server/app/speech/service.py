@@ -274,11 +274,20 @@ class Speech:
         voice = self.pick(reader, wanted)
         engine, name = voice.id.split("/", 1)
 
+        async def quick() -> None:
+            """The first thing the voice in Ollama says takes a second longer than the rest."""
+            if engine != "breeze":
+                line = Line(reader, voice, "Hello.", 0)
+                async for _ in self.voiced(line, soon=False):
+                    pass
+
         async def load() -> None:
-            try:
-                await self.breeze.wake(name if engine == "breeze" else None, ears)
-            except AppError as exc:
-                log.warning("The voice couldn't be loaded: %s", exc.message)
+            wanted = self.breeze.wake(name if engine == "breeze" else None, ears)
+            for problem in await asyncio.gather(wanted, quick(), return_exceptions=True):
+                if isinstance(problem, AppError):
+                    log.warning("The voice couldn't be loaded: %s", problem.message)
+                elif isinstance(problem, BaseException):
+                    raise problem
 
         if not (self.waking and not self.waking.done()):
             self.waking = asyncio.create_task(load())

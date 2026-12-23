@@ -77,6 +77,27 @@ const talks = (page: Page, ms: number) =>
   page.evaluate((time) => window.talks(time), ms);
 const answer = (question: string, text: string) => `${question}\n#say ${text}`;
 
+test("what a conversation needs is loaded for someone who talks now and then", async ({
+  page,
+}) => {
+  const woken: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/api/speech/wake")) woken.push(request.url());
+  });
+  await open(page, { heard: [] });
+  await expect(
+    page.getByRole("button", { name: "Talk with Aether" }),
+  ).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(woken).toHaveLength(0); // Someone who only writes needs none of it.
+
+  await page.evaluate(() =>
+    localStorage.setItem("aether-talked", String(Date.now() - 86_400_000)),
+  );
+  await page.reload();
+  await expect.poll(() => woken.length).toBe(1); // Without a tap.
+});
+
 test("he talks, it answers aloud, and all of it is in the chat", async ({
   page,
 }) => {
