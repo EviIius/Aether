@@ -220,8 +220,8 @@ async def told(chat_app: App, model: str, **said: Any) -> dict[str, Any]:
 async def test_what_the_model_is_told_when_someone_talks(chat_app: App) -> None:
     aloud = await told(chat_app, "fake-reasoning", spoken=True)
     said = talk.cut("renting 'a car") + "\n\n#say Yes."
-    assert aloud["messages"][-1]["content"] == f"{said}\n\n<spoken>\n{talk.RULE}\n</spoken>"
-    # Only behind his last words: neither the system's rules nor what was said before change.
+    assert aloud["messages"][-1]["content"] == f"<spoken>\n{talk.RULE}\n</spoken>\n\n{said}"
+    # Only with his last words: neither the system's rules nor what was said before change.
     assert sum(talk.RULE in m["content"] for m in aloud["messages"]) == 1
     assert aloud["think"] is False  # Someone waits, whatever the chat's level is.
     written = await told(chat_app, "fake-reasoning")
@@ -242,7 +242,7 @@ async def test_with_tools_the_rule_stays_with_his_words(chat_app: App) -> None:
     # Also when it answers after what a tool found.
     assert [m["role"] for m in sent[-1]["messages"]] == ["system", "user", "assistant", "tool"]
     for one in sent:
-        assert one["messages"][1]["content"] == f"{words}\n\n<spoken>\n{talk.RULE}\n</spoken>"
+        assert one["messages"][1]["content"] == f"<spoken>\n{talk.RULE}\n</spoken>\n\n{words}"
 
 
 async def test_ears_alone_are_enough_to_talk(chat_app: App, tmp_path: Path) -> None:

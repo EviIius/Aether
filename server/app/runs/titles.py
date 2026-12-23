@@ -8,6 +8,7 @@ from ..db.core import Store
 from ..providers.base import ChatRequest, ProviderMessage, TextDelta
 from ..schemas import ModelInfo
 from .manager import Run, RunManager
+from .outloud import plain
 
 
 async def unnamed(store: Store, run: Run) -> bool:
@@ -59,7 +60,7 @@ async def title(manager: RunManager, run: Run, model: ModelInfo) -> None:
     text = ""
     async with asyncio.timeout(20):
         async with manager.semaphores.setdefault(model.connection_id, asyncio.Semaphore(1)):
-            stream = adapter.stream(req)
+            stream = plain(adapter, req)
             try:
                 async for event in stream:
                     if isinstance(event, TextDelta):

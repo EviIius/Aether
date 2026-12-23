@@ -44,7 +44,7 @@ from ..schemas import (
     WebInfo,
 )
 from ..speech import talk
-from . import ahead, earlier
+from . import ahead, earlier, outloud
 from .context import Context, learned
 
 if TYPE_CHECKING:
@@ -329,7 +329,8 @@ async def generate(
             thought = None
             await run.emit("thought.finished", data)
 
-        stream = adapter.stream(request)
+        rules = (talk.BEGINS,) if run.spoken else ()
+        stream = outloud.plain(adapter, request, 3 if run.spoken else 1, rules)
         try:
             async for event in stream:
                 clock = monotonic()

@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 from ..errors import AppError
 from ..providers.base import ChatRequest, Finish, ProviderEvent, ProviderMessage, TextDelta
 from ..schemas import ModelInfo
+from .outloud import plain
 
 if TYPE_CHECKING:
     from .manager import RunManager
@@ -17,7 +18,7 @@ if TYPE_CHECKING:
 async def reply(adapter: Any, request: ChatRequest, seconds: float) -> str:
     """What the model answers, by whoever has its turn already."""
     text = ""
-    stream: AsyncGenerator[ProviderEvent, None] = adapter.stream(request)
+    stream: AsyncGenerator[ProviderEvent, None] = plain(adapter, request)
     try:
         async with asyncio.timeout(seconds):
             async for event in stream:

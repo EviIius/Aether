@@ -7,9 +7,14 @@ furnace?" gets 255 words with five headings and a table; with it 40 to 60 words 
 first word after 0.2 seconds. A first version allowed "one to three short sentences" and got up
 to 103 words, with an offer to go on at the end of nearly every answer. The short first sentence
 is there sooner (after 0.38 instead of 0.50 seconds over eight questions) and sounds more like
-talking: "About six minutes for a nice soft boil." The rule stands behind his words, not among
+talking: "About six minutes for a nice soft boil." The rule goes along with his words, not among
 the system's rules: there it would change how everything begins, and the model would read the
 whole chat again (runs/ahead.py). That made no difference to the answers.
+
+It stands before his words and doesn't call him "the user". Behind them, and beginning with "The
+user is talking with you", 7 of 153 answers to short remarks ("Got it.", "Nice.") were thoughts
+said out loud, half of them the rule itself, word for word; before them 1 of 320, and without
+"the user" none of 184. What's left is caught by runs/outloud.py.
 """
 
 from __future__ import annotations
@@ -22,17 +27,17 @@ from ..office import terms
 from ..providers.base import ProviderMessage
 
 RULE = (
-    "The user is talking with you: a program on their computer writes down what they say, and "
-    "your answer is read aloud to them. Answer the way a friend who knows the subject would in "
-    "a conversation: the answer first, then what matters most about it, in two or three short "
-    "sentences, about forty words in all. Keep the first sentence under ten words: it's heard "
-    "while you write the rest. Only when they ask for more, for each step, or for something to "
-    "be written, say as much as that needs, up to about a hundred and twenty words. No "
-    "headings, lists, tables, links, code, emoji or symbols: they can't be heard. "
-    "Don't close with an offer or a question, unless you need to know something to go on. When "
-    "something they said makes no sense, a word was probably misheard: go by what they most "
-    "likely meant, or ask in one short question."
+    "This is a spoken conversation: a program writes down what was said, and your answer is "
+    "read aloud. Answer the way a friend who knows the subject would: the answer first, then "
+    "what matters most about it, in two or three short sentences, about forty words in all. "
+    "Keep the first sentence under ten words: it's heard while you write the rest. Only when "
+    "asked for more, for each step, or for something to be written, say as much as that needs, "
+    "up to about a hundred and twenty words. No headings, lists, tables, links, code, emoji or "
+    "symbols: they can't be heard. Don't close with an offer or a question, unless you need to "
+    "know something to go on. When something makes no sense, a word was probably misheard: go "
+    "by what was most likely meant, or ask in one short question."
 )
+BEGINS = "this is a spoken conversation"  # A model that reads its instructions out.
 CUT = (
     "(They began to talk while your last answer was being read. The last they heard of it "
     'was: "{}")'
@@ -59,11 +64,11 @@ def names(raw: str, said: Iterable[str]) -> list[str]:
 
 
 def aloud(messages: list[ProviderMessage]) -> list[ProviderMessage]:
-    """The same conversation, with the rule behind his last words."""
+    """The same conversation, with the rule before his last words."""
     at = max((n for n, m in enumerate(messages) if m.role == "user"), default=None)
     if at is None:
         return messages
-    said = replace(messages[at], content=f"{messages[at].content}\n\n<spoken>\n{RULE}\n</spoken>")
+    said = replace(messages[at], content=f"<spoken>\n{RULE}\n</spoken>\n\n{messages[at].content}")
     return [*messages[:at], said, *messages[at + 1 :]]
 
 

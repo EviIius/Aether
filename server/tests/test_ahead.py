@@ -72,7 +72,7 @@ async def test_a_new_chat_begins_as_it_was_read(chat_app: App, model: str, web: 
         assert begins(sent, before)
         # The rule for spoken answers stands behind the words, never in the system's.
         said = sent["messages"][-1]["content"]
-        assert said.startswith("When are leeks ready?") and (talk.RULE in said) is spoken
+        assert said.endswith("When are leeks ready?") and (talk.RULE in said) is spoken
 
 
 async def test_a_chat_goes_on_as_it_was_read(chat_app: App) -> None:  # noqa: F811
