@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   aside,
+  ASKED,
   DONE,
+  LOOK,
   goodbye,
   PATIENT,
   soundsFinished,
@@ -39,7 +41,11 @@ describe("someone talks", () => {
       [600, voice],
       [1200, between],
     ]);
-    expect(told).toEqual(["begin 1140", "quiet 3060", `end ${2700 + DONE}`]);
+    expect(told).toEqual([
+      "begin 1140",
+      `quiet ${2700 + LOOK}`,
+      `end ${2700 + DONE}`,
+    ]);
   });
   it("waits longer after a sentence that isn't finished", () => {
     const turns = new Turns();
@@ -49,7 +55,7 @@ describe("someone talks", () => {
         [800, voice],
         [400, between],
       ]),
-    ).toEqual(["begin 1140", "quiet 2160"]);
+    ).toEqual(["begin 1140", `quiet ${1800 + LOOK}`]);
     turns.finished(false);
     expect(
       play(
@@ -63,9 +69,28 @@ describe("someone talks", () => {
     ).toEqual(["again 3120"]);
     turns.finished(false);
     expect(play(turns, [[2000, between]], 3600)).toEqual([
-      "quiet 3960",
+      `quiet ${3600 + LOOK}`,
       `end ${3600 + PATIENT}`,
     ]);
+  });
+  it("is answered sooner after a question", () => {
+    const turns = new Turns();
+    play(turns, [
+      [1000, {}],
+      [800, voice],
+      [300, between],
+    ]);
+    turns.finished("asked");
+    expect(play(turns, [[600, between]], 2100)).toEqual([
+      `end ${1800 + ASKED}`,
+    ]);
+    // What was asked is written down later than that: then at once.
+    play(turns, [
+      [800, voice],
+      [600, between],
+    ]);
+    turns.finished("asked");
+    expect(play(turns, [[600, between]])).toEqual([`end ${STEP}`]);
   });
   it("doesn't take a click, a door or a steady hum for a voice", () => {
     expect(
@@ -90,7 +115,7 @@ describe("someone talks", () => {
         ],
         8000,
       ),
-    ).toEqual(["begin 8140", "quiet 8960", `end ${8600 + DONE}`]);
+    ).toEqual(["begin 8140", `quiet ${8600 + LOOK}`, `end ${8600 + DONE}`]);
   });
   it("hears a quiet voice in a quiet room", () => {
     expect(
@@ -150,12 +175,9 @@ describe("what the words say about it", () => {
       "Well…",
     ])
       expect(soundsFinished(text), text).toBe(false);
-    for (const text of [
-      "What time is it?",
-      "Yes please.",
-      "Tell me more",
-      "Thanks.",
-    ])
+    expect(soundsFinished("What time is it?")).toBe("asked");
+    expect(soundsFinished("“Is it open today?”")).toBe("asked");
+    for (const text of ["Yes please.", "Tell me more", "Thanks."])
       expect(soundsFinished(text), text).toBe(true);
   });
   it("tells a nod from a stop", () => {

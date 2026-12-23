@@ -33,11 +33,15 @@ const STILL = 1.8; // And how far above it a voice may fall between two words.
 const BEGINS = 140; // Milliseconds of sound that make a beginning,
 const HUMS = 60; // of which this much has to be a voice.
 const FIRM = 320; // Of a voice over Aether's own before it's quiet.
-export const LOOK = 360; // Of silence before what was said is looked at.
-export const DONE = 700; // Of silence after a sentence that's finished.
-export const PATIENT = 1_600; // And after one that isn't: "I was thinking that…"
+const WORD = 360; // Of silence after a short word over Aether's voice.
+export const LOOK = 260; // Of silence before what was said is looked at.
+export const ASKED = 500; // Of silence after a question,
+export const DONE = 700; // after a sentence that's finished,
+export const PATIENT = 1_600; // and after one that isn't: "I was thinking that…"
 const LEAST = 100; // Of a voice; less was nothing.
 export const LONGEST = 90_000; // A turn; what's said by then is answered.
+
+export type Finished = boolean | "asked";
 
 export class Turns {
   private noise = 0.004;
@@ -63,9 +67,9 @@ export class Turns {
   get open() {
     return this.talking;
   }
-  /** Whether what was said so far sounds finished. */
-  finished(yes: boolean) {
-    this.limit = yes ? DONE : PATIENT;
+  /** Whether what was said so far sounds finished; a question waits for its answer. */
+  finished(how: Finished) {
+    this.limit = how === "asked" ? ASKED : how ? DONE : PATIENT;
   }
   /** Forget what was going on, not what the room sounds like. */
   reset() {
@@ -120,7 +124,7 @@ export class Turns {
     }
     this.silence += STEP;
     // Over Aether's voice a word like "mhm" is no turn: it goes on.
-    if (this.soft && this.silence >= LOOK) return this.over("nothing");
+    if (this.soft) return this.silence >= WORD ? this.over("nothing") : null;
     if (!this.looked && this.silence >= LOOK) {
       if (this.voice < LEAST) return this.over("nothing");
       this.looked = true;
@@ -141,10 +145,11 @@ const HANGS =
   /(?:^|\s)(?:and|or|but|so|because|cause|if|when|while|that|which|who|the|a|an|my|your|to|of|for|with|in|on|at|from|about|like|um+|uh+|er+|hmm+|well|i|is|are|was|were|it's|i'm)[\s.,…-]*$/i;
 
 /** Whether what was said sounds like all of it. "I was thinking about" doesn't. */
-export function soundsFinished(text: string) {
+export function soundsFinished(text: string): Finished {
   const said = text.trim();
   if (!said) return false;
   if (/(?:…|\.\.\.|[,;:-])$/.test(said)) return false;
+  if (/\?["'”’)]*$/.test(said)) return "asked";
   return !HANGS.test(said);
 }
 

@@ -82,7 +82,9 @@ test("what a conversation needs is loaded for someone who talks now and then", a
 }) => {
   const woken: string[] = [];
   page.on("request", (request) => {
-    if (request.url().includes("/api/speech/wake")) woken.push(request.url());
+    const { pathname } = new URL(request.url());
+    if (["/api/speech/wake", "/api/chats/ahead"].includes(pathname))
+      woken.push(pathname);
   });
   await open(page, { heard: [] });
   await expect(
@@ -95,7 +97,9 @@ test("what a conversation needs is loaded for someone who talks now and then", a
     localStorage.setItem("aether-talked", String(Date.now() - 86_400_000)),
   );
   await page.reload();
-  await expect.poll(() => woken.length).toBe(1); // Without a tap.
+  await expect // Without a tap.
+    .poll(() => [...woken].sort())
+    .toEqual(["/api/chats/ahead", "/api/speech/wake"]);
 });
 
 test("he talks, it answers aloud, and all of it is in the chat", async ({

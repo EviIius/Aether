@@ -708,7 +708,8 @@ const LOADED = 20 * 60_000; // What's loaded stays for half an hour.
 let loading = 0;
 
 /** Someone who talks with Aether has opened it: what listens and what speaks take some seconds
- * to load, so that begins now, and not with his first word. */
+ * to load, and a new chat's rules some to read, so that begins now, and not with his first
+ * word. A chat that has begun is read when he talks: it may be long, and he may only look. */
 function atHand() {
   if (document.visibilityState !== "visible" || on()) return;
   if (Date.now() - loading < LOADED) return;
@@ -720,6 +721,7 @@ function atHand() {
   }
   loading = Date.now();
   void api("/speech/wake", {}).catch(() => (loading = 0));
+  if (!door?.chat) door?.ahead();
 }
 
 /** Keeps a conversation at hand while the button for it is there. */
