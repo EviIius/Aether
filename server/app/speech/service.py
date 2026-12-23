@@ -1,8 +1,11 @@
-"""Passages in, sound out.
+"""Passages in, sound out; and in a conversation, sound in and words out.
 
 A page sends the passages of an answer, a brief or notes, and gets an id for each. Its sound is
-made when it's asked for, in a fraction of a second, and stays in memory for a while: nothing
-that was read aloud is written to disk, and only a voice on this Mac gets to read it.
+made when it's asked for and stays in memory for a while: nothing that was read aloud or said
+is written to disk, and only a voice on this Mac gets to read it.
+
+Two things read: Gradium's small Phonon in Ollama, at once and for next to nothing, and the
+better Breeze in a program of its own (breeze.py), which also writes down what's said.
 """
 
 from __future__ import annotations
@@ -12,7 +15,9 @@ import hashlib
 import logging
 import re
 from collections import OrderedDict
+from collections.abc import AsyncGenerator
 from dataclasses import dataclass
+from pathlib import Path
 from time import monotonic
 
 from ..changes import Changes
@@ -23,7 +28,9 @@ from ..errors import AppError
 from ..providers import room
 from ..providers.ollama import Ollama
 from ..providers.registry import Registry
-from ..schemas import SpeechOffer, SpeechPassage, SpeechState, SpeechVoice
+from ..schemas import ModelInfo, SpeechOffer, SpeechPassage, SpeechState, SpeechVoice
+from . import talk
+from .breeze import Breeze
 from .sound import Sound, finish
 from .voices import chosen, phonon
 from .words import sounds, spoken
@@ -39,12 +46,12 @@ log = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class Reader:
-    """The model that reads, and the voices it has."""
+    """Who can read: the voices there are, the one he chose, and Ollama's model for its own."""
 
-    connection_id: str
-    model_id: str
     voices: list[SpeechVoice]
     voice: SpeechVoice
+    connection_id: str = ""
+    model_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -56,9 +63,11 @@ class Line:
 
 
 class Speech:
-    def __init__(self, store: Store, registry: Registry) -> None:
+    def __init__(self, store: Store, registry: Registry, home: Path) -> None:
         self.store = store
         self.registry = registry
+        self.breeze = Breeze(home)
+        self.waking: asyncio.Task[None] | None = None
         self.changes = Changes()
         self.asked: OrderedDict[str, Line] = OrderedDict()
         self.made: OrderedDict[str, Sound] = OrderedDict()
@@ -70,10 +79,11 @@ class Speech:
         self.problem: str | None = None
 
     async def close(self) -> None:
-        tasks = [*self.making.values(), *([self.download] if self.download else [])]
+        tasks = [*self.making.values(), *filter(None, (self.download, self.waking))]
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+        await self.breeze.close()
 
     async def here(self) -> list[Ollama]:
         """The runtimes on this Mac."""
@@ -83,22 +93,33 @@ class Speech:
             if connection.enabled and room.here(connection.base_url)
         ]
 
-    async def reader(self) -> Reader | None:
-        """The model that reads, and the voice he chose."""
+    async def small(self) -> ModelInfo | None:
+        """The voice model in Ollama, when there is one."""
         local = {adapter.connection_id for adapter in await self.here()}
         able = [
             model
             for model in await self.registry.models(include_hidden=True)
             if model.speech and model.connection_id in local
         ]
-        if not able:
-            return None
         # Of several sizes the one Ollama calls by its bare name: it makes the fewest mistakes
         # with numbers and names, and anyone may use it for anything.
-        model = min(able, key=lambda m: (m.model_id.split(":")[0] != NAME, "40m" in m.model_id))
-        voices = phonon(model.voices or ["default"])
+        order = [(m.model_id.split(":")[0] != NAME, "40m" in m.model_id) for m in able]
+        return able[order.index(min(order))] if able else None
+
+    async def reader(self) -> Reader | None:
+        """Everyone who can read, and the one he chose."""
+        model = await self.small()
+        voices = [
+            *self.breeze.voices(),
+            *(phonon(model.voices or ["default"]) if model else []),
+        ]
+        if not voices:
+            return None
         wanted = str((await settings.get(self.store))["speech.voice"])
-        return Reader(model.connection_id, model.model_id, voices, chosen(voices, wanted))
+        found = chosen(voices, wanted)
+        if not model:
+            return Reader(voices, found)
+        return Reader(voices, found, model.connection_id, model.model_id)
 
     async def can_offer(self) -> bool:
         """Whether an Ollama here is new enough to have a voice."""
@@ -114,12 +135,25 @@ class Speech:
                 return True
         return False
 
+    async def offer(self) -> SpeechOffer | None:
+        return SpeechOffer(name=TITLE, megabytes=MEGABYTES) if await self.can_offer() else None
+
     async def state(self) -> SpeechState:
         if reader := await self.reader():
-            return SpeechState(ready=True, voice=reader.voice.id, voices=reader.voices)
+            return SpeechState(
+                ready=True,
+                voice=reader.voice.id,
+                voices=reader.voices,
+                hears=self.breeze.hears,
+                # Ollama's voices are offered beside the better ones too.
+                offer=await self.offer() if not reader.model_id else None,
+                downloading=self.progress,
+                problem=self.problem,
+            )
         return SpeechState(
             ready=False,
-            offer=SpeechOffer(name=TITLE, megabytes=MEGABYTES) if await self.can_offer() else None,
+            hears=self.breeze.hears,
+            offer=await self.offer(),
             downloading=self.progress,
             problem=self.problem,
         )
@@ -168,18 +202,68 @@ class Speech:
 
     async def make(self, identifier: str, line: Line) -> Sound:
         async with self.slots:
-            adapter = await self.registry.adapter(line.reader.connection_id)
-            name = line.voice.id.split("/", 1)[1]
-            pcm = await adapter.speak(line.reader.model_id, line.text, name)
+            pcm = b"".join([part async for part in self.voiced(line, soon=False)])
         sound = await asyncio.to_thread(finish, pcm, line.rest)
         self.made[identifier] = sound
         while len(self.made) > 1 and sum(len(one.data) for one in self.made.values()) > KEPT_BYTES:
             self.made.popitem(last=False)
         return sound
 
+    async def voiced(self, line: Line, soon: bool) -> AsyncGenerator[bytes]:
+        """A line's bare sound, as it's made."""
+        engine, name = line.voice.id.split("/", 1)
+        if engine == "breeze":
+            async for part in self.breeze.say(name, line.text, soon):
+                yield part
+        else:
+            adapter = await self.registry.adapter(line.reader.connection_id)
+            yield await adapter.speak(line.reader.model_id, line.text, name)
+
+    # ------------------------------------------------------------------ in a conversation
+
+    async def wake(self, wanted: str | None) -> SpeechState:
+        """Someone is about to talk: what that takes is loaded while they take a breath."""
+        reader = await self.reader()
+        if not reader:
+            raise AppError("speech_missing", "Aether has no voice yet.", 409)
+        voice = chosen(reader.voices, wanted) if wanted else reader.voice
+        engine, name = voice.id.split("/", 1)
+
+        async def load() -> None:
+            try:
+                await self.breeze.wake(name if engine == "breeze" else None)
+            except AppError as exc:
+                log.warning("The voice couldn't be loaded: %s", exc.message)
+
+        if not (self.waking and not self.waking.done()):
+            self.waking = asyncio.create_task(load())
+        return await self.state()
+
+    async def say(self, text: str, wanted: str | None, soon: bool) -> AsyncGenerator[bytes] | None:
+        """A sentence of an answer that's being written, as its sound is made; nothing when
+        there's nothing to say in it."""
+        reader = await self.reader()
+        if not reader:
+            raise AppError("speech_missing", "Aether has no voice yet.", 409)
+        voice = chosen(reader.voices, wanted) if wanted else reader.voice
+        said = sounds(str((await settings.get(self.store))["notes.terms"] or ""))
+        words = spoken(text, said)
+        if not re.search(r"\w", words):
+            return None
+        return self.voiced(Line(reader, voice, words, 0), soon)
+
+    async def hear(self, sound: bytes, said: list[str]) -> str:
+        """What was said, with the names that `said` and his own list hold."""
+        if not self.breeze.hears:
+            raise AppError("speech_deaf", "This Mac can't listen yet.", 409)
+        raw = str((await settings.get(self.store))["notes.terms"] or "")
+        return await self.breeze.hear(sound, talk.names(raw, said))
+
+    # ------------------------------------------------------------------ getting a voice
+
     async def fetch(self) -> SpeechState:
         """He tapped *Get the voice*: Ollama downloads it."""
-        if not (self.download and not self.download.done()) and not await self.reader():
+        if not (self.download and not self.download.done()) and not await self.small():
             if not await self.can_offer():
                 raise AppError("speech_unavailable", "This Ollama has no voices.", 409)
             self.problem, self.progress = None, 0.0

@@ -2832,6 +2832,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/speech/wake": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Wake
+         * @description A conversation begins: its voice and its ears are loaded.
+         */
+        post: operations["wake_api_speech_wake_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/speech/say": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say
+         * @description A sentence as sound while it's made: 16-bit samples, 24,000 a second. Whoever stops
+         *     listening stops the voice.
+         */
+        post: operations["say_api_speech_say_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/speech/hear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hear
+         * @description What someone said: 16-bit samples, 16,000 a second. The names in the chat help.
+         */
+        post: operations["hear_api_speech_hear_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/speech/{identifier}": {
         parameters: {
             query?: never;
@@ -6111,6 +6172,13 @@ export interface components {
              * @enum {string}
              */
             depth: "quick" | "standard" | "thorough";
+            /**
+             * Spoken
+             * @default false
+             */
+            spoken: boolean;
+            /** Heard */
+            heard?: string | null;
         };
         /** Source */
         Source: {
@@ -6155,6 +6223,11 @@ export interface components {
             /** Voice */
             voice?: string | null;
         };
+        /** SpeechHeard */
+        SpeechHeard: {
+            /** Text */
+            text: string;
+        };
         /** SpeechMade */
         SpeechMade: {
             /** Ids */
@@ -6181,6 +6254,21 @@ export interface components {
             rest: number;
         };
         /**
+         * SpeechSay
+         * @description A sentence of a conversation, said at once.
+         */
+        SpeechSay: {
+            /** Text */
+            text: string;
+            /** Voice */
+            voice?: string | null;
+            /**
+             * Soon
+             * @default false
+             */
+            soon: boolean;
+        };
+        /**
          * SpeechState
          * @description Whether answers can be read aloud, and in which voices (SPEC §F25).
          */
@@ -6197,6 +6285,11 @@ export interface components {
              * @default []
              */
             voices: components["schemas"]["SpeechVoice"][];
+            /**
+             * Hears
+             * @default false
+             */
+            hears: boolean;
             offer?: components["schemas"]["SpeechOffer"] | null;
             /** Downloading */
             downloading?: number | null;
@@ -12123,6 +12216,101 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SpeechState"];
+                };
+            };
+        };
+    };
+    wake_api_speech_wake_post: {
+        parameters: {
+            query?: {
+                voice?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpeechState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    say_api_speech_say_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpeechSay"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    hear_api_speech_hear_post: {
+        parameters: {
+            query?: {
+                chat?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpeechHeard"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

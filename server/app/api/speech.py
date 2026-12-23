@@ -1,12 +1,17 @@
-"""Answers read aloud (SPEC §F25): the voices there are, passages in, and their sound."""
+"""Answers read aloud (SPEC §F25): the voices there are, passages in, and their sound. And a
+conversation (§F26): what was said in, words out, and an answer said while it's written."""
 
 from collections.abc import AsyncIterator
 
 from fastapi import APIRouter, Request, Response
+from fastapi.responses import StreamingResponse
 from sse_starlette import EventSourceResponse
 
-from ..schemas import SpeechAsk, SpeechMade, SpeechState
+from ..errors import AppError
+from ..schemas import SpeechAsk, SpeechHeard, SpeechMade, SpeechSay, SpeechState
 from ..speech.service import Speech
+
+LONGEST = 100 * 32_000  # Bytes of someone talking: a hundred seconds.
 
 router = APIRouter(prefix="/api/speech", tags=["speech"])
 
@@ -48,6 +53,53 @@ async def fetch(request: Request) -> SpeechState:
 async def ask(body: SpeechAsk, request: Request) -> SpeechMade:
     """What will be read. Only a voice on this Mac reads it, and nothing is kept on disk."""
     return SpeechMade(ids=await speech(request).ask(body.passages, body.voice))
+
+
+@router.post("/wake")
+async def wake(request: Request, voice: str | None = None) -> SpeechState:
+    """A conversation begins: its voice and its ears are loaded."""
+    return await speech(request).wake(voice)
+
+
+@router.post("/say")
+async def say(body: SpeechSay, request: Request) -> Response:
+    """A sentence as sound while it's made: 16-bit samples, 24,000 a second. Whoever stops
+    listening stops the voice."""
+    parts = await speech(request).say(body.text, body.voice, body.soon)
+    headers = {"Cache-Control": "private, no-store", "X-Accel-Buffering": "no"}
+    if parts is None:
+        return Response(status_code=204, headers=headers)
+    # A voice that can't speak says so before anything is sent.
+    first = await anext(parts, b"")
+
+    async def whole() -> AsyncIterator[bytes]:
+        try:
+            yield first
+            async for part in parts:
+                yield part
+        finally:
+            await parts.aclose()
+
+    return StreamingResponse(whole(), media_type="application/octet-stream", headers=headers)
+
+
+@router.post("/hear")
+async def hear(request: Request, chat: str | None = None) -> SpeechHeard:
+    """What someone said: 16-bit samples, 16,000 a second. The names in the chat help."""
+    sound = bytearray()
+    async for part in request.stream():
+        sound += part
+        if len(sound) > LONGEST:
+            raise AppError("speech_long", "That was too long to take in at once.", 413)
+    rows = (
+        await request.app.state.store.rows(
+            "SELECT content FROM messages WHERE chat_id=? ORDER BY created_at DESC LIMIT 8", (chat,)
+        )
+        if chat
+        else []
+    )
+    said = [str(row["content"]) for row in reversed(rows)]
+    return SpeechHeard(text=await speech(request).hear(bytes(sound[: len(sound) // 2 * 2]), said))
 
 
 @router.get("/{identifier}")

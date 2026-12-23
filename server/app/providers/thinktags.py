@@ -12,11 +12,15 @@ class ThinkSplitter:
         out: list[ProviderEvent] = []
         if self.state == "start":
             candidate = self.pending.lstrip()
-            if not candidate or "<think>".startswith(candidate):
+            if any(tag.startswith(candidate) for tag in ("<think>", "</think>")):
                 return out
             if candidate.startswith("<think>"):
                 self.pending = candidate[7:]
                 self.state = "think"
+            elif candidate.startswith("</think>"):
+                # Qwen4 without thinking now and then closes what it never opened.
+                self.pending = candidate[8:].lstrip()
+                self.state = "answer"
             else:
                 self.state = "answer"
         if self.state == "think":

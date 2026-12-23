@@ -1,0 +1,55 @@
+"""Talking with the model (SPEC §F26): how it answers someone who listens, and the names their
+words may hold.
+
+RULE is frozen in tests/test_prompt_hashes.py ("speech/talk.py"). Tried on Qwen4 without
+thinking on 23 December 2026: without it, "What's the difference between a heat pump and a
+furnace?" gets 255 words with five headings and a table; with it 40 to 60 words of plain speech,
+first word after 0.2 seconds. A first version allowed "one to three short sentences" and got up
+to 103 words, with an offer to go on at the end of nearly every answer.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterable
+
+from ..office import terms
+
+RULE = (
+    "The user is talking with you: a program on their computer writes down what they say, and "
+    "your answer is read aloud to them. Answer the way a friend who knows the subject would in "
+    "a conversation: the answer first, then what matters most about it, in two or three short "
+    "sentences, about forty words in all. Go on for longer only when they ask for more, for "
+    "each step, or for something to be written. No headings, lists, tables, links, code, emoji "
+    "or symbols: they can't be heard. Don't close with an offer or a question, unless you need "
+    "to know something to go on. When something they said makes no sense, a word was probably "
+    "misheard: go by what they most likely meant, or ask in one short question."
+)
+CUT = (
+    "(They began to talk while your last answer was being read. The last they heard of it "
+    'was: "{}")'
+)
+NAMES = 60  # That the listener is told at most.
+# A capital letter inside a sentence is a name, more often than not.
+INSIDE = re.compile(
+    r"(?<=[a-z,;:] )(?:[A-Z][\w'’-]+)(?: (?:(?:and|of|the|&) )?[A-Z][\w'’-]+){0,3}|\b[A-Z]{3,8}\b"
+)
+COMMON = {"I", "I'm", "I'll", "I've", "I'd", "OK", "Okay", "AM", "PM", "USA", "CEO", "FAQ", "PDF"}
+
+
+def names(raw: str, said: Iterable[str]) -> list[str]:
+    """Names that may come up: those of this chat, then the ones on the user's own list."""
+    found: dict[str, None] = {}
+    for text in said:
+        for match in INSIDE.finditer(text[-6_000:]):
+            name = match[0].strip("'’-")
+            if len(name) > 2 and name not in COMMON:
+                found.setdefault(name)
+    recent = list(found)[-NAMES // 2 :]
+    listed = [entry.name.split(" = ")[0].strip() for entry in terms.parse(raw)]
+    return list(dict.fromkeys([*recent, *(name for name in listed if len(name) <= 40)]))[:NAMES]
+
+
+def cut(heard: str) -> str:
+    """Told to the model when they broke in: "wait, go back" means something then."""
+    return CUT.format(" ".join(heard.replace('"', "'").split())[-200:])

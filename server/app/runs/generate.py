@@ -43,6 +43,7 @@ from ..schemas import (
     Stats,
     WebInfo,
 )
+from ..speech import talk
 from . import earlier
 from .context import Context, learned
 
@@ -551,6 +552,11 @@ async def generate(
                     said.content = labelled
                 if context.earlier.sources and context.messages[0].role == "system":
                     context.messages[0].content += "\n\n" + agent_prompt.EARLIER
+            if run.spoken and system.role == "system" and not tools:
+                system.content += "\n\n" + talk.RULE  # With tools it comes after theirs.
+            if run.heard:
+                latest = next(m for m in reversed(context.messages) if m.role == "user")
+                latest.content = f"{talk.cut(run.heard)}\n\n{latest.content}"
             private = context.has_recording and bool(values["transcription.block_web"])
             library = bool(chat.library_enabled and manager.library_hook)
             if private and not library:

@@ -1,0 +1,16 @@
+# The voice and the ears of Aether's conversations have an environment of their own, in
+# ~/.local/share/workbench/voice, beside the models: `make voice` makes it. The server starts
+# worker.py in it when someone wants to talk, and never imports any of this itself.
+[project]
+name = "aether-voice"
+version = "0.0.1"
+requires-python = ">=3.12,<3.13"
+dependencies = ["mlx-audio==0.6.13"]
+
+[tool.uv]
+package = false
+# Apple's chips are what it runs on; Linux is for checking the engine without one.
+environments = [
+    "sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "sys_platform == 'linux' and platform_machine == 'x86_64'",
+]

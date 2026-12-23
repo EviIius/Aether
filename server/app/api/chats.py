@@ -16,6 +16,7 @@ from ..db.legacy import import_legacy
 from ..errors import AppError
 from ..forms.service import companions
 from ..meetings import asked
+from ..office.reading import quick
 from ..push import preview
 from ..runs.context import assemble, path
 from ..schemas import (
@@ -397,6 +398,8 @@ async def start_message(
         raise AppError("transcript_not_ready", "Waiting for the transcript", 422)
     research = ResearchInfo(depth=body.depth) if body.tool == "research" else None
     params = await request.app.state.registry.params(model, data.chat.params)
+    if body.spoken and (least := quick(model)):
+        params = {**params, "reasoning": least}  # Someone waits for the first word.
     values = await settings.get(store)
     assembled = await assemble(
         store,
@@ -482,5 +485,13 @@ async def start_message(
         statements.append(("UPDATE chats SET library_enabled=0 WHERE id=?", (identifier,)))
     await store.batch(statements)
     assistant = await messages.message(store, assistant_id)
-    run = request.app.state.runs.start(assistant, model, assembled, params, tool=body.tool)
+    run = request.app.state.runs.start(
+        assistant,
+        model,
+        assembled,
+        params,
+        tool=body.tool,
+        spoken=body.spoken,
+        heard=body.heard if body.spoken else None,
+    )
     return RunResponse(run_id=run.id, user_message=user, assistant_message=assistant)

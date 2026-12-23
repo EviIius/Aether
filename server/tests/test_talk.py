@@ -1,0 +1,211 @@
+"""Talking with the model (SPEC §F26): the program that speaks and listens, what it's told, and
+how the model answers someone who listens."""
+
+import asyncio
+import json
+from pathlib import Path
+from typing import Any
+
+import httpx
+import numpy as np
+import pytest
+from fastapi import FastAPI
+
+from app.errors import AppError
+from app.providers.thinktags import ThinkSplitter
+from app.speech import talk
+from app.speech.breeze import Breeze
+from tests.test_chat import finish
+from tests.voice_home import ENGINE, install, lines, voice_home
+
+type App = tuple[FastAPI, httpx.AsyncClient, FastAPI]
+RECIPES = json.loads((Path(__file__).parents[1] / "voice/voices.json").read_text())
+FIRST = RECIPES[0]["id"]
+
+
+@pytest.fixture
+async def breeze(tmp_path: Path) -> Any:
+    found = Breeze(voice_home(tmp_path / "voice", pace=0.05, heard=["Hello there.", "Stop."]))
+    found.engine = ENGINE
+    yield found
+    await found.close()
+
+
+async def said(breeze: Breeze, text: str, soon: bool = True) -> bytes:
+    return b"".join([part async for part in breeze.say(FIRST, text, soon)])
+
+
+async def test_it_speaks_and_listens_in_a_program_of_its_own(breeze: Breeze) -> None:
+    assert breeze.speaks and breeze.hears
+    assert [one.group for one in breeze.voices()] == ["best"] * len(RECIPES)
+    await breeze.wake(FIRST)
+    assert breeze.awake == {"voice", "ears"}
+    sound = await said(breeze, "One two three four.")
+    assert len(sound) == int(24_000 * 0.05 * 4) * 2
+    # Every voice is made equally strong: this one was softer than it should be.
+    assert np.abs(np.frombuffer(sound, dtype="<i2")).max() > 6_000
+    assert await breeze.hear(b"\0\0" * 16_000, ["Avery"]) == "Hello there."
+    assert lines(breeze.home, "names.txt") == [[16_000, ["Avery"]]]
+    # The voice is designed once, and then known.
+    child = breeze.child
+    assert child is not None
+    await breeze.close()
+    assert child.returncode == 0 and breeze.child is None
+    assert len(await said(breeze, "Again.")) > 0
+    assert len((breeze.home / "designed.txt").read_text().splitlines()) == 1
+    assert len(list((breeze.home / "voices").iterdir())) == 1
+
+
+async def test_whoever_stops_listening_stops_the_voice(breeze: Breeze) -> None:
+    (breeze.home / "test.json").write_text(
+        json.dumps({"pace": 0.4, "slow": 0.02, "heard": ["Wait."]})
+    )
+    speaking = breeze.say(FIRST, "word " * 100, True)
+    assert await anext(speaking)
+    # Someone talks while it's still being made: that's heard right away.
+    heard = await asyncio.wait_for(breeze.hear(b"\0\0" * 800, []), 1.5)
+    assert heard == "Wait."
+    await speaking.aclose()
+    # The rest isn't made: the next sentence comes at once.
+    assert await asyncio.wait_for(said(breeze, "Yes."), 1.5)
+
+
+async def test_a_voice_that_breaks_is_started_again(breeze: Breeze) -> None:
+    with pytest.raises(AppError) as failed:
+        await said(breeze, "explode")
+    assert failed.value.status == 502
+    assert await said(breeze, "Better.")
+    assert breeze.child is not None
+    breeze.child.kill()
+    with pytest.raises(AppError):
+        await said(breeze, "Gone.")
+        await said(breeze, "Gone.")
+    assert await said(breeze, "Back again.")
+
+
+async def test_it_leaves_when_nobody_wants_it(tmp_path: Path) -> None:
+    breeze = Breeze(voice_home(tmp_path / "voice"), idle=0.2)
+    breeze.engine = ENGINE
+    assert await said(breeze, "Hello.")
+    child = breeze.child
+    assert child is not None
+    await asyncio.wait_for(child.wait(), 5)
+    assert await said(breeze, "Hello again.")
+    await breeze.close()
+
+
+async def test_without_its_folder_there_is_no_better_voice(tmp_path: Path) -> None:
+    breeze = Breeze(tmp_path / "nothing")
+    assert not breeze.speaks and not breeze.hears and breeze.voices() == []
+
+
+async def test_a_conversation_over_the_api(chat_app: App, tmp_path: Path) -> None:
+    app, client, runtime = chat_app
+    assert (await client.post("/api/speech/wake")).status_code == 409
+    breeze = app.state.speech.breeze
+    install(
+        breeze, tmp_path / "voice", pace=0.03, heard=["What did Priya say about Larch and Sons?"]
+    )
+    state = (await client.post("/api/speech/wake")).json()
+    assert state["ready"] and state["hears"] and state["voice"] == f"breeze/{FIRST}"
+    assert state["voices"][0]["group"] == "best"
+    await app.state.speech.waking
+
+    say = await client.post(
+        "/api/speech/say", json={"text": "It's due 2026-12-24 [1].", "soon": True}
+    )
+    assert say.status_code == 200 and len(say.content) == int(24_000 * 0.03 * 5) * 2
+    assert lines(breeze.home, "said.txt")[-1] == [FIRST, "It's due December 24, 2026.", True]
+    assert (await client.post("/api/speech/say", json={"text": "—"})).status_code == 204
+    failed = await client.post("/api/speech/say", json={"text": "explode"})
+    assert failed.status_code == 502
+
+    # What's read aloud uses the same voice, and pictures of it stay in memory.
+    ids = (await client.post("/api/speech", json={"passages": [{"text": "Hello."}]})).json()["ids"]
+    assert (await client.get(f"/api/speech/{ids[0]}")).headers["content-type"] == "audio/wav"
+
+    connection = (await client.get("/api/connections")).json()[0]["id"]
+    chat = (
+        await client.post("/api/chats", json={"connection_id": connection, "model_id": "fake-chat"})
+    ).json()["id"]
+    await client.patch("/api/settings", json={"notes.terms": "Avery: runs the budget"})
+    await app.state.store.execute(
+        "INSERT INTO messages(id,chat_id,role,content,status,created_at,updated_at) "
+        "VALUES ('m1',?,'user','We met with Priya and Larch and Sons about it','complete','1','1')",
+        (chat,),
+    )
+    heard = await client.post(f"/api/speech/hear?chat={chat}", content=b"\0\0" * 8_000)
+    assert heard.json() == {"text": "What did Priya say about Larch and Sons?"}
+    assert lines(breeze.home, "names.txt")[-1] == [8_000, ["Priya and Larch and Sons", "Avery"]]
+    long = await client.post("/api/speech/hear", content=b"\0" * (100 * 32_000 + 2))
+    assert long.status_code == 413
+    # Nothing of it is on the disk.
+    assert not list(app.state.config.data_dir.rglob("*speech*"))
+
+
+def test_names_come_from_the_chat_and_his_list() -> None:
+    found = talk.names(
+        "# Garden\nAvery: runs the budget\nSEEDBNK = the seed sheet",
+        [
+            "The bill from Larch and Sons is here. Ask Priya, or Alder Fencing.",
+            "It's in the HVAC notes, I'm sure. Then OK.",
+        ],
+    )
+    assert found == ["Larch and Sons", "Priya", "Alder Fencing", "HVAC", "Avery", "SEEDBNK"]
+
+
+@pytest.mark.parametrize(
+    ("chunks", "text"),
+    [
+        (["</think>", "Leasing means"], "Leasing means"),
+        (["</th", "ink>\n\nYes."], "Yes."),
+        (["<", "b>bold"], "<b>bold"),
+    ],
+)
+def test_a_tag_nobody_opened_isnt_said(chunks: list[str], text: str) -> None:
+    splitter = ThinkSplitter()
+    events = [event for chunk in chunks for event in splitter.feed(chunk)] + splitter.end()
+    assert "".join(getattr(event, "text", "") for event in events) == text
+
+
+async def told(chat_app: App, model: str, **said: Any) -> dict[str, Any]:
+    """What the model gets for the second message of a chat, when both are sent like this."""
+    app, client, runtime = chat_app
+    connection = (await client.get("/api/connections")).json()[0]["id"]
+    new = {"connection_id": connection, "model_id": model, "web_enabled": model == "fake-tools"}
+    chat = (await client.post("/api/chats", json=new)).json()
+    if model == "fake-reasoning":
+        level = {"params": {"reasoning": "on"}}
+        assert (await client.patch(f"/api/chats/{chat['id']}", json=level)).status_code == 200
+    path = f"/api/chats/{chat['id']}/messages"
+    body = {"content": "#say Leasing is renting a car.", "parent_id": None, **said}
+    first = (await client.post(path, json=body)).json()
+    await finish(app, first)
+    parent = first["assistant_message"]["id"]
+    body = {"content": "#say Yes.", "parent_id": parent, "heard": 'renting "a car', **said}
+    second = await client.post(path, json=body)
+    assert second.status_code == 202, second.text
+    await finish(app, second.json())
+    return next(
+        dict(one)
+        for one in reversed(runtime.state.captures)
+        if str(one["messages"][-1]["content"]).endswith("#say Yes.")
+    )
+
+
+async def test_what_the_model_is_told_when_someone_talks(chat_app: App) -> None:
+    aloud = await told(chat_app, "fake-reasoning", spoken=True)
+    assert aloud["messages"][0]["content"].endswith(talk.RULE)
+    assert aloud["messages"][-1]["content"] == talk.cut("renting 'a car") + "\n\n#say Yes."
+    assert aloud["think"] is False  # Someone waits, whatever the chat's level is.
+    written = await told(chat_app, "fake-reasoning")
+    assert talk.RULE not in written["messages"][0]["content"]
+    assert written["messages"][-1]["content"] == "#say Yes."
+    assert written["think"] is not False
+
+
+async def test_with_tools_it_stands_after_their_rules(chat_app: App) -> None:
+    aloud = await told(chat_app, "fake-tools", spoken=True)
+    assert aloud["tools"]
+    assert aloud["messages"][0]["content"].count(talk.RULE) == 1
+    assert aloud["messages"][0]["content"].endswith(talk.RULE)

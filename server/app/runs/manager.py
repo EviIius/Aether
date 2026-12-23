@@ -42,6 +42,8 @@ class Run:
     notes: str | None = None  # The recording, when meeting notes started this run.
     again: bool = False  # A scheduled run that gets one more try if it fails.
     tool: MessageTool | None = None  # What the message was sent with.
+    spoken: bool = False  # It was said aloud, and the answer is heard.
+    heard: str | None = None  # Where the answer before was cut off.
     plan: Waiting | None = None  # A research plan the user can still change.
     # Sources that are numbered before it starts: its project's files, and those of the answers
     # it goes on from.
@@ -109,8 +111,10 @@ class RunManager:
         params: dict[str, Any],
         force_web: bool = False,
         tool: MessageTool | None = None,
+        spoken: bool = False,
+        heard: str | None = None,
     ) -> Run:
-        run = Run(uid(), message, tool=tool)
+        run = Run(uid(), message, tool=tool, spoken=spoken, heard=heard)
         self.runs[run.id] = run
         run.task = asyncio.create_task(
             self.generate(run, model, context, params, force_web), name="answer-" + run.id

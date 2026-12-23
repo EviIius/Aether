@@ -1008,6 +1008,9 @@ class Send(Input):
     library: bool | None = None
     tool: MessageTool | None = None
     depth: ResearchDepth = "standard"  # Of deep research.
+    spoken: bool = False  # Said aloud, and its answer is heard (SPEC §F26).
+    # The last they heard of the answer before, when they broke in.
+    heard: str | None = Field(default=None, max_length=400)
 
 
 class ResearchPlan(Input):
@@ -1994,6 +1997,7 @@ class SpeechState(BaseModel):
     ready: bool
     voice: str = ""  # The id of the one that reads.
     voices: list[SpeechVoice] = []
+    hears: bool = False  # Whether this Mac can write down what's said in a conversation.
     offer: SpeechOffer | None = None
     downloading: float | None = None  # From 0 to 1, while a voice comes in.
     problem: str | None = None  # Why the last download didn't work.
@@ -2011,3 +2015,15 @@ class SpeechAsk(Input):
 
 class SpeechMade(BaseModel):
     ids: list[str | None]  # One a passage; none where there is nothing to say.
+
+
+class SpeechSay(Input):
+    """A sentence of a conversation, said at once."""
+
+    text: str = Field(min_length=1, max_length=1_500)
+    voice: str | None = Field(None, max_length=80)
+    soon: bool = False  # Someone waits for its first word.
+
+
+class SpeechHeard(BaseModel):
+    text: str  # Empty when nobody said a word.

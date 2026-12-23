@@ -154,7 +154,10 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
                 images=app.state.images if config.image_home else None,
             )
             await app.state.backups.start()
-            app.state.speech = Speech(app.state.store, app.state.registry)
+            # The voice's program and models are kept beside the data, not in it.
+            app.state.speech = Speech(
+                app.state.store, app.state.registry, config.data_dir.parent / "voice"
+            )
             app.state.briefs = Briefs(app)
             app.state.runs.brief = app.state.briefs
             app.state.research = Research(app)

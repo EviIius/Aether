@@ -14,8 +14,8 @@ api-types:
 build:
 	. scripts/tool-env.sh; npm run build --prefix web
 check:
-	. scripts/tool-env.sh; uv run --directory server ruff check app tests
-	. scripts/tool-env.sh; uv run --directory server ruff format --check app tests
+	. scripts/tool-env.sh; uv run --directory server ruff check app tests voice
+	. scripts/tool-env.sh; uv run --directory server ruff format --check app tests voice
 	. scripts/tool-env.sh; uv run --directory server mypy app tests
 	. scripts/tool-env.sh; uv run --directory server python ../scripts/check_coverage.py
 	. scripts/tool-env.sh; uv run --directory server python ../scripts/check_contrast.py
@@ -31,7 +31,7 @@ e2e: build
 e2e-smoke: build
 	. scripts/tool-env.sh; npm run e2e:smoke --prefix web
 fmt:
-	. scripts/tool-env.sh; uv run --directory server ruff check app tests --fix; uv run --directory server ruff format app tests
+	. scripts/tool-env.sh; uv run --directory server ruff check app tests voice --fix; uv run --directory server ruff format app tests voice
 	. scripts/tool-env.sh; npm run fmt --prefix web
 record-fixtures:
 	. scripts/tool-env.sh; uv run --directory server python ../scripts/record_provider_fixtures.py

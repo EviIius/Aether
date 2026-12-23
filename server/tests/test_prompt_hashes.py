@@ -29,6 +29,7 @@ from app.projects import prompt as project
 from app.research import prompts as research
 from app.search.planner import PROMPT as PLANNER
 from app.search.prompt import PROMPT as ANSWER
+from app.speech import talk
 from app.watch import prompt as watch
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -217,6 +218,9 @@ def test_phase3_prompt_hashes() -> None:
             agent_prompt(["web_search", "read_page", *EDIT_TOOLS, "calculate", "current_time"]),
         ]
     )
+    # A conversation (23 December 2026): only for what's said aloud, and what they'd heard when
+    # they broke in. Tried on Qwen4 without thinking: SPEC §F26.
+    values["speech/talk.py"] = json.dumps([talk.RULE, talk.CUT])
     tree = ast.parse((ROOT / "server/app/edits/service.py").read_text())
     function = next(
         n for n in tree.body if isinstance(n, ast.AsyncFunctionDef) and n.name == "told"
