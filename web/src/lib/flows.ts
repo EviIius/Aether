@@ -97,6 +97,14 @@ function clip(text: string, limit = LIMITS.text): string {
     : value.slice(0, limit - 1).trimEnd() + "…";
 }
 
+/** A box's words start with a capital, however the model wrote them; "iPhone" stays. */
+export function sentence(text: string): string {
+  const [first = ""] = text.split(/\s/, 1);
+  return first === first.toLowerCase()
+    ? text.charAt(0).toUpperCase() + text.slice(1)
+    : text;
+}
+
 function itemOf(raw: string, kind: string): FlowItem {
   const [text, color] = colored(raw);
   if (kind === "timeline" && text.includes("|")) {

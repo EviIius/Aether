@@ -8,6 +8,7 @@ import {
   parseFlow,
   periods,
   sectionTone,
+  sentence,
   type Flow,
   type FlowItem,
   type Tone,
@@ -32,7 +33,7 @@ function Points({ points }: { points: string[] }) {
     <span className="flow-points">
       {points.map((point, index) => (
         <span key={index} className="flow-point">
-          {point}
+          {sentence(point)}
         </span>
       ))}
     </span>
@@ -57,7 +58,7 @@ function Step({
         {!chip && item.label && (
           <strong className="flow-label">{item.label}</strong>
         )}
-        <span>{item.text}</span>
+        <span>{sentence(item.text)}</span>
         <Points points={item.points} />
       </span>
       {!last && (
@@ -147,7 +148,7 @@ function Timeline({ flow }: { flow: Flow }) {
                             ) : (
                               <span className="sr-only">{period}: </span>
                             )}
-                            {item.text}
+                            {sentence(item.text)}
                             <Points points={item.points} />
                           </span>
                         ))}
@@ -186,7 +187,7 @@ function Groups({ flow }: { flow: Flow }) {
                   {item.label && (
                     <strong className="flow-label">{item.label}: </strong>
                   )}
-                  {item.text}
+                  {item.label ? item.text : sentence(item.text)}
                   <Points points={item.points} />
                 </li>
               ))}
@@ -211,7 +212,7 @@ function Hub({ flow }: { flow: Flow }) {
     <li key={index} className="flow-spoke" data-tone={item.color || "grey"}>
       <span className="flow-box">
         {item.label && <strong className="flow-label">{item.label}</strong>}
-        <span>{item.text}</span>
+        <span>{sentence(item.text)}</span>
         <Points points={item.points} />
       </span>
       <span className="flow-arrow" aria-hidden>

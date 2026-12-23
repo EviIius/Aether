@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import fixtures from "./flows.fixtures.json";
-import { defaultCaption, LIMITS, parseFlow, periods } from "./flows";
+import { defaultCaption, LIMITS, parseFlow, periods, sentence } from "./flows";
 
 /** The same cases the server runs (server/tests/test_flows.py), so a flow reads the same in
  * the chat as in a Word file. */
@@ -19,6 +19,15 @@ describe("drafted flows", () => {
     expect(named("center: The sheet\n- x")).toBe("The sheet");
     expect(named("caption: Figure 3. Given\n- x")).toBe("Given");
     expect(named("- just text")).toBe("just text");
+  });
+
+  it("starts a box's words with a capital, but leaves names alone", () => {
+    expect(sentence("keys if ready, build first if not")).toBe(
+      "Keys if ready, build first if not",
+    );
+    expect(sentence("iPhone photos go up")).toBe("iPhone photos go up");
+    expect(sentence("2.1 unopened")).toBe("2.1 unopened");
+    expect(sentence("")).toBe("");
   });
 
   it("keeps a flow drawable", () => {

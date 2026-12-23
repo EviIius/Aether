@@ -23,6 +23,14 @@ def test_flows_read_the_same_as_in_the_web_app(case: dict[str, object]) -> None:
     assert (asdict(flow) if flow else None) == case["expect"]
 
 
+def test_the_words_in_a_box_start_with_a_capital() -> None:
+    assert (
+        flows.sentence("keys if ready, build first if not") == "Keys if ready, build first if not"
+    )
+    assert flows.sentence("iPhone photos go up") == "iPhone photos go up"  # A name stays.
+    assert (flows.sentence("2.1 unopened"), flows.sentence("")) == ("2.1 unopened", "")
+
+
 def test_a_figure_without_a_caption_is_named_from_its_content() -> None:
     def named(source: str) -> str:
         flow = flows.parse(source)
@@ -134,7 +142,7 @@ def test_a_flow_falls_back_to_word_shapes_when_it_cant_be_drawn(
     assert not any(name.startswith("word/media/") for name in names)
     assert '<w:pStyle w:val="FigureTitle"/>' in xml  # Title and caption differ.
     assert 'prst="roundRect"' in xml and "triangle" in xml
-    assert "• a point" in xml  # Points are listed in the box.
+    assert "• A point" in xml  # Points are listed in the box.
     assert 'descr="Figure 1. How it runs. arrives; checked"' in xml
     ids = re.findall(r'(?:wps:cNvPr|wp:docPr) id="(\d+)"', xml)
     assert len(ids) == len(set(ids))  # Unique drawing ids.

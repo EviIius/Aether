@@ -95,6 +95,12 @@ def clip(text: str, limit: int = TEXT_LIMIT) -> str:
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
+def sentence(text: str) -> str:
+    """A box's words start with a capital, however the model wrote them; "iPhone" stays."""
+    first = text.split(maxsplit=1)[:1]
+    return text[:1].upper() + text[1:] if first and first[0] == first[0].lower() else text
+
+
 def item_of(text: str, kind: str) -> Item:
     text, color = colored(text)
     if kind == "timeline" and "|" in text:
@@ -356,8 +362,9 @@ def item_paragraphs(item: Item, with_label: bool = True) -> list[tuple[str, bool
     paragraphs = []
     if with_label and item.label:
         paragraphs.append((item.label.upper(), True))
-    paragraphs.extend((line, False) for line in item.text.split("\n") if line.strip())
-    paragraphs.extend((f"• {point}", False) for point in item.points)
+    text = sentence(item.text)
+    paragraphs.extend((line, False) for line in text.split("\n") if line.strip())
+    paragraphs.extend((f"• {sentence(point)}", False) for point in item.points)
     return paragraphs or [("", False)]
 
 
@@ -365,8 +372,9 @@ def listed(items: list[Item]) -> list[tuple[str, bool]]:
     """A group's items as bullets, each item's points under it."""
     lines: list[tuple[str, bool]] = []
     for item in items:
-        lines.append(("• " + (f"{item.label}: {item.text}" if item.label else item.text), False))
-        lines.extend((f"   – {point}", False) for point in item.points)
+        text = f"{item.label}: {item.text}" if item.label else sentence(item.text)
+        lines.append((f"• {text}", False))
+        lines.extend((f"   – {sentence(point)}", False) for point in item.points)
     return lines
 
 
@@ -545,7 +553,7 @@ def timeline(flow: Flow, parts: list[Part]) -> float:
         for item in flow.items:
             if lane_of(flow, item) == lane_index:
                 column = columns.index(item.period or "—") if (item.period or "—") in columns else 0
-                cells.setdefault(column, []).append(item.text)
+                cells.setdefault(column, []).append(sentence(item.text))
         if not cells:
             continue
         inner = col_w - 6

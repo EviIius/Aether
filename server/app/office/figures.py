@@ -166,8 +166,8 @@ def block(
     heading = pen.wrap(item.label, inner, size, True) if label and item.label else []
     return Block(
         heading,
-        pen.wrap(item.text, inner, size) if item.text else [],
-        [pen.wrap(point, inner - BULLET_W, size) for point in item.points],
+        pen.wrap(flows.sentence(item.text), inner, size) if item.text else [],
+        [pen.wrap(flows.sentence(point), inner - BULLET_W, size) for point in item.points],
         size,
     )
 
@@ -204,6 +204,15 @@ def bar(sheet: Sheet, pen: Pen, text: str, x: float, y: float, w: float, tone: s
     sheet.things.append(Box(x, y, w, h, solid, solid, 1.0, 0.05))
     sheet.things.append(Words(x + w / 2, y + 0.09, lines, HEAD, True, "#FFFFFF", "center"))
     return h
+
+
+def head(
+    sheet: Sheet, lines: list[str], x: float, y: float, w: float, h: float, solid: str
+) -> None:
+    """A box's header, as high as the highest one beside it, with its words in the middle."""
+    sheet.things.append(Box(x, y, w, h, solid, solid, 1.0, 0.05))
+    top = y + (h - lines_height(len(lines), HEAD)) / 2
+    sheet.things.append(Words(x + w / 2, top, lines, HEAD, True, "#FFFFFF", "center"))
 
 
 def title(sheet: Sheet, pen: Pen, flow: flows.Flow) -> float:
@@ -259,10 +268,7 @@ def steps(sheet: Sheet, pen: Pen, flow: flows.Flow, y: float) -> float:
             x = MARGIN + index * (w + GAP)
             top = y
             if labelled:
-                sheet.things.append(Box(x, top, w, head_h, solid, solid, 1.0, 0.05))
-                sheet.things.append(
-                    Words(x + w / 2, top + 0.09, heads[index], HEAD, True, "#FFFFFF", "center")
-                )
+                head(sheet, heads[index], x, top, w, head_h, solid)
                 top += head_h + 0.07
             sheet.things.append(Box(x, top, w, body_h, fill, border))
             put(sheet, words, x, top, w, body_h, not item.points)
@@ -384,9 +390,10 @@ def groups(sheet: Sheet, pen: Pen, flow: flows.Flow, y: float) -> float:
         for section in row:
             entries = []
             for item in section.items:
-                text = f"{item.label}: {item.text}" if item.label else item.text
+                text = f"{item.label}: {item.text}" if item.label else flows.sentence(item.text)
                 lines = pen.wrap(text, w - 2 * PAD - BULLET_W, BODY)
-                points = [pen.wrap(p, w - 2 * PAD - 2 * BULLET_W, BODY) for p in item.points]
+                under = w - 2 * PAD - 2 * BULLET_W
+                points = [pen.wrap(flows.sentence(p), under, BODY) for p in item.points]
                 entries.append((Block([], lines, points), bool(item.label)))
             lists.append(entries)
         body_h = (
@@ -402,10 +409,7 @@ def groups(sheet: Sheet, pen: Pen, flow: flows.Flow, y: float) -> float:
             x = MARGIN + index * (w + 0.25)
             top = y
             if head_h:
-                sheet.things.append(Box(x, top, w, head_h, solid, solid, 1.0, 0.05))
-                sheet.things.append(
-                    Words(x + w / 2, top + 0.09, heads[index], HEAD, True, "#FFFFFF", "center")
-                )
+                head(sheet, heads[index], x, top, w, head_h, solid)
                 top += head_h + 0.07
             sheet.things.append(Box(x, top, w, body_h, fill, border))
             line_top = top + PAD
