@@ -25,6 +25,7 @@ const offer: Voices = {
   voice: "",
   voices: [],
   hears: false,
+  makes: false,
   offer: { name: "Phonon", megabytes: 113 },
   downloading: null,
   problem: null,

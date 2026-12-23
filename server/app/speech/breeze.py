@@ -53,6 +53,7 @@ class Breeze:
         self.home, self.idle = home, idle
         # Tests have voices of their own, and a stand-in for the engine.
         self.recipes, self.engine = PROGRAM / "voices.json", PROGRAM
+        self.own: dict[str, dict[str, Any]] = {}  # What his own voices are made from.
         self.child: asyncio.subprocess.Process | None = None
         self.reader: asyncio.Task[None] | None = None
         self.starting = asyncio.Lock()
@@ -218,10 +219,21 @@ class Breeze:
             if wanted and part not in self.awake
         ]
         if parts:
-            async for _ in self.ask({"do": "wake", "parts": parts, "voice": voice}):
+            async for _ in self.ask({"do": "wake", "parts": parts, **self.named(voice)}):
                 self.awake.update(parts)
         if voice and self.speaks:
             self.make()
+
+    def named(self, voice: str | None) -> dict[str, Any]:
+        """A voice as the program is told of it. One of his own comes with its recipe."""
+        recipe = self.own.get(voice or "")
+        return {"voice": voice, **({"recipe": recipe} if recipe else {})}
+
+    def forget(self, voice: str) -> None:
+        """One of his own is gone, and so is the clip it was copied from."""
+        self.own.pop(voice, None)
+        for clip in (self.home / "voices").glob(f"{voice}-*.npz"):
+            clip.unlink(missing_ok=True)
 
     def make(self) -> None:
         """The other voices are made in between, once and for all, so that each is there when
@@ -237,7 +249,8 @@ class Breeze:
 
     async def say(self, voice: str, text: str, soon: bool) -> AsyncGenerator[bytes]:
         """A text in a voice, as sound: 16 bits, 24,000 samples a second, a piece at a time."""
-        async for _, part in self.ask({"do": "say", "voice": voice, "text": text, "soon": soon}):
+        wanted = {"do": "say", **self.named(voice), "text": text, "soon": soon}
+        async for _, part in self.ask(wanted):
             if part:
                 self.awake.add("voice")
                 yield part

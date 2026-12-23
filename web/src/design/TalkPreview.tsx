@@ -73,6 +73,7 @@ const STATES: [string, TalkShown][] = [
 const voices: Voices = {
   ready: true,
   hears: true,
+  makes: false,
   voice: "breeze/mara",
   offer: null,
   downloading: null,

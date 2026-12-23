@@ -1997,7 +1997,19 @@ class SpeechVoice(BaseModel):
     id: str  # "phonon/Hadley"
     name: str
     about: str = ""  # How it sounds, in a few words.
-    group: Literal["best", "everyday", "character"] = "everyday"
+    group: Literal["best", "everyday", "character", "own"] = "everyday"
+
+
+class SpeechWish(Input):
+    """How a voice of his own should sound, and which take of it."""
+
+    sounds: str = Field(min_length=10, max_length=300)
+    take: int = Field(1, ge=1, le=999)
+    id: str = Field(pattern=r"^own-[0-9a-f]{8}$")  # The same one for another try.
+
+
+class SpeechName(Input):
+    name: str = Field(min_length=1, max_length=40, pattern=r"\S")
 
 
 class SpeechState(BaseModel):
@@ -2007,6 +2019,7 @@ class SpeechState(BaseModel):
     voice: str = ""  # The id of the one that reads.
     voices: list[SpeechVoice] = []
     hears: bool = False  # Whether this Mac can write down what's said in a conversation.
+    makes: bool = False  # Whether he can make voices of his own.
     offer: SpeechOffer | None = None
     downloading: float | None = None  # From 0 to 1, while a voice comes in.
     problem: str | None = None  # Why the last download didn't work.

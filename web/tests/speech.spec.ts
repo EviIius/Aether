@@ -6,6 +6,7 @@ import {
   type Page,
 } from "@playwright/test";
 import { fakeAppURL } from "../test-runtime";
+import { openSettingsPane } from "./helpers";
 
 const RUNTIME = "http://127.0.0.1:18080";
 type Voice = { said: [string, string][] };
@@ -256,6 +257,78 @@ test("the best voices come first, and the funny ones stay under For fun", async 
     await request.patch("/api/settings", { data: { "speech.voice": "" } });
   }
 });
+
+for (const width of [390, 1280])
+  test(`he makes a voice of his own ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const request = await ready(page, { installed: true, pace: 0.05 });
+    await request.post(`${fakeAppURL}/tests/talk`, {
+      data: { pace: 0.1, designs: 0.4 },
+    });
+    try {
+      await page.goto("/");
+      if (width < 640)
+        await page.getByRole("button", { name: "Open sidebar" }).click();
+      await page.getByRole("button", { name: "Settings", exact: true }).click();
+      await openSettingsPane(
+        page.getByRole("dialog", { name: "Settings" }),
+        "Voice",
+      );
+      const pane = page.getByRole("region", { name: "Voice", exact: true });
+      const yours = pane.getByRole("region", { name: "Your voices" });
+      await yours.getByRole("button", { name: /^Make a voice/ }).click();
+      const words = yours.getByRole("textbox", { name: /How should it/ });
+      await expect(words).toBeFocused();
+      // An idea fills the box; what he writes himself counts just the same.
+      await yours.getByRole("button", { name: "Sea captain" }).click();
+      await expect(words).toHaveValue(/^An old sea captain/);
+      await words.fill("Someone who sounds like Avery Drew");
+      await yours.getByRole("button", { name: "Hear it" }).click();
+      await expect(yours.getByRole("alert")).toContainText(
+        "Describe the voice itself",
+      );
+      await words.fill("A gravelly old captain, slow and amused");
+      await yours.getByRole("button", { name: "Hear it" }).click();
+      await expect(
+        yours.getByRole("button", { name: "Making it…" }),
+      ).toBeVisible();
+      await expect(yours.getByRole("button", { name: "Stop" })).toBeVisible();
+      await yours.getByRole("button", { name: "Another take" }).click();
+      await expect(yours.getByRole("button", { name: "Stop" })).toBeVisible();
+      const scan = await new AxeBuilder({ page })
+        .include(".settings-pane")
+        .analyze();
+      expect(scan.violations).toEqual([]);
+      await yours.getByRole("textbox", { name: "Name" }).fill("Barnaby");
+      await yours.getByRole("button", { name: "Keep it" }).click();
+
+      // It's in the list, it reads from now on, and it says so.
+      const barnaby = yours.getByRole("radio", { name: /^Barnaby/ });
+      await expect(barnaby).toBeChecked();
+      await expect(barnaby).toHaveAttribute("data-status", "playing");
+      await expect(words).toHaveCount(0);
+      const state = await (await request.get("/api/speech")).json();
+      expect(state.voice).toMatch(/^breeze\/own-[0-9a-f]{8}$/);
+
+      await yours.getByRole("button", { name: "Edit" }).click();
+      const name = yours.getByRole("textbox", { name: "Name of Barnaby" });
+      await name.fill("Captain Barnaby");
+      await name.press("Enter");
+      await expect(
+        yours.getByRole("button", { name: "Remove Captain Barnaby" }),
+      ).toBeVisible();
+      await yours
+        .getByRole("button", { name: "Remove Captain Barnaby" })
+        .click();
+      await expect(yours.getByRole("listitem")).toHaveCount(0);
+      await expect(yours.getByRole("button", { name: "Edit" })).toHaveCount(0);
+      // Another one reads now.
+      await expect(pane.getByRole("radio", { name: /^Mara/ })).toBeChecked();
+    } finally {
+      await request.post(`${fakeAppURL}/tests/talk`, { data: {} });
+      await request.patch("/api/settings", { data: { "speech.voice": "" } });
+    }
+  });
 
 test("a recording's notes are read in the sheet that shows them on a phone", async ({
   page,

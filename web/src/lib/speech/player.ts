@@ -397,10 +397,17 @@ export const speech = {
   read(
     reading: Reading,
     what: Passage[],
-    options: { more?: boolean; voice?: string; follows?: boolean } = {},
+    options: {
+      more?: boolean;
+      voice?: string;
+      follows?: boolean;
+      /** What has to have happened before its sound can be asked for. */
+      after?: Promise<unknown>;
+    } = {},
   ) {
     clear();
     voice = options.voice;
+    if (options.after) asking = options.after.then(() => {});
     const audio = element();
     audio.src = quiet ??= silence();
     void audio.play().catch(() => {});
@@ -510,6 +517,15 @@ export const speech = {
     tell();
     void api("/settings", { "speech.rate": rate }, "PATCH").catch(() => {});
   },
+  /** A voice says a few words. It may have to be made first, `after` which it can. */
+  sample(id: string, after?: Promise<unknown>) {
+    const { voices } = get().voices ?? {};
+    const title = voices?.find((one) => one.id === id)?.name ?? "";
+    this.read({ id: SAMPLE + id, title }, [{ text: HELLO, rest: 0 }], {
+      voice: id,
+      after,
+    });
+  },
   /** Another voice, from here on. What's being read goes on in it; otherwise it says a few
    * words, so choosing is listening. */
   choose(id: string) {
@@ -521,10 +537,7 @@ export const speech = {
       !["off", "failed", "voiceless"].includes(status) &&
       !isSample();
     if (!busy) {
-      const name = voices?.voices?.find((one) => one.id === id)?.name ?? "";
-      this.read({ id: SAMPLE + id, title: name }, [{ text: HELLO, rest: 0 }], {
-        voice: id,
-      });
+      this.sample(id);
       return;
     }
     // The passages that are to come are told again, in the new voice.

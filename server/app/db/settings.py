@@ -39,6 +39,7 @@ DEFAULTS: dict[str, Any] = {
     # Answers read aloud: whose voice (none chosen: the best there is), and how fast.
     "speech.voice": "",
     "speech.rate": 1.0,
+    "speech.own": [],  # The voices he made (speech/own.py).
     "browser.enabled": False,
     "browser.sites": [],
     # Off: Aether's browser runs without a window and is seen in Aether (Show the page).
@@ -209,6 +210,8 @@ async def patch(store: Store, values: dict[str, Any]) -> None:
             raise ValueError("Choose an existing preset")
     if "library.max_sources" in values and values["library.max_sources"] not in (4, 6, 8):
         raise ValueError("Choose 4, 6 or 8 sources")
+    if "speech.own" in values:
+        raise ValueError("Make a voice in Settings › Voice")
     if "library.embedding" in values:
         raise ValueError("Choose the embedding model in Library")
     for key in ("library.query_prefix", "library.document_prefix"):

@@ -243,6 +243,55 @@
     color: var(--text-2);
   }
 }
+/* A voice of his own: described, heard, tried again, kept. */
+.inset-group + .voice-new {
+  margin-top: 10px;
+}
+.voice-make .voice-face > svg {
+  width: 17px;
+  height: 17px;
+  translate: none;
+}
+.voice-maker {
+  display: grid;
+  gap: 12px;
+  padding: 4px 16px 16px;
+}
+.voice-maker > label {
+  margin-bottom: -6px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.voice-ideas,
+.voice-tries,
+.voice-keep {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.voice-ideas > button {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 18px;
+  font-size: 13.5px;
+  color: var(--text-2);
+  background: var(--surface-3);
+}
+.voice-keep {
+  flex-wrap: nowrap;
+}
+.voice-keep > input {
+  height: auto;
+  min-height: 36px;
+}
+.voice-problem {
+  font-size: 13.5px;
+  line-height: 19px;
+  color: var(--danger);
+}
+.voice-edit {
+  padding-left: 12px;
+}
 .voice-fun {
   display: inline-flex;
   align-items: center;

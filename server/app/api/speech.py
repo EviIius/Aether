@@ -13,8 +13,11 @@ from ..schemas import (
     SpeechAsk,
     SpeechHeard,
     SpeechMade,
+    SpeechName,
     SpeechSay,
     SpeechState,
+    SpeechVoice,
+    SpeechWish,
     TalkNumbers,
 )
 from ..speech.live import live
@@ -56,6 +59,26 @@ async def events(request: Request) -> EventSourceResponse:
 async def fetch(request: Request) -> SpeechState:
     """The user's tap: Ollama downloads its voice."""
     return await speech(request).fetch()
+
+
+@router.post("/voices", status_code=201)
+async def try_out(body: SpeechWish, request: Request) -> SpeechVoice:
+    """A voice as he describes it, to hear before he keeps it. The same description and take
+    give the same voice."""
+    return await speech(request).try_out(body)
+
+
+@router.put("/voices/{identifier}")
+async def keep(identifier: str, body: SpeechName, request: Request) -> SpeechState:
+    """Keeps the voice he just made under this name, or renames one he has."""
+    await speech(request).own.keep(identifier, body.name)
+    return await speech(request).state()
+
+
+@router.delete("/voices/{identifier}")
+async def let_go(identifier: str, request: Request) -> SpeechState:
+    await speech(request).let_go(identifier)
+    return await speech(request).state()
 
 
 @router.post("")

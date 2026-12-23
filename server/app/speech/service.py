@@ -34,9 +34,10 @@ from ..schemas import (
     SpeechPassage,
     SpeechState,
     SpeechVoice,
+    SpeechWish,
     TalkNumbers,
 )
-from . import talk
+from . import own, talk
 from .breeze import Breeze
 from .sound import Sound, finish
 from .voices import chosen, phonon
@@ -74,6 +75,7 @@ class Speech:
         self.store = store
         self.registry = registry
         self.breeze = Breeze(home)
+        self.own = own.Own(store)
         self.waking: asyncio.Task[None] | None = None
         self.talks: deque[TalkNumbers] = deque(maxlen=20)
         self.changes = Changes()
@@ -119,6 +121,7 @@ class Speech:
         model = await self.small()
         voices = [
             *self.breeze.voices(),
+            *(await self.his() if self.breeze.speaks else []),
             *(phonon(model.voices or ["default"]) if model else []),
         ]
         if not voices:
@@ -128,6 +131,37 @@ class Speech:
         if not model:
             return Reader(voices, found)
         return Reader(voices, found, model.connection_id, model.model_id)
+
+    async def his(self) -> list[SpeechVoice]:
+        """The voices he made."""
+        kept = await self.own.kept()
+        for one in kept:
+            self.breeze.own[one["id"]] = own.recipe(one["sounds"], one["take"])
+        return [own.voice(one["id"], one["name"], one["sounds"]) for one in kept]
+
+    def pick(self, reader: Reader, wanted: str | None) -> SpeechVoice:
+        """Who's asked for, which may be the one he's just making."""
+        if not wanted:
+            return reader.voice
+        if draft := self.own.drafts.get(wanted.removeprefix("breeze/")):
+            return own.voice(draft["id"], "", draft["sounds"])
+        return chosen(reader.voices, wanted)
+
+    async def try_out(self, wish: SpeechWish) -> SpeechVoice:
+        """A voice as he describes it. It's made when it's first heard, and isn't kept yet."""
+        if not self.breeze.speaks:
+            raise AppError("speech_missing", "This takes the better voices: make voice.", 409)
+        found = await self.own.draft(wish)
+        made = self.own.drafts[wish.id]
+        self.breeze.own[wish.id] = own.recipe(made["sounds"], made["take"])
+        return found
+
+    async def let_go(self, identifier: str) -> None:
+        """One of his own goes, and so does what it was made of. Another reads then."""
+        await self.own.remove(identifier)
+        self.breeze.forget(identifier)
+        if (await settings.get(self.store))["speech.voice"] == f"breeze/{identifier}":
+            await settings.patch(self.store, {"speech.voice": ""})
 
     async def can_offer(self) -> bool:
         """Whether an Ollama here is new enough to have a voice."""
@@ -153,6 +187,7 @@ class Speech:
                 voice=reader.voice.id,
                 voices=reader.voices,
                 hears=self.breeze.hears,
+                makes=self.breeze.speaks,
                 # Ollama's voices are offered beside the better ones too.
                 offer=await self.offer() if not reader.model_id else None,
                 downloading=self.progress,
@@ -170,7 +205,9 @@ class Speech:
         reader = await self.reader()
         if not reader:
             raise AppError("speech_missing", "Aether has no voice yet.", 409)
-        voice = chosen(reader.voices, wanted) if wanted else reader.voice
+        voice = self.pick(reader, wanted)
+        # One of his own may have been made anew since.
+        made = str(self.breeze.own.get(voice.id.removeprefix("breeze/"), ""))
         said = sounds(str((await settings.get(self.store))["notes.terms"] or ""))
         found: list[str | None] = []
         for passage in passages:
@@ -179,7 +216,7 @@ class Speech:
                 found.append(None)
                 continue
             line = Line(reader, voice, text, passage.rest)
-            key = "\n".join([reader.model_id, voice.id, str(passage.rest), text])
+            key = "\n".join([reader.model_id, voice.id, made, str(passage.rest), text])
             identifier = hashlib.sha256(key.encode()).hexdigest()[:32]
             self.asked[identifier] = line
             self.asked.move_to_end(identifier)
@@ -234,7 +271,7 @@ class Speech:
         reader = await self.reader()
         if not reader:
             raise AppError("speech_missing", "Aether has no voice yet.", 409)
-        voice = chosen(reader.voices, wanted) if wanted else reader.voice
+        voice = self.pick(reader, wanted)
         engine, name = voice.id.split("/", 1)
 
         async def load() -> None:
@@ -255,7 +292,7 @@ class Speech:
         reader = reader or await self.reader()
         if not reader:
             raise AppError("speech_missing", "Aether has no voice yet.", 409)
-        voice = chosen(reader.voices, wanted) if wanted else reader.voice
+        voice = self.pick(reader, wanted)
         said = sounds(str((await settings.get(self.store))["notes.terms"] or ""))
         words = spoken(text, said)
         if not re.search(r"\w", words):

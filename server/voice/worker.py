@@ -7,6 +7,8 @@ or hears, opens no port, fetches nothing, and ends when its input does.
     {"id": 1, "do": "wake", "parts": ["voice", "ears"]}      → {"id": 1, "done": true}
     {"id": 2, "do": "say", "voice": "mara", "text": "…", "soon": true}
                                    → {"id": 2, "bytes": 15360} + sound, again and again, then done
+    {"id": 5, "do": "say", "voice": "own-1a2b", "recipe": {"said": "…", "sounds": "…", "seed": 1},
+     "text": "…"}                            (a voice of his own, which isn't in the list)
     {"id": 4, "do": "make"}                  (every voice that hasn't been made yet, in between)
     {"id": 3, "do": "hear", "names": ["Avery"], "bytes": 64000} + sound → {"id": 3, "text": "…"}
     {"id": 2, "do": "stop"}                                  (whatever is left of 2 isn't said)
@@ -96,6 +98,8 @@ class Worker:
         try:
             if mine in self.stopped:
                 raise Stopped
+            if recipe := asked.get("recipe"):
+                self.learn(asked["voice"], recipe)
             if asked["do"] == "wake":
                 if "ears" in asked["parts"]:
                     self.listening().warm()
@@ -109,7 +113,7 @@ class Worker:
             elif asked["do"] == "say":
                 self.say(asked)
             elif asked["do"] == "make":
-                for name in self.recipes:
+                for name in list(self.recipes):
                     self.clip(name, lambda: self.between(mine, 2))
             self.tell({"id": mine, "done": True})
         except Stopped:
@@ -120,6 +124,12 @@ class Worker:
             self.stopped.discard(mine)
 
     # ------------------------------------------------------------------ what it can do
+
+    def learn(self, name: str, recipe: dict[str, Any]) -> None:
+        """A voice that isn't in the list, or is described in other words than before."""
+        if self.recipes.get(name) != recipe:
+            self.recipes[name] = recipe
+            self.strong.pop(name, None)
 
     def listening(self) -> Any:
         if self.ears is None:

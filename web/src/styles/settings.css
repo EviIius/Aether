@@ -81,6 +81,20 @@
   min-height: 26px;
   padding: 0 4px 6px 16px;
 }
+/* A word at the end of a heading that does something. */
+.set-action {
+  position: relative;
+  padding: 0 10px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 24px;
+  color: var(--brand-text, var(--brand));
+}
+.set-action::before {
+  content: "";
+  position: absolute;
+  inset: -10px 0;
+}
 .set-intro {
   padding: 0 4px;
   font-size: 14px;

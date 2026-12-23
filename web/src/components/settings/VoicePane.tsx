@@ -11,6 +11,7 @@ import { VoiceBars } from "@/components/speech/ListenButton";
 import { api } from "@/lib/api";
 import { RATES, speech, useSpeech, type Voices } from "@/lib/speech/player";
 import { SelectRow, SettingGroup } from "./rows";
+import { OwnVoiceEditor, VoiceMaker } from "./VoiceMaker";
 
 type Voice = NonNullable<Voices["voices"]>[number];
 
@@ -133,9 +134,11 @@ function Offer({ voices }: { voices: Voices }) {
 export function VoiceChoice({ voices }: { voices: Voices }) {
   const rate = useSpeech((state) => state.rate);
   const [fun, setFun] = useState(false);
+  const [editing, setEditing] = useState(false);
   if (!voices.ready) return <Offer voices={voices} />;
   const all = voices.voices ?? [];
   const best = all.filter((one) => one.group === "best");
+  const own = all.filter((one) => one.group === "own");
   const everyday = all.filter((one) => one.group === "everyday");
   const characters = all.filter((one) => one.group === "character");
   const open = fun || characters.some((one) => one.id === voices.voice);
@@ -165,12 +168,44 @@ export function VoiceChoice({ voices }: { voices: Voices }) {
           <VoiceList title="Best voices" voices={best} chosen={voices.voice} />
         </section>
       )}
-      <section className="set-group" aria-label="Voices">
-        <header>
-          <h3>{best.length ? "Quick" : "Voices"}</h3>
-        </header>
-        <VoiceList title="Voices" voices={everyday} chosen={voices.voice} />
-      </section>
+      {voices.makes && (
+        <section className="set-group" aria-label="Your voices">
+          <header>
+            <h3>Yours</h3>
+            {own.length > 0 && (
+              <button
+                type="button"
+                className="set-action"
+                aria-pressed={editing}
+                onClick={() => setEditing(!editing)}
+              >
+                {editing ? "Done" : "Edit"}
+              </button>
+            )}
+          </header>
+          {own.length > 0 &&
+            (editing ? (
+              <OwnVoiceEditor voices={own} />
+            ) : (
+              <VoiceList
+                title="Voices you made"
+                voices={own}
+                chosen={voices.voice}
+              />
+            ))}
+          <div className="inset-group voice-new">
+            <VoiceMaker />
+          </div>
+        </section>
+      )}
+      {everyday.length > 0 && (
+        <section className="set-group" aria-label="Voices">
+          <header>
+            <h3>{best.length ? "Quick" : "Voices"}</h3>
+          </header>
+          <VoiceList title="Voices" voices={everyday} chosen={voices.voice} />
+        </section>
+      )}
       {characters.length > 0 && (
         <Collapsible asChild open={open} onOpenChange={setFun}>
           <section className="set-group" aria-label="For fun">

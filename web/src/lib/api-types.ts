@@ -2918,6 +2918,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/speech/voices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Try Out
+         * @description A voice as he describes it, to hear before he keeps it. The same description and take
+         *     give the same voice.
+         */
+        post: operations["try_out_api_speech_voices_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/speech/voices/{identifier}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Keep
+         * @description Keeps the voice he just made under this name, or renames one he has.
+         */
+        put: operations["keep_api_speech_voices__identifier__put"];
+        post?: never;
+        /** Let Go */
+        delete: operations["let_go_api_speech_voices__identifier__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/speech/wake": {
         parameters: {
             query?: never;
@@ -6424,6 +6466,11 @@ export interface components {
             /** Ids */
             ids: (string | null)[];
         };
+        /** SpeechName */
+        SpeechName: {
+            /** Name */
+            name: string;
+        };
         /**
          * SpeechOffer
          * @description A voice that Ollama could download.
@@ -6481,6 +6528,11 @@ export interface components {
              * @default false
              */
             hears: boolean;
+            /**
+             * Makes
+             * @default false
+             */
+            makes: boolean;
             offer?: components["schemas"]["SpeechOffer"] | null;
             /** Downloading */
             downloading?: number | null;
@@ -6503,7 +6555,22 @@ export interface components {
              * @default everyday
              * @enum {string}
              */
-            group: "best" | "everyday" | "character";
+            group: "best" | "everyday" | "character" | "own";
+        };
+        /**
+         * SpeechWish
+         * @description How a voice of his own should sound, and which take of it.
+         */
+        SpeechWish: {
+            /** Sounds */
+            sounds: string;
+            /**
+             * Take
+             * @default 1
+             */
+            take: number;
+            /** Id */
+            id: string;
         };
         /** StartedData */
         StartedData: {
@@ -12639,6 +12706,105 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SpeechState"];
+                };
+            };
+        };
+    };
+    try_out_api_speech_voices_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpeechWish"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpeechVoice"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    keep_api_speech_voices__identifier__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpeechName"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpeechState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    let_go_api_speech_voices__identifier__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpeechState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
