@@ -115,6 +115,25 @@ let loud = 0; // The microphone, for the ring.
 let deaf = 0; // Until when it only hears its own small sound.
 let awake: { release(): Promise<void> } | null = null;
 
+/** How it goes, in numbers only (server: GET /api/speech/talks): what was said isn't in it. */
+type Numbers = Required<
+  Pick<
+    components["schemas"]["TalkNumbers"],
+    "soft" | "nods" | "echoes" | "nothing"
+  >
+> & { began: number; turns: components["schemas"]["TalkTurn"][] };
+const fresh = (): Numbers => ({
+  began: performance.now(),
+  turns: [],
+  soft: 0,
+  nods: 0,
+  echoes: 0,
+  nothing: 0,
+});
+let numbers = fresh();
+/** His last word, and when it was written down: until the answer's first word is heard. */
+let since: { spoke: number; written: number; broke_in: boolean } | null = null;
+
 const on = () => !["off", "failed", "asleep"].includes(get().phase);
 const now = () => performance.now();
 const reason = (error: unknown, otherwise: string) =>
@@ -194,8 +213,10 @@ function piece({ pcm, level, voiced }: Piece) {
     case "begin":
       clip = [...before];
       looked = null;
-      if (turn.soft) mouth.duck(true);
-      else {
+      if (turn.soft) {
+        numbers.soft++;
+        mouth.duck(true);
+      } else {
         mouth.hold(true);
         set({ phase: "hearing", problem: "" });
       }
@@ -220,6 +241,7 @@ function piece({ pcm, level, voiced }: Piece) {
       clip = null;
       if (turn.soft && was) void nod(was);
       else {
+        numbers.nothing++;
         mouth.hold(false);
         settle();
       }
@@ -246,6 +268,7 @@ function look() {
 /** He's done. */
 async function over() {
   const mine = round;
+  const spoke = now() - turns.rested;
   const asked = looked ?? hear(clip ?? []);
   clip = looked = null;
   looks++;
@@ -261,7 +284,10 @@ async function over() {
   if (/[\p{L}\p{N}]/u.test(said)) pending = `${pending} ${said}`.trim();
   // He went on: this belongs to what he's saying now.
   if (turns.open) return;
-  if (pending) return respond(pending);
+  if (pending) {
+    since = { spoke, written: now() - spoke, broke_in: !!cutOff };
+    return respond(pending);
+  }
   mouth.hold(false);
   settle();
 }
@@ -295,7 +321,10 @@ async function nod(pieces: Int16Array[]) {
   const said = await hear(pieces).catch(() => "");
   if (mine !== round || turns.open) return;
   const meant = aside(said);
-  if (!mouth.busy || !said || meant === "go on" || (!meant && echoes(said))) {
+  const itself = !meant && !!said && echoes(said);
+  if (!mouth.busy || !said || meant === "go on" || itself) {
+    if (itself) numbers.echoes++;
+    else numbers.nods++;
     mouth.duck(false);
     return;
   }
@@ -505,8 +534,17 @@ mouth.onQuiet = () => {
   if (answer) pump();
   else finished();
 };
-mouth.onLine = () => {
+mouth.onLine = (line) => {
   latest = now();
+  if (since && !line.aside) {
+    const { spoke, written, broke_in } = since;
+    since = null;
+    numbers.turns.push({
+      written: Math.round(written),
+      first: Math.round(now() - spoke),
+      broke_in,
+    });
+  }
   if (on()) set({ phase: "speaking" });
 };
 
@@ -553,6 +591,27 @@ async function returned() {
   else sleep();
 }
 
+/** How it went, for whoever looks into why one went badly. */
+function tellNumbers() {
+  const { began, ...rest } = numbers;
+  if (!rest.turns.length && !rest.soft) return;
+  const { noise, echo } = turns.room;
+  void fetch("/api/speech/talks", {
+    method: "POST",
+    keepalive: true,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      ...rest,
+      turns: rest.turns.slice(-500),
+      seconds: Math.round((now() - began) / 1000),
+      noise: +noise.toFixed(4),
+      echo: +echo.toFixed(3),
+      voice: useSpeech.getState().voices?.voice ?? "",
+      device: navigator.userAgent.slice(0, 300),
+    }),
+  }).catch(() => {});
+}
+
 function quietly() {
   mic?.stop();
   mic = null;
@@ -593,6 +652,7 @@ function stop(chime = false) {
   round++;
   leaving = false;
   leaveWriting();
+  tellNumbers();
   if (chime) mouth.chime(false);
   quietly();
   letSleep();
@@ -658,6 +718,8 @@ export const talk = {
   async start(large: boolean) {
     if (on()) return;
     const again = get().phase === "asleep" || get().phase === "failed";
+    if (!again) numbers = fresh();
+    since = null;
     const mine = ++round;
     speech.stop();
     leaving = sending = false;

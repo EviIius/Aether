@@ -8,7 +8,14 @@ from fastapi.responses import StreamingResponse
 from sse_starlette import EventSourceResponse
 
 from ..errors import AppError
-from ..schemas import SpeechAsk, SpeechHeard, SpeechMade, SpeechSay, SpeechState
+from ..schemas import (
+    SpeechAsk,
+    SpeechHeard,
+    SpeechMade,
+    SpeechSay,
+    SpeechState,
+    TalkNumbers,
+)
 from ..speech.service import Speech
 
 LONGEST = 100 * 32_000  # Bytes of someone talking: a hundred seconds.
@@ -100,6 +107,19 @@ async def hear(request: Request, chat: str | None = None) -> SpeechHeard:
     )
     said = [str(row["content"]) for row in reversed(rows)]
     return SpeechHeard(text=await speech(request).hear(bytes(sound[: len(sound) // 2 * 2]), said))
+
+
+@router.post("/talks", status_code=204)
+async def talked(body: TalkNumbers, request: Request) -> None:
+    """A conversation is over: how quick it was, and how often it was interrupted."""
+    speech(request).talks.append(body)
+
+
+@router.get("/talks")
+async def talks(request: Request) -> list[TalkNumbers]:
+    """The last conversations in numbers, for whoever looks into why one went badly. They're
+    kept until Aether starts again."""
+    return list(speech(request).talks)
 
 
 @router.get("/{identifier}")

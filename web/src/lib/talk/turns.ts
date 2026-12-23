@@ -52,7 +52,13 @@ export class Turns {
   private length = 0;
   private looked = false;
   private limit = DONE;
+  /** How long they had been silent when their turn was over, in milliseconds. */
+  rested = 0;
 
+  /** How loud the room is, and how much of Aether's voice comes back, from 0 to 1. */
+  get room() {
+    return { noise: this.noise, echo: this.echo };
+  }
   /** They talk just now, or haven't been silent long enough. */
   get open() {
     return this.talking;
@@ -125,6 +131,7 @@ export class Turns {
 
   private over(kind: "end" | "nothing" = "end"): Turn {
     const soft = this.soft;
+    this.rested = this.silence;
     this.reset();
     return kind === "end" ? { kind } : { kind, soft };
   }

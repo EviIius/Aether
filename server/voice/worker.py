@@ -34,9 +34,11 @@ class Stopped(Exception):
 
 
 class Worker:
-    def __init__(self, engine: Any, home: Path, source: BinaryIO, sink: BinaryIO) -> None:
+    def __init__(
+        self, engine: Any, home: Path, recipes: list[Any], source: BinaryIO, sink: BinaryIO
+    ) -> None:
         self.engine, self.home, self.source, self.sink = engine, home, source, sink
-        self.recipes = {one["id"]: one for one in json.loads((HERE / "voices.json").read_text())}
+        self.recipes = {one["id"]: one for one in recipes}
         self.voice: Any = None
         self.ears: Any = None
         self.strong: dict[str, float] = {}
@@ -157,6 +159,7 @@ class Worker:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("home", type=Path, help="The folder with the models.")
+    parser.add_argument("--voices", type=Path, default=HERE / "voices.json", help="Their recipes.")
     parser.add_argument("--engine", type=Path, default=HERE, help="Where engine.py is.")
     args = parser.parse_args()
     # Whatever a library prints must not end up among the answers.
@@ -166,7 +169,8 @@ def main() -> None:
     sys.path.insert(0, str(args.engine))
     import engine
 
-    Worker(engine, args.home, sys.stdin.buffer, sink).run()
+    recipes = json.loads(args.voices.read_text())
+    Worker(engine, args.home, recipes, sys.stdin.buffer, sink).run()
 
 
 if __name__ == "__main__":

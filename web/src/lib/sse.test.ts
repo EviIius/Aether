@@ -57,6 +57,12 @@ it("batches literal reasoning deltas in one animation frame and flushes them bef
     stage: "streaming",
     message: { reasoning: "Original reasoning\n<literal>", content: "Answer" },
   });
+  // Behind another tab nothing is painted, and an answer that's said aloud can't wait for it.
+  vi.stubGlobal("document", { hidden: true });
+  emit("text.delta", { text: " goes on" });
+  expect(useRuns.getState().runs["indicator-batch"].message.content).toBe(
+    "Answer goes on",
+  );
   emit("run.closed", {});
 });
 

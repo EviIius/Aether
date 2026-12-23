@@ -5,14 +5,16 @@ import json
 import math
 import time
 from array import array
+from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
 RATE = 24_000
 
 
-def settings(home: Path) -> dict:
+def settings(home: Path) -> dict[str, Any]:
     file = home / "test.json"
     return {
         "pace": 0.02,
@@ -23,20 +25,27 @@ def settings(home: Path) -> dict:
 
 
 class Voice:
-    def __init__(self, folder):
+    def __init__(self, folder: str) -> None:
         self.home = Path(folder).parent
-        self.known = {}
+        self.known: dict[str, str] = {}
 
-    def design(self, said, sounds, seed):
+    def design(self, said: str, sounds: str, seed: int) -> tuple[Any, float]:
         with (self.home / "designed.txt").open("a") as log:
             log.write(f"{seed} {sounds}\n")
         return np.full((9, 16), seed), 0.05
 
-    def learn(self, name, codes, said):
+    def learn(self, name: str, codes: Any, said: str) -> None:
         assert codes.shape == (9, 16) and said
         self.known[name] = said
 
-    def say(self, name, text, seed=None, soon=True, between=lambda: None):
+    def say(
+        self,
+        name: str,
+        text: str,
+        seed: int | None = None,
+        soon: bool = True,
+        between: Callable[[], None] = lambda: None,
+    ) -> Iterator[bytes]:
         assert name in self.known
         if "explode" in text:
             raise RuntimeError("out of memory")
@@ -56,10 +65,10 @@ class Voice:
 
 
 class Ears:
-    def __init__(self, folder):
+    def __init__(self, folder: str) -> None:
         self.home = Path(folder).parent
 
-    def hear(self, samples, names):
+    def hear(self, samples: Any, names: list[str]) -> str:
         with (self.home / "names.txt").open("a") as log:
             log.write(json.dumps([len(samples), names]) + "\n")
         told = settings(self.home)

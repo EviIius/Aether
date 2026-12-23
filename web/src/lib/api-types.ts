@@ -1681,6 +1681,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/models/free": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Free
+         * @description Lets go of a model that's stuck in Ollama, so that others can answer again.
+         */
+        post: operations["free_api_models_free_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/models/prefs": {
         parameters: {
             query?: never;
@@ -2887,6 +2907,31 @@ export interface paths {
          * @description What someone said: 16-bit samples, 16,000 a second. The names in the chat help.
          */
         post: operations["hear_api_speech_hear_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/speech/talks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Talks
+         * @description The last conversations in numbers, for whoever looks into why one went badly. They're
+         *     kept until Aether starts again.
+         */
+        get: operations["talks_api_speech_talks_get"];
+        put?: never;
+        /**
+         * Talked
+         * @description A conversation is over: how quick it was, and how often it was interrupted.
+         */
+        post: operations["talked_api_speech_talks_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6391,6 +6436,77 @@ export interface components {
             params?: {
                 [key: string]: unknown;
             };
+        };
+        /**
+         * TalkNumbers
+         * @description How a conversation went, in numbers only: what was said isn't in here (SPEC §F26).
+         */
+        TalkNumbers: {
+            /** Seconds */
+            seconds: number;
+            /** Turns */
+            turns?: components["schemas"]["TalkTurn"][];
+            /**
+             * Soft
+             * @default 0
+             */
+            soft: number;
+            /**
+             * Nods
+             * @default 0
+             */
+            nods: number;
+            /**
+             * Echoes
+             * @default 0
+             */
+            echoes: number;
+            /**
+             * Nothing
+             * @default 0
+             */
+            nothing: number;
+            /**
+             * Noise
+             * @default 0
+             */
+            noise: number;
+            /**
+             * Echo
+             * @default 0
+             */
+            echo: number;
+            /**
+             * Voice
+             * @default
+             */
+            voice: string;
+            /**
+             * Device
+             * @default
+             */
+            device: string;
+        };
+        /**
+         * TalkTurn
+         * @description One thing he said, in milliseconds after his last word.
+         */
+        TalkTurn: {
+            /**
+             * Written
+             * @default 0
+             */
+            written: number;
+            /**
+             * First
+             * @default 0
+             */
+            first: number;
+            /**
+             * Broke In
+             * @default false
+             */
+            broke_in: boolean;
         };
         /** TitleData */
         TitleData: {
@@ -10235,6 +10351,41 @@ export interface operations {
             };
         };
     };
+    free_api_models_free_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelAction"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: boolean;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     prefs_api_models_prefs_put: {
         parameters: {
             query?: never;
@@ -12303,6 +12454,57 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SpeechHeard"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    talks_api_speech_talks_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TalkNumbers"][];
+                };
+            };
+        };
+    };
+    talked_api_speech_talks_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TalkNumbers"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

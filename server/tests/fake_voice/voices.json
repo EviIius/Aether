@@ -1,0 +1,18 @@
+[
+  {
+    "id": "mara",
+    "name": "Mara",
+    "about": "American, warm and clear",
+    "sounds": "A warm, invented voice.",
+    "said": "Good to hear from you.",
+    "seed": 7
+  },
+  {
+    "id": "theo",
+    "name": "Theo",
+    "about": "American, calm and low",
+    "sounds": "A calm, invented voice.",
+    "said": "Good to hear from you.",
+    "seed": 8
+  }
+]

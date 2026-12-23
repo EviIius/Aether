@@ -80,7 +80,7 @@ export function attachRun(
   };
   // Behind another tab there are no frames, and an answer may be read aloud from there.
   const schedule = () => {
-    if (document.hidden) flush();
+    if (globalThis.document?.hidden) flush();
     else if (!frame) frame = requestAnimationFrame(flush);
   };
   for (const type of [

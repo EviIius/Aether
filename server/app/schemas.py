@@ -2027,3 +2027,26 @@ class SpeechSay(Input):
 
 class SpeechHeard(BaseModel):
     text: str  # Empty when nobody said a word.
+
+
+class TalkTurn(Input):
+    """One thing he said, in milliseconds after his last word."""
+
+    written: int = Field(0, ge=0, le=600_000)  # Until it was written down.
+    first: int = Field(0, ge=0, le=600_000)  # Until the answer's first word was heard.
+    broke_in: bool = False
+
+
+class TalkNumbers(Input):
+    """How a conversation went, in numbers only: what was said isn't in here (SPEC §F26)."""
+
+    seconds: int = Field(ge=0, le=86_400)
+    turns: list[TalkTurn] = Field(default_factory=list, max_length=500)
+    soft: int = 0  # How often something was heard over Aether's voice,
+    nods: int = 0  # and it went on,
+    echoes: int = 0  # because it had heard itself.
+    nothing: int = 0  # A cough, a chair.
+    noise: float = 0  # How loud the room was, from 0 to 1,
+    echo: float = 0  # and how much of Aether's voice came back.
+    voice: str = Field("", max_length=80)
+    device: str = Field("", max_length=300)

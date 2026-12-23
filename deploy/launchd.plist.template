@@ -15,4 +15,7 @@
   <key>StandardErrorPath</key><string>${LOG}</string>
   <key>RunAtLoad</key><true/><key>KeepAlive</key><true/>
   <key>ThrottleInterval</key><integer>10</integer>
+  <!-- Someone waits for its answers: without this macOS slows it, and the programs it starts,
+       down as it does with jobs that run by themselves. -->
+  <key>ProcessType</key><string>Interactive</string>
 </dict></plist>

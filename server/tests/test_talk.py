@@ -16,17 +16,17 @@ from app.providers.thinktags import ThinkSplitter
 from app.speech import talk
 from app.speech.breeze import Breeze
 from tests.test_chat import finish
-from tests.voice_home import ENGINE, install, lines, voice_home
+from tests.voice_home import ENGINE, install, lines
 
 type App = tuple[FastAPI, httpx.AsyncClient, FastAPI]
-RECIPES = json.loads((Path(__file__).parents[1] / "voice/voices.json").read_text())
+RECIPES = json.loads((ENGINE / "voices.json").read_text())
 FIRST = RECIPES[0]["id"]
 
 
 @pytest.fixture
 async def breeze(tmp_path: Path) -> Any:
-    found = Breeze(voice_home(tmp_path / "voice", pace=0.05, heard=["Hello there.", "Stop."]))
-    found.engine = ENGINE
+    found = Breeze(tmp_path)
+    install(found, tmp_path / "voice", pace=0.05, heard=["Hello there.", "Stop."])
     yield found
     await found.close()
 
@@ -84,8 +84,8 @@ async def test_a_voice_that_breaks_is_started_again(breeze: Breeze) -> None:
 
 
 async def test_it_leaves_when_nobody_wants_it(tmp_path: Path) -> None:
-    breeze = Breeze(voice_home(tmp_path / "voice"), idle=0.2)
-    breeze.engine = ENGINE
+    breeze = Breeze(tmp_path, idle=0.2)
+    install(breeze, tmp_path / "voice")
     assert await said(breeze, "Hello.")
     child = breeze.child
     assert child is not None
@@ -139,6 +139,12 @@ async def test_a_conversation_over_the_api(chat_app: App, tmp_path: Path) -> Non
     assert lines(breeze.home, "names.txt")[-1] == [8_000, ["Priya and Larch and Sons", "Avery"]]
     long = await client.post("/api/speech/hear", content=b"\0" * (100 * 32_000 + 2))
     assert long.status_code == 413
+    # How it went is kept in numbers, without a word of it.
+    told = {"seconds": 40, "turns": [{"written": 180, "first": 1500}], "echo": 0.1, "voice": "x"}
+    assert (await client.post("/api/speech/talks", json=told)).status_code == 204
+    assert (await client.get("/api/speech/talks")).json()[-1]["turns"][0]["first"] == 1500
+    refused = await client.post("/api/speech/talks", json={**told, "said": "What we said"})
+    assert refused.status_code == 422
     # Nothing of it is on the disk.
     assert not list(app.state.config.data_dir.rglob("*speech*"))
 
@@ -209,3 +215,22 @@ async def test_with_tools_it_stands_after_their_rules(chat_app: App) -> None:
     assert aloud["tools"]
     assert aloud["messages"][0]["content"].count(talk.RULE) == 1
     assert aloud["messages"][0]["content"].endswith(talk.RULE)
+
+
+async def test_ears_alone_are_enough_to_talk(chat_app: App, tmp_path: Path) -> None:
+    """Until there are better voices, the quick one answers."""
+    app, client, runtime = chat_app
+    runtime.state.voice["installed"] = True
+    await client.get("/api/models?refresh=true")
+    breeze = app.state.speech.breeze
+    install(breeze, tmp_path / "voice", heard=["Hello."])
+    breeze.recipes = tmp_path / "none.json"
+    breeze.recipes.write_text("[]")
+    state = (await client.post("/api/speech/wake")).json()
+    assert state["hears"] and state["voice"].startswith("phonon/")
+    await app.state.speech.waking
+    assert breeze.awake == {"ears"}
+    assert (await client.post("/api/speech/hear", content=b"\0\0" * 800)).json()["text"] == "Hello."
+    said = await client.post("/api/speech/say", json={"text": "Good morning."})
+    assert said.status_code == 200 and said.content
+    assert runtime.state.voice["said"][-1][1] == "Good morning."

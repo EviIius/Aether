@@ -51,7 +51,8 @@ class Asked:
 class Breeze:
     def __init__(self, home: Path, idle: float = IDLE) -> None:
         self.home, self.idle = home, idle
-        self.engine: Path | None = None  # Where a stand-in for engine.py is, in tests.
+        # Tests have voices of their own, and a stand-in for the engine.
+        self.recipes, self.engine = PROGRAM / "voices.json", PROGRAM
         self.child: asyncio.subprocess.Process | None = None
         self.reader: asyncio.Task[None] | None = None
         self.starting = asyncio.Lock()
@@ -86,7 +87,7 @@ class Breeze:
     def voices(self) -> list[SpeechVoice]:
         if not self.speaks:
             return []
-        told = json.loads((PROGRAM / "voices.json").read_text())
+        told = json.loads(self.recipes.read_text())
         return [
             SpeechVoice(
                 id=f"breeze/{one['id']}", name=one["name"], about=one["about"], group="best"
@@ -106,7 +107,7 @@ class Breeze:
                 "-I",
                 str(PROGRAM / "worker.py"),
                 str(self.home),
-                *(["--engine", str(self.engine)] if self.engine else []),
+                *("--voices", str(self.recipes), "--engine", str(self.engine)),
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.DEVNULL,

@@ -126,6 +126,20 @@ test("he talks, it answers aloud, and all of it is in the chat", async ({
   await expect(
     page.getByRole("button", { name: "Talk with Aether" }),
   ).toBeVisible();
+  // How quick it was, in numbers, and nothing of what was said.
+  await expect
+    .poll(async () => {
+      const talks = await (await request.get("/api/speech/talks")).json();
+      return talks.at(-1)?.turns.length;
+    })
+    .toBe(2);
+  const last = (await (await request.get("/api/speech/talks")).json()).at(-1);
+  for (const turn of last.turns) {
+    expect(turn.written).toBeGreaterThan(300);
+    expect(turn.first).toBeGreaterThan(turn.written);
+    expect(turn.first).toBeLessThan(8000);
+  }
+  expect(JSON.stringify(last)).not.toContain("lease");
 });
 
 test("a nod lets it go on, and someone who breaks in is heard", async ({

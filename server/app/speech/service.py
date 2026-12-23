@@ -14,7 +14,7 @@ import asyncio
 import hashlib
 import logging
 import re
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass
 from pathlib import Path
@@ -28,7 +28,14 @@ from ..errors import AppError
 from ..providers import room
 from ..providers.ollama import Ollama
 from ..providers.registry import Registry
-from ..schemas import ModelInfo, SpeechOffer, SpeechPassage, SpeechState, SpeechVoice
+from ..schemas import (
+    ModelInfo,
+    SpeechOffer,
+    SpeechPassage,
+    SpeechState,
+    SpeechVoice,
+    TalkNumbers,
+)
 from . import talk
 from .breeze import Breeze
 from .sound import Sound, finish
@@ -68,6 +75,7 @@ class Speech:
         self.registry = registry
         self.breeze = Breeze(home)
         self.waking: asyncio.Task[None] | None = None
+        self.talks: deque[TalkNumbers] = deque(maxlen=20)
         self.changes = Changes()
         self.asked: OrderedDict[str, Line] = OrderedDict()
         self.made: OrderedDict[str, Sound] = OrderedDict()

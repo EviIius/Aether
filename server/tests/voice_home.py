@@ -25,7 +25,8 @@ def voice_home(home: Path, **told: Any) -> Path:
 
 def install(breeze: Breeze, home: Path, **told: Any) -> None:
     """Gives a running app a better voice, and ears."""
-    breeze.home, breeze.engine = voice_home(home, **told), ENGINE
+    breeze.home = voice_home(home, **told)
+    breeze.recipes, breeze.engine = ENGINE / "voices.json", ENGINE
 
 
 def lines(home: Path, name: str) -> list[Any]:
