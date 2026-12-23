@@ -9,11 +9,13 @@ import type {
   WebRead,
 } from "@/lib/api";
 import { revealBrowser } from "@/lib/browser";
+import { draftedChanges, type FileDraft } from "@/lib/file-drafts";
 import { researchNow, type ResearchChange } from "@/lib/research";
 import { workingPhase, type SearchStep } from "@/lib/status-words";
 import { answerBlocks, type WorkItem } from "@/lib/work";
 import { AnswerText } from "./AnswerText";
 import { AtelierMark } from "./AtelierMark";
+import { FileDrafts } from "./FileDrafts";
 import { FormDrafts, drafted } from "./FormDrafts";
 import { MemoryApproval, suggestions } from "./MemoryApproval";
 import { PageDrafts, draftedPage } from "./PageDrafts";
@@ -140,6 +142,7 @@ export function AnswerFlow({
   memories,
   forms,
   pages,
+  edits,
 }: {
   message: Message;
   sources?: Source[];
@@ -158,6 +161,7 @@ export function AnswerFlow({
   memories?: MemoryItem[];
   forms?: FormDraft[];
   pages?: PageDraft[];
+  edits?: FileDraft[];
 }) {
   usePageBeside(message);
   const streaming = message.status === "streaming";
@@ -207,6 +211,7 @@ export function AnswerFlow({
     );
   const formAt = lastWith((made) => drafted(made));
   const pageAt = lastWith((made) => draftedPage(made));
+  const changed = draftedChanges(message.agent?.steps ?? []);
   const kind = message.agent
     ? "agent-activity"
     : message.library
@@ -282,6 +287,14 @@ export function AnswerFlow({
         <div className="writing-mark" data-slot="writing" aria-hidden>
           <AtelierMark think />
         </div>
+      )}
+      {changed > 0 && (
+        <FileDrafts
+          messageId={message.id}
+          made={changed}
+          live={streaming}
+          preview={edits}
+        />
       )}
     </div>
   );

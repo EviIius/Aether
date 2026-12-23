@@ -1,0 +1,690 @@
+/* Changes a model drafted to a file (SPEC §F23): the card under an answer that shows each of
+   them, and their marks in the reader. Movement is in motion.css. */
+
+:root {
+  --edit-in: color-mix(in srgb, var(--success) 17%, transparent);
+  --edit-out: color-mix(in srgb, var(--danger) 13%, transparent);
+}
+[data-theme="dark"] {
+  --edit-in: color-mix(in srgb, var(--success) 22%, transparent);
+  --edit-out: color-mix(in srgb, var(--danger) 18%, transparent);
+}
+
+/* ---------- The card ---------- */
+
+.edit-cards {
+  display: grid;
+  gap: 12px;
+  margin-top: 2px;
+  font-family: var(--font-ui);
+}
+.edit-cards > * {
+  min-width: 0;
+}
+.edit-card {
+  overflow: clip;
+  max-width: 640px;
+  border-radius: 20px;
+  background: var(--group-bg);
+  box-shadow: 0 0 0 1px var(--line);
+}
+[data-theme="dark"] .edit-card {
+  box-shadow: none;
+}
+.edit-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 12px 14px 12px 16px;
+}
+.edit-icon {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+}
+.edit-icon > svg:first-child {
+  width: 19px;
+  height: 19px;
+}
+.edit-icon[data-kind="word"] {
+  background: linear-gradient(180deg, #3b7ae8, #1f56c8);
+}
+.edit-icon[data-kind="sheet"] {
+  background: linear-gradient(180deg, #23a868, #157a4a);
+}
+.edit-icon[data-kind="slides"] {
+  background: linear-gradient(180deg, #ec7a3c, #c4521c);
+}
+.edit-icon > .edit-done {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--group-bg);
+}
+.edit-done circle {
+  fill: var(--success);
+}
+.edit-done path {
+  fill: none;
+  stroke: var(--group-bg);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 20;
+}
+.edit-title {
+  display: grid;
+  flex: 1;
+  gap: 1px;
+  min-width: 0;
+}
+.edit-title > b {
+  overflow: hidden;
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.edit-title > small {
+  font-size: 13px;
+  line-height: 18px;
+  overflow: hidden;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.edit-look.edit-look {
+  position: relative;
+  flex: none;
+  height: 32px;
+  min-height: 0;
+  padding: 0 14px;
+  border-radius: 999px;
+}
+.edit-look::after,
+.edit-fold::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+.edit-fold {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: var(--text-3);
+}
+.edit-fold > svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* ---------- One change ---------- */
+
+.edit-list {
+  margin: 0;
+  padding: 0 18px 14px;
+  list-style: none;
+}
+.edit-change {
+  padding-top: 10px;
+}
+/* A new place, a new part of the list. */
+.edit-change[data-head] {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.edit-change + .edit-change[data-head] {
+  margin-top: 14px;
+}
+.edit-where {
+  overflow: hidden;
+  margin: 0 0 6px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.edit-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.edit-row > .tick {
+  margin-top: 1px;
+}
+.edit-what {
+  flex: 1;
+  min-width: 0;
+}
+.edit-change:not([data-kept]) .edit-what {
+  opacity: 0.45;
+}
+.edit-left {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/* A checkbox with a tick that draws itself. */
+.tick {
+  position: relative;
+  display: grid;
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+.tick > input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  border: 1.5px solid var(--line-input);
+  border-radius: 6px;
+  background: var(--bg);
+  appearance: none;
+  cursor: pointer;
+}
+.tick > input::after {
+  content: "";
+  position: absolute;
+  inset: -12px;
+}
+.tick > input:checked {
+  border-color: var(--brand-fill);
+  background: var(--brand-fill);
+}
+.tick > input:focus-visible {
+  outline: 2px solid var(--ring-select);
+  outline-offset: 2px;
+}
+.tick > svg {
+  position: relative;
+  width: 16px;
+  height: 16px;
+  margin: 2px;
+  pointer-events: none;
+}
+.tick path {
+  fill: none;
+  stroke: var(--on-brand-fill);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 20;
+  stroke-dashoffset: 20;
+}
+.tick > input:checked + svg path {
+  stroke-dashoffset: 0;
+}
+
+/* ---------- What goes, what comes ---------- */
+
+.edit-words {
+  font-size: 15px;
+  line-height: 23px;
+  color: var(--text-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.edit-words > p {
+  margin: 0;
+}
+.edit-words > p + p {
+  margin-top: 2px;
+}
+.edit-words > [data-look="heading"] {
+  font-weight: 600;
+}
+.edit-words > [data-look="bullet"] {
+  position: relative;
+  padding-left: 16px;
+}
+.edit-words > [data-look="bullet"]::before {
+  content: "•";
+  position: absolute;
+  left: 3px;
+}
+.edit-words[data-cut] {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+}
+.edit-card :is(ins, del) {
+  padding: 1px 3px;
+  border-radius: 4px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.edit-card ins {
+  background: var(--edit-in);
+  color: var(--text);
+  text-decoration: none;
+}
+.edit-card del {
+  background: var(--edit-out);
+  color: var(--text-2);
+  text-decoration-line: line-through;
+  text-decoration-color: color-mix(in srgb, var(--danger) 70%, transparent);
+}
+.edit-card del + ins {
+  margin-left: 3px;
+}
+.edit-more {
+  position: relative;
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--text);
+}
+.edit-more::after,
+.edit-all::after,
+.edit-note > button::after {
+  content: "";
+  position: absolute;
+  inset: -12px -10px;
+}
+.edit-body > .edit-more {
+  margin: -2px 0 16px 50px;
+}
+[data-state="applied"] .edit-body > .edit-more {
+  margin-left: 18px;
+}
+
+/* Rows of a table that come or go. */
+.edit-rows {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px var(--line);
+}
+.edit-rows::-webkit-scrollbar {
+  display: none;
+}
+.edit-rows:focus-visible {
+  outline: 2px solid var(--ring-select);
+  outline-offset: 2px;
+}
+/* More to the side: the rows run on past the card's edge. */
+.edit-rows[data-wide] {
+  margin-right: -18px;
+  border-radius: 10px 0 0 10px;
+}
+.edit-rows > table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.edit-rows :is(th, td) {
+  max-width: 220px;
+  overflow: hidden;
+  padding: 7px 12px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.edit-rows th {
+  padding-bottom: 5px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--text-3);
+}
+.edit-rows [data-right] {
+  text-align: right;
+}
+.edit-rows tbody tr + tr > td {
+  border-top: 1px solid var(--line);
+}
+.edit-rows table[data-kind="add"] td {
+  background: var(--edit-in);
+  color: var(--text);
+}
+.edit-rows table[data-kind="remove"] td {
+  background: var(--edit-out);
+  color: var(--text-2);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--danger) 70%, transparent);
+}
+
+/* Cells: which one on the left, what it says on the right. */
+.edit-cells {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.edit-cells > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 14px;
+  font-size: 14px;
+  line-height: 21px;
+}
+.edit-cell {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.edit-cell > small {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.edit-values {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 6px;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.edit-values > ins {
+  font-weight: 500;
+}
+.edit-values > i {
+  font-style: normal;
+  color: var(--text-3);
+}
+.edit-values > svg {
+  align-self: center;
+  width: 13px;
+  height: 13px;
+  color: var(--text-3);
+}
+.edit-formula {
+  flex-basis: 100%;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 17px;
+  text-align: right;
+  color: var(--text-3);
+  overflow-wrap: anywhere;
+}
+.edit-results {
+  margin: 0 18px 16px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+.edit-results > h4 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+.edit-results .edit-cells {
+  gap: 4px;
+}
+.edit-results .edit-cell {
+  color: var(--text-2);
+}
+.edit-results .edit-values {
+  color: var(--text-2);
+}
+.edit-results .edit-values > b {
+  font-weight: 600;
+  color: var(--text);
+}
+
+/* ---------- What to do with them ---------- */
+
+.edit-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin: 0 18px;
+  padding: 12px 0 14px;
+  border-top: 1px solid var(--line);
+}
+.edit-foot > [data-slot="button"] {
+  height: 36px;
+  min-height: 0;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
+}
+.edit-all {
+  position: relative;
+  margin-right: auto;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--text-3);
+}
+.edit-note {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-3);
+}
+.edit-note > button {
+  position: relative;
+  font-weight: 500;
+  color: var(--text);
+}
+@media (hover: hover) {
+  .edit-fold:hover {
+    background: var(--hover-fill);
+    color: var(--text);
+  }
+  .edit-all:hover {
+    color: var(--text);
+  }
+  .tick > input:hover:not(:checked) {
+    border-color: var(--text-2);
+  }
+}
+@media (max-width: 639px) {
+  .edit-words {
+    font-size: 16px;
+    line-height: 24px;
+  }
+  .edit-row > .tick {
+    margin-top: 2px;
+  }
+  .edit-rows :is(th, td) {
+    padding-right: 10px;
+    padding-left: 10px;
+  }
+  .edit-foot {
+    flex-wrap: wrap;
+  }
+  .edit-foot > [data-slot="button"] {
+    height: 44px;
+    font-size: 15px;
+  }
+  .edit-card[data-state="pending"]
+    .edit-foot
+    > [data-slot="button"]:last-child {
+    flex: 1;
+  }
+  .edit-card[data-state="applied"] .edit-foot > [data-slot="button"] {
+    flex: 1;
+    padding: 0 12px;
+  }
+  .edit-card[data-state="applied"] .edit-foot svg {
+    display: none;
+  }
+  .edit-all {
+    flex-basis: 100%;
+    padding: 2px 0 8px;
+    text-align: left;
+  }
+}
+
+/* ---------- In the reader: the file with its changes marked ---------- */
+
+.reader-status[data-draft] {
+  color: var(--brand);
+}
+/* Pages and cells are white in every theme, so their marks have colours of their own. */
+.word-page ins,
+.slides ins {
+  border-radius: 3px;
+  background: #cdf1da;
+  color: inherit;
+  text-decoration: none;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.word-page del,
+.slides del {
+  border-radius: 3px;
+  background: #fde0dc;
+  color: #97352d;
+  text-decoration-color: rgb(151 53 45 / 0.6);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+:is(.word-page, .slides, .text-marked) del + ins {
+  margin-left: 2px;
+}
+/* A bar beside each paragraph that isn't as it was, as Word has it. */
+:is(.word-page, .slide-text, .text-marked) p[data-mark]::after {
+  content: "";
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  left: -11px;
+  width: 3px;
+  border-radius: 2px;
+  background: #35a868;
+}
+:is(.word-page, .slide-text, .text-marked) p[data-mark="gone"]::after {
+  background: #d8584c;
+}
+.word-table p[data-mark]::after {
+  left: -5px;
+}
+:is(.word-page, .slide-text, .text-marked) p[data-looked] {
+  border-radius: 4px;
+  background: rgb(53 168 104 / 0.1);
+  box-shadow: 0 0 0 5px rgb(53 168 104 / 0.1);
+}
+.sheet-cell[data-mark="add"],
+.sheet-cell[data-mark="change"] {
+  background: #cdf1da !important;
+}
+.sheet-cell[data-mark="result"] {
+  background: #fdf0c8 !important;
+}
+.sheet-was {
+  overflow: hidden;
+  flex: none;
+  max-width: 45%;
+  font-size: 12px;
+  color: var(--text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.text-marked {
+  overflow: auto;
+}
+.text-marked > p {
+  position: relative;
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.text-marked ins {
+  border-radius: 3px;
+  background: var(--edit-in);
+  color: var(--text);
+  text-decoration: none;
+}
+.text-marked del {
+  border-radius: 3px;
+  background: var(--edit-out);
+  color: var(--text-2);
+}
+.draft-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  padding-bottom: max(8px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+.draft-one {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 44px;
+  padding-left: 4px;
+  cursor: pointer;
+}
+.draft-one > span:last-child {
+  display: grid;
+  min-width: 0;
+}
+.draft-one b {
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.draft-one small {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.draft-steps {
+  display: flex;
+  flex: none;
+}
+.draft-bar > [data-slot="button"] {
+  flex: none;
+  height: 36px;
+  min-height: 0;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
+}
+@container (max-width: 460px) {
+  .draft-more {
+    display: none;
+  }
+}
+@media (max-width: 639px) {
+  .draft-bar > [data-slot="button"] {
+    height: 44px;
+    font-size: 15px;
+  }
+}

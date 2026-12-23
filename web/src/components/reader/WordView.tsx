@@ -14,7 +14,7 @@ import {
   type WordModel,
   type WordRun,
 } from "@/lib/files";
-import type { EditorProps } from "./Reader";
+import type { EditorProps } from "./views";
 import {
   diffParagraphs,
   drawRuns,
@@ -23,6 +23,7 @@ import {
   normalize,
   plainPaste,
 } from "./paragraphs";
+import { markParagraphs, useKeptPlace, useLookedAt } from "./marks";
 
 const PT = 4 / 3; // CSS pixels in a point.
 
@@ -35,6 +36,7 @@ export default function WordView({
   model,
   onDirty,
   register,
+  marks,
 }: EditorProps<WordModel>) {
   const frame = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
@@ -43,12 +45,14 @@ export default function WordView({
   const pagePx = model.page.width * PT;
   const zoom = reflow ? 1 : Math.min(1, Math.max(0.4, (width - 32) / pagePx));
 
-  const { original, locked } = useMemo(() => {
+  const { original, locked, runs } = useMemo(() => {
     const original = new Map<string, WordRun[]>();
+    const runs = new Map<string, WordRun[]>();
     const locked = new Set<string>();
     const visit = (blocks: WordBlock[]) => {
       for (const block of blocks) {
         if (block.type === "p") {
+          runs.set(block.id, block.runs);
           original.set(block.id, normalize(block.runs));
           if (block.locked) locked.add(block.id);
         } else
@@ -57,7 +61,7 @@ export default function WordView({
       }
     };
     visit(model.blocks);
-    return { original, locked };
+    return { original, locked, runs };
   }, [model]);
 
   useEffect(() => {
@@ -69,6 +73,7 @@ export default function WordView({
     return () => observer.disconnect();
   }, []);
 
+  const drafted = marks?.preview;
   useLayoutEffect(() => {
     const element = page.current;
     if (!element) return;
@@ -76,7 +81,11 @@ export default function WordView({
     element.replaceChildren(
       ...model.blocks.map((block) => draw(block, picture)),
     );
-  }, [model, ref_]);
+    if (drafted)
+      markParagraphs(element, drafted, (id) => runs.get(id) ?? [], picture);
+  }, [model, ref_, drafted, runs]);
+  useKeptPlace(frame, ref_);
+  useLookedAt(page, marks);
 
   useEffect(() => {
     register({
@@ -99,43 +108,45 @@ export default function WordView({
 
   return (
     <div className="word" data-slot="word-view">
-      <div className="reader-tools" role="toolbar" aria-label="Formatting">
-        {(
-          [
-            ["Bold", "bold", Bold],
-            ["Italic", "italic", Italic],
-            ["Underline", "underline", Underline],
-            ["Strikethrough", "strikeThrough", Strikethrough],
-          ] as const
-        ).map(([label, command, Icon]) => (
+      {!marks && (
+        <div className="reader-tools" role="toolbar" aria-label="Formatting">
+          {(
+            [
+              ["Bold", "bold", Bold],
+              ["Italic", "italic", Italic],
+              ["Underline", "underline", Underline],
+              ["Strikethrough", "strikeThrough", Strikethrough],
+            ] as const
+          ).map(([label, command, Icon]) => (
+            <IconButton
+              key={command}
+              label={label}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                mark(command);
+                onDirty(true);
+              }}
+            >
+              <Icon />
+            </IconButton>
+          ))}
+          <span className="reader-tools-gap" />
           <IconButton
-            key={command}
-            label={label}
+            label="Undo"
             onMouseDown={(event) => event.preventDefault()}
-            onClick={() => {
-              mark(command);
-              onDirty(true);
-            }}
+            onClick={() => document.execCommand("undo")}
           >
-            <Icon />
+            <Undo2 />
           </IconButton>
-        ))}
-        <span className="reader-tools-gap" />
-        <IconButton
-          label="Undo"
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => document.execCommand("undo")}
-        >
-          <Undo2 />
-        </IconButton>
-        <IconButton
-          label="Redo"
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => document.execCommand("redo")}
-        >
-          <Redo2 />
-        </IconButton>
-      </div>
+          <IconButton
+            label="Redo"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => document.execCommand("redo")}
+          >
+            <Redo2 />
+          </IconButton>
+        </div>
+      )}
       <div ref={frame} className="word-frame" data-reflow={reflow || undefined}>
         <div
           className="word-sheet"
@@ -158,12 +169,19 @@ export default function WordView({
           <div
             ref={page}
             className="word-page"
-            contentEditable
+            contentEditable={!marks}
             suppressContentEditableWarning
-            role="textbox"
-            aria-multiline
-            aria-label={`${model.file.name}, editable`}
-            spellCheck
+            {...(marks
+              ? {
+                  role: "document",
+                  "aria-label": `${model.file.name} with the changes`,
+                }
+              : {
+                  role: "textbox",
+                  "aria-multiline": true,
+                  "aria-label": `${model.file.name}, editable`,
+                })}
+            spellCheck={!marks}
             onInput={() => onDirty(true)}
             onPaste={(event) => {
               plainPaste(event);

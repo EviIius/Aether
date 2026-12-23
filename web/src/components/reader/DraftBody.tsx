@@ -1,0 +1,182 @@
+import { Suspense, useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { ChevronDown, ChevronUp, X } from "lucide-react";
+import { toast } from "sonner";
+import { IconButton } from "@/components/app/IconButton";
+import { Tick } from "@/components/chat/FileDrafts";
+import { Button } from "@/components/ui/button";
+import { Loading } from "@/components/ui/loading";
+import { useFileDraft, useFilePreview } from "@/hooks/useFileDraft";
+import {
+  about,
+  changesCopy,
+  fileDrafts,
+  spoken,
+  type FileDraft,
+} from "@/lib/file-drafts";
+import { closeReader, type FileModel, type ReaderDraft } from "@/lib/files";
+import { keepChange, leftOut, useLeftOut } from "@/stores/file-drafts";
+import { useUI } from "@/stores/ui";
+import type { Marks } from "./marks";
+import { ICONS, ModelView } from "./views";
+
+const nothing = () => {};
+
+/** Drafted changes in the file itself: it's drawn as they'd leave it, with what's new and
+ * what goes marked. Step from one to the next, untick what shouldn't happen, and apply the
+ * rest. The card under the answer has the same ticks. */
+export function DraftBody({
+  fileRef,
+  name,
+  draft: opened,
+  layout = "panel",
+}: {
+  fileRef: string;
+  name: string;
+  draft: ReaderDraft;
+  layout?: "panel" | "sheet";
+}) {
+  const drafts = useQuery({
+    queryKey: ["file-drafts", opened.message],
+    queryFn: () => fileDrafts.of(opened.message),
+  });
+  const draft = drafts.data?.find((one) => one.id === opened.id);
+  const over = !!draft && draft.status !== "pending";
+  // Applied or discarded (here or on the card), it's the file itself again.
+  useEffect(() => {
+    if (over && useUI.getState().reader?.draft?.id === opened.id)
+      useUI.getState().set({ reader: { ref: fileRef, name } });
+  }, [over, opened.id, fileRef, name]);
+  if (!draft)
+    return drafts.isPending ? (
+      <Loading label="Opening the file…" />
+    ) : (
+      <p className="p-5 text-sm text-fg-2" role="alert">
+        These changes no longer exist.
+      </p>
+    );
+  return <Draft draft={draft} layout={layout} />;
+}
+
+function Draft({
+  draft,
+  layout,
+}: {
+  draft: FileDraft;
+  layout: "panel" | "sheet";
+}) {
+  const left = useLeftOut(leftOut(draft.id));
+  const { busy, apply, undo } = useFileDraft(draft);
+  const changes = draft.changes;
+  const [at, setAt] = useState(changes[0]?.id);
+  const index = Math.max(
+    0,
+    changes.findIndex((change) => change.id === at),
+  );
+  const current = changes[index];
+  const kept = changes
+    .map((change) => change.id)
+    .filter((id) => !left.includes(id));
+  const look = useFilePreview(draft, kept);
+  const Icon = ICONS[draft.kind];
+  const go = (step: number) =>
+    setAt(changes[(index + step + changes.length) % changes.length]?.id);
+  const marks: Marks | undefined = look.data && {
+    preview: look.data,
+    at: current?.id,
+  };
+  const model = look.data?.model as unknown as FileModel | undefined;
+  const [cell] = current?.cells ?? [];
+  const words =
+    (current && about(current)) || cell?.label || cell?.cell || "Change";
+  const applyAll = async () => {
+    const after = await apply(kept);
+    if (after)
+      toast.success(`${changesCopy(kept.length)} applied`, {
+        id: "draft-applied",
+        action: { label: "Undo", onClick: () => void undo() },
+      });
+  };
+  return (
+    <div className="reader" data-slot="reader" data-layout={layout} data-draft>
+      <div className="reader-bar">
+        <span className="reader-name">
+          <Icon aria-hidden />
+          <span className="truncate" title={draft.filename}>
+            {draft.filename}
+          </span>
+          <span className="reader-status" data-draft>
+            Not applied yet
+          </span>
+        </span>
+        <IconButton label="Close the file" onClick={() => void closeReader()}>
+          <X />
+        </IconButton>
+      </div>
+      <div className="reader-page" data-kind={draft.kind}>
+        {look.isError ? (
+          <p className="p-5 text-sm text-fg-2" role="alert">
+            {look.error instanceof Error
+              ? look.error.message
+              : "This file couldn't be opened."}
+          </p>
+        ) : !model || !marks ? (
+          <Loading label="Opening the file…" />
+        ) : (
+          <Suspense fallback={<Loading label="Opening the file…" />}>
+            <ModelView
+              ref_={draft.ref}
+              info={model.file}
+              model={model}
+              marks={marks}
+              onDirty={nothing}
+              register={nothing}
+              change={async () => false}
+            />
+          </Suspense>
+        )}
+      </div>
+      <footer className="draft-bar" aria-label="Drafted changes">
+        {current && (
+          <label className="draft-one">
+            <Tick
+              checked={!left.includes(current.id)}
+              aria-label={spoken(current)}
+              onChange={(event) =>
+                keepChange(draft.id, current.id, event.target.checked)
+              }
+            />
+            <span>
+              <b>{words}</b>
+              <small aria-live="polite">
+                {index + 1} of {changes.length}
+              </small>
+            </span>
+          </label>
+        )}
+        {changes.length > 1 && (
+          <span className="draft-steps">
+            <IconButton label="Previous change" onClick={() => go(-1)}>
+              <ChevronUp />
+            </IconButton>
+            <IconButton label="Next change" onClick={() => go(1)}>
+              <ChevronDown />
+            </IconButton>
+          </span>
+        )}
+        <Button
+          disabled={busy || !kept.length}
+          aria-label={`Apply ${changesCopy(kept.length)}`}
+          onClick={() => void applyAll()}
+        >
+          <span>
+            Apply {kept.length || ""}
+            <span className="draft-more">
+              {kept.length === 1 ? " change" : " changes"}
+            </span>
+          </span>
+        </Button>
+      </footer>
+    </div>
+  );
+}

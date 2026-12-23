@@ -198,7 +198,7 @@ def test_a_model_can_correct_its_own_draft() -> None:
 
 def marked_up(page: Any, after: Any, known: list[Any]) -> list[str]:
     """What a preview shows, line by line: new ones with +, changed ones with ~, gone with -."""
-    told = preview.of_lines(page, listing(after), known)
+    told = preview.of_lines(page, listing(after), known, [])
     marks = {mark.id: mark for mark in told.marks}
     out = []
     for one in [one for one in told.gone if one.before]:
@@ -247,7 +247,7 @@ def test_a_preview_marks_what_is_different() -> None:
         "+ $9.00",
         "= ",
     ]
-    told = preview.of_lines(page, listing(after), known)
+    told = preview.of_lines(page, listing(after), known, [])
     lines = {line.id: line.text for line in listing(after).lines}
     assert {n: lines[place] for n, place in told.places.items()} == {
         1: "Pay $450 by Friday, not later",
@@ -257,6 +257,14 @@ def test_a_preview_marks_what_is_different() -> None:
         5: "C3",
         6: "Cost",
     }
+    # One that's left out has its place too.
+    after = Word(Word(styled()).apply(text.operations(page, known[2:]))).model()
+    places = preview.of_lines(page, listing(after), known[2:], known[:2]).places
+    lines = {line.id: line.text for line in listing(after).lines}
+    assert [lines[places[n]] for n in (1, 2)] == [
+        "Garden plot plan",
+        "Pay $400 by Friday, not later",
+    ]
 
 
 def test_a_deck_gets_slides_and_words() -> None:
@@ -526,7 +534,7 @@ async def test_a_workbook_is_opened_changed_applied_and_taken_back(chat_app: App
     assert shown[13, 0] == "Jan 2027" and shown[6, 1] == "$1,250.00"
     kinds = {(m["r"], m["c"]): (m["kind"], m["before"]) for m in looks["cells"]}
     assert kinds[13, 1] == ("add", "") and kinds[14, 1] == ("result", "15060")
-    assert (6, 1) not in kinds and looks["places"] == {"2": "0:13:0"}
+    assert (6, 1) not in kinds and looks["places"] == {"1": "0:6:1", "2": "0:13:0"}
     assert looks["effects"][0]["after"] == "16460"
     whole = (await client.post(f"/api/edits/{draft['id']}/preview", json={"keep": [1, 2]})).json()
     assert {"sheet": 0, "r": 6, "c": 1, "kind": "change", "before": "$1,250.00"} in whole["cells"]
@@ -633,6 +641,9 @@ async def test_a_file_of_aethers_own_changes_in_place(chat_app: App) -> None:  #
     assert gone.status_code == 409 and "no longer fit" in gone.json()["error"]["message"]
     dismissed = await client.post(f"/api/edits/{draft['id']}/dismiss")
     assert dismissed.json()["status"] == "dismissed"
+    back = await client.post(f"/api/edits/{draft['id']}/restore")
+    assert back.json()["status"] == "pending"
+    await client.post(f"/api/edits/{draft['id']}/dismiss")
     # Without the file in Files, the copy in the chat is what's left to change.
     await client.delete(f"/api/docs/{doc['id']}")
     again = await ask(

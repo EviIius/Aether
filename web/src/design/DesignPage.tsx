@@ -16,6 +16,7 @@ import { SchedulePreview } from "./SchedulePreview";
 import { CleanupPreview } from "./CleanupPreview";
 import { ProjectsPreview } from "./ProjectsPreview";
 import { DocumentsPreview } from "./DocumentsPreview";
+import { EditsPreview } from "./EditsPreview";
 import { WebsitesPreview } from "./WebsitesPreview";
 import { EverydayPreview } from "./EverydayPreview";
 import config from "../../../shared/config.json";
@@ -305,6 +306,7 @@ export function DesignPage() {
       </section>
       <SchedulePreview />
       <AgentPreview />
+      <EditsPreview />
       <ReaderPreview />
       <FilesPreview />
       <DictationPreview />

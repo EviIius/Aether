@@ -461,6 +461,7 @@ class Attachment(BaseModel):
     transcript: "TranscriptInfo | None" = None
     audio_available: bool = True
     document: DocumentInfo | None = None
+    origin: str | None = None  # Picked by name: the file it is, for the reader ("doc:…").
 
 
 class MessageModel(BaseModel):
@@ -1790,6 +1791,9 @@ class FileEdit(Input):
     text: str | None = Field(default=None, max_length=2_000_000)
 
 
+FileLook = Literal["", "heading", "bullet"]
+
+
 class FilePiece(BaseModel):
     """A stretch of words in a drafted change: as it was, gone, or new."""
 
@@ -1815,6 +1819,8 @@ class FileChange(BaseModel):
     kind: Literal["change", "add", "remove"]
     place: str = ""  # Where it is: the heading above it, "Slide 3", "Budget, row 14".
     pieces: list[FilePiece] = Field(default_factory=list)
+    # What each line of the words is, where they're whole paragraphs that come or go.
+    looks: list[FileLook] = Field(default_factory=list)
     cells: list[FileCell] = Field(default_factory=list)
     applied: bool | None = None  # Once the draft was applied: whether this was among them.
 
@@ -1842,12 +1848,14 @@ class FileMark(BaseModel):
     id: str
     new: bool = False
     pieces: list[FilePiece]
+    changes: list[int]  # Which changes make it so.
 
 
 class FileGone(BaseModel):
     """A paragraph that goes, and the one it stood after (or before, at the top)."""
 
     text: str
+    change: int
     after: str | None = None
     before: str | None = None
 

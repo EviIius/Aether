@@ -13,6 +13,7 @@ import "./styles/thread.css";
 import "./styles/answer.css";
 import "./styles/settings.css";
 import "./styles/forms.css";
+import "./styles/edits.css";
 import "./styles/schedule.css";
 import "./styles/projects.css";
 import "./styles/palettes.css";

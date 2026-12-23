@@ -204,7 +204,7 @@ async def pick(body: AttachmentFrom, request: Request) -> Attachment:
     await request.app.state.store.execute(
         "UPDATE attachments SET origin=? WHERE id=?", (body.ref, item.id)
     )
-    return item
+    return item.model_copy(update={"origin": body.ref})
 
 
 async def recognize_photo(request: Request, path: Path) -> None:

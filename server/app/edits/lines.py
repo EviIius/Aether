@@ -27,6 +27,7 @@ class Line:
     listed: bool = False  # A bullet or a numbered point.
     row: tuple[int, int] | None = None  # The table and the row it stands in.
     slide: int | None = None
+    box: int = 0  # The text box it stands in, on a slide.
 
     @property
     def shown(self) -> str:
@@ -137,7 +138,7 @@ def deck(model: dict[str, Any]) -> Listing:
     titles: list[str] = []
     for slide in model["slides"]:
         index, title = int(slide["index"]), ""
-        for shape in slide["shapes"]:
+        for box, shape in enumerate(slide["shapes"]):
             for paragraph in shape.get("paragraphs", []):
                 runs = runs_of(paragraph)
                 text = "".join(run["text"] for run in runs)
@@ -155,6 +156,7 @@ def deck(model: dict[str, Any]) -> Listing:
                         f"Slide {index + 1}",
                         listed=bool(paragraph["bullet"]),
                         slide=index,
+                        box=box,
                     )
                 )
         titles.append(title)
@@ -169,7 +171,7 @@ def placed(lines: list[Line]) -> list[Line]:
             title = MARKDOWN.match(line.text)
             under = short(title[2] if title else line.text)
         if line.row is not None:
-            table = f"table, row {line.row[1]}"
+            table = f"table row {line.row[1]}"
             line.place = f"{under}, {table}" if under else table.capitalize()
         else:
             line.place = under or f"Line {line.n}"

@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { readTheme, type ThemePreference } from "@/lib/theme";
 import { readPalette, type PaletteId } from "@/lib/palettes";
 import type { GreetingMode } from "@/lib/greetings";
+import type { ReaderDraft } from "@/lib/files";
 function readGreeting(): GreetingMode {
   try {
     const value = localStorage.getItem("workbench-greeting");
@@ -34,7 +35,7 @@ type UI = {
   /** Aether's own browser (P4.1): beside the chat on a computer, a sheet on a phone. */
   browser: boolean;
   /** A file open in the reader: beside the chat on a computer, full screen on a phone. */
-  reader: { ref: string; name: string } | null;
+  reader: { ref: string; name: string; draft?: ReaderDraft } | null;
   command: boolean;
   choosePreset: boolean;
   answerFont: "serif" | "sans";

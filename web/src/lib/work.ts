@@ -224,6 +224,8 @@ export function stepCopy(step: AgentStep) {
     }
     case "project":
       return projectCopy(step, result);
+    case "edit":
+      return editCopy(step, result);
     case "form":
       if (step.tool === "fill_form") {
         if (step.status === "running")
@@ -331,6 +333,27 @@ function projectCopy(step: AgentStep, result: string) {
   return `Searched the project's ${where} for “${step.detail}”${result}`;
 }
 
+/** Opening a file with its lines numbered, and drafting changes to it. */
+function editCopy(step: AgentStep, result: string) {
+  const part = step.result.match(/^Part \d+ of \d+$/)
+    ? ` · ${step.result.toLowerCase()}`
+    : "";
+  const opened = step.tool === "open_file" || step.result === OPENED_FIRST;
+  if (opened) {
+    if (step.status === "running") return `Opening ${step.detail}…`;
+    if (step.status !== "done" && step.result !== OPENED_FIRST)
+      return `Couldn't open ${step.detail}${result}`;
+    return `Opened ${step.detail}${part}`;
+  }
+  if (step.status === "running") return `Drafting changes to ${step.detail}…`;
+  if (step.status !== "done") return `Couldn't change ${step.detail}${result}`;
+  // "3 changes to review": the card under the answer has them.
+  const count = step.result.match(/^\d+ changes?/)?.[0];
+  return `Drafted ${count ?? "changes"} to ${step.detail}`;
+}
+/** Asked to change a file it hadn't seen with its numbers, it gets those first. */
+const OPENED_FIRST = "Opened it first";
+
 const ENDINGS = new Set(["limit", "note"]);
 
 /** A finished stretch in a few words: "Searched the web 2×, read 2 pages". */
@@ -395,6 +418,21 @@ export function workSummary(items: WorkItem[]) {
     parts.push(`read ${transcripts} transcript${transcripts === 1 ? "" : "s"}`);
   else add(kind("transcript"), "looked through your recordings");
   add(kind("weather"), "checked the weather");
+  const drafts = done.filter(
+    (step) => step.kind === "edit" && step.tool !== "open_file",
+  );
+  const names = [...new Set(drafts.map((step) => step.detail))];
+  add(
+    drafts.length,
+    names.length === 1
+      ? `drafted changes to ${names[0]}`
+      : `drafted changes to ${names.length} files`,
+  );
+  if (!drafts.length)
+    add(
+      tool("open_file"),
+      tool("open_file") === 1 ? "opened a file" : "opened files",
+    );
   if (tool("fill_form")) parts.push("drafted form values");
   else add(tool("form_fields"), "read a form");
   if (tool("fill_page")) parts.push("drafted values for the page");

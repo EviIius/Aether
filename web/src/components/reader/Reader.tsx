@@ -1,15 +1,11 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Copy,
   Download,
-  FileSpreadsheet,
   FolderPlus,
   FileText,
-  FileType2,
-  Image as ImageIcon,
   MoreHorizontal,
-  Presentation,
   RotateCcw,
   Save,
   X,
@@ -31,7 +27,7 @@ import {
   SheetDescription,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { ApiError, type FileInfo } from "@/lib/api";
+import { ApiError } from "@/lib/api";
 import { ask } from "@/lib/ask";
 import {
   closeReader,
@@ -43,40 +39,8 @@ import {
   type SlideOp,
 } from "@/lib/files";
 import { useUI } from "@/stores/ui";
-
-const WordView = lazy(() => import("./WordView"));
-const SheetView = lazy(() => import("./SheetView"));
-const SlidesView = lazy(() => import("./SlidesView"));
-const TextView = lazy(() => import("./TextView"));
-const ImageView = lazy(() => import("./ImageView"));
-const PdfView = lazy(() => import("./PdfView"));
-
-/** What each editor hands the reader: how to save what's changed. */
-export type Editor = {
-  /** Saves the changes; the reader then reloads the file. */
-  save: () => Promise<FileInfo | null>;
-};
-
-export type EditorProps<T = FileModel> = {
-  ref_: string;
-  info: FileInfo;
-  model: T;
-  /** Something changed that isn't saved yet. */
-  onDirty: (dirty: boolean) => void;
-  register: (editor: Editor | null) => void;
-  /** Saves what's typed, then changes the file's structure (slides added, removed, moved). */
-  change: (ops: SlideOp[]) => Promise<boolean>;
-};
-
-const ICONS = {
-  word: FileText,
-  sheet: FileSpreadsheet,
-  slides: Presentation,
-  pdf: FileType2,
-  image: ImageIcon,
-  text: FileText,
-  other: FileText,
-};
+import { DraftBody } from "./DraftBody";
+import { ICONS, ImageView, ModelView, PdfView, type Editor } from "./views";
 
 /** Aether's file reader: the file as it looks, editable where Aether can write it back,
  * with Save, Download and Back to original. The original is never changed; saving keeps an
@@ -338,26 +302,8 @@ export function ReaderBody({
                   ? model.error.message
                   : "This file couldn't be read."}
               </p>
-            ) : model.data.kind === "word" ? (
-              <WordView
-                key={model.data.version}
-                {...props}
-                model={model.data}
-              />
-            ) : model.data.kind === "sheet" ? (
-              <SheetView
-                key={model.data.version}
-                {...props}
-                model={model.data}
-              />
-            ) : model.data.kind === "slides" ? (
-              <SlidesView
-                key={model.data.version}
-                {...props}
-                model={model.data}
-              />
             ) : (
-              <TextView
+              <ModelView
                 key={model.data.version}
                 {...props}
                 model={model.data}
@@ -375,6 +321,27 @@ export function ReaderBody({
         </Suspense>
       </div>
     </div>
+  );
+}
+
+/** What's open: a file to read and change, or drafted changes to look at in it. */
+function Opened({
+  reader,
+  layout,
+}: {
+  reader: NonNullable<ReturnType<typeof useUI.getState>["reader"]>;
+  layout: "panel" | "sheet";
+}) {
+  return reader.draft ? (
+    <DraftBody
+      key={reader.draft.id}
+      fileRef={reader.ref}
+      name={reader.name}
+      draft={reader.draft}
+      layout={layout}
+    />
+  ) : (
+    <ReaderBody key={reader.ref} fileRef={reader.ref} layout={layout} />
   );
 }
 
@@ -397,7 +364,7 @@ export function ReaderPanel({ closing = false }: { closing?: boolean }) {
       slot="reader-panel"
       head={false}
     >
-      <ReaderBody key={shown.ref} fileRef={shown.ref} />
+      <Opened reader={shown} layout="panel" />
     </SidePanel>
   );
 }
@@ -416,9 +383,7 @@ export function ReaderSheet() {
         <SheetDescription className="sr-only">
           The file as it looks. Change it, save, and download your edited copy.
         </SheetDescription>
-        {reader && (
-          <ReaderBody key={reader.ref} fileRef={reader.ref} layout="sheet" />
-        )}
+        {reader && <Opened reader={reader} layout="sheet" />}
       </SheetContent>
     </Sheet>
   );

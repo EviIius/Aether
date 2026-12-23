@@ -8,12 +8,14 @@ import {
   ChevronRight,
   CircleAlert,
   ClipboardPen,
+  FilePen,
   NotebookText,
 } from "lucide-react";
 import { Link } from "react-router";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { api, ApiError, type Inbox, type InboxItem } from "@/lib/api";
+import { fileDrafts } from "@/lib/file-drafts";
 import { DONE, itemCopy, itemKey, itemPath, waitingLabel } from "@/lib/inbox";
 import { runCopy, timeOf, type Routine } from "@/lib/routines";
 import { BriefCard } from "@/components/brief/BriefCard";
@@ -25,8 +27,8 @@ const FIRST = 5;
 const LINGER = 1400;
 
 /** Home: today's brief, what's waiting for you (what a watch told, memory suggestions, form
- * values to review, meeting notes), then scheduled tasks that ran in the last day. Nothing to
- * show, nothing drawn. */
+ * values and changes to files to review, meeting notes), then scheduled tasks that ran in the
+ * last day. Nothing to show, nothing drawn. */
 export function HomeFeed({
   now = Date.now(),
   preview,
@@ -163,9 +165,12 @@ function Waiting({
           void query.invalidateQueries({ queryKey: ["inbox"] });
           if (item.kind === "memory")
             void query.invalidateQueries({ queryKey: ["memory"] });
-          if (item.kind === "form" && item.message_id)
+          if (["form", "edit"].includes(item.kind) && item.message_id)
             void query.invalidateQueries({
-              queryKey: ["form-drafts", item.message_id],
+              queryKey: [
+                item.kind === "form" ? "form-drafts" : "file-drafts",
+                item.message_id,
+              ],
             });
         }, LINGER),
       );
@@ -205,9 +210,11 @@ function Waiting({
                 ? Brain
                 : item.kind === "form"
                   ? ClipboardPen
-                  : item.failed
-                    ? CircleAlert
-                    : NotebookText;
+                  : item.kind === "edit"
+                    ? FilePen
+                    : item.failed
+                      ? CircleAlert
+                      : NotebookText;
           if (note)
             return (
               <li key={key} className="waiting-item" data-state="done">
@@ -299,13 +306,13 @@ function Waiting({
                     </Button>
                   </>
                 )}
-                {item.kind === "form" && (
+                {(item.kind === "form" || item.kind === "edit") && (
                   <>
                     {path && (
                       <Button size="sm" asChild>
                         <Link
                           to={path}
-                          aria-label={`Review values for ${item.text}`}
+                          aria-label={`Review ${item.kind === "form" ? "values for" : "the changes to"} ${item.text}`}
                         >
                           Review
                         </Link>
@@ -315,12 +322,15 @@ function Waiting({
                       size="sm"
                       variant="ghost"
                       disabled={disabled}
-                      aria-label={`Discard values for ${item.text}`}
+                      aria-label={`Discard ${item.kind === "form" ? "values for" : "the changes to"} ${item.text}`}
                       onClick={() =>
                         void act(
                           item,
-                          () => api(`/forms/drafts/${item.id}/dismiss`, {}),
-                          DONE.discard,
+                          () =>
+                            item.kind === "form"
+                              ? api(`/forms/drafts/${item.id}/dismiss`, {})
+                              : fileDrafts.dismiss(item.id),
+                          item.kind === "form" ? DONE.discard : DONE.drop,
                         )
                       }
                     >

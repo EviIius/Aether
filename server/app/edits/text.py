@@ -9,7 +9,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-from ..schemas import FileCell, FileChange, FilePiece
+from ..schemas import FileCell, FileChange, FileLook, FilePiece
 from .lines import Line, Listing, short
 from .marks import Run, locate, marked, parse, pieces, plain, rebuilt, same_letters
 
@@ -424,8 +424,14 @@ def seen(listing: Listing, change: Change) -> FileChange:
     if do == "words" and line is not None:
         return FileChange(id=0, kind="change", place=place, pieces=different(line, [change]))
     if do == "add":
-        words = "\n".join(one["text"] for one in change["lines"])
-        return FileChange(id=0, kind="add", place=place, pieces=[FilePiece(kind="in", text=words)])
+        lines = {line.id: line for line in listing.lines}
+        return FileChange(
+            id=0,
+            kind="add",
+            place=place,
+            pieces=[FilePiece(kind="in", text="\n".join(one["text"] for one in change["lines"]))],
+            looks=[look(lines.get(one.get("like") or "")) for one in change["lines"]],
+        )
     if do == "add_row":
         labels = [*change["labels"], *[""] * len(change["texts"])]
         cells = [
@@ -447,9 +453,28 @@ def seen(listing: Listing, change: Change) -> FileChange:
             kind="add",
             place=f"New slide after slide {change['slide'] + 1}",
             pieces=[FilePiece(kind="in", text=words)],
+            looks=slide_looks(change["points"]),
         )
     gone = "\n".join(change["old"]) if do == "remove_slide" else str(change["was"])
-    return FileChange(id=0, kind="remove", place=place, pieces=[FilePiece(kind="out", text=gone)])
+    return FileChange(
+        id=0,
+        kind="remove",
+        place=place,
+        pieces=[FilePiece(kind="out", text=gone)],
+        looks=slide_looks(change["old"][1:]) if do == "remove_slide" else [look(line)],
+    )
+
+
+def slide_looks(points: list[str]) -> list[FileLook]:
+    looks: list[FileLook] = ["bullet" for _ in points]
+    return ["heading", *looks]
+
+
+def look(line: Line | None) -> FileLook:
+    """What a line is, to show it so: a text file's signs are in its words."""
+    if line is None or not line.runs:
+        return ""
+    return "heading" if line.heading or line.tag == "title" else "bullet" if line.listed else ""
 
 
 # Into the file ------------------------------------------------------------------------------

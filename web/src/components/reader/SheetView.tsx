@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { files, type Cell, type SheetModel } from "@/lib/files";
-import type { EditorProps } from "./Reader";
+import type { EditorProps } from "./views";
+import { useKeptPlace } from "./marks";
 
 const ROW = 26; // Height of a row, px.
 const COL = 96; // Width of a column without its own, px.
@@ -45,6 +46,7 @@ export default function SheetView({
   ref_,
   onDirty,
   register,
+  marks,
 }: EditorProps<SheetModel>) {
   const sheets = model.sheets.filter((sheet) => !sheet.hidden);
   const [current, setCurrent] = useState(sheets[0]?.index ?? 0);
@@ -81,6 +83,17 @@ export default function SheetView({
     }
     return { spans, covered };
   }, [sheet]);
+  // With drafted changes the sheet is to look at: their cells are marked, not typed in.
+  const looking = !!marks;
+  const marked = useMemo(
+    () =>
+      new Map(
+        (marks?.preview.cells ?? [])
+          .filter((mark) => mark.sheet === sheet?.index)
+          .map((mark) => [`${mark.r}:${mark.c}`, mark]),
+      ),
+    [marks?.preview, sheet],
+  );
   const xs = useMemo(
     () => offsets(cols, (c) => sheet?.widths[String(c)] ?? COL),
     [cols, sheet],
@@ -118,6 +131,30 @@ export default function SheetView({
     measure();
     return () => observer.disconnect();
   }, []);
+
+  useKeptPlace(grid, ref_);
+
+  // The change being looked at is the selected cell.
+  const spot =
+    marks?.at === undefined ? undefined : marks.preview.places?.[marks.at];
+  useEffect(() => {
+    if (!spot) return;
+    const [index, r, c] = spot.split(":").map(Number);
+    setCurrent(index);
+    setSelected({ r, c });
+    centre.current = { r, c };
+  }, [spot]);
+  const centre = useRef<{ r: number; c: number } | null>(null);
+  useEffect(() => {
+    const element = grid.current;
+    const at = centre.current;
+    if (!element || !at) return;
+    centre.current = null;
+    element.scrollTo({
+      top: Math.max(0, ys[at.r] - element.clientHeight / 2 + ROW),
+      left: Math.max(0, xs[at.c + 1] + HEAD - element.clientWidth + 24),
+    });
+  });
 
   if (!sheet)
     return (
@@ -182,13 +219,15 @@ export default function SheetView({
         (edit !== undefined || !cell?.[2]);
       const numeric =
         cell && (cell[5] === "n" || cell[5] === "f") && edit === undefined;
-      if (!text && !style.fill && !formula) continue;
+      const mark = marked.get(id);
+      if (!text && !style.fill && !formula && !mark) continue;
       shown.push(
         <div
           key={id}
           className="sheet-cell"
           data-formula={formula || undefined}
           data-edited={edit !== undefined || undefined}
+          data-mark={mark?.kind}
           style={{
             left: xs[c],
             top: ys[r],
@@ -208,6 +247,15 @@ export default function SheetView({
       );
     }
   }
+  const lines: React.ReactNode[] = [];
+  for (let c = firstCol; c <= lastCol; c++)
+    lines.push(
+      <i key={`c${c}`} style={{ left: xs[c + 1] - 1, width: 1, bottom: 0 }} />,
+    );
+  for (let r = firstRow; r <= lastRow; r++)
+    lines.push(
+      <i key={`r${r}`} style={{ top: ys[r + 1] - 1, height: 1, right: 0 }} />,
+    );
   const sel = {
     left: xs[selected.c],
     top: ys[selected.r],
@@ -227,7 +275,8 @@ export default function SheetView({
           className="sheet-input"
           aria-label={`Contents of ${letters(selected.c)}${selected.r + 1}`}
           value={editing ?? typed(selected.r, selected.c)}
-          placeholder="Type a value or =formula"
+          placeholder={looking ? "Empty" : "Type a value or =formula"}
+          readOnly={looking}
           onFocus={() =>
             setEditing((now) => now ?? typed(selected.r, selected.c))
           }
@@ -249,6 +298,13 @@ export default function SheetView({
             }
           }}
         />
+        {looking && marked.has(`${selected.r}:${selected.c}`) && (
+          <span className="sheet-was">
+            {marked.get(`${selected.r}:${selected.c}`)!.before
+              ? `Was ${marked.get(`${selected.r}:${selected.c}`)!.before}`
+              : "New"}
+          </span>
+        )}
       </div>
       {sheet.truncated && (
         <p className="sheet-note">
@@ -287,6 +343,8 @@ export default function SheetView({
           if (keys[event.key]) {
             event.preventDefault();
             move(...keys[event.key]);
+          } else if (looking) {
+            return;
           } else if (event.key === "Delete" || event.key === "Backspace") {
             event.preventDefault();
             commit(r, c, "");
@@ -367,6 +425,9 @@ export default function SheetView({
               }}
               onDoubleClick={() => bar.current?.focus()}
             >
+              <div className="sheet-lines" aria-hidden>
+                {lines}
+              </div>
               {shown}
               <div className="sheet-selected" style={sel} aria-hidden />
             </div>

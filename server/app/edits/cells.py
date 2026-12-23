@@ -447,7 +447,9 @@ def seen(changes: list[Change], before: list[Sheet], after: list[Sheet]) -> list
     out = []
     for index, change in enumerate(changes):
         state, final = old[change["sheet"]], new[change["sheet"]]
-        do, name = change["do"], change["name"]
+        do, name = change["do"], change["name"] if len(before) > 1 else ""
+        where = ", ".join(part for part in (name, span(change)) if part)
+        where = where[:1].upper() + where[1:]
         if do.startswith("delete"):
             cells = []
             for n, line in enumerate(change["old"][:GONE]):
@@ -455,9 +457,7 @@ def seen(changes: list[Change], before: list[Sheet], after: list[Sheet]) -> list
                     r, c = (change["at"] + n, m) if do.endswith("rows") else (m, change["at"] + n)
                     if was:
                         cells.append(described(state, r, c, before=was))
-            out.append(
-                FileChange(id=0, kind="remove", place=f"{name}, {span(change)}", cells=cells)
-            )
+            out.append(FileChange(id=0, kind="remove", place=where, cells=cells))
             follow(state, change)
             continue
         cells = []
@@ -471,9 +471,8 @@ def seen(changes: list[Change], before: list[Sheet], after: list[Sheet]) -> list
             comes = shown if cell["input"].strip() else ""
             one = described(final, y, x, before=was, after=comes, formula=formula)
             cells.append(one.model_copy(update={"cell": cell["cell"]}))
-        place = f"{name}, {span(change)}" if do != "cells" else name
         fresh = do != "cells" or not any(cell.before for cell in cells)
-        out.append(FileChange(id=0, kind="add" if fresh else "change", place=place, cells=cells))
+        out.append(FileChange(id=0, kind="add" if fresh else "change", place=where, cells=cells))
         follow(state, change)
     return out
 
@@ -486,6 +485,8 @@ def described(sheet: Sheet, r: int, c: int, **more: str) -> FileCell:
 
 
 def span(change: Change) -> str:
+    if change["do"] == "cells":
+        return ""
     first, last = change["at"], change["at"] + change["count"] - 1
     if change["do"].endswith("rows"):
         return f"row {first + 1}" if first == last else f"rows {first + 1} to {last + 1}"

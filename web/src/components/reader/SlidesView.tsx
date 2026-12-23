@@ -18,7 +18,7 @@ import {
   type WordRun,
 } from "@/lib/files";
 import { ask } from "@/lib/ask";
-import type { EditorProps } from "./Reader";
+import type { EditorProps } from "./views";
 import {
   diffParagraphs,
   drawRuns,
@@ -27,6 +27,7 @@ import {
   normalize,
   plainPaste,
 } from "./paragraphs";
+import { markParagraphs, useKeptPlace, useLookedAt } from "./marks";
 
 const PT = 4 / 3;
 /** The slide to show after the deck reloads (a slide just added or moved). */
@@ -48,6 +49,7 @@ export default function SlidesView({
   register,
   change,
   info,
+  marks,
 }: EditorProps<SlidesModel>) {
   const frame = useRef<HTMLDivElement>(null);
   const deck = useRef<HTMLDivElement>(null);
@@ -60,16 +62,18 @@ export default function SlidesView({
   const slidePx = model.size.width * PT;
   const zoom = width ? Math.max(0.2, (width - 24) / slidePx) : 0.5;
 
-  const { original, locked } = useMemo(() => {
+  const { original, locked, runs } = useMemo(() => {
     const original = new Map<string, WordRun[]>();
+    const runs = new Map<string, WordRun[]>();
     const locked = new Set<string>();
     for (const slide of model.slides)
       for (const shape of slide.shapes)
         for (const paragraph of shape.paragraphs ?? []) {
+          runs.set(paragraph.id, paragraph.runs);
           original.set(paragraph.id, normalize(paragraph.runs));
           if (paragraph.locked) locked.add(paragraph.id);
         }
-    return { original, locked };
+    return { original, locked, runs };
   }, [model]);
 
   useEffect(() => {
@@ -81,6 +85,7 @@ export default function SlidesView({
     return () => observer.disconnect();
   }, []);
 
+  const drafted = marks?.preview;
   useLayoutEffect(() => {
     const element = deck.current;
     if (!element) return;
@@ -97,7 +102,7 @@ export default function SlidesView({
         surface.style.background = slide.background;
         surface.setAttribute("aria-label", `Slide ${slide.index + 1}`);
         for (const shape of slide.shapes)
-          surface.append(drawShape(shape, picture));
+          surface.append(drawShape(shape, picture, !drafted));
         const caption = document.createElement("figcaption");
         caption.className = "slide-caption";
         caption.textContent = `${slide.index + 1}${slide.notes ? ` · ${slide.notes}` : ""}`;
@@ -105,6 +110,8 @@ export default function SlidesView({
         return figure;
       }),
     );
+    if (drafted)
+      markParagraphs(element, drafted, (id) => runs.get(id) ?? [], picture);
     if (showNext !== null) {
       const target = element.querySelector(`[data-index="${showNext}"]`);
       showNext = null;
@@ -112,7 +119,9 @@ export default function SlidesView({
       settling.current = performance.now() + 400;
       target?.scrollIntoView({ block: "center" });
     }
-  }, [model, ref_, slidePx]);
+  }, [model, ref_, slidePx, drafted, runs]);
+  useKeptPlace(frame, ref_);
+  useLookedAt(deck, marks);
 
   // The slide being worked on: the one clicked or typed in, else the one most in view.
   const settling = useRef(0);
@@ -167,91 +176,93 @@ export default function SlidesView({
 
   return (
     <div className="slides" data-slot="slides-view">
-      <div className="reader-tools" role="toolbar" aria-label="Formatting">
-        {(
-          [
-            ["Bold", "bold", Bold],
-            ["Italic", "italic", Italic],
-            ["Underline", "underline", Underline],
-          ] as const
-        ).map(([label, command, Icon]) => (
-          <IconButton
-            key={command}
-            label={label}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => {
-              mark(command);
-              onDirty(true);
-            }}
-          >
-            <Icon />
-          </IconButton>
-        ))}
-        {info.editable && (
-          <>
-            <span className="reader-tools-rule" aria-hidden />
+      {!marks && (
+        <div className="reader-tools" role="toolbar" aria-label="Formatting">
+          {(
+            [
+              ["Bold", "bold", Bold],
+              ["Italic", "italic", Italic],
+              ["Underline", "underline", Underline],
+            ] as const
+          ).map(([label, command, Icon]) => (
             <IconButton
-              label={`New slide after slide ${current + 1}`}
-              disabled={busy}
-              onClick={() =>
-                void restructure(
-                  { op: "add_slide", after: current },
-                  current + 1,
-                )
-              }
-            >
-              <Plus />
-            </IconButton>
-            <IconButton
-              label={`Move slide ${current + 1} up`}
-              disabled={busy || current === 0}
-              onClick={() =>
-                void restructure(
-                  { op: "move_slide", slide: current, to: current - 1 },
-                  current - 1,
-                )
-              }
-            >
-              <ArrowUp />
-            </IconButton>
-            <IconButton
-              label={`Move slide ${current + 1} down`}
-              disabled={busy || current >= count - 1}
-              onClick={() =>
-                void restructure(
-                  { op: "move_slide", slide: current, to: current + 1 },
-                  current + 1,
-                )
-              }
-            >
-              <ArrowDown />
-            </IconButton>
-            <IconButton
-              label={`Delete slide ${current + 1}`}
-              disabled={busy || count <= 1}
-              onClick={async () => {
-                if (
-                  !(await ask({
-                    title: `Delete slide ${current + 1}?`,
-                    confirm: "Delete",
-                    danger: true,
-                  }))
-                )
-                  return;
-                void restructure(
-                  { op: "delete_slide", slide: current },
-                  Math.max(0, current - 1),
-                );
+              key={command}
+              label={label}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                mark(command);
+                onDirty(true);
               }}
             >
-              <Trash2 />
+              <Icon />
             </IconButton>
-          </>
-        )}
-        <span className="ml-auto text-xs whitespace-nowrap text-fg-3 tabular-nums">
-          {current + 1} / {count}
-        </span>
-      </div>
+          ))}
+          {info.editable && (
+            <>
+              <span className="reader-tools-rule" aria-hidden />
+              <IconButton
+                label={`New slide after slide ${current + 1}`}
+                disabled={busy}
+                onClick={() =>
+                  void restructure(
+                    { op: "add_slide", after: current },
+                    current + 1,
+                  )
+                }
+              >
+                <Plus />
+              </IconButton>
+              <IconButton
+                label={`Move slide ${current + 1} up`}
+                disabled={busy || current === 0}
+                onClick={() =>
+                  void restructure(
+                    { op: "move_slide", slide: current, to: current - 1 },
+                    current - 1,
+                  )
+                }
+              >
+                <ArrowUp />
+              </IconButton>
+              <IconButton
+                label={`Move slide ${current + 1} down`}
+                disabled={busy || current >= count - 1}
+                onClick={() =>
+                  void restructure(
+                    { op: "move_slide", slide: current, to: current + 1 },
+                    current + 1,
+                  )
+                }
+              >
+                <ArrowDown />
+              </IconButton>
+              <IconButton
+                label={`Delete slide ${current + 1}`}
+                disabled={busy || count <= 1}
+                onClick={async () => {
+                  if (
+                    !(await ask({
+                      title: `Delete slide ${current + 1}?`,
+                      confirm: "Delete",
+                      danger: true,
+                    }))
+                  )
+                    return;
+                  void restructure(
+                    { op: "delete_slide", slide: current },
+                    Math.max(0, current - 1),
+                  );
+                }}
+              >
+                <Trash2 />
+              </IconButton>
+            </>
+          )}
+          <span className="ml-auto text-xs whitespace-nowrap text-fg-3 tabular-nums">
+            {current + 1} / {count}
+          </span>
+        </div>
+      )}
       <div ref={frame} className="slides-frame" onScroll={follow}>
         <div
           ref={deck}
@@ -284,6 +295,7 @@ export default function SlidesView({
 function drawShape(
   shape: SlideShape,
   picture: (part: string) => string,
+  editable: boolean,
 ): HTMLElement {
   const box = document.createElement("div");
   box.className = `slide-shape slide-${shape.type}`;
@@ -323,7 +335,7 @@ function drawShape(
     if (paragraphs[0]?.bullet) box.toggleAttribute("data-bulleted", true);
     box.style.textAlign = paragraphs[0]?.align ?? "left";
   }
-  if (paragraphs.some((paragraph) => !paragraph.locked)) {
+  if (editable && paragraphs.some((paragraph) => !paragraph.locked)) {
     box.contentEditable = "true";
     box.spellcheck = true;
     box.setAttribute("role", "textbox");

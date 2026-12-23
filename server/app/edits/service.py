@@ -320,6 +320,16 @@ class Edits:
         )
         return await self.draft(identifier)
 
+    async def restore(self, identifier: str) -> FileDraft:
+        """Discarded changes wait again."""
+        await self.row(identifier)
+        await self.store.execute(
+            "UPDATE file_drafts SET status='pending',updated_at=? WHERE id=? AND "
+            "status='dismissed'",
+            (now(), identifier),
+        )
+        return await self.draft(identifier)
+
     def keep(self, identifier: str, data: bytes) -> None:
         write(self.folder / identifier, data)
 
@@ -343,11 +353,17 @@ def previewed(page: Page, changes: list[Change], kept: set[int]) -> FilePreview:
     if page.kind == "sheet":
         ops, after = cells.edits(changes, kept), cells.sheets(drawn)
         marks, places = preview.of_cells(ops, page.sheets, after)
+        for change in changes:  # One that's left out would be where it is with it.
+            if change["id"] not in kept:
+                with_it = cells.edits(changes, kept | {change["id"]})
+                _, there = preview.of_cells(with_it, page.sheets, [])
+                places |= {change["id"]: there[change["id"]]} if change["id"] in there else {}
         found = cells.effects(cells.trail(ops), page.sheets, after)
         return FilePreview(model=model, cells=marks, places=places, effects=found)
     assert page.lines is not None
     mine = [change for change in changes if change["id"] in kept]
-    told = preview.of_lines(page.lines, listing(drawn), mine)
+    rest = [change for change in changes if change["id"] not in kept]
+    told = preview.of_lines(page.lines, listing(drawn), mine, rest)
     return FilePreview(model=model, marks=told.marks, gone=told.gone, places=told.places)
 
 

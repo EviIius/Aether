@@ -1,0 +1,88 @@
+import { useState } from "react";
+import {
+  keepPreviousData,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { toast } from "sonner";
+import { fileDrafts, type FileDraft } from "@/lib/file-drafts";
+import { readerState } from "@/lib/files";
+import { useUI } from "@/stores/ui";
+
+/** What can be done with a draft, from the card under the answer or from the reader, and
+ * what has to be read again after it. */
+export function useFileDraft(draft: FileDraft) {
+  const query = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const act = async (work: () => Promise<FileDraft>) => {
+    setBusy(true);
+    try {
+      const after = await work();
+      query.setQueryData<FileDraft[]>(
+        ["file-drafts", after.message_id],
+        (all) => all?.map((one) => (one.id === after.id ? after : one)),
+      );
+      return after;
+    } catch (error) {
+      toast.error(
+        error instanceof Error && error.message
+          ? error.message
+          : "Something went wrong. Try again.",
+      );
+      void query.invalidateQueries({
+        queryKey: ["file-drafts", draft.message_id],
+      });
+      return null;
+    } finally {
+      setBusy(false);
+      void query.invalidateQueries({ queryKey: ["inbox"] });
+    }
+  };
+  /** The file itself is another one now, wherever it's listed or open. */
+  const reread = () => {
+    for (const key of [
+      ["file-info", draft.ref],
+      ["file-model", draft.ref],
+      ["document-text"],
+      ...(draft.ref.startsWith("doc:") ? [["docs"]] : []),
+      ...(draft.ref.startsWith("library:") ? [["library"], ["project"]] : []),
+    ])
+      void query.invalidateQueries({ queryKey: key });
+  };
+  /** Words typed into the file and not saved yet would be lost under the changes. */
+  const typing = () => {
+    const open = useUI.getState().reader;
+    if (!readerState.unsaved || open?.ref !== draft.ref) return false;
+    toast.error(`Save your own changes to ${draft.filename} first.`);
+    return true;
+  };
+  const change = async (work: () => Promise<FileDraft>) => {
+    if (typing()) return null;
+    const after = await act(work);
+    if (after) reread();
+    return after;
+  };
+  return {
+    busy,
+    apply: (keep: number[]) => change(() => fileDrafts.apply(draft.id, keep)),
+    undo: () => change(() => fileDrafts.undo(draft.id)),
+    dismiss: () => act(() => fileDrafts.dismiss(draft.id)),
+    restore: () => act(() => fileDrafts.restore(draft.id)),
+  };
+}
+
+/** The file as the kept changes would leave it, with what's different marked. */
+export function useFilePreview(
+  draft: FileDraft | undefined,
+  keep: number[],
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: ["file-preview", draft?.id, draft?.updated_at, keep.join()],
+    queryFn: () => fileDrafts.preview(draft!.id, keep),
+    enabled: enabled && draft?.status === "pending",
+    placeholderData: keepPreviousData,
+    gcTime: 60_000,
+    retry: false,
+  });
+}

@@ -240,6 +240,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/edits/{identifier}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore */
+        post: operations["restore_api_edits__identifier__restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/files/info": {
         parameters: {
             query?: never;
@@ -2882,6 +2899,8 @@ export interface components {
              */
             audio_available: boolean;
             document?: components["schemas"]["DocumentInfo"] | null;
+            /** Origin */
+            origin?: string | null;
         };
         /** AttachmentExtensions */
         AttachmentExtensions: {
@@ -3866,6 +3885,8 @@ export interface components {
             place: string;
             /** Pieces */
             pieces?: components["schemas"]["FilePiece"][];
+            /** Looks */
+            looks?: ("" | "heading" | "bullet")[];
             /** Cells */
             cells?: components["schemas"]["FileCell"][];
             /** Applied */
@@ -3947,6 +3968,8 @@ export interface components {
         FileGone: {
             /** Text */
             text: string;
+            /** Change */
+            change: number;
             /** After */
             after?: string | null;
             /** Before */
@@ -4000,6 +4023,8 @@ export interface components {
             new: boolean;
             /** Pieces */
             pieces: components["schemas"]["FilePiece"][];
+            /** Changes */
+            changes: number[];
         };
         /**
          * FilePiece
@@ -6605,6 +6630,37 @@ export interface operations {
         };
     };
     dismiss_api_edits__identifier__dismiss_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileDraft"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_api_edits__identifier__restore_post: {
         parameters: {
             query?: never;
             header?: never;

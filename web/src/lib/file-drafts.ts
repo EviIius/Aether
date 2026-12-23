@@ -1,0 +1,134 @@
+import { api, type AgentStep } from "./api";
+import type { components } from "./api-types";
+
+/* Changes a model drafted to a file (server/app/edits). Nothing in the file changes before
+   they're applied: these are the words and the shapes its review card and the reader show. */
+
+type Schemas = components["schemas"];
+export type FileDraft = Schemas["FileDraft"];
+export type FileChange = Schemas["FileChange"];
+export type FileCell = Schemas["FileCell"];
+export type FilePiece = Schemas["FilePiece"];
+export type FilePreview = Schemas["FilePreview"];
+
+export const fileDrafts = {
+  of: (message: string) =>
+    api<FileDraft[]>(`/edits?message_id=${encodeURIComponent(message)}`),
+  preview: (id: string, keep: number[]) =>
+    api<FilePreview>(`/edits/${id}/preview`, { keep }),
+  apply: (id: string, keep: number[]) =>
+    api<FileDraft>(`/edits/${id}/apply`, { keep }),
+  undo: (id: string) => api<FileDraft>(`/edits/${id}/undo`, {}),
+  dismiss: (id: string) => api<FileDraft>(`/edits/${id}/dismiss`, {}),
+  restore: (id: string) => api<FileDraft>(`/edits/${id}/restore`, {}),
+};
+
+/** How often an answer drafted changes to files so far. */
+export const draftedChanges = (steps: AgentStep[]) =>
+  steps.filter(
+    (step) =>
+      step.kind === "edit" &&
+      step.tool !== "open_file" &&
+      step.status === "done",
+  ).length;
+
+export const changesCopy = (count: number) =>
+  `${count.toLocaleString()} ${count === 1 ? "change" : "changes"}`;
+
+const low = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+
+/** What a change does and where, in a few words: "Rent", "Added row 7", "New slide after
+ * slide 2". */
+export function about(change: FileChange): string {
+  const place = change.place ?? "";
+  const [cell] = change.cells ?? [];
+  // A row of a document's table: the table's heading says where, its columns say what.
+  if (cell && !cell.cell) return place.replace(/,? ?table row \d+$/i, "");
+  if (cell && change.kind !== "change" && place)
+    return `${change.kind === "add" ? "Added" : "Removed"} ${low(place)}`;
+  if (change.kind === "remove" && /^Slide \d+$/.test(place))
+    return (change.looks?.length ?? 0) > 1 ? `Removed ${low(place)}` : place;
+  return place;
+}
+
+/** The same for someone who doesn't see which words are green or struck through. */
+export function spoken(change: FileChange): string {
+  const [first] = change.cells ?? [];
+  const words =
+    about(change) ||
+    (first ? first.label || first.cell : "") ||
+    (change.kind === "add" ? "New" : "Words");
+  if (/^(Added|Removed|New)/.test(words)) return words;
+  return `${{ add: "Add under", remove: "Remove from", change: "Change" }[change.kind]} ${words}`;
+}
+
+const EDGE = 70;
+/** Words of an unchanged stretch that are kept beside a change, whole. */
+function beside(text: string, side: "start" | "end") {
+  if (side === "start") {
+    const cut = text.slice(0, EDGE);
+    const space = cut.lastIndexOf(" ");
+    return (space > EDGE / 2 ? cut.slice(0, space) : cut).trimEnd() + " … ";
+  }
+  const cut = text.slice(-EDGE);
+  const space = cut.indexOf(" ");
+  return " … " + (space >= 0 && space < EDGE / 2 ? cut.slice(space + 1) : cut);
+}
+
+/** A long line around a small change is cut to the words beside it. */
+export function clipped(pieces: FilePiece[]): FilePiece[] {
+  if (!pieces.some((piece) => piece.kind !== "same")) return pieces;
+  return pieces.map((piece, index) => {
+    if (piece.kind !== "same" || piece.text.length <= EDGE * 2 + 20)
+      return piece;
+    const first = index === 0;
+    const last = index === pieces.length - 1;
+    const text = first
+      ? beside(piece.text, "end").trimStart()
+      : last
+        ? beside(piece.text, "start").trimEnd()
+        : beside(piece.text, "start") + beside(piece.text, "end").slice(3);
+    return { ...piece, text };
+  });
+}
+
+export type RowsTable = {
+  heads: string[];
+  rows: { name: string; cells: (FileCell | undefined)[] }[];
+};
+
+/** Rows that come or go, as the rows of a table; null for cells here and there. */
+export function rowsOf(change: FileChange): RowsTable | null {
+  const cells = change.cells ?? [];
+  if (change.kind === "change" || cells.length < 2) return null;
+  if (cells.every((cell) => !cell.cell)) {
+    const heads = cells.map((cell) => cell.head ?? "");
+    return { heads, rows: [{ name: "", cells }] };
+  }
+  const rows = new Map<number, Map<string, FileCell>>();
+  const columns = new Map<string, string>();
+  for (const cell of cells) {
+    const [, column, row] = /^([A-Z]+)(\d+)$/.exec(cell.cell) ?? [];
+    if (!column) return null;
+    const line = rows.get(Number(row)) ?? new Map<string, FileCell>();
+    rows.set(Number(row), line.set(column, cell));
+    columns.set(column, columns.get(column) || (cell.head ?? ""));
+  }
+  if (rows.size * 2 > cells.length) return null;
+  const names = [...columns.keys()].sort(
+    (a, b) => a.length - b.length || a.localeCompare(b),
+  );
+  return {
+    heads: names.map((name) => columns.get(name)!),
+    rows: [...rows]
+      .sort(([a], [b]) => a - b)
+      .map(([row, line]) => ({
+        name: String(row),
+        cells: names.map((name) => line.get(name)),
+      })),
+  };
+}
+
+/** Whether a cell's text is a number, a price, a share or a formula's result: set right. */
+export const numeric = (text: string) =>
+  /^[-+(]?[$€£]?\s?[\d.,]+\s?%?\)?$/.test(text.trim()) && /\d/.test(text);

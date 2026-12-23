@@ -39,3 +39,8 @@ async def undo(identifier: str, request: Request) -> FileDraft:
 @router.post("/{identifier}/dismiss")
 async def dismiss(identifier: str, request: Request) -> FileDraft:
     return await edits(request).dismiss(identifier)
+
+
+@router.post("/{identifier}/restore")
+async def restore(identifier: str, request: Request) -> FileDraft:
+    return await edits(request).restore(identifier)

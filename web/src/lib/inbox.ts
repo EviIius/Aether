@@ -45,6 +45,12 @@ export function itemCopy(
       title: item.text,
       detail: plural(item.values ?? 0, "value") + " drafted" + from,
     };
+  if (item.kind === "edit")
+    return {
+      kind: "Changes to review",
+      title: item.text,
+      detail: plural(item.values ?? 0, "change") + " drafted" + from,
+    };
   if (item.kind === "watch")
     return {
       kind: item.chat_title || "A watch",
@@ -75,6 +81,7 @@ export const DONE = {
   save: "Saved to your memory",
   forget: "Not saved",
   discard: "Values discarded",
+  drop: "Changes discarded",
   dismiss: "Dismissed",
   filed: "Saved to your Library",
 } as const;

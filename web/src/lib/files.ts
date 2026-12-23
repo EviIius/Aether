@@ -15,8 +15,12 @@ export const fileRef = {
 /** A file in Aether's own Files (edited in place). */
 export type Doc = components["schemas"]["Doc"];
 
-/** Whether the open file has changes not yet saved (the reader keeps this up to date). */
-export const readerState = { unsaved: false };
+/** Whether the open file has changes not yet saved, and how far it's scrolled (the reader
+ * keeps this up to date). */
+export const readerState = {
+  unsaved: false,
+  place: null as { ref: string; top: number; left: number } | null,
+};
 
 async function giveUpChanges() {
   const yes = await ask({
@@ -29,17 +33,23 @@ async function giveUpChanges() {
   return yes;
 }
 
-/** Open a file in the reader: beside the chat on a computer, full screen on a phone. */
-export async function openFile(ref: string, name: string) {
+/** Drafted changes to look at in the file, before they're applied. */
+export type ReaderDraft = { id: string; message: string };
+
+/** Open a file in the reader: beside the chat on a computer, full screen on a phone. With a
+ * `draft` it's the file as its changes would leave it. */
+export async function openFile(ref: string, name: string, draft?: ReaderDraft) {
   const open = useUI.getState().reader;
-  if (open?.ref === ref) return;
+  if (open?.ref === ref && open.draft?.id === draft?.id) return;
   if (readerState.unsaved && !(await giveUpChanges())) return;
-  useUI.getState().set({ reader: { ref, name } });
+  if (open?.ref !== ref) readerState.place = null;
+  useUI.getState().set({ reader: { ref, name, draft } });
 }
 
 /** Close the reader, asking first if there are unsaved changes. */
 export async function closeReader() {
   if (readerState.unsaved && !(await giveUpChanges())) return;
+  readerState.place = null;
   useUI.getState().set({ reader: null });
 }
 

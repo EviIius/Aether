@@ -239,7 +239,8 @@ def said(changes: list[FileChange], draft: FileDraft) -> list[str]:
             before = "".join(p.text for p in change.pieces if p.kind != "in")
             after = "".join(p.text for p in change.pieces if p.kind != "out")
             one = " → ".join(short(text) for text in (before, after) if text.strip())
-        out.append(f"- {change.kind} ({change.place}): {one}")
+        where = f" ({change.place})" if change.place else ""
+        out.append(f"- {change.kind}{where}: {one}")
     if len(changes) > SAID:
         out.append(f"- and {len(changes) - SAID} more")
     if draft.effects:

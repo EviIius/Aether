@@ -5,7 +5,7 @@ which of its paragraphs or cells are new, which changed and how, and what's gone
 from __future__ import annotations
 
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from typing import Any
 
@@ -14,16 +14,19 @@ from .cells import Sheet, results, through, trail
 from .lines import Line, Listing
 from .text import Change, composed, different
 
+Box = tuple[int | None, int]  # The slide and its text box, as numbered before.
+
 
 @dataclass
 class Told:
     """A line as the changes should leave it."""
 
     text: str
-    slide: int | None = None  # The slide it's on, as numbered before.
+    line: str = ""  # The line it was, by its id.
+    box: Box | None = None  # Where it stands: ghosts of others only stand beside it there.
     new: bool = False
     pieces: list[FilePiece] | None = None  # What's different about it.
-    change: int = 0
+    changes: list[int] = field(default_factory=list)
 
 
 def planned(listing: Listing, kept: list[Change]) -> Iterator[Told | tuple[Line, Change]]:
@@ -53,7 +56,7 @@ def planned(listing: Listing, kept: list[Change]) -> Iterator[Told | tuple[Line,
             case "remove_slide":
                 gone |= {o.id: change for o in listing.lines if o.slide == change["slide"]}
 
-    def fresh(change: Change, slide: int | None) -> Iterator[Told]:
+    def fresh(change: Change, box: Box | None) -> Iterator[Told]:
         if change["do"] == "add":
             words = [one["text"] for one in change["lines"]]
         elif change["do"] == "add_row":
@@ -61,23 +64,25 @@ def planned(listing: Listing, kept: list[Change]) -> Iterator[Told | tuple[Line,
         else:
             words = [change["title"], *[point.strip() for point in change["points"]]]
         for text in words:
-            yield Told(text, slide, True, [FilePiece(kind="in", text=text)], change["id"])
+            yield Told(text, "", box, True, [FilePiece(kind="in", text=text)], [change["id"]])
 
     for line in listing.lines:
+        box = (line.slide, line.box)
         mine = by_line.get(line.id, [])
         for change in mine:
             if change["do"] == "add" and change["top"]:
-                yield from fresh(change, line.slide)
+                yield from fresh(change, box)
         swaps = [change for change in mine if change["do"] == "words"]
         if line.id in gone:
             yield line, gone[line.id]
         elif swaps:
             text = "".join(run["text"] for run in composed(line, swaps))
-            yield Told(text, line.slide, False, different(line, swaps), swaps[0]["id"])
+            pieces = different(line, swaps)
+            yield Told(text, line.id, box, False, pieces, [swap["id"] for swap in swaps])
         else:
-            yield Told(line.text, line.slide)
+            yield Told(line.text, line.id, box)
         for change in after.get(line.id, []):
-            yield from fresh(change, None if change["do"] == "add_slide" else line.slide)
+            yield from fresh(change, None if change["do"] == "add_slide" else box)
 
 
 @dataclass
@@ -87,8 +92,9 @@ class Marks:
     places: dict[int, str]  # Where each change is to be seen: a paragraph's id, or a cell's.
 
 
-def of_lines(before: Listing, after: Listing, kept: list[Change]) -> Marks:
-    """The marks on a document's paragraphs, a deck's or a text file's lines."""
+def of_lines(before: Listing, after: Listing, kept: list[Change], rest: list[Change]) -> Marks:
+    """The marks on a document's paragraphs, a deck's or a text file's lines. Of the `rest`,
+    the changes that are left out, only where they'd be."""
     plan = list(planned(before, kept))
     told = [one for one in plan if isinstance(one, Told)]
     # A cloned table row can bring an empty paragraph along: the texts say which is which.
@@ -104,19 +110,18 @@ def of_lines(before: Listing, after: Listing, kept: list[Change]) -> Marks:
     waiting: list[tuple[Line, Change]] = []
 
     def leave(following: tuple[Told, Line] | None) -> None:
-        """Lines that go, beside the one before them, or at the top the one after."""
-        near = last or following
+        """Lines that go, beside the one before them or the one after, in the same place."""
         for line, change in waiting:
-            if near is None:
-                continue
-            told_near, stands = near
-            out.places.setdefault(change["id"], stands.id)
+            if near := last or following:
+                out.places.setdefault(change["id"], near[1].id)
             # A table's row or a slide that goes leaves no line of its own to show.
-            apart = change["do"] != "remove" or line.row or stands.row
-            if apart or told_near.slide != line.slide or not line.text.strip():
+            if change["do"] != "remove" or line.row or not line.text.strip():
                 continue
-            side = "after" if last else "before"
-            out.gone.append(FileGone(text=line.text, **{side: stands.id}))
+            for side, one in (("after", last), ("before", following)):
+                if one and one[0].box == (line.slide, line.box) and not one[1].row:
+                    gone = FileGone(text=line.text, change=change["id"], **{side: one[1].id})
+                    out.gone.append(gone)
+                    break
         waiting.clear()
 
     for one in plan:
@@ -129,9 +134,16 @@ def of_lines(before: Listing, after: Listing, kept: list[Change]) -> Marks:
         leave((one, line))
         last = one, line
         if one.pieces:
-            out.marks.append(FileMark(id=line.id, new=one.new, pieces=one.pieces))
-            out.places.setdefault(one.change, line.id)
+            out.marks.append(
+                FileMark(id=line.id, new=one.new, pieces=one.pieces, changes=one.changes)
+            )
+            for number in one.changes:
+                out.places.setdefault(number, line.id)
     leave(None)
+    stands = {one.line: there[id(one)].id for one in told if one.line and id(one) in there}
+    for change in rest:
+        if change["line"] in stands:
+            out.places[change["id"]] = stands[change["line"]]
     return out
 
 

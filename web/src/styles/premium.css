@@ -2103,13 +2103,20 @@
 }
 .sheet-cells {
   flex: none;
-  background-image:
-    linear-gradient(#e6e6e6 1px, transparent 1px),
-    linear-gradient(90deg, #e6e6e6 1px, transparent 1px);
-  background-size:
-    100% 26px,
-    96px 100%;
   cursor: cell;
+}
+.sheet-lines,
+.sheet-lines > i {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+.sheet-lines {
+  right: 0;
+  bottom: 0;
+}
+.sheet-lines > i {
+  background: #e6e6e6;
 }
 .sheet-cell {
   position: absolute;

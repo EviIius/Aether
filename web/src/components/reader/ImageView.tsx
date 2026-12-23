@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { RotateCcw, RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { files } from "@/lib/files";
-import type { EditorProps } from "./Reader";
+import type { EditorProps } from "./views";
 
 const TYPES: Record<string, string> = {
   png: "image/png",
