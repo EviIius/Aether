@@ -1,6 +1,6 @@
 import type { ImageIteration } from "./ImageActions";
 import type { ImageJob } from "@/lib/image-events";
-import { AnswerFlow } from "./AnswerFlow";
+import { AnswerFlow, searchBlocked } from "./AnswerFlow";
 import { MessageEditor } from "./MessageEditor";
 import { WorkGroup } from "./WorkGroup";
 import { useFreshRows } from "@/stores/fresh";
@@ -264,6 +264,8 @@ export function LiveThread({
   useEffect(() => {
     otherModels.current = models;
   }, [models]);
+  // Said once in a chat, over the first answer it's about.
+  const blocked = messages.find(searchBlocked)?.id;
   return (
     <OtherModels.Provider value={otherModels}>
       <p className="sr-only" role="status">
@@ -298,6 +300,9 @@ export function LiveThread({
                         row.parent_id === message.id,
                     )?.images ?? undefined)
                   : undefined
+              }
+              noticed={
+                (searchBlocked(message) && message.id !== blocked) || undefined
               }
               all={all}
               threadImages={message.kind === "image" ? threadImages : undefined}
@@ -424,6 +429,8 @@ type MessageRowProps = Omit<
   lastAssistant?: boolean;
   /** Name the model above the answer: for chats where more than one has answered. */
   showModel?: boolean;
+  /** That web search is off here was said over an earlier answer. */
+  noticed?: boolean;
   sources?: Source[];
   reads?: WebRead[];
   editing: string | null;
@@ -437,6 +444,7 @@ export const MessageRow = memo(function MessageRow({
   onImageIteration,
   lastAssistant = true,
   showModel = false,
+  noticed = false,
   position,
   all,
   stage,
@@ -604,6 +612,7 @@ export const MessageRow = memo(function MessageRow({
             stage={stage}
             steps={message.status === "streaming" ? steps : undefined}
             position={position}
+            noticed={noticed}
             onRetry={() => onRegenerate(message, true)}
             onStop={onStop}
             onAnswerNow={

@@ -742,6 +742,7 @@ class AgentThought(BaseModel):
     offset: int = 0  # How much of the answer was written before it.
     step: int = 0  # How many tool steps came before it.
     ms: float | None = None  # None while it lasts.
+    findings: bool = False  # What a close reading put down, in Markdown, not what it thought.
 
 
 class AgentInfo(BaseModel):
@@ -813,9 +814,18 @@ class RecordingRef(BaseModel):
     chat_id: str | None = None  # The chat the recording itself was sent in, if any.
 
 
+class AnswerDocument(BaseModel):
+    """An answer that's a document: what its files are called, without an ending, and whether
+    it's notes, which can be changed by asking."""
+
+    name: str
+    notes: bool = False
+
+
 class MeetingNote(BaseModel):
     attachment_id: str
     filename: str = ""
+    name: str | None = None  # What the finished notes are called.
     chat_id: str | None = None
     message_id: str | None = None
     status: Literal["skipped", "running", "ready", "failed"]
@@ -907,6 +917,7 @@ class Message(BaseModel):
     images: list[ImageJob] | None = None
     # Word or Excel files the user's message asked for; made from the answer on download.
     files: list[Literal["docx", "xlsx"]] = Field(default_factory=list)
+    document: AnswerDocument | None = None  # On notes, and answers with files.
     # A recording whose transcript this message carries (meeting notes).
     transcript_of: str | None = None
     recording: RecordingRef | None = None

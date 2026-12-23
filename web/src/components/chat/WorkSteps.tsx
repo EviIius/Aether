@@ -13,12 +13,14 @@ import {
   MessagesSquare,
   AppWindow,
   Newspaper,
+  NotebookPen,
   OctagonAlert,
   Wrench,
 } from "lucide-react";
 import type { AgentStep, Source } from "@/lib/api";
 import { sourceTitle } from "@/lib/source-name";
 import { host, stepCopy, type Thought, type WorkItem } from "@/lib/work";
+import { Findings } from "./Findings";
 import { Favicon } from "./SourceIcon";
 
 const ICONS: Partial<Record<AgentStep["kind"], ComponentType>> = {
@@ -71,10 +73,11 @@ function ThoughtText({
         ref={box}
         className="work-thought"
         data-live={thought.live || undefined}
+        data-findings={thought.findings || undefined}
         data-cut={long && !all ? (alone ? "long" : "short") : undefined}
         {...(thought.live && {
           role: "region",
-          "aria-label": "Model reasoning",
+          "aria-label": thought.findings ? "What it found" : "Model reasoning",
           tabIndex: 0,
         })}
         onScroll={(event) => {
@@ -83,7 +86,7 @@ function ThoughtText({
             el.scrollHeight - el.clientHeight - el.scrollTop < 40;
         }}
       >
-        {thought.text}
+        {thought.findings ? <Findings text={thought.text} /> : thought.text}
       </div>
       {long && (
         <button
@@ -160,7 +163,7 @@ export function WorkSteps({
           return (
             <li key={index} className="work-step" data-kind="thought">
               <span className="work-icon" aria-hidden>
-                <i />
+                {item.findings ? <NotebookPen /> : <i />}
               </span>
               <div>
                 <ThoughtText

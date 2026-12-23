@@ -56,6 +56,59 @@ const message = (
 const summary = (...steps: AgentStep[]) =>
   workSummary(steps.map((step): WorkItem => ({ kind: "step", step })));
 
+describe("a close reading before notes", () => {
+  const reading = (patch: Partial<AgentStep> = {}) =>
+    step({
+      tool: "read_closely",
+      kind: "transcript",
+      detail: "recording",
+      ms: 136_000,
+      ...patch,
+    });
+
+  it("says what it's doing, and for how long it did", () => {
+    expect(stepCopy(reading({ status: "running" }))).toBe(
+      "Reading the recording…",
+    );
+    expect(summary(reading())).toBe("Read the recording closely for 2m 16s");
+    expect(summary(reading({ detail: "transcript", ms: null }))).toBe(
+      "Read the transcript closely",
+    );
+    expect(summary(reading({ status: "skipped" }))).toBe(
+      "Cut the close reading short",
+    );
+  });
+
+  it("keeps what it thought and what it put down apart", () => {
+    const reasoning = "Avery runs it.\n\n## People\n- Avery: runs it";
+    const [work, text] = answerBlocks(
+      message([reading()], {
+        content: "# Booking sync",
+        reasoning,
+        agent: {
+          ...message([reading()]).agent!,
+          thoughts: [
+            { start: 0, offset: 0, step: 1, ms: 107_000, findings: false },
+            { start: 16, offset: 0, step: 1, ms: 29_000, findings: true },
+          ],
+        },
+      }),
+    );
+    expect(work).toMatchObject({
+      items: [
+        { kind: "step" },
+        { kind: "thought", text: "Avery runs it." },
+        {
+          kind: "thought",
+          text: "## People\n- Avery: runs it",
+          findings: true,
+        },
+      ],
+    });
+    expect(text).toMatchObject({ kind: "text", text: "# Booking sync" });
+  });
+});
+
 describe("changes to files", () => {
   const edit = (patch: Partial<AgentStep> = {}) =>
     step({
@@ -525,6 +578,7 @@ describe("an answer in the order it came about", () => {
     offset,
     step,
     ms,
+    findings: false,
   });
 
   it("puts each stretch of work between its paragraphs", () => {

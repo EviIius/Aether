@@ -46,6 +46,8 @@ export function useFileDraft(draft: FileDraft) {
       ["document-text"],
       ...(draft.ref.startsWith("doc:") ? [["docs"]] : []),
       ...(draft.ref.startsWith("library:") ? [["library"], ["project"]] : []),
+      // An answer's own text was changed: it says so in its chat.
+      ...(draft.ref.startsWith("answer:") ? [["chat"]] : []),
     ])
       void query.invalidateQueries({ queryKey: key });
   };

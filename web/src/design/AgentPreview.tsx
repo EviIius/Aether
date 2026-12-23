@@ -232,14 +232,18 @@ const formTools = {
   loop_ms: 2100,
 };
 
-/** Answers whose question asked for a file ("make this a Word doc"). */
+/** Notes, answers whose question asked for a file, and one from before answers had names. */
 export const answerFileStates: [string, Message][] = [
   [
-    "Word document",
+    "Meeting notes",
     message([], {
       id: "design-file-docx",
-      content: "# Weekly sync — detailed notes\n\n## Summary\nInvented notes.",
+      content: "# Weekly Sync 4: The Rota\n\n## 1. Summary\n\nInvented notes.",
       files: ["docx"],
+      document: {
+        name: "Weekly_Sync_4_Spring_Watering_Rota_Notes_2026-12-06",
+        notes: true,
+      },
     }),
   ],
   [
@@ -248,10 +252,11 @@ export const answerFileStates: [string, Message][] = [
       id: "design-file-xlsx",
       content: "## Budget\n\n| Item | Cost |\n|---|---|\n| Rent | $1,200.00 |",
       files: ["xlsx"],
+      document: { name: "Budget_2026-12-06", notes: false },
     }),
   ],
   [
-    "Both, and a long title on a phone",
+    "Both, with a long title and no name of its own",
     message([], {
       id: "design-file-both",
       content:
@@ -294,6 +299,7 @@ export const notesPreview: MeetingNote[] = [
   {
     attachment_id: "n1",
     filename: "2026-12-06 15.04 Weekly sync.m4a",
+    name: "Weekly_Sync_4_Spring_Watering_Rota_Notes_2026-12-06",
     chat_id: "design",
     message_id: "m1",
     status: "ready",

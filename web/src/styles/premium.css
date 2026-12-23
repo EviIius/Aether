@@ -589,7 +589,9 @@
   align-items: center;
   gap: 12px;
   min-height: 60px;
-  width: min(100%, 400px);
+  width: fit-content;
+  min-width: min(100%, 400px);
+  max-width: 100%;
   padding: 10px 10px 10px 12px;
   border-radius: 12px;
   background: var(--group-bg);
@@ -655,12 +657,15 @@
   gap: 1px;
 }
 .answer-file-name {
+  display: -webkit-box;
   overflow: hidden;
   font-size: 14px;
+  line-height: 19px;
   font-weight: 600;
   letter-spacing: -0.005em;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3; /* A name ends with its day. */
 }
 .answer-file-meta {
   color: var(--text-3);
@@ -1991,6 +1996,8 @@
   vertical-align: top;
   text-align: left;
   font-weight: inherit;
+  /* A column is at least as wide as its longest word. */
+  overflow-wrap: break-word;
 }
 .word-missing {
   color: #888;

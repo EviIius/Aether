@@ -6,6 +6,7 @@ import { createCodePlugin } from "@streamdown/code";
 import { math } from "@streamdown/math";
 import "katex/dist/katex.min.css";
 import "streamdown/styles.css";
+import { useChangedLines } from "@/hooks/useChangedLines";
 import { useCopyFeedback } from "@/hooks/useCopyFeedback";
 import type { Source } from "@/lib/api";
 import { rehypeCallouts } from "@/lib/callouts";
@@ -44,6 +45,7 @@ export default function Markdown({
   const rendered = known ? renderCitations(text, known, streaming) : text;
   const figures = flowSources(text);
   const numberOf = (source: string) => figures.indexOf(source) + 1;
+  useChangedLines(container, text, streaming);
   useEffect(() => {
     const root = container.current;
     if (!root) return;

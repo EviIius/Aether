@@ -4,6 +4,7 @@ Jake sees, to the file's own edits."""
 
 from __future__ import annotations
 
+import difflib
 import re
 from typing import Any, Literal
 
@@ -11,11 +12,23 @@ from pydantic import BaseModel, Field, field_validator
 
 from ..schemas import FileCell, FileChange, FileLook, FilePiece
 from .lines import Line, Listing, short
-from .marks import Run, locate, marked, parse, pieces, plain, rebuilt, same_letters
+from .marks import (
+    Run,
+    locate,
+    locate_marked,
+    marked,
+    parse,
+    pieces,
+    plain,
+    rebuilt,
+    same_letters,
+)
 
 Change = dict[str, Any]
 BULLET = re.compile(r"^(\s*)(?:[-*•◦▪–]|\d{1,3}[.)])\s+")
 TITLE = re.compile(r"^(#{1,6})\s+")
+ROW = re.compile(r"^\s*\|")
+COUNTED = re.compile(r"^\s*\d{1,3}[.)]\s+")
 WORDS = re.compile(r"\w+|[^\w\s]")
 # What the numbered lines show in front of the words, copied along by mistake.
 COPIED = re.compile(r"^\s*(?:L\d+\s+)?(?:\[(?:heading \d|bullet|title|\w{1,4}[.)])\]\s*)?")
@@ -41,7 +54,7 @@ class LineChange(BaseModel):
         default="",
         max_length=4000,
         description="For replace: the exact words of that line to replace. Leave empty to "
-        "replace the whole line.",
+        "replace the whole line. For the other actions, words of the line that's meant.",
     )
     text: str = Field(
         default="",
@@ -50,6 +63,12 @@ class LineChange(BaseModel):
         'put "# " in front of a heading and "- " in front of a bullet. For add_row_after the '
         "row's cells have | between them; for add_slide_after the first line is the title and "
         "each line after it a point.",
+    )
+
+    everywhere: bool = Field(
+        default=False,
+        description="For replace: change the words in find wherever the file has them, such as a "
+        "name that's spelled wrong all through it. Needs no line.",
     )
 
     @field_validator("line", mode="before")
@@ -74,9 +93,15 @@ def draft(listing: Listing, asked: list[LineChange], known: list[Change]) -> lis
     """Add what's asked for to the changes there are. Gives what couldn't be."""
     problems: list[Refused] = []
     done = 0
+    each: list[LineChange] = []
     for one in asked:
         try:
-            if not revised(listing, known, one):
+            each += by_line(listing, one)
+        except Refused as exc:
+            problems.append(exc)
+    for one in each:
+        try:
+            if one.everywhere or not revised(listing, known, one):
                 for change in changes(listing, one):
                     known[:] = [old for old in known if not overlap(old, change)]
                     known.append(change)
@@ -117,6 +142,78 @@ def revised(listing: Listing, known: list[Change], asked: LineChange) -> bool:
     return False
 
 
+ALIKE = 0.5  # How much of a line has to stay for a new one to be that line, reworded.
+
+
+def by_line(listing: Listing, asked: LineChange) -> list[LineChange]:
+    """A quotation that runs over several lines, as a change to each of them: what a line became,
+    what goes, and what's new in between."""
+    quoted = [one for one in asked.find.replace("\r\n", "\n").split("\n") if one.strip()]
+    if len(quoted) < 2 or asked.action not in ("replace", "delete", "delete_row"):
+        return [asked]
+
+    def said(text: str) -> str:
+        text = BULLET.sub("", TITLE.sub("", COPIED.sub("", text, count=1)))
+        return " ".join(WORDS.findall(same_letters(plain(text)).casefold()))
+
+    lines = [line for line in listing.lines if line.text.strip()]
+    wanted = [said(one) for one in quoted]
+    texts = [said(line.text) for line in lines]
+    size = len(quoted)
+    starts = [at for at in range(len(lines) - size + 1) if texts[at : at + size] == wanted]
+    if len(starts) > 1:
+        starts = [at for at in starts if lines[at].n == asked.line]
+    if len(starts) != 1:
+        raise Refused(f'"{short(quoted[0])}" and the lines after it: change one line at a time')
+    start = starts[0]
+    old, was = lines[start : start + size], texts[start : start + size]
+    if asked.action != "replace":
+        return [LineChange(line=line.n, action="delete") for line in old]
+    fresh = [one for one in lines_of(asked.text, listing.kind) if one.strip()]
+    pairs = paired(was, [said(one) for one in fresh])
+    after = {new: old[index].n for index, new in pairs.items()}
+    out: list[LineChange] = []
+    for index, line in enumerate(old):
+        if index not in pairs:
+            out.append(LineChange(line=line.n, action="delete"))
+        elif COUNTED.sub("", fresh[pairs[index]]) != COUNTED.sub("", line.text):
+            out.append(LineChange(line=line.n, text=fresh[pairs[index]]))
+    # New lines go after the one before them that stays, or after what stands above it all.
+    above = old[0].n - 1
+    added: dict[int, list[str]] = {}
+    for new, text in enumerate(fresh):
+        above = after.get(new, above)
+        if new not in after:
+            added.setdefault(above, []).append(text)
+    out += [
+        LineChange(line=n, action="insert_after", text="\n".join(some)) for n, some in added.items()
+    ]
+    if not out:
+        raise Already(f"L{old[0].n} and the lines after it say that already")
+    return sorted(out, key=lambda one: one.line or 0)
+
+
+def paired(old: list[str], new: list[str]) -> dict[int, int]:
+    """Which old line became which new one, in order: as much alike in all as can be. Lines with
+    nothing in common are taken one for one."""
+    best: dict[tuple[int, int], tuple[float, dict[int, int]]] = {}
+
+    def from_(i: int, j: int) -> tuple[float, dict[int, int]]:
+        if i == len(old) or j == len(new):
+            return 0.0, {}
+        if (i, j) not in best:
+            found = max(from_(i + 1, j), from_(i, j + 1), key=lambda one: one[0])
+            alike = difflib.SequenceMatcher(None, old[i], new[j], autojunk=False).ratio()
+            if alike >= ALIKE:
+                score, rest = from_(i + 1, j + 1)
+                if score + alike > found[0]:
+                    found = (score + alike, {i: j, **rest})
+            best[i, j] = found
+        return best[i, j]
+
+    return from_(0, 0)[1] or {n: n for n in range(min(len(old), len(new)))}
+
+
 def overlap(old: Change, new: Change) -> bool:
     """Whether a new change takes the place of an earlier one."""
     if old["do"] == new["do"] == "words":
@@ -133,8 +230,14 @@ def overlap(old: Change, new: Change) -> bool:
 
 
 def changes(listing: Listing, asked: LineChange) -> list[Change]:
+    if asked.everywhere and asked.action == "replace" and asked.find.strip():
+        return everywhere(listing, asked)
     line = the_line(listing, asked)
-    if asked.action in ("add_row_after", "delete_row") and line.row is None:
+    if asked.action == "delete_row" and line.row is None:
+        asked = asked.model_copy(update={"action": "delete"})  # A line of its own.
+    if asked.action == "add_row_after" and listing.kind == "text":
+        asked = asked.model_copy(update={"action": "insert_after"})  # Its rows are lines.
+    if asked.action == "add_row_after" and line.row is None:
         raise Refused(f"L{line.n} isn't in a table")
     if asked.action in ("add_slide_after", "delete_slide") and line.slide is None:
         raise Refused(f"{asked.action} is only for presentations")
@@ -145,6 +248,8 @@ def changes(listing: Listing, asked: LineChange) -> list[Change]:
             fresh = lines_of(asked.text, listing.kind)
             return insert(listing, line if asked.line != 0 else None, fresh)
         case "delete":
+            if asked.line is None and not_all(line, asked.find):
+                return replace(listing, line, asked.model_copy(update={"text": ""}))
             return remove(line)
         case "add_row_after":
             return row(listing, line, asked.text)
@@ -168,20 +273,41 @@ def at(line: Line, do: str, **more: Any) -> Change:
 def the_line(listing: Listing, asked: LineChange) -> Line:
     if asked.line == 0 and listing.lines:
         return listing.lines[0]
+    quoted = asked.find.strip()
     if asked.line is not None:
         found = listing.line(asked.line)
         if found is None:
             raise Refused(f"there is no L{asked.line}")
-        return found
-    if asked.action != "replace" or not asked.find.strip():
+        if asked.action == "replace" or not quoted or place_of(listing, found, quoted):
+            return found
+        # A line to go or to add after is the one it quotes, when its number says another.
+        others = [line for line in listing.lines if place_of(listing, line, quoted)]
+        return others[0] if len(others) == 1 else found
+    if not quoted:
         raise Refused("say which line, with its number from open_file")
-    holds = [line for line in listing.lines if locate(line.text, plain(asked.find))]
+    holds = [line for line in listing.lines if place_of(listing, line, quoted)]
     if not holds:
-        raise Refused(f'"{short(asked.find)}" isn\'t in the file: open it and quote it exactly')
+        raise Refused(f'"{short(quoted)}" isn\'t in the file: open it and quote it exactly')
     if len(holds) > 1:
         where = ", ".join(f"L{line.n}" for line in holds[:8])
-        raise Refused(f'"{short(asked.find)}" is in more than one line ({where}): say which')
+        raise Refused(f'"{short(quoted)}" is in more than one line ({where}): say which')
     return holds[0]
+
+
+def place_of(listing: Listing, line: Line, wanted: str) -> list[tuple[int, int]]:
+    """Where a line has these words. In a text file stars are part of them, but a quotation
+    may have left them out."""
+    if listing.kind == "text":
+        return locate_marked(line.text, wanted)
+    return locate(line.text, plain(wanted))
+
+
+def not_all(line: Line, quoted: str) -> bool:
+    """Whether words to take out are only a small part of their line, so the rest of it stays.
+    A row goes as a whole."""
+    if line.text.lstrip().startswith("|"):
+        return False
+    return len(WORDS.findall(plain(quoted))) * 2 < len(WORDS.findall(plain(line.text)))
 
 
 def remove(line: Line) -> list[Change]:
@@ -195,14 +321,14 @@ def replace(listing: Listing, line: Line, asked: LineChange) -> list[Change]:
     wanted = (plain(asked.find) if words else asked.find).strip()
     start, end = 0, len(line.text)
     if wanted:
-        found = locate(line.text, wanted)
+        found = place_of(listing, line, wanted)
         if not found:  # The number is off by one more often than the words are wrong.
-            others = [other for other in listing.lines if locate(other.text, wanted)]
+            others = [other for other in listing.lines if place_of(listing, other, wanted)]
             if len(others) != 1:
                 raise Refused(
                     f'L{line.n} doesn\'t say "{short(wanted)}", it says "{short(line.text)}"'
                 )
-            line, found = others[0], locate(others[0].text, wanted)
+            line, found = others[0], place_of(listing, others[0], wanted)
         start, end = found[0]
     elif not asked.text.strip():
         return remove(line)
@@ -229,6 +355,27 @@ def replace(listing: Listing, line: Line, asked: LineChange) -> list[Change]:
     return out
 
 
+def everywhere(listing: Listing, asked: LineChange) -> list[Change]:
+    """The same words changed in every line that has them, as words of their own: "Ann" isn't
+    in "Anna"."""
+    words = listing.kind != "text"
+    fresh = " ".join(asked.text.split())
+    out: list[Change] = []
+    for line in listing.lines:
+        for start, end in place_of(listing, line, asked.find):
+            edges = (line.text[max(0, start - 1) : start + 1], line.text[end - 1 : end + 1])
+            if line.locked or any(len(edge) == 2 and edge.isalnum() for edge in edges):
+                continue
+            runs = parse(fresh) if words else [{"text": fresh}]
+            told = words and (marked(fresh) or marked(asked.find))
+            change = at(line, "words", start=start, end=end, runs=runs, told=told)
+            if differs(line, change):
+                out.append(change)
+    if not out:
+        raise Refused(f'"{short(asked.find)}" isn\'t in the file as words of its own')
+    return out
+
+
 def widened(text: str, start: int, end: int, fresh: str, last: bool) -> tuple[int, int]:
     """Asked to replace one word, a model often writes out more of its line. What the new words
     repeat of the words around it is part of what they replace: "in the hosue" with "hosue" to
@@ -236,11 +383,15 @@ def widened(text: str, start: int, end: int, fresh: str, last: bool) -> tuple[in
     new = [match[0] for match in WORDS.finditer(same_letters(fresh))]
     before = list(WORDS.finditer(same_letters(text[:start])))
     after = list(WORDS.finditer(same_letters(text[end:])))
+
+    def repeats(there: list[str], some: list[str]) -> bool:
+        return there == some and any(char.isalnum() for word in some for char in word)
+
     left = next(
         (
             n
             for n in range(min(len(before), len(new) - 1), 0, -1)
-            if [match[0] for match in before[-n:]] == new[:n]
+            if repeats([match[0] for match in before[-n:]], new[:n])
         ),
         0,
     )
@@ -248,7 +399,7 @@ def widened(text: str, start: int, end: int, fresh: str, last: bool) -> tuple[in
         (
             n
             for n in range(min(len(after), len(new) - 1 - left), 0, -1)
-            if [match[0] for match in after[:n]] == new[-n:]
+            if repeats([match[0] for match in after[:n]], new[-n:])
         ),
         0,
     )
@@ -303,8 +454,13 @@ def insert(listing: Listing, line: Line | None, fresh: list[str]) -> list[Change
     anchor = line or (listing.lines[0] if listing.lines else None)
     if anchor is None:
         raise Refused("this file is empty: give line 0")
-    if listing.kind == "text" and line is not None and apart(listing, line, fresh[0]):
-        fresh = ["", *fresh]
+    if listing.kind == "text" and line is not None:
+        if apart(listing, line, fresh[0]):
+            fresh = ["", *fresh]
+        elif ROW.match(line.text) and not ROW.match(fresh[0]):
+            fresh = ["", *fresh, ""]  # In a table it would be one more row.
+        elif not line.text.strip() and crowded(listing, line, fresh[-1]):
+            fresh = [*fresh, ""]
     lines: list[dict[str, Any]] = []
     before = line
     for one in fresh:
@@ -321,10 +477,21 @@ def insert(listing: Listing, line: Line | None, fresh: list[str]) -> list[Change
     return [change]
 
 
+def crowded(listing: Listing, line: Line, text: str) -> bool:
+    """Whether new text after an empty line would run into the paragraph below it."""
+    below = listing.line(line.n + 1)
+    return bool(
+        below is not None
+        and below.text.strip()
+        and text.strip()
+        and not any(sign.match(below.text) and sign.match(text) for sign in (BULLET, ROW))
+    )
+
+
 def apart(listing: Listing, line: Line, text: str) -> bool:
     """Whether a new paragraph needs a blank line before it, as the others there have."""
     after = listing.line(line.n + 1)
-    joined = (BULLET, re.compile(r"^\s*\|"))
+    joined = (BULLET, ROW)
     return bool(
         line.text.strip()
         and text.strip()

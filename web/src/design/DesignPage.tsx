@@ -315,8 +315,9 @@ export function DesignPage() {
           Files from answers · Word and Excel
         </h2>
         <p className="mb-4 text-sm text-fg-3">
-          Shown when the user's message asked for a file; made from the answer
-          when downloaded.
+          Under meeting notes, and answers whose question asked for a file. Made
+          from the answer when opened or downloaded, and called after its title
+          and its day.
         </p>
         {answerFileStates.map(([name, message]) => (
           <div key={name} className="mb-5">

@@ -1133,8 +1133,13 @@ export function LiveAppShell() {
     if (!visible.some((m) => m.id === live.id)) visible.push(live);
   }
   const lastUser = [...visible].reverse().find((m) => m.role === "user");
+  // Notes on a recording, and changes to a file, are done once: "Priya starts on weekdays".
+  const answer = visible.at(-1);
+  const once =
+    answer?.document?.notes ||
+    answer?.agent?.steps?.some((step) => step.kind === "edit");
   const parsedOffer =
-    chatId && lastUser && !running && !routineUI.byChat.has(chatId)
+    chatId && lastUser && !running && !once && !routineUI.byChat.has(chatId)
       ? askedForLater(lastUser.content)
       : null;
   const routineOffer =

@@ -4,6 +4,7 @@ import { ChevronDown, ChevronUp, X } from "lucide-react";
 import { toast } from "sonner";
 import { IconButton } from "@/components/app/IconButton";
 import { Tick } from "@/components/chat/FileDrafts";
+import { FileName } from "@/components/chat/AttachmentTile";
 import { Button } from "@/components/ui/button";
 import { Loading } from "@/components/ui/loading";
 import { useFileDraft, useFilePreview } from "@/hooks/useFileDraft";
@@ -100,9 +101,7 @@ function Draft({
         <span className="reader-name">
           <Icon aria-hidden />
           <span className="reader-title">
-            <span className="truncate" title={draft.filename}>
-              {draft.filename}
-            </span>
+            <FileName name={draft.filename} className="" />
             <span className="reader-status" data-draft>
               Not applied yet
             </span>

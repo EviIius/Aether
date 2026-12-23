@@ -8,6 +8,8 @@ export type Thought = {
   text: string;
   ms: number | null;
   live: boolean;
+  /** What a close reading put down (Findings.tsx), rather than what it thought. */
+  findings?: boolean;
 };
 export type Tool = { kind: "step"; step: AgentStep };
 export type WorkItem = Thought | Tool;
@@ -114,6 +116,7 @@ export function answerBlocks(message: Message, reads: WebRead[] = []): Block[] {
               text: words,
               ms: thought.ms ?? null,
               live,
+              ...(thought.findings && { findings: true }),
             },
           });
       }
@@ -293,6 +296,14 @@ export function stepCopy(step: AgentStep) {
 
 function transcriptCopy(step: AgentStep, result: string) {
   const failed = step.status === "failed" || step.status === "skipped";
+  if (step.tool === "read_closely") {
+    // Before notes are written: who said what, and who took on which action.
+    const what = `the ${step.detail || "recording"}`;
+    if (step.status === "running") return `Reading ${what}…`;
+    if (step.status === "failed") return `Couldn't read ${what} closely`;
+    if (step.status === "skipped") return "Cut the close reading short";
+    return `Read ${what} closely`;
+  }
   if (step.tool === "read_transcript") {
     if (step.status === "running") return "Reading a transcript…";
     if (failed) return `Couldn't read that recording${result}`;
@@ -372,6 +383,8 @@ export function workSummary(items: WorkItem[]) {
   }
   if (steps.length === 1) {
     const [step] = steps as [AgentStep];
+    if (step.tool === "read_closely" && step.status === "done" && step.ms)
+      return `${stepCopy(step)} for ${took(step.ms)}`;
     if (step.status === "done" && ["search", "library"].includes(step.kind))
       return step.kind === "search"
         ? "Searched the web"

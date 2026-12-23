@@ -11,8 +11,9 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
+from app.agent import prompt
 from app.agent.loop import Agent
-from app.edits import cells, preview, text
+from app.edits import cells, markdown, preview, text
 from app.edits.lines import listing
 from app.edits.marks import locate, parse, pieces, show
 from app.edits.reach import Editable
@@ -20,6 +21,7 @@ from app.edits.text import LineChange
 from app.files.sheet import Workbook
 from app.files.slides import Deck
 from app.files.word import Word
+from app.office import docx
 from app.runs.context import Context
 from app.schemas import Chat, ModelInfo
 from tests.test_agent import model_calls
@@ -774,3 +776,380 @@ async def test_files_that_cannot_be_changed_offer_no_tools(chat_app: App) -> Non
         attachment_ids=[await attach(client, "a.pdf", pdf)],
     )
     assert not message.agent
+
+
+# Notes, and documents written in a chat ------------------------------------------------------
+
+SYNC = """# Garden sync 3: Who Buys the Seeds
+
+| Item | Detail |
+|---|---|
+| **Meeting date** | Tuesday, December 8, 2026, starting at 9:30 AM, 42 minutes long |
+| **Our team** | Priya, Drew (likely on Mara's team) |
+
+> [!NOTE] Note on the transcript
+> No speaker labels.
+
+## 1. Summary
+
+1. **Seeds go out Friday.** Avery sends the order.
+2. **Beds need compost.** The north ones first.
+
+## 2. Discussion, in order
+
+### 2.1 Seeds
+
+- Casey asked who orders them. **Avery** does.
+
+## 3. Action items
+
+| Action | Owner | When |
+|---|---|---|
+| Send the seed order | Avery | Friday |
+| Call Larch & Sons | Not assigned | Not stated |
+
+## 4. Open questions
+
+- Who waters in July?
+"""
+
+
+async def notes(app: FastAPI, client: httpx.AsyncClient) -> Any:
+    written = await ask(app, client, "#planner:Take notes on this.\n" + SYNC)
+    assert written.content == SYNC and written.document and written.document.notes
+    return written
+
+
+async def test_notes_change_where_they_stand(chat_app: App) -> None:  # noqa: F811
+    app, client, fake = chat_app
+    written = await notes(app, client)
+    name = written.document.name
+    message = await ask(
+        app,
+        client,
+        "Drew is on Mara's team, Priya calls Larch, and leave out the open question.\n"
+        + do(
+            "edit_file",
+            changes=[
+                {"find": "Drew (likely on Mara's team)", "text": "Drew (Mara's team)"},
+                {"find": "Not assigned", "text": "Priya"},
+                {"find": "**Avery** does.", "text": "Avery does, **with Drew**."},
+            ],
+        )
+        + do("open_file")
+        + do(
+            "edit_file",
+            changes=[
+                {"line": 18, "action": "delete"},
+                {"line": 19, "action": "delete"},  # An empty line: nothing to ask about.
+                {"line": 27, "action": "insert_after", "text": "| Order compost | Drew | May |"},
+                {"line": 20, "action": "insert_after", "text": "## Budget\n\n- **$40** is left."},
+            ],
+        )
+        + "#say Drafted.",
+        chat=written.chat_id,
+        parent_id=written.id,
+    )
+    # Its own words are the file it opens, by the name of the Word document made from it.
+    system = model_calls(fake)[-1]["messages"][0]["content"]
+    assert prompt.DOCUMENT.format(name=f"{name}.docx") in system
+    first, opened, second = results(fake)
+    assert f'Drafted 3 changes to "{name}.docx"' in first
+    assert "L10 ## 1. Summary" not in opened and "L11 ## 1. Summary" in opened
+    assert [step.label for step in message.agent.steps if step.kind == "edit"] == [
+        "Drafted changes",
+        "Opened a file",
+        "Drafted changes",
+    ]
+    (draft,) = await drafts(client, message)
+    assert (draft["ref"], draft["filename"], draft["kind"]) == (
+        f"answer:{written.id}:docx",
+        f"{name}.docx",
+        "word",
+    )
+    said = [
+        (
+            change["kind"],
+            change["place"],
+            "|".join(piece["text"] for piece in change["pieces"]),
+            [(cell["label"], cell["before"], cell["after"]) for cell in change["cells"]],
+        )
+        for change in draft["changes"]
+    ]
+    # The words of the document, without the signs it's written with.
+    assert said == [
+        ("change", "Our team", "Priya, Drew (|likely on |Mara's team)", []),
+        ("change", "Action items · Call Larch & Sons", "", [("Owner", "Not assigned", "Priya")]),
+        ("change", "Seeds", "Casey asked who orders them. Avery does|, with Drew|.", []),
+        ("remove", "Seeds", "2.1 Seeds", []),
+        ("add", "Action items", "",
+         [("Action", "", "Order compost"), ("Owner", "", "Drew"), ("When", "", "May")]),
+        ("add", "Seeds", "Budget\n$40 is left.", []),
+    ]  # fmt: skip
+    assert "Drafted 3 changes" in second
+
+    # What Jake looks at is the Word file as it would be.
+    keep = [change["id"] for change in draft["changes"]]
+    seen = (await client.post(f"/api/edits/{draft['id']}/preview", json={"keep": keep})).json()
+    assert seen["model"]["kind"] == "word" and seen["model"]["file"]["name"] == f"{name}.docx"
+    lines = {line.id: line.text for line in listing(seen["model"]).lines}
+    marks = {lines[mark["id"]]: mark for mark in seen["marks"]}
+    assert set(marks) == {
+        "Priya, Drew (Mara's team)", "Priya", "Casey asked who orders them. Avery does, with Drew.",
+        "Budget", "$40 is left.", "Order compost", "Drew", "May",
+    }  # fmt: skip
+    assert marks["Budget"]["new"] and not marks["Priya"]["new"]
+    assert [gone["text"] for gone in seen["gone"]] == ["2.1 Seeds"]
+    assert set(map(int, seen["places"])) == set(keep)
+
+    # Applied, the notes in the chat say it, and so does the Word file made from them.
+    applied = await client.post(f"/api/edits/{draft['id']}/apply", json={"keep": keep})
+    assert applied.status_code == 200 and applied.json()["undoable"], applied.text
+    chat = (await client.get(f"/api/chats/{written.chat_id}")).json()
+    text_now = next(m["content"] for m in chat["messages"] if m["id"] == written.id)
+    assert "| **Our team** | Priya, Drew (Mara's team) |" in text_now
+    assert "| Call Larch & Sons | Priya | Not stated |\n| Order compost | Drew | May |" in text_now
+    assert "- Casey asked who orders them. Avery does, **with Drew**.\n\n## Budget" in text_now
+    assert "### 2.1 Seeds" not in text_now and "\n\n\n" not in text_now
+    word = await model(client, f"answer:{written.id}:docx")
+    assert "Order compost" in [line.text for line in listing(word).lines]
+    # The chat search finds what's new in them.
+    row = await app.state.store.one(
+        "SELECT content FROM chat_search WHERE message_id=?", (written.id,)
+    )
+    assert row and "Order compost" in row["content"]
+    # The next answer reads them as they are now, and is told that they were applied.
+    await ask(app, client, "Thanks.\n#say Fine.", chat=written.chat_id, parent_id=message.id)
+    sent = model_calls(fake)[-1]["messages"]
+    assert (
+        "Order compost | Drew" in sent[2]["content"]
+        and "applied all of the 6" in sent[4]["content"]
+    )
+
+    back = await client.post(f"/api/edits/{draft['id']}/undo", json={})
+    assert back.status_code == 200, back.text
+    chat = (await client.get(f"/api/chats/{written.chat_id}")).json()
+    assert next(m["content"] for m in chat["messages"] if m["id"] == written.id) == SYNC
+
+
+def test_a_name_is_changed_wherever_it_stands() -> None:
+    for model in (
+        {"kind": "text", "text": SYNC + "\nAverys and avery, Avery.\n"},
+        Word(docx.build(SYNC + "\nAverys and avery, Avery.\n")).model(),
+    ):
+        page = listing(model)
+        known: list[Any] = []
+        asked = LineChange(find="Avery", text="Avary", everywhere=True)
+        assert text.draft(page, [asked], known) == []
+        lines = {line.id: line for line in page.lines}
+        after = [
+            "".join(
+                run["text"]
+                for run in text.composed(lines[id], [c for c in known if c["line"] == id])
+            )
+            for id in dict.fromkeys(change["line"] for change in known)
+        ]
+        assert len(known) == 4  # Not in "Averys", and "avery" is written another way.
+        assert after[-1] == "Averys and avery, Avary." and "Avary sends the order." in after[0]
+    known = []
+    missing = LineChange(find="Blake", text="B.", everywhere=True)
+    assert text.draft(page, [missing], known) == ['"Blake" isn\'t in the file as words of its own']
+
+
+def test_a_line_to_go_or_add_after_can_be_quoted() -> None:
+    page = listing({"kind": "text", "text": SYNC})
+
+    def drafted(**asked: Any) -> tuple[list[str], list[tuple[str, str]]]:
+        known: list[Any] = []
+        problems = text.draft(page, [LineChange(**asked)], known)
+        lines = {line.id: line.text for line in page.lines}
+        return problems, [(change["do"], lines[change["line"]]) for change in known]
+
+    waters = "- Who waters in July?"
+    assert drafted(action="delete", find="Who waters in July?") == ([], [("remove", waters)])
+    # What a table's rows are asked with does for Markdown too, whose rows are lines.
+    assert drafted(action="delete_row", find="Who waters in July?")[1] == [("remove", waters)]
+    call = "| Call Larch & Sons | Not assigned | Not stated |"
+    assert drafted(action="delete_row", find="Call Larch & Sons")[1] == [("remove", call)]
+    row = "| Order compost | Drew | May |"
+    assert drafted(action="add_row_after", find="Call Larch & Sons", text=row)[1] == [("add", call)]
+    # Its number is off by one, but it says which line it means.
+    assert drafted(action="delete", line=30, find="Who waters in July?")[1] == [("remove", waters)]
+    # A few words of a line go; the rest of it stays.
+    assert drafted(action="delete", find="The north ones first.")[1][0][0] == "words"
+    problems, known = drafted(action="delete", find="Avery")
+    assert not known and "is in more than one line" in problems[0]
+
+
+def test_a_quotation_over_several_lines_changes_each_of_them() -> None:
+    summary = (
+        "1. **The desk decides.** A booking only holds a tool.\n"
+        "2. **Four checks.** Member, deposit, condition and a safety talk.\n"
+        "3. **Clean isn't checked.** Only a green tag says so.\n"
+        "4. **Next session.** The ledger, on May 3."
+    )
+    page = listing(
+        {"kind": "text", "text": f"# Sync\n\n## 1. Summary\n\n{summary}\n\n## 2. More\n"}
+    )
+    shorter = (
+        "1. **The desk decides.** A booking only holds a tool, until the four checks.\n"
+        "2. **Clean isn't checked.** Only a green tag says so.\n"
+        "3. **Next session.** The ledger, on May 3.\n"
+        "4. Bring your card."
+    )
+
+    def drafted(find: str, new: str, **more: Any) -> tuple[list[str], list[tuple[Any, ...]]]:
+        known: list[Any] = []
+        problems = text.draft(page, [LineChange(find=find, text=new, **more)], known)
+        lines = {line.id: line for line in page.lines}
+        return problems, [
+            (
+                change["do"],
+                lines[change["line"]].n,
+                *(one["text"] for one in change.get("lines", [])),
+            )
+            for change in known
+        ]
+
+    # The first is reworded, the second goes, two only count on, and one is new.
+    assert drafted(summary, shorter, line=5) == (
+        [],
+        [("words", 5), ("remove", 6), ("add", 8, "4. Bring your card.")],
+    )
+    # Quoted without its numbers and stars, and with a line that isn't the first.
+    bare = (
+        "Four checks. Member, deposit, condition and a safety talk.\n"
+        "Clean isn't checked. Only a green tag says so."
+    )
+    assert drafted(bare, "", action="delete")[1] == [("remove", 6), ("remove", 7)]
+    problems, known = drafted("1. **The desk decides.**\n9. Something else", "x")
+    assert not known and "change one line at a time" in problems[0]
+    problems, known = drafted(summary, summary)
+    assert not known and "say that already" in problems[0]
+
+
+def test_lists_count_on_after_a_change() -> None:
+    assert markdown.counted(
+        "1. a\n3. b\n\n   more\n4. c\n\nText\n\n5. x\n7. y\n  1. p\n  3. q\n"
+    ) == ("1. a\n2. b\n\n   more\n3. c\n\nText\n\n5. x\n6. y\n  1. p\n  2. q\n")
+    code = "```\n1. a\n5. b\n```\n"
+    assert markdown.counted(code) == code
+
+
+def test_a_paragraph_after_a_table_is_no_row() -> None:
+    table = "| Check | Why |\n|---|---|\n| Member | This year's card |\n| Deposit | $20 |\n"
+    page = listing({"kind": "text", "text": table})
+    known: list[Any] = []
+    said = LineChange(line=3, action="insert_after", text="Guests borrow on a member's card.")
+    assert text.draft(page, [said], known) == []
+    assert [one["text"] for one in known[0]["lines"]] == ["", said.text, ""]
+
+
+async def test_sections_are_counted_again_when_one_goes(chat_app: App) -> None:  # noqa: F811
+    app, client, _ = chat_app
+    written = await notes(app, client)
+    message = await ask(
+        app,
+        client,
+        "Leave out the discussion.\n"
+        + do("open_file")
+        + do(
+            "edit_file",
+            changes=[{"line": line, "action": "delete"} for line in (16, 18, 20)],
+        )
+        + "#say Drafted.",
+        chat=written.chat_id,
+        parent_id=written.id,
+    )
+    (draft,) = await drafts(client, message)
+    assert (
+        await client.post(f"/api/edits/{draft['id']}/apply", json={"keep": [1, 2, 3]})
+    ).is_success
+    chat = (await client.get(f"/api/chats/{written.chat_id}")).json()
+    text_now = next(m["content"] for m in chat["messages"] if m["id"] == written.id)
+    assert [line for line in text_now.split("\n") if line.startswith("## ")] == [
+        "## 1. Summary",
+        "## 2. Action items",
+        "## 3. Open questions",
+    ]
+
+
+async def test_notes_whose_word_file_was_edited_by_hand_change_there(chat_app: App) -> None:  # noqa: F811
+    app, client, _ = chat_app
+    written = await notes(app, client)
+    ref = f"answer:{written.id}:docx"
+    word = await model(client, ref)
+    title = next(line for line in listing(word).lines if line.text.startswith("Garden sync"))
+    saved = await client.post(
+        "/api/files/edit",
+        json={
+            "ref": ref,
+            "version": word["version"],
+            "ops": [{"op": "set", "id": title.id, "runs": [{"text": "By hand"}]}],
+        },
+    )
+    assert saved.is_success, saved.text
+    message = await ask(
+        app,
+        client,
+        "Friday is Monday.\n"
+        + do(
+            "edit_file", changes=[{"find": "Seeds go out Friday.", "text": "Seeds go out Monday."}]
+        )
+        + "#say Drafted.",
+        chat=written.chat_id,
+        parent_id=written.id,
+    )
+    (draft,) = await drafts(client, message)
+    assert draft["ref"] == ref and draft["kind"] == "word"
+    assert (await client.post(f"/api/edits/{draft['id']}/apply", json={"keep": [1]})).is_success
+    texts = [line.text for line in listing(await model(client, ref)).lines]
+    assert "By hand" in texts and any("Seeds go out Monday." in line for line in texts)
+
+
+def test_a_chat_with_a_recording_offers_its_notes_and_nothing_else() -> None:
+    agent = Agent.__new__(Agent)
+    agent.edits = object()  # type: ignore[assignment]
+    model = ModelInfo(connection_id="c", model_id="m", display_name="m", tools=True)
+    context = Context([], 0, 0, 0, 0.3, True)
+    values = {"agent.enabled": True, "transcription.block_web": True}
+    for web in (True, False):
+        chat = Chat.model_construct(web_enabled=web, library_enabled=False)
+        context.files = [Editable("answer:a:md", "Sync_Notes.docx", "text", True)]
+        assert agent.offer(model, chat, context, values, web) == ["open_file", "edit_file"]
+        context.files = []
+        assert agent.offer(model, chat, context, values, web) == []
+    # Allowed to search beside a recording, a chat with the web on keeps its own path.
+    context.files = [Editable("answer:a:md", "Sync_Notes.docx", "text", True)]
+    chat = Chat.model_construct(web_enabled=True, library_enabled=False)
+    assert (
+        agent.offer(model, chat, context, {**values, "transcription.block_web": False}, False) == []
+    )
+    only = prompt.build(["open_file", "edit_file"])
+    assert "calculate" not in only and "web" not in only and "edit_file drafts changes" in only
+
+
+def test_a_list_of_lines_of_markdown_is_shown_as_the_document_says_it() -> None:
+    page = listing({"kind": "text", "text": SYNC})
+
+    def shown(**change: Any) -> tuple[str, list[str]] | None:
+        known: list[Any] = []
+        assert text.draft(page, [LineChange(**change)], known) == []
+        found = markdown.seen(page, known[0])
+        return (
+            (found.kind + ": " + "|".join(p.text for p in found.pieces), list(found.looks))
+            if (found)
+            else None
+        )
+
+    assert shown(line=2, action="insert_after", text="Some *words* with `code`") == (
+        "add: Some words with code", [""]
+    )  # fmt: skip
+    assert shown(line=13, find="Avery sends", text="**Avery** sends") is None  # Only its look.
+    assert shown(line=8, action="insert_after", text="> **Unsure:** Drew's name") == (
+        "add: Unsure: Drew's name", [""]
+    )  # fmt: skip
+    rows = "| Water the beds | Drew | Daily |\n| Mow | Casey | Weekly |"
+    assert shown(line=27, action="insert_after", text=rows) == (
+        "add: Water the beds · Drew · Daily\nMow · Casey · Weekly", ["", ""]
+    )  # fmt: skip

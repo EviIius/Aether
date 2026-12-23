@@ -65,7 +65,8 @@ export default function WordView({
     return { original, locked, runs };
   }, [model]);
 
-  useEffect(() => {
+  // Known before the page is first shown, so it doesn't open at another size.
+  useLayoutEffect(() => {
     const element = frame.current;
     if (!element) return;
     const observer = new ResizeObserver(() => setWidth(element.clientWidth));
@@ -86,7 +87,7 @@ export default function WordView({
       markParagraphs(element, drafted, (id) => runs.get(id) ?? [], picture);
   }, [model, ref_, drafted, runs]);
   useKeptPlace(frame, ref_, page);
-  useLookedAt(page, marks);
+  useLookedAt(page, marks, width);
 
   useEffect(() => {
     register({
@@ -219,6 +220,17 @@ function draw(
   if (block.type === "table") {
     const table = document.createElement("table");
     table.className = "word-table";
+    // Its columns share the width as they do in Word, as far as their words allow.
+    const whole = block.widths.reduce((sum, width) => sum + width, 0);
+    if (whole > 0) {
+      const columns = document.createElement("colgroup");
+      for (const width of block.widths) {
+        const column = document.createElement("col");
+        column.style.width = `${(width / whole) * 100}%`;
+        columns.append(column);
+      }
+      table.append(columns);
+    }
     const body = document.createElement("tbody");
     for (const row of block.rows) {
       const tr = document.createElement("tr");

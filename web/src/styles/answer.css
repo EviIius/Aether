@@ -217,6 +217,39 @@ button.work-toggle::after {
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+/* What a close reading put down before notes were written. */
+.work-thought[data-findings] {
+  white-space: normal;
+}
+.work-thought > [data-row="head"] {
+  margin-bottom: 2px;
+  font-weight: 600;
+  color: var(--text);
+}
+.work-thought > [data-row] + [data-row="head"] {
+  margin-top: 12px;
+}
+.work-thought > [data-row="point"] {
+  position: relative;
+  padding: 1px 0 1px 14px;
+}
+.work-thought > [data-row="point"][data-deep] {
+  margin-left: 14px;
+}
+.work-thought > [data-row="point"]::before {
+  content: "";
+  position: absolute;
+  top: 0.72em;
+  left: 2px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+.work-thought strong {
+  font-weight: 600;
+  color: var(--text);
+}
 .work-more {
   position: relative;
   margin-top: 2px;

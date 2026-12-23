@@ -10,10 +10,17 @@ import {
   suffix,
   type FileKind,
 } from "@/lib/file-kinds";
-export function FileName({ name }: { name: string }) {
+/** A file's name on one line, shortened before its end. */
+export function FileName({
+  name,
+  className = "attachment-name",
+}: {
+  name: string;
+  className?: string;
+}) {
   const [start, end] = splitFilename(name);
   return (
-    <span className="attachment-name" title={name}>
+    <span className={`file-name ${className}`} title={name}>
       <span>{start}</span>
       <span>{end}</span>
     </span>

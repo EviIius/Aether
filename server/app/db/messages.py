@@ -5,6 +5,7 @@ from urllib.parse import urlsplit
 from ..errors import AppError
 from ..schemas import (
     AgentInfo,
+    AnswerDocument,
     BriefInfo,
     ErrorDetail,
     LibraryInfo,
@@ -59,6 +60,9 @@ async def message(store: Store, identifier: str) -> Message:
             else None,
             "agent": AgentInfo(**json.loads(row["agent_json"])) if row.get("agent_json") else None,
             "files": json.loads(row["files_json"]) if row.get("files_json") else [],
+            "document": AnswerDocument(**json.loads(row["document_json"]))
+            if row.get("document_json")
+            else None,
             "brief": BriefInfo(**json.loads(row["brief_json"])) if row.get("brief_json") else None,
             "research": ResearchInfo(**json.loads(row["research_json"]))
             if row.get("research_json")
@@ -157,14 +161,49 @@ async def reads(store: Store, chat_id: str) -> dict[str, list[WebRead]]:
     return out
 
 
+def searchable(identifier: str) -> list[tuple[str, tuple[object, ...]]]:
+    """A message as the chat search finds it: its text as it is now."""
+    return [
+        ("DELETE FROM chat_search WHERE message_id=?", (identifier,)),
+        (
+            "INSERT INTO chat_search(chat_id,message_id,title,content) SELECT chat_id"
+            ",id,(SELECT title FROM chats WHERE id=chat_id),content FROM messages WHE"
+            "RE id=?",
+            (identifier,),
+        ),
+    ]
+
+
+async def rewrite(store: Store, identifier: str, content: str) -> None:
+    """A finished answer with other words in it (changes to notes that Jake applied)."""
+    from .connections import now
+
+    msg = await message(store, identifier)
+    if msg.agent:  # What led to it shows above it: its old places in the text are gone.
+        for step in msg.agent.steps:
+            step.offset = 0
+        for thought in msg.agent.thoughts:
+            thought.offset = 0
+    agent = msg.agent.model_dump_json() if msg.agent else None
+    await store.batch(
+        [
+            (
+                "UPDATE messages SET content=?,agent_json=?,updated_at=? WHERE id=?",
+                (content, agent, now(), identifier),
+            ),
+            *searchable(identifier),
+        ]
+    )
+
+
 async def save(store: Store, msg: Message, final: bool = False) -> None:
     from .connections import now
 
     statements: list[tuple[str, tuple[object, ...]]] = [
         (
             "UPDATE messages SET content=?,reasoning=?,status=?,error_json=?,stats_js"
-            "on=?,web_json=?,library_json=?,agent_json=?,files_json=?,brief_json=?,"
-            "research_json=?,watch_json=?,updated_at=? WHERE id=?",
+            "on=?,web_json=?,library_json=?,agent_json=?,files_json=?,document_json=?,"
+            "brief_json=?,research_json=?,watch_json=?,updated_at=? WHERE id=?",
             (
                 msg.content,
                 msg.reasoning,
@@ -175,6 +214,7 @@ async def save(store: Store, msg: Message, final: bool = False) -> None:
                 msg.library.model_dump_json() if msg.library else None,
                 msg.agent.model_dump_json() if msg.agent else None,
                 json.dumps(msg.files) if msg.files else None,
+                msg.document.model_dump_json() if msg.document else None,
                 msg.brief.model_dump_json() if msg.brief else None,
                 msg.research.model_dump_json() if msg.research else None,
                 msg.watch.model_dump_json() if msg.watch else None,
@@ -184,13 +224,5 @@ async def save(store: Store, msg: Message, final: bool = False) -> None:
         )
     ]
     if final:
-        statements += [
-            ("DELETE FROM chat_search WHERE message_id=?", (msg.id,)),
-            (
-                "INSERT INTO chat_search(chat_id,message_id,title,content) SELECT chat_id"
-                ",id,(SELECT title FROM chats WHERE id=chat_id),content FROM messages WHE"
-                "RE id=?",
-                (msg.id,),
-            ),
-        ]
+        statements += searchable(msg.id)
     await store.batch(statements)

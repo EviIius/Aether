@@ -12,15 +12,25 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
+from ..db import messages
 from ..db.connections import now, uid
 from ..db.core import Store
 from ..errors import AppError
-from ..files.service import Files, Opened, model_of, suffix, version, write
+from ..files.service import (
+    TEXT_OF_ANSWER,
+    Files,
+    Opened,
+    model_of,
+    suffix,
+    version,
+    write,
+)
 from ..files.sheet import Delimited, Workbook
 from ..files.slides import Deck
 from ..files.word import Word
+from ..office import docx, naming
 from ..schemas import FileCell, FileChange, FileDraft, FilePreview
-from . import cells, preview, text
+from . import cells, markdown, preview, text
 from .cells import CellChange, Sheet
 from .lines import Listing, listing
 from .text import Change, LineChange, Refused
@@ -36,6 +46,7 @@ class Page:
     lines: Listing | None = None  # A document, a deck or a text file.
     sheets: list[Sheet] = field(default_factory=list)  # A spreadsheet.
     text: str = ""
+    notes: bool = False  # An answer that's notes: its sections are numbered.
 
     @property
     def kind(self) -> str:
@@ -44,6 +55,12 @@ class Page:
     @property
     def version(self) -> str:
         return version(self.opened.data)
+
+    @property
+    def answer(self) -> str:
+        """The id of the answer whose own text this is, if it is one's."""
+        match = TEXT_OF_ANSWER.match(self.opened.ref)
+        return match[1] if match else ""
 
 
 def page_of(opened: Opened) -> Page:
@@ -66,7 +83,8 @@ def changed(page: Page, changes: list[Change], keep: set[int]) -> bytes:
         return Workbook(data).apply(edits)
     assert page.lines is not None
     if page.kind == "text":
-        return text.written(page.text, page.lines, kept).encode("utf-8")
+        fresh = text.written(page.text, page.lines, kept)
+        return (markdown.finished(fresh, page.notes) if page.answer else fresh).encode("utf-8")
     ops = text.operations(page.lines, kept)
     return Word(data).apply(ops) if page.kind == "word" else Deck(data).apply(ops)
 
@@ -89,6 +107,13 @@ def drafted(
     it. A change the file won't take is left out and said."""
     changes = [dict(change) for change in known]
     before = len(changes)
+    if page.answer and page.lines:  # Its empty lines follow by themselves (markdown.finished).
+        empty = {line.n for line in page.lines.lines if not line.text.strip()}
+        asked = [
+            one
+            for one in asked
+            if not (isinstance(one, LineChange) and one.action == "delete" and one.line in empty)
+        ]  # type: ignore[assignment]
     try:
         if page.kind == "sheet":
             problems = cells.draft(
@@ -121,7 +146,11 @@ def drafted(
         return Drafted([], [], [], problems)
     if page.kind != "sheet":
         assert page.lines is not None
-        shown = [text.seen(page.lines, change) for change in changes]
+        plain = suffix(page.opened.name) != ".md"
+        shown = [
+            (None if plain else markdown.seen(page.lines, change)) or text.seen(page.lines, change)
+            for change in changes
+        ]
         found: list[FileCell] = []
     else:
         done = page_of(replace(page.opened, data=after)).sheets
@@ -148,11 +177,14 @@ def refused(page: Page, change: Change) -> bool:
 
 
 def build(row: dict[str, Any]) -> FileDraft:
+    ref, kind = str(row["ref"]), row["kind"]
+    if TEXT_OF_ANSWER.match(ref):  # What Jake opens and downloads is the Word file made of it.
+        ref, kind = f"{ref.removesuffix('md')}docx", "word"
     return FileDraft(
         id=str(row["id"]),
-        ref=str(row["ref"]),
+        ref=ref,
         filename=str(row["filename"]),
-        kind=row["kind"],
+        kind=kind,
         message_id=str(row["message_id"]),
         status=row["status"],
         changes=[FileChange(**item) for item in json.loads(row["shown_json"])],
@@ -175,8 +207,10 @@ class Edits:
         self.folder = files.folder / "undo"
 
     async def page(self, ref: str) -> Page:
-        opened = await self.files.open(ref)
-        return await asyncio.to_thread(page_of, opened)
+        page = await asyncio.to_thread(page_of, await self.files.open(ref))
+        if page.answer:
+            page.notes = naming.is_notes(await messages.message(self.store, page.answer))
+        return page
 
     async def row(self, identifier: str) -> dict[str, Any]:
         row = await self.store.one("SELECT * FROM file_drafts WHERE id=?", (identifier,))
@@ -216,6 +250,8 @@ class Edits:
         fresh = [change["id"] for change in found.changes if change["id"] not in had]
         if not fresh and not (known and found.changes != known):
             return (build(dict(there)) if there else None), found.problems, []
+        if page.answer:
+            docx.prepare(page.text)  # Seeing the changes in the file comes next.
         stamp = now()
         values = (
             page.version, json.dumps(found.changes, ensure_ascii=False), packed(found.shown),
@@ -234,7 +270,16 @@ class Edits:
                 "INSERT INTO file_drafts(version,changes_json,shown_json,effects_json,updated_at,"
                 "id,ref,filename,kind,chat_id,message_id,created_at) "
                 "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-                (*values, identifier, ref, page.opened.name, page.kind, chat_id, message_id, stamp),
+                (
+                    *values,
+                    identifier,
+                    ref,
+                    page.opened.called,
+                    page.kind,
+                    chat_id,
+                    message_id,
+                    stamp,
+                ),
             )
         return await self.draft(identifier), found.problems, fresh
 
@@ -279,6 +324,11 @@ class Edits:
         kept = {change["id"] for change in changes} & set(keep)
         if page.version != row["version"]:
             changes, kept = await asyncio.to_thread(still_fitting, page, changes, kept)
+        if page.answer:
+            after = changed(page, changes, kept).decode() if kept else page.text
+            name, mime, data = await self.files.answer(page.answer, "docx", after)
+            made = Opened(build(row).ref, name, mime, data, False, None)
+            return await asyncio.to_thread(in_word, page, made, changes, kept)
         return await asyncio.to_thread(previewed, page, changes, kept)
 
     async def undo(self, identifier: str) -> FileDraft:
@@ -361,9 +411,24 @@ def previewed(page: Page, changes: list[Change], kept: set[int]) -> FilePreview:
         found = cells.effects(cells.trail(ops), page.sheets, after)
         return FilePreview(model=model, cells=marks, places=places, effects=found)
     assert page.lines is not None
-    mine = [change for change in changes if change["id"] in kept]
-    rest = [change for change in changes if change["id"] not in kept]
+    mine, rest = apart(changes, kept)
     told = preview.of_lines(page.lines, listing(drawn), mine, rest)
+    return FilePreview(model=model, marks=told.marks, gone=told.gone, places=told.places)
+
+
+def apart(changes: list[Change], kept: set[int]) -> tuple[list[Change], list[Change]]:
+    mine = [change for change in changes if change["id"] in kept]
+    return mine, [change for change in changes if change["id"] not in kept]
+
+
+def in_word(page: Page, made: Opened, changes: list[Change], kept: set[int]) -> FilePreview:
+    """An answer's own text is changed; what Jake looks at is the Word file made from it."""
+    assert page.lines is not None
+    mine, rest = apart(changes, kept)
+    drawn = model_of(made)
+    plan = markdown.planned(page.lines, preview.planned(page.lines, mine))
+    told = preview.of_plan(list(plan), listing(drawn), rest)
+    model = {**drawn, "version": version(made.data), "file": made.info()}
     return FilePreview(model=model, marks=told.marks, gone=told.gone, places=told.places)
 
 

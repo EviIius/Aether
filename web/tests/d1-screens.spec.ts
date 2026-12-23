@@ -111,7 +111,7 @@ test("seed invented content", async ({ page, request }) => {
   chats.notes = await ask(
     page,
     "#planner:" + sample,
-    "Detailed notes: Synthetic planning sync",
+    "Tool Library Training 2",
   );
   chats.files = await ask(
     page,

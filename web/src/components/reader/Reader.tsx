@@ -14,6 +14,7 @@ import {
 import { toast } from "sonner";
 import { SidePanel } from "@/components/app/SidePanel";
 import { IconButton } from "@/components/app/IconButton";
+import { FileName } from "@/components/chat/AttachmentTile";
 import { Button } from "@/components/ui/button";
 import { Loading } from "@/components/ui/loading";
 import {
@@ -252,9 +253,7 @@ export function ReaderBody({
         <span className="reader-name">
           <Icon aria-hidden />
           <span className="reader-title">
-            <span className="truncate" title={file.name}>
-              {file.name}
-            </span>
+            <FileName name={file.name} className="" />
             <span
               className="reader-status"
               data-dirty={dirty || undefined}

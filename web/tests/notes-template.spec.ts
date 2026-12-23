@@ -1,18 +1,19 @@
 import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
-/** Notes in the template Jake chose: callouts and drafted flows in the chat, and the same
+/** Notes in the layout Jake chose: callouts and drafted flows in the chat, and the same
  * notes as a Word file with the flows drawn as shapes. */
 
 // The fake model repeats whatever follows "#planner:", so the answer is these invented notes.
 const notes =
-  "#planner:# Detailed notes: Invented sync (December 6, 2026)\n\n" +
+  "#planner:# Invented sync: Who Waters When\n\n" +
+  "| Item | Detail |\n|---|---|\n| **Meeting date** | Sunday, December 6, 2026 |\n\n" +
   "> [!NOTE] Note on the transcript\n> Invented for a test; no speaker labels.\n\n" +
-  "## 1. At a glance\n\n" +
+  "## 1. Summary\n\n1. **The rota.** Agreed for the spring.\n\n" +
   "```flow\ntitle: How the sync ran\n- Budget (blue): the draft budget\n" +
   "- Rota (green): who waters when\n- Wrap-up (amber): next steps\n```\n\n" +
   "```flow\ntype: compare\nToday (red):\n- Paper form\nPlanned (green):\n- Online form\n```\n\n" +
-  "Make this a Word doc.";
+  "Take notes on this, as a Word doc.";
 
 for (const width of [390, 1280])
   test(`notes show callouts and flows, and download as Word ${width} @smoke`, async ({
@@ -73,13 +74,19 @@ for (const width of [390, 1280])
     else expect(b!.y).toBeGreaterThan(a!.y + a!.height);
     await answer.screenshot({ path: `../artifacts/notes/chat-${width}.png` });
 
-    const word = page
-      .getByRole("group", { name: "Files from this answer" })
-      .getByRole("link", { name: /as a Word document/ });
+    // Its card has the name of the file: the title's words, that it's notes, and the day.
+    const files = page.getByRole("group", { name: "Files from this answer" });
+    await expect(files.locator(".answer-file-name")).toHaveText(
+      /^Invented_[Ss]ync_\w*Notes_2026-12-06$/,
+    );
+    const word = files.getByRole("link", { name: /as a Word document/ });
     const file = await request.get((await word.getAttribute("href"))!);
     expect(file.status()).toBe(200);
+    expect(file.headers()["content-disposition"]).toMatch(
+      /_Notes_2026-12-06\.docx/,
+    );
     const body = (await file.body()).toString("latin1");
-    expect(body).toContain("word/footer1.xml"); // The template's footer, with page numbers.
+    expect(body).toContain("word/footer1.xml"); // The footer, with page numbers.
   });
 
 for (const width of [390, 1280])
@@ -101,12 +108,11 @@ for (const width of [390, 1280])
         .getByRole("button", { name: "Show the sample notes" })
         .click();
       for (const [n, caption] of [
-        [1, "How the sync ran (agenda order)"],
-        [2, "The 2027 budget, as drafted and as proposed"],
-        [3, "Volunteer sign-up, now and planned"],
-        [4, "The shared spreadsheet at the center: who writes what"],
-        [5, "Who looks after what"],
-        [6, "What happens when"],
+        [1, "The life of a loan, from booking to shelf"],
+        [2, "A loan before October and now"],
+        [3, "Who looks after what"],
+        [4, "The tool list and who changes it"],
+        [5, "The handover, week by week"],
       ])
         await expect(
           section.getByRole("figure", { name: `Figure ${n}. ${caption}` }),

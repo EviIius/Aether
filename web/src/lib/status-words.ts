@@ -116,7 +116,10 @@ export function workingPhase(
       page: "Using the page",
       memory: "Suggesting a memory",
     };
-    const label = (running && labels[running.kind]) || "Working";
+    const label =
+      running?.tool === "read_closely"
+        ? `Reading the ${running.detail || "recording"}`
+        : (running && labels[running.kind]) || "Working";
     return {
       kind: running ? "search" : "working",
       label,

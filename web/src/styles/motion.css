@@ -1499,6 +1499,20 @@ html[data-glide] .brief > [data-slot="collapsible-content"] {
 .edit-done path {
   animation: research-tick 280ms var(--ease-out) 140ms both;
 }
+/* In the notes themselves, a line that was changed lights up as it's first seen. */
+.prose-answer [data-changed="seen"]::before {
+  animation: changed-line 2.6s var(--ease) 120ms both;
+}
+@keyframes changed-line {
+  12%,
+  60% {
+    opacity: 1;
+  }
+  0%,
+  100% {
+    opacity: 0;
+  }
+}
 .edit-fold > svg {
   transition: transform var(--dur-fast) var(--ease);
 }

@@ -8,13 +8,14 @@ anywhere, in its chat or on Home, takes it off the list.
 """
 
 import json
-from pathlib import Path
+import re
 from typing import Any
 
 from .db.core import Store
 from .schemas import Inbox, InboxItem
 
 LIMIT = 50
+ENDING = re.compile(r"\.[A-Za-z][A-Za-z0-9]{1,4}$")  # Not the end of "v6.2".
 
 MEMORY = (
     "SELECT 'memory' AS kind, m.id, m.text, m.chat_id, c.title AS chat_title, m.message_id, "
@@ -39,11 +40,12 @@ EDITS = (
 )
 # Notes wait from the moment they're ready (or failed) until they're opened or dismissed.
 NOTES = (
-    "SELECT 'notes' AS kind, n.attachment_id AS id, a.filename AS text, n.chat_id, "
+    "SELECT 'notes' AS kind, n.attachment_id AS id, "
+    "COALESCE(json_extract(m.document_json, '$.name'), a.filename) AS text, n.chat_id, "
     "c.title AS chat_title, n.message_id, n.updated_at AS at, NULL AS draft, "
     "CASE WHEN n.status = 'failed' THEN COALESCE(n.detail, 'Something went wrong.') END "
     "AS failed, NULL AS now FROM meeting_notes n JOIN attachments a ON a.id = n.attachment_id "
-    "LEFT JOIN chats c ON c.id = n.chat_id "
+    "LEFT JOIN chats c ON c.id = n.chat_id LEFT JOIN messages m ON m.id = n.message_id "
     "WHERE n.status IN ('ready', 'failed') AND n.seen_at IS NULL"
 )
 # A watch in a chat of its own has the chat's name.
@@ -67,8 +69,8 @@ def item(row: dict[str, Any]) -> InboxItem:
         {
             "kind": kind,
             "id": str(row["id"]),
-            # A recording is named by its title, not its file name.
-            "text": (Path(text).stem or text) if kind == "notes" else text,
+            # Notes have a name; a recording without them is named without its ending.
+            "text": (ENDING.sub("", text) or text) if kind == "notes" else text,
             "chat_id": row["chat_id"],
             "chat_title": row["chat_title"],
             "message_id": row["message_id"],

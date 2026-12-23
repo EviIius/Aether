@@ -12,7 +12,7 @@ from ..errors import AppError
 from ..library import files
 from ..library.ingest import Library
 from ..library.sites import Sites, canonical
-from ..office import export
+from ..office import export, naming
 from ..schemas import (
     LibraryCollection,
     LibraryCollectionInfo,
@@ -84,6 +84,8 @@ async def saved_text(body: LibrarySave, app: FastAPI) -> tuple[str, str]:
         markdown = export.with_sources(message.content, sources, "docx")
         if not message.content.lstrip().startswith("# "):
             markdown = f"# {title}\n\n{markdown}"
+        if message.document or naming.is_notes(message):  # As its Word file is called.
+            return markdown, f"{naming.of(message, chat)}.md"
         return markdown, export.filename(title, "md")
     source = next((s for s in sources if s.n == body.source), None)
     if source is None:

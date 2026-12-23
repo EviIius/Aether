@@ -33,22 +33,28 @@ Change only the Owner cell. Use "Not assigned" when the transcript doesn't show 
 If every owner is right, reply []."""
 ASK = "The transcript:\n\n{source}\n\nThe draft notes:\n\n{draft}"
 OWNER_LIMIT = 80
-FIRST_CELL = re.compile(r"^(\s*\|\s*)([^|]*?)(\s*\|)")
 
 
 def rows(text: str) -> list[str]:
     """The data rows of the notes' Action items table."""
-    found: list[str] = []
-    inside = False
+    return [row for row, _ in _table(text)]
+
+
+def _table(text: str) -> list[tuple[str, int]]:
+    """Those rows, each with the place of its Owner cell."""
+    found: list[tuple[str, int]] = []
+    inside, owner = False, None
     for line in text.split("\n"):
         if line.startswith("#"):
-            inside = line.lstrip("#").strip().lower().startswith("action items")
-            continue
-        if inside and line.lstrip().startswith("|"):
-            cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
-            if cells and cells[0].lower() == "owner" or all(set(c) <= set("-: ") for c in cells):
-                continue
-            found.append(line)
+            title = re.sub(r"^#+\s*(?:\d+(?:\.\d+)*[.)]?\s+)?", "", line).strip().casefold()
+            inside, owner = title.startswith("action items"), None
+        elif inside and line.lstrip().startswith("|"):
+            cells = _cells(line)
+            named = [place for place, cell in enumerate(cells) if cell.casefold() == "owner"]
+            if owner is None:
+                owner = named[0] if named else None
+            elif not all(set(cell) <= set("-: ") for cell in cells) and owner < len(cells):
+                found.append((line, owner))
     return found
 
 
@@ -77,31 +83,33 @@ def apply(text: str, raw: str) -> tuple[str, int]:
     """The notes with corrected owners, and how many changed. A correction counts only when
     its row is in the Action items table, whatever the spacing the model copied it with, and
     nothing but the Owner cell differs."""
-    table = rows(text)
+    table = _table(text)
     changed = 0
     for fix in parse(raw):
         line, fixed = fix.get("line"), fix.get("fixed")
         if not isinstance(line, str) or not isinstance(fixed, str):
             continue
         old, new = _cells(line), _cells(fixed)
-        owner = " ".join(new[0].split()) if new else ""
-        target = next(
-            (row for row in table if _key(_cells(row)) == _key(old) and len(old) > 1), None
+        found = next(
+            ((n, row, at) for n, (row, at) in enumerate(table) if _key(_cells(row)) == _key(old)),
+            None,
         )
+        if found is None or len(old) != len(new) or len(old) < 2:
+            continue
+        number, row, at = found
+        owner = " ".join(new[at].split())
+        others = (_key(old[:at] + old[at + 1 :]), _key(new[:at] + new[at + 1 :]))
         if (
-            target is None
-            or len(old) != len(new)
-            or _key(old[1:]) != _key(new[1:])
+            others[0] != others[1]
             or not owner
-            or owner.casefold() == old[0].casefold()
+            or owner.casefold() == old[at].casefold()
             or len(owner) > OWNER_LIMIT
         ):
             continue
-        match = FIRST_CELL.match(target)
-        if not match:
-            continue
-        row = match.group(1) + owner + match.group(3) + target[match.end() :]
-        text = text.replace(target, row, 1)
-        table[table.index(target)] = row
+        cells = _cells(row)
+        cells[at] = owner
+        fresh = "| " + " | ".join(cells) + " |"
+        text = text.replace(row, fresh, 1)
+        table[number] = (fresh, at)
         changed += 1
     return text, changed

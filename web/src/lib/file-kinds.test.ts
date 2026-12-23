@@ -43,6 +43,10 @@ describe("attachment classification and native accept list", () => {
     ])
       expect(splitFilename(name).join("")).toBe(name);
     expect(splitFilename("Plan-fake-2026.pdf")[1]).toBe("-2026.pdf");
+    expect(splitFilename("Seeds_Notes_2026-12-06.docx")).toEqual([
+      "Seeds_Notes",
+      "_2026-12-06.docx",
+    ]);
   });
   it("keeps the published limits and category tones", () => {
     expect(fileLimit("image").bytes).toBe(20 * 1024 ** 2);

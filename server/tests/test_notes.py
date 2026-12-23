@@ -12,6 +12,7 @@ from fastapi import FastAPI
 
 from app import notes
 from app.db.connections import now
+from app.office import intent, naming
 from tests.test_chat import chat_app, finish  # noqa: F401
 
 TEXT = (
@@ -97,8 +98,10 @@ async def test_turning_notes_on_skips_the_archive_and_notes_new_recordings(
     row = await wait_for(app, "meeting")
     assert row["status"] == "ready" and row["detail"] is None
 
+    # The notes, their chat and their file have one name, with the day of the recording.
     chat = (await client.get(f"/api/chats/{row['chat_id']}")).json()
-    assert chat["chat"]["title"] == "Notes · 2026-12-06 15.04 meeting"
+    name = "Fake_Runtime_Reply_Notes_2026-12-06"
+    assert chat["chat"]["title"] == name
     assert chat["chat"]["web_enabled"] is False
     folder = await app.state.store.one(
         "SELECT name FROM folders WHERE id=?", (chat["chat"]["folder_id"],)
@@ -111,21 +114,26 @@ async def test_turning_notes_on_skips_the_archive_and_notes_new_recordings(
         "Write detailed notes from the recording “2026-12-06 15.04 meeting”"
     )
     assert answer["status"] == "complete" and answer["id"] == row["message_id"]
+    assert answer["document"] == {"name": name, "notes": True} and answer["files"] == ["docx"]
 
-    sent = runtime.state.captures[-1]["messages"]
+    asked = [body["messages"] for body in runtime.state.captures if "messages" in body]
+    sent, named = asked[-2:]
+    assert named[0]["content"].startswith(naming.ASK)
     assert (
         '<transcript name="2026-12-06 15.04 meeting.m4a" duration="0:42:00">' in sent[-1]["content"]
     )
     assert "I'll write the release note by Thursday." in sent[-1]["content"]
-    # The notes follow Jake's template, which comes with the request.
-    from app.office.intent import notes_line
-
-    assert sent[0]["content"].endswith(notes_line(len(sent[-1]["content"].split())))
+    # The notes follow Jake's layout, which comes with the request.
+    when = "Sunday, December 6, 2026, starting at 3:04 PM, 42 minutes long"
+    size = len(sent[-1]["content"].split())
+    assert sent[0]["content"].endswith(intent.notes_line(size, when))
     assert pushed == [("complete", None, "meeting")]
     listed = (await client.get("/api/notes")).json()
-    assert [(n["filename"], n["status"]) for n in listed] == [
-        ("2026-12-06 15.04 meeting.m4a", "ready")
+    assert [(n["filename"], n["name"], n["status"]) for n in listed] == [
+        ("2026-12-06 15.04 meeting.m4a", name, "ready")
     ]
+    waiting = (await client.get("/api/inbox")).json()["items"]
+    assert [item["text"] for item in waiting if item["kind"] == "notes"] == [name]
 
     # A follow-up in the notes chat still reads the transcript, and never searches the web.
     follow = await client.post(

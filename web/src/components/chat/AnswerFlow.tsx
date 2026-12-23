@@ -24,6 +24,10 @@ import { WorkGroup, WorkLabel } from "./WorkGroup";
 
 /** What the reader should know before the answer: a search that didn't work, a chat whose
  * recording keeps it off the web. */
+/** Whether web search stayed off for an answer because its chat has a recording. */
+export const searchBlocked = (message: Message) =>
+  message.web?.notice?.code === "search_blocked_recording";
+
 function noticeFor(message: Message): { text: string; retry?: string } | null {
   const library = message.library?.notice;
   if (library)
@@ -40,7 +44,7 @@ function noticeFor(message: Message): { text: string; retry?: string } | null {
           };
   const web = message.web?.notice;
   if (!web || web.code === "uncited") return null;
-  if (web.code === "search_blocked_recording")
+  if (searchBlocked(message))
     return {
       text: "Web search is off in chats with a recording, so nothing from it leaves this Mac.",
     };
@@ -135,6 +139,7 @@ export function AnswerFlow({
   stage,
   steps,
   position,
+  noticed = false,
   onRetry,
   onStop,
   onAnswerNow,
@@ -151,6 +156,8 @@ export function AnswerFlow({
   stage?: string;
   steps?: SearchStep[];
   position?: number;
+  /** Its notice was shown over an earlier answer of the chat. */
+  noticed?: boolean;
   /** Ask again, and search this time. */
   onRetry: () => void;
   onStop?: () => void;
@@ -221,7 +228,7 @@ export function AnswerFlow({
         : undefined;
   return (
     <div className="answer-flow">
-      <AnswerNotice message={message} onRetry={onRetry} />
+      {!noticed && <AnswerNotice message={message} onRetry={onRetry} />}
       {blocks.map((block, index) => {
         if (block.kind === "text")
           return (

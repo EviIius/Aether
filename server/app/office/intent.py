@@ -1,5 +1,5 @@
 """When the user's own words ask for a Word or Excel file, the answer comes with one; when
-they ask for notes, the notes follow Jake's template; when they ask for a flow or a diagram,
+they ask for notes, the notes follow Jake's layout; when they ask for a flow or a diagram,
 the answer can draw one.
 
 Frozen in tests/test_prompt_hashes.py ("office/intent.py file lines", "office/intent.py notes
@@ -15,6 +15,7 @@ from typing import Literal
 
 Kind = Literal["docx", "xlsx"]
 Guide = Literal["notes", "flow"]
+Read = Literal["training", "meeting", ""]
 
 WORD = re.compile(
     r"\b(?:ms\s+|microsoft\s+)?word\s+(?:doc|docs|document|documents|file|files|format|version)\b"
@@ -59,6 +60,14 @@ NOTES = re.compile(
     r"|\b(?:meeting\s+)?minutes\s+(?:of|from|for)\b|\bturn\b[^.?!\n]{0,30}\binto\s+notes\b",
     re.I,
 )
+# Notes from the start again, where there are some already.
+AGAIN = re.compile(
+    r"\b(?:redo|re-?write|regenerate)\s+(?:(?:all|the|these|those|my|our|of)\s+){0,3}"
+    r"(?:meeting\s+|detailed\s+)?notes\b"
+    r"|\bnotes\b[^.?!\n]{0,40}\b(?:again|from\s+scratch|over\s+again|anew)\b"
+    r"|\bnew\s+(?:set\s+of\s+)?(?:meeting\s+|detailed\s+)?notes\b",
+    re.I,
+)
 NOT_NOTES = re.compile(r"\b(?:release|patch|show|liner|sticky|speaker|footnotes?)\s+notes?\b", re.I)
 QUESTION = re.compile(r"^\s*(?:how|why|what|which|where|when|who|is|are|does|do|should)\b", re.I)
 FLOW = re.compile(
@@ -93,31 +102,103 @@ FLOW_GUIDE = (
     "Keep each item under 15 words and a row under 7 items. Draw only what was actually "
     "described."
 )
-# Filled in per request by guide_prompt(): the source's size sets the notes' length and how
-# many figures they may have, so a five-minute call gets a short note.
+# The layout Jake chose (December 2026): someone who wasn't there can work from it. The places
+# in <brackets> are for the model to fill in; {when} is what the recording's name says.
+HEAD = """# <Name of the meeting>: <its subject, in plain words>
+
+| Item | Detail |
+|---|---|
+| **Meeting date** | {when} |
+| **<Team or side that spoke>** | <its people, and what each one does or did there> |
+| **Referenced** | <people, teams and vendors who were only talked about, and who they are> |
+| **Purpose** | <why they met, in one or two sentences> |
+
+> [!NOTE] Note on the transcript
+> <How well it shows who is speaking, and how you worked that out.>
+>
+> **Readings used:** <right name> ("<as heard>"); <ACRONYM> = <what it stands for>
+>
+> **Unsure:** <what you may have read wrongly>
+
+> [!CAUTION] Internal only
+> <What is sensitive, in one or two sentences.>
+
+## 1. Summary
+
+1. **<Label of two to five words>.** <The point, in one to three short sentences.>
+"""
+HOW = """
+## 2. How to <do it>
+
+### 2.1 <Part of it>
+
+| <Step> | Who has it | What it means |
+|---|---|---|
+
+- **<Special case>:** <what to do then>
+"""
+TALK = """
+## {talk}. Discussion, in order
+
+### {talk}.1 <Subject>
+
+- <Who asked or raised it, what the answer was, what was left open.>
+"""
+LEFT = """
+## 4. What still needs covering
+
+| Topic | Notes |
+|---|---|
+"""
+END = """
+## {next}. Decisions
+
+- <What was agreed.>
+
+## {after}. Action items
+
+| Action | Owner | When |
+|---|---|---|
+
+## {last}. Open questions
+
+- <What nobody answered.>
+"""
+PARTS = (
+    "- Summary: {points}, the most useful first; the last says what happens next.\n",
+    "- How to: only for a training, a walkthrough or a handover, where someone explained step "
+    "by step how something is done. A status meeting has none. It is a working reference: gather "
+    "everything that was said about it and arrange it the way someone will use it, not in the "
+    "order it came up. Choose the tables that fit it, such as each status with who has it and "
+    "what it means, or each thing to check with why it matters.\n",
+    "- Discussion: a subsection for each main subject, about {subjects} in all, with two to four "
+    "bullets of one or two sentences. Fold small subjects together. A small table can take the "
+    "place of a list of like things.\n",
+    "- What still needs covering: only for a training or a handover, for what was put off or "
+    "left unexplained.\n",
+)
+# Filled in per request by guide_prompt(): the source's size sets the notes' length, their
+# parts and how many figures they may have, so a five-minute call gets a short note.
 NOTES_LINE = (
-    "The user wants notes. Write them in Markdown, following this template:\n"
-    '1. The first line is "# Detailed notes: <what it was> (<date>)".\n'
-    "2. A table with the header | Item | Detail | and rows: What it was; Date and length; Who "
-    "spoke (names with roles, as far as the source tells); Format; How to read (how the "
-    "sections are laid out).\n"
-    '3. A box on the source: "> [!NOTE] Note on the transcript" (or "on the source"), then one '
-    'to three "> " lines on its quality: missing speaker labels, garbled parts, names spelled '
-    'several ways. Add a "> [!CAUTION] Internal only" box only when it covers confidential '
-    "matters: money owed or pay, health, someone's performance, unannounced plans, or candid "
-    "remarks about colleagues.\n"
-    '4. "## 1. At a glance": the figures (see Flows), then "### <number> things to know" as a '
-    "numbered list. Each item opens with one **bold sentence** stating the point, then one or "
-    "two sentences of detail.\n"
-    '5. Then "## 2.", "## 3." and so on: one section per topic, in the order things came up, '
-    'with "### 2.1" subsections only where a topic had distinct parts. Write points as "- '
-    '**Name:** what they said or asked, in your own words." Keep every specific: names, '
-    "numbers, dates, systems, ticket numbers, examples.\n"
-    '6. Last, "## <number>. Registers", with the subsections that have content: Decisions '
-    "(bullets: only what was agreed or settled; tasks go under Action items); Action items (| "
-    "Owner | Action | When |); Numbers (| Metric | As stated |: figures and dates that were "
-    "said); Open questions (bullets); People (| Name | Role |); Glossary (| Term | Meaning |: "
-    "terms you can explain); Unsure readings (| As heard | Reading used |).\n\n"
+    "The user wants notes that someone who wasn't there can work from. Write them in Markdown, "
+    "in exactly this layout: the same headings, tables and boxes in the same order, with what is "
+    "in <brackets> filled in. Leave out any part that has nothing in it, and number the headings "
+    "that are left without gaps.\n\n{layout}\n"
+    "What goes where:\n"
+    "- Title: the name people use for the meeting or the series, with its number, in digits, if "
+    "it has one. "
+    "When nobody names it, what kind of meeting it was. No date.\n"
+    "- Table: one row for each team or side that spoke, named for what it is (Our team, Trainers, "
+    "Platform team).\n"
+    "- Internal only: only when it covers money owed or pay, health, someone's performance, jobs "
+    "or teams being cut, unannounced plans, or candid remarks about colleagues.\n"
+    "{parts}"
+    '- Action items: one row per action. "Not assigned" when the source doesn\'t show who took '
+    'it, "Not stated" when no time was given.\n'
+    "- Open questions: only what someone asked there and nobody answered, none of your own.\n"
+    "- Notes on something that isn't a meeting, such as an article or a lecture, keep the title, "
+    "a table of what it is, who made it and when, the summary and a section for each subject, "
+    "and leave out the rest.\n\n"
     "Getting it right matters more than anything else:\n"
     "- Who said what. A transcript usually has no speaker labels, so first work out who is on "
     "the call and its sides (say, the team presenting and the team asking), then keep every "
@@ -131,47 +212,71 @@ NOTES_LINE = (
     '"we\'ll gather those") owns that action, not the person who needs it.\n'
     "  - Name a person only when the source shows it was them: they are answered or thanked by "
     "name, they name themselves, or it is plainly their own task, team or plan. When only the "
-    'side is clear, name the side ("**Priya\'s team:**"); otherwise write "**Speaker '
-    'unclear:**". Never move a statement from one person or side of the call to another.\n'
+    "side is clear, name the side; otherwise give the point without a name. Never move a "
+    "statement from one person or side of the call to another.\n"
     '- One person is often transcribed several ways ("Mara", "Maura" and "Myra"). Treat them as '
-    "one person and list the forms under Unsure readings.\n"
+    "one person and list the forms under Readings used.\n"
     '- If a "Names and terms" list follows, use its spellings and meanings wherever the source '
     "has the name or one of its misheard forms and the context fits. A first name alone may be "
     "someone else.\n"
     "- Never quote garbled or broken text. Say what was meant in plain words and put the doubt "
-    "under Unsure readings. Quote only short, clear words that matter (a commitment, a "
-    "decision): under 12 words, rarely.\n"
-    '- Dates and numbers: write dates as dates ("10/29" for "1029"). If stated parts don\'t add '
-    "up to a stated total, say so in the Numbers register.\n"
+    "under Unsure. Quote only short, clear words that matter (a commitment, a decision): under "
+    "12 words, rarely.\n"
+    '- Dates and numbers: write a date out ("October 29" for "1029" or "10/29"). A day they only '
+    "named stays as they said it (\"Thursday\"): don't work out its date. If stated parts don't "
+    "add up to a stated total, say so there.\n"
     '- If two statements conflict ("not moved yet", later "moved two weeks ago"), give both '
     "and raise it under Open questions; don't quietly pick one.\n"
     "- Leave out small talk, jokes and personal details such as travel, family or time off.\n"
     "- Don't add anything that wasn't said. Where the source is unclear, say so instead of "
     "guessing.\n\n"
-    "Length and shape:\n"
-    "- Thorough means complete, not long: every decision, action item, number, name and open "
-    "question appears, each once. The source runs to about {words} words (roughly {minutes} "
-    "minutes if spoken); aim for about {target} words of notes. A short call gets a short "
-    "note.\n"
-    "- Say each thing once. The things to know sum up; the sections give the detail; the "
-    "registers list items without explaining them again. No Q&A section that repeats the "
-    "sections.\n"
-    "- Action items: one row per action, with the owner named only if the source shows who "
-    'took it ("Not assigned" otherwise) and "When" only as stated.\n'
+    "Length and wording:\n"
+    '- Write for a busy reader: short sentences, everyday words. State the point itself ("Data '
+    'can only be shared from a view"), not that it was discussed.\n'
+    "- Complete, not long: every decision, action, number, name, date and open question appears "
+    "once, where a reader would look for it. The source runs to about {words} words (roughly "
+    "{minutes} minutes if spoken); aim for about {target} words of notes.\n"
+    "- Don't say the same thing twice. {twice}What a table already shows needs no bullet.\n"
     "- No citation markers such as [1]. Nothing before the title and nothing after the last "
-    "register.\n\n"
-    "Flows: draw a flow only where the source described a process, a sequence, a before and "
-    "after, a timeline or a structure; at most {flows}. Never draw how the meeting itself ran. "
-    "Number figures in the order they appear. " + FLOW_GUIDE
+    "part.\n\n"
+    "Flows: {draw}" + FLOW_GUIDE + "\n\n{first}"
 )
+DRAW = (
+    "draw a flow only where the source described a process, a sequence, a before and after, a "
+    "timeline or a structure; at most {flows}. Never draw how the meeting itself ran. One that "
+    "shows the whole subject goes right after the summary's list; any other goes in the section "
+    "it belongs to. ",
+    # After a training.
+    "draw how the work goes from start to finish, right after the summary's list. Another goes "
+    "in the section it belongs to, where it says more than a table, such as what decides where "
+    "something goes next; at most {flows} in all. Never draw how the training itself ran. ",
+)
+SETTLE = (
+    "Before you write, settle only this: who is on the call and on which side, which names and "
+    "terms were misheard, and what was explained, decided and left open. What the source doesn't "
+    "settle goes under Unsure: note it and move on, don't keep weighing it. Write the notes once, "
+    "as your answer, not in your thinking first."
+)
+# After a close reading (office/reading.py).
+FOUND = (
+    "Your findings from a close reading of the source come after it. Go by them for who said "
+    "what, for the names and for the actions. Don't mention them: the reader only has the notes."
+)
+TWICE = (
+    "The summary sums up, a How to section explains, the discussion adds who said what and why. ",
+    "The summary sums up, the discussion adds who said what and why. ",
+)
+UNDATED = "<weekday, date, start time and length, as far as the source gives them>"
+SHORT = 1_200  # Words of a call of about eight minutes: its summary says it all.
 FLOW_LINE = "The user may want a diagram. " + FLOW_GUIDE
 
 
-def guides(content: str) -> list[Guide]:
-    """The writing guides a message asks for: notes in the template, or a drawn flow."""
+def guides(content: str, written: bool = False) -> list[Guide]:
+    """The writing guides a message asks for: notes in their layout, or a drawn flow. Where
+    notes were `written` already, "make the notes say …" is about those, not new ones."""
     found: list[Guide] = []
-    asks_notes = NOTES.search(content) and not NOT_NOTES.search(content)
-    if asks_notes and not QUESTION.match(content):
+    asks = AGAIN.search(content) or (not written and NOTES.search(content))
+    if asks and not NOT_NOTES.search(content) and not QUESTION.match(content):
         found.append("notes")
     elif FLOW.search(content) and not HOW_TO.search(content):
         found.append("flow")  # The notes guide already explains flows.
@@ -179,27 +284,49 @@ def guides(content: str) -> list[Guide]:
 
 
 def shape(words: int) -> dict[str, int]:
-    """Notes in proportion to their source: about 600 words plus 0.4 per source word, and a
+    """Notes in proportion to their source: about 350 words plus 0.18 per source word, and a
     figure per 20 minutes of speech (150 words a minute), one to four."""
     minutes = max(1, round(words / 150))
     return {
         "words": max(100, round(words, -2)),
         "minutes": minutes,
-        "target": max(600, int(round(600 + 0.4 * words, -2))),
+        "target": max(300, int(round(350 + 0.18 * words, -2))),
         "flows": max(1, min(4, math.ceil(minutes / 20))),
+        "subjects": max(3, min(9, round(2 + minutes / 10))),
     }
 
 
-def notes_line(words: int) -> str:
-    line = NOTES_LINE
+def notes_line(words: int, when: str = "", kind: Read = "") -> str:
+    """The guide for a source of this many words, recorded `when` (office/spoken.py). A close
+    reading (office/reading.py) says what `kind` of talk it was; without one the model decides
+    which parts it has something for."""
+    short, meeting = 0 < words < SHORT, kind == "meeting"
+    parts: tuple[str, ...]
+    if short:
+        body, parts, twice = "", PARTS[:1], ""
+    elif meeting:
+        body, parts, twice = TALK, (PARTS[0], PARTS[2]), TWICE[1]
+    else:
+        body, parts, twice = HOW + TALK + LEFT, PARTS, TWICE[0]
+    numbers = (2, 3, 4) if short else (3, 4, 5) if meeting else (5, 6, 7)
+    end = END
+    for name, number in zip(("next", "after", "last"), numbers, strict=True):
+        end = end.replace("{" + name + "}", str(number))
+    points = "three to five numbered points" if short else "five to eight numbered points"
+    line = NOTES_LINE.replace("{layout}", HEAD + body + end)
+    line = line.replace("{talk}", "2" if meeting else "3")
+    line = line.replace("{parts}", "".join(parts).replace("{points}", points))
+    line = line.replace("{when}", when or UNDATED).replace("{twice}", twice)
+    line = line.replace("{first}", FOUND if kind else SETTLE)
+    line = line.replace("{draw}", DRAW[kind == "training"])
     for key, value in shape(words).items():
         line = line.replace("{" + key + "}", f"{value:,}")
     return line
 
 
-def guide_prompt(found: list[Guide], words: int = 0) -> str:
+def guide_prompt(found: list[Guide], words: int = 0, when: str = "", kind: Read = "") -> str:
     """The writing guides, with notes sized to a source of this many words."""
-    lines = [notes_line(words) if guide == "notes" else FLOW_LINE for guide in found]
+    lines = [notes_line(words, when, kind) if guide == "notes" else FLOW_LINE for guide in found]
     return "\n\n" + "\n\n".join(lines) if lines else ""
 
 

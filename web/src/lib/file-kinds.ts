@@ -54,9 +54,13 @@ export function fileTone(name: string, kind: FileKind | "text" = "text") {
           ? "knowledge"
           : "input";
 }
+/** A name's start, which can be shortened, and its end, which stays: the ending and what's
+ * before it, or the whole day ("…_2026-12-06.docx"). */
 export function splitFilename(name: string): [string, string] {
   const dot = name.lastIndexOf(".");
   const end = dot > 0 ? dot : name.length;
+  const day = /[\s_-]\d{4}-\d{2}-\d{2}$/.exec(name.slice(0, end));
+  if (day) return [name.slice(0, day.index), name.slice(day.index)];
   const tail = name.slice(Math.max(0, end - 10), end);
   const matches = [...tail.matchAll(/[\s\-_[(]/g)];
   const cut = matches.length

@@ -3,12 +3,13 @@
 The package is what Word, Pages, LibreOffice and Google Docs all open: the document, its
 styles, list numbering, settings, footer, link relationships and document properties.
 
-The look is Jake's notes template (December 2026), for every Word file Aether makes: Calibri
-11 pt; a navy title over a blue subtitle with a blue rule; navy and blue headings; tables with
-a navy header row; boxed callouts (`> [!NOTE] Title`) in amber, red, blue or green; drafted
-flows (```flow blocks) drawn as native Word shapes with "Figure N." captions; and a footer
-with the page number. Notes ("# Detailed notes: <meeting>") get the template's title
-("Detailed Notes"), a contents line and "— detailed notes —" in the footer.
+The look is that of Jake's meeting notes (December 2026), for every Word file Aether makes:
+Calibri 11 pt; a navy title over a blue subtitle with a blue rule; navy and blue headings;
+tables with a navy header row and every other row tinted; boxed callouts (`> [!NOTE] Title`) in
+amber, red, blue or green; drafted flows (```flow blocks) drawn as native Word shapes with
+"Figure N." captions; and a footer with the title and the page number. Notes open with
+"Meeting Notes" over their own title, their tables have a bold first column, and their footer
+gives the meeting and its day.
 
 Styles are real Word styles, so headings show in Word's navigation pane.
 """
@@ -16,9 +17,11 @@ Styles are real Word styles, so headings show in Word's navigation pane.
 from __future__ import annotations
 
 import re
+import threading
 from datetime import UTC, datetime
 
 from . import flows
+from .days import dated
 from .markdown import (
     Block,
     Callout,
@@ -64,9 +67,9 @@ BULLETS = ["•", "◦", "▪"]
 ORDERED = ["decimal", "lowerLetter", "lowerRoman"]
 NAVY, BLUE, GREY_TEXT = "1F3864", "2E75B6", "595959"
 LINE = "BFBFBF"  # Table lines.
+TINT = "F2F6FB"  # Every other row.
 TEXT_STYLE = chr(0xFE0E)
 EMU = 12700  # Per point.
-NOTES = re.compile(r"^\s*detailed\s+notes\s*(?:[:—–-]\s*(.*))?$", re.I)
 
 # Fill, border, solid (headers), dark words: the template's figure palette.
 TONES = {
@@ -122,7 +125,8 @@ def column_widths(columns: list[list[str]], total: int = TEXT_WIDTH) -> list[int
 
 
 class Writer:
-    def __init__(self) -> None:
+    def __init__(self, notes: bool = False) -> None:
+        self.notes = notes
         self.links: dict[str, str] = {}
         # Each run of numbered items gets its own list (numId 2, 3, …) so numbering restarts
         # where Markdown's would: numId -> (level, first number). numId 1 is every bullet.
@@ -238,7 +242,11 @@ class Writer:
         # A short table stays on one page with the heading above it (headings keep with the
         # next paragraph); a long one may break between rows, repeating its header row.
         together = len(rows) <= KEEP_ROWS
-        key_column = count == 2 and plain(block.header[0]).strip().lower() == "item"
+        # What the rows are about stands out; an action is a sentence, so it doesn't.
+        first = plain(block.header[0]).strip().casefold()
+        key_column = (count == 2 and first == "item") or (
+            self.notes and count > 1 and not first.startswith("action")
+        )
         edge = "".join(
             f'<w:{side} w:val="single" w:sz="4" w:space="0" w:color="{LINE}"/>'
             for side in ("top", "left", "bottom", "right")
@@ -252,7 +260,8 @@ class Writer:
                 justify = f'<w:jc w:val="{align}"/>' if align else ""
                 if together and index < len(rows) - 1:
                     justify = "<w:keepNext/>" + justify
-                shade = f'<w:shd w:val="clear" w:color="auto" w:fill="{NAVY}"/>' if header else ""
+                fill = NAVY if header else "" if index % 2 else TINT
+                shade = f'<w:shd w:val="clear" w:color="auto" w:fill="{fill}"/>' if fill else ""
                 bold = header or (key_column and column == 0)
                 runs = [
                     Run(r.text, bold or r.bold, r.italic, r.strike, r.code, r.link) for r in value
@@ -438,31 +447,22 @@ class Writer:
         body: list[str] = []
         rest = blocks
         footing = ""
-        notes = False
         if blocks and isinstance(blocks[0], Heading) and blocks[0].level == 1:
-            title = " ".join(plain(blocks[0].runs).split())
+            footing = " ".join(plain(blocks[0].runs).split())
             rest = blocks[1:]
-            matched = NOTES.match(title)
-            if matched:
-                notes = True
-                subtitle = (matched.group(1) or "").strip()
-                body.append(self.paragraph([Run("Detailed Notes")], "Title"))
-                if subtitle:
-                    body.append(self.paragraph([Run(subtitle)], "Subtitle"))
-                footing = shortened(subtitle or "Notes", 70) + " — detailed notes"
+            if self.notes:
+                day = dated(blocks)
+                body.append(self.paragraph([Run("Meeting Notes" if day else "Notes")], "Title"))
+                body.append(self.paragraph(blocks[0].runs, "Subtitle"))
+                name = re.sub(r"(?<=\w):\s.*", "", footing)
+                footing = shortened(name, 70) + (
+                    f" ({day:%B} {day.day}, {day.year})" if day else ""
+                )
             else:
                 body.append(self.paragraph(blocks[0].runs, "Title"))
-                footing = title
         levels = [b.level for b in rest if isinstance(b, Heading)]
         self.shift = min(levels) - 1 if levels else 0
-        sections = [b for b in rest if isinstance(b, Heading) and b.level - self.shift == 1]
-        contents_at = rest.index(sections[0]) if notes and len(sections) >= 3 else -1
-        for index, block in enumerate(rest):
-            if index == contents_at:
-                listed = " • ".join(" ".join(plain(s.runs).split()) for s in sections)
-                body.append(self.paragraph([Run("Contents")], "Heading2"))
-                body.append(self.paragraph([Run(listed)], "Contents"))
-            body.append(self.block(block))
+        body += [self.block(block) for block in rest]
         content = "".join(body) or "<w:p/>"
         reference = '<w:footerReference w:type="default" r:id="rIdF1"/>' if footer else ""
         namespaces = (
@@ -646,7 +646,7 @@ STYLES = (
         "paragraph",
         "Footer",
         "footer",
-        f'{spacing(0, 0, 240)}<w:jc w:val="right"/>',
+        f'{spacing(0, 0, 240)}<w:jc w:val="center"/>',
         run_props(size=16, color="7F7F7F"),
     )
     + style("character", "CodeChar", "Code Char", run=CODE_CHAR, based="DefaultParagraphFont")
@@ -697,8 +697,8 @@ def shortened(title: str, limit: int = 90) -> str:
 
 
 def footer(words: str) -> str:
-    """Right-aligned, small and grey: "<title> — page N"."""
-    prefix = f"{shortened(words)} — page " if words else "Page "
+    """In the middle, small and grey: "<title> • Page N"."""
+    prefix = f"{shortened(words)} • Page " if words else "Page "
     run = '<w:r><w:rPr><w:color w:val="7F7F7F"/><w:sz w:val="16"/><w:szCs w:val="16"/></w:rPr>'
     return (
         f'{DECLARATION}<w:ftr xmlns:w="{W}" xmlns:r="{R}"><w:p><w:pPr>'
@@ -720,14 +720,36 @@ SETTINGS = (
 )
 
 
-def build(markdown: str, title: str = "", moment: datetime | None = None) -> bytes:
+FLOWS = re.compile(r"^```flow[ \t]*\n(.*?)^```", re.M | re.S)
+
+
+def prepare(text: str) -> None:
+    """Draw the figures of notes ahead, out of the way: their Word file then opens at once."""
+    found = [flows.parse(one) for one in FLOWS.findall(text)]
+    if not (ready := [flow for flow in found if flow]):
+        return
+
+    def draw() -> None:
+        from . import figures
+
+        for flow in ready:
+            figures.png(flow)
+
+    threading.Thread(target=draw, name="figures", daemon=True).start()
+
+
+def build(
+    markdown: str, title: str = "", moment: datetime | None = None, notes: bool = False
+) -> bytes:
     """A .docx of the Markdown; a leading # heading becomes the document's title."""
-    return build_blocks(parse(markdown), title, moment)
+    return build_blocks(parse(markdown), title, moment, notes)
 
 
-def build_blocks(blocks: list[Block], title: str = "", moment: datetime | None = None) -> bytes:
+def build_blocks(
+    blocks: list[Block], title: str = "", moment: datetime | None = None, notes: bool = False
+) -> bytes:
     moment = moment or datetime.now(UTC)
-    writer = Writer()
+    writer = Writer(notes)
     document, footing = writer.document(blocks)
     footing = footing or title
     rels = relationships(

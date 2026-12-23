@@ -924,20 +924,22 @@ html
   background: var(--cat-media-tint);
 }
 .attachment-name {
-  display: flex;
-  min-width: 0;
   font-size: 12px;
   line-height: 18px;
   font-weight: 500;
 }
-.attachment-name > span {
+.file-name {
+  display: flex;
+  min-width: 0;
+}
+.file-name > span {
   white-space: pre;
 }
-.attachment-name > span:first-child {
+.file-name > span:first-child {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.attachment-name > span:last-child {
+.file-name > span:last-child {
   flex-shrink: 0;
 }
 .attachment-meta {

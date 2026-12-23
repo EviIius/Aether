@@ -77,7 +77,7 @@ export default function SlidesView({
     return { original, locked, runs };
   }, [model]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = frame.current;
     if (!element) return;
     const observer = new ResizeObserver(() => setWidth(element.clientWidth));
@@ -122,7 +122,7 @@ export default function SlidesView({
     }
   }, [model, ref_, slidePx, drafted, runs]);
   useKeptPlace(frame, ref_, deck);
-  useLookedAt(deck, marks);
+  useLookedAt(deck, marks, width);
 
   // The slide being worked on: the one clicked or typed in, else the one most in view.
   const settling = useRef(0);

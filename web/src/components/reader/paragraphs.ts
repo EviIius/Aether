@@ -54,6 +54,9 @@ export function drawRuns(
         img.draggable = false;
         img.style.width = `${run.width ?? 0}pt`;
         img.style.maxWidth = "100%";
+        // Its place is kept while it loads, so nothing under it moves.
+        if (run.width && run.height)
+          img.style.aspectRatio = `${run.width} / ${run.height}`;
         out.append(img);
       } else {
         const span = document.createElement("span");

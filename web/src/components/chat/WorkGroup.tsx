@@ -205,7 +205,7 @@ export function WorkGroup({
           {steps}
         </CollapsibleContent>
       )}
-      {thinking && thoughtFor >= 60_000 && (
+      {thinking && !now && thoughtFor >= 60_000 && (
         <div className="work-patience" data-testid="long-thinking">
           <p role="status">
             Still thinking after a minute. More thinking does not guarantee a

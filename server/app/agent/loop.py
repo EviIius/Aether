@@ -247,10 +247,18 @@ class Agent:
         """Which tools this answer may use. Empty means today's single-shot path."""
         if not values.get("agent.enabled", True) or not model.tools or not model.chat_capable:
             return []
-        # Recording chats keep their unchanged path; Library chats keep their own pipeline.
-        if context.has_recording or chat.library_enabled:
-            return []
         web = chat.web_enabled or force_web
+        kinds = {file.kind for file in context.files} if context.files and self.edits else set()
+        editing = {"open_file"} if kinds else set()
+        editing |= {"edit_cells"} if "sheet" in kinds else set()
+        editing |= {"edit_file"} if kinds - {"sheet"} else set()
+        if context.has_recording:
+            # Nothing said in a recording goes to the web. The notes made from it, and files
+            # beside it, can be changed; where the web is allowed, that keeps its own path.
+            blocked = values.get("transcription.block_web", True) or not web
+            return [name for name in ORDER if name in editing] if blocked else []
+        if chat.library_enabled:  # Library chats keep their own pipeline.
+            return []
         if (
             not web
             and not library
@@ -278,13 +286,7 @@ class Agent:
             names.add("remember")
         if context.has_form:
             names.update(FORM_TOOLS)
-        kinds = {file.kind for file in context.files} if context.files and self.edits else set()
-        if kinds:
-            names.add("open_file")
-        if "sheet" in kinds:
-            names.add("edit_cells")
-        if kinds - {"sheet"}:
-            names.add("edit_file")
+        names |= editing
         if page:
             names.update(page)
         if project:
@@ -568,6 +570,9 @@ class AgentRun:
             tools=[TOOLS[name].schema() for name in self.names],
         )
         loop.messages[0].content += "\n\n" + prompt.build(self.names)
+        written = next((file for file in self.context.files if file.written), None)
+        if written and "edit_file" in self.names:
+            loop.messages[0].content += "\n" + prompt.DOCUMENT.format(name=written.name)
         if force_web:
             loop.messages[0].content += "\n" + prompt.SEARCH_FIRST
         if self.run.tool == "recordings":
@@ -697,7 +702,8 @@ class AgentRun:
             used.append(f"{self.info.project_calls} of {b.project} looks in the project")
         if "read_transcript" in self.names:
             used.append(f"{self.info.transcript_calls} of {b.transcripts} recording look-ups")
-        return f"Budget used: {', '.join(used)}. Steps left: {left}."
+        spent = f"Budget used: {', '.join(used)}. " if used else ""
+        return f"{spent}Steps left: {left}."
 
     def wrap(self, name: str, outcome: Outcome, left: int) -> str:
         return (

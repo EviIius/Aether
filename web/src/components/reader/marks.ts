@@ -98,18 +98,36 @@ export function markParagraphs(
 }
 
 /** The change being looked at comes into view and lights up: at once when the file opens,
- * gliding from one to the next after that. */
+ * gliding from one to the next after that. A view that's sized by its width says how wide it
+ * is (0 until that's known), and the change stays in view as that changes. */
 export function useLookedAt(
   page: RefObject<HTMLElement | null>,
   marks: Marks | undefined,
+  width = 1,
 ) {
   const still = useReducedMotion();
-  const opened = useRef(false);
+  const last = useRef<{ preview: FilePreview; at: number } | null>(null);
+  const left = useRef(false); // Scrolled on by hand since.
   const at = marks?.at;
   const drawn = marks?.preview;
+  const sized = width > 0;
   useEffect(() => {
     const element = page.current;
-    if (!element || !drawn || at === undefined) return;
+    if (!element || !sized) return;
+    const leave = () => (left.current = true);
+    element.addEventListener("wheel", leave, { passive: true });
+    element.addEventListener("touchmove", leave, { passive: true });
+    return () => {
+      element.removeEventListener("wheel", leave);
+      element.removeEventListener("touchmove", leave);
+    };
+  }, [page, sized]);
+  useEffect(() => {
+    const element = page.current;
+    if (!element || !drawn || at === undefined || !width) return;
+    const before = last.current;
+    const resized = before?.preview === drawn && before.at === at;
+    if (resized && left.current) return;
     for (const lit of element.querySelectorAll("[data-looked]"))
       lit.removeAttribute("data-looked");
     // Its own words, or where it would be when it's left out.
@@ -122,8 +140,9 @@ export function useLookedAt(
     found.dataset.looked = "yes";
     found.scrollIntoView({
       block: "center",
-      behavior: opened.current && !still ? "smooth" : "auto",
+      behavior: before && !resized && !still ? "smooth" : "auto",
     });
-    opened.current = true;
-  }, [page, drawn, at, still]);
+    last.current = { preview: drawn, at };
+    left.current = false;
+  }, [page, drawn, at, still, width]);
 }

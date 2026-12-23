@@ -320,6 +320,25 @@ MARKDOWN = (
 )
 
 
+READING = "\n\nYour findings first; the notes come after them:"
+CLOSELY = (
+    "Avery runs it and asks who can see the page, so the front desk is presenting. Blake is asked "
+    "by name, so the answer after that is Blake's. Whoever says 'I'll send it' owns that one.",
+    "Kind: training\n\n## People\n"
+    '- **Front desk, presenting:** Avery (runs it), Blake ("Blake, is that right?")\n'
+    "- **New volunteers, asking:** Casey, Drew, Priya\n"
+    "- Only talked about: Mara, treasurer\n\n"
+    "## Points\n"
+    "- Front desk: a booking on the site only holds a tool\n"
+    "- Casey: who holds the key? Avery: the desk does\n"
+    "- Drew: is a tool on the shelf ready to go? Blake: only with a green tag\n\n"
+    "## Actions\n"
+    "- Send the link to the volunteer page: Casey needs it, **Avery** took it on\n\n"
+    "## Heard wrong\n"
+    '- "Avary": Avery',
+)
+
+
 def create_fake_runtime() -> FastAPI:
     app = FastAPI(title="Fake runtime")
     app.state.captures = []
@@ -424,6 +443,9 @@ def create_fake_runtime() -> FastAPI:
             "",
         )
         prompt = last if isinstance(last, str) else json.dumps(last)
+        # A close reading before notes, and what was typed once its findings are in.
+        closely = prompt.endswith(READING)
+        prompt = prompt.removesuffix(READING).rpartition("</findings>\n\n")[2]
         system = str(messages[0].get("content", "")) if messages else ""
         error = re.match(r"#error:(\d+)", prompt)
         if error:
@@ -495,6 +517,10 @@ def create_fake_runtime() -> FastAPI:
             text = prompt.split("#owners:", 1)[1].split("\n", 1)[0]
         elif prompt.startswith("#planner:"):
             text = prompt.removeprefix("#planner:")
+        elif prompt.startswith("Name the file these meeting notes"):
+            # The words of their title: "# Garden sync 3: Who Buys" is "Garden sync 3 Who Buys".
+            if title := re.search(r"(?m)^# (.+)$", prompt):
+                text = " ".join(re.findall(r"[\w-]+", title[1])[:9])
         elif prompt.startswith("#cite"):
             text = "Fake citations [1][2], 【3†L1】, [4, 5], and [9]."
         elif prompt.startswith("#image?"):
@@ -515,10 +541,13 @@ def create_fake_runtime() -> FastAPI:
         ):
             tool_calls, text = agent_script(prompt, messages, body.get("tools") is not None)
         thinking = step_thought(prompt, messages, body.get("tools") is not None)
+        if closely:
+            thinking, text = CLOSELY
         long = re.search(r"#long:(\d+)", prompt)
         if long:
             text = " ".join(f"token{index}" for index in range(min(int(long[1]), 10000)))
-        slow = re.search(r"#slow:(\d+)", prompt)
+        slow = re.search(r"#reading:(\d+)", prompt) if closely else None
+        slow = slow or re.search(r"#slow:(\d+)", prompt)
         delay = 1 / max(int(slow[1]), 1) if slow else 0.005
         stall = re.search(r"#stall:(\d+)", prompt)
         reason = prompt.startswith("#think")

@@ -16,6 +16,7 @@ import io
 import logging
 import math
 import threading
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -545,11 +546,26 @@ def png(flow: flows.Flow) -> tuple[bytes, float] | None:
     """The flow as a PNG and its height in inches at 6.5 inches wide; None when it can't be
     drawn (Matplotlib missing, or a flow it can't lay out), so shapes are drawn instead."""
     try:
-        with LOCK:
-            pen = Pen()
-            sheet = layout(flow, pen)
-            data = draw(sheet, pen)
+        return drawn(repr(flow), flow)
     except Exception:  # A figure must never stop the document.
         log.warning("figure fell back to Word shapes", exc_info=True)
         return None
-    return data, sheet.height * 6.5 / WIDTH
+
+
+DRAWN: OrderedDict[str, tuple[bytes, float]] = OrderedDict()  # The newest figures, ready.
+KEPT = 40
+
+
+def drawn(key: str, flow: flows.Flow) -> tuple[bytes, float]:
+    """A figure takes a tenth of a second to draw, and a document made from an answer is made
+    again each time it's opened, looked at with changes, or asked for one of its pictures."""
+    with LOCK:
+        if key in DRAWN:
+            DRAWN.move_to_end(key)
+            return DRAWN[key]
+        pen = Pen()
+        sheet = layout(flow, pen)
+        DRAWN[key] = draw(sheet, pen), sheet.height * 6.5 / WIDTH
+        while len(DRAWN) > KEPT:
+            DRAWN.popitem(last=False)
+        return DRAWN[key]

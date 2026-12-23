@@ -243,9 +243,9 @@ async def export(identifier: str, request: Request, format: str = "md") -> Respo
         mime = "application/json"
     elif format == "docx":
         from ..office import export as office
+        from ..office import naming
 
-        title = re.sub(r'[\x00-\x1f\x7f/\\:*?"<>|]', "-", data.chat.title).strip(" .")[:120]
-        name = f"{title or 'Untitled chat'}.docx"
+        name = f"{naming.of_chat(data.chat)}.docx"
         body = await asyncio.to_thread(office.chat_document, data.chat, branch, data.sources)
         return Response(
             body,

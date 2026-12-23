@@ -91,6 +91,22 @@ def locate(text: str, wanted: str) -> list[tuple[int, int]]:
     return []
 
 
+SIGNS = re.compile(r"[*_`]+")
+
+
+def locate_marked(text: str, wanted: str) -> list[tuple[int, int]]:
+    """The same in Markdown, whose stars a quotation often leaves out or puts in. Never a
+    stretch that has the start of something bold without its end."""
+    if found := locate(text, wanted):
+        return found
+    parts = [re.escape(SIGNS.sub("", part)) for part in same_letters(wanted).split()]
+    if not any(parts):
+        return []
+    pattern = r"\s+".join(rf"[*_`]*{part}[*_`]*" for part in parts if part)
+    found = [match.span() for match in re.finditer(pattern, same_letters(text), re.I)]
+    return [(a, b) for a, b in found if text[a:b].count("**") % 2 == 0]
+
+
 def pieces(old: str, new: str) -> list[FilePiece]:
     """What went and what came, word by word. A line that's mostly different is shown as one
     that went and one that came: a patchwork of single words says nothing."""

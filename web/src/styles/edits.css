@@ -22,6 +22,7 @@
   min-width: 0;
 }
 .edit-card {
+  container: edit-card / inline-size;
   overflow: clip;
   max-width: 640px;
   border-radius: 20px;
@@ -84,12 +85,14 @@
   min-width: 0;
 }
 .edit-title > b {
+  display: -webkit-box;
   overflow: hidden;
   font-size: 15px;
-  line-height: 21px;
+  line-height: 20px;
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
 }
 .edit-title > small {
   font-size: 13px;
@@ -477,6 +480,7 @@
   font-size: 13px;
   line-height: 20px;
   color: var(--text-3);
+  white-space: nowrap;
 }
 .edit-note {
   display: flex;
@@ -502,6 +506,25 @@
   }
   .tick > input:hover:not(:checked) {
     border-color: var(--text-2);
+  }
+}
+/* Beside an open file, too, there isn't room for all three in a row. */
+@container edit-card (max-width: 380px) {
+  .edit-title > b {
+    -webkit-line-clamp: 4;
+  }
+  .edit-foot {
+    flex-wrap: wrap;
+  }
+  .edit-all {
+    flex-basis: 100%;
+    padding: 2px 0 8px;
+    text-align: left;
+  }
+  .edit-card[data-state="pending"]
+    .edit-foot
+    > [data-slot="button"]:last-child {
+    flex: 1;
   }
 }
 @media (max-width: 639px) {
@@ -687,4 +710,23 @@
     height: 44px;
     font-size: 15px;
   }
+}
+
+/* ---------- In the chat ---------- */
+
+/* Lines of notes that he changed by asking light up once, as they come into view. */
+.prose-answer [data-changed] {
+  position: relative;
+}
+.prose-answer [data-changed]::before {
+  content: "";
+  position: absolute;
+  inset: -2px -6px;
+  border-radius: 6px;
+  background: var(--edit-in);
+  opacity: 0;
+  pointer-events: none;
+}
+.prose-answer :is(td, th)[data-changed]::before {
+  inset: 1px;
 }

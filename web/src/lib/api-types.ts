@@ -2876,6 +2876,25 @@ export interface components {
             step: number;
             /** Ms */
             ms?: number | null;
+            /**
+             * Findings
+             * @default false
+             */
+            findings: boolean;
+        };
+        /**
+         * AnswerDocument
+         * @description An answer that's a document: what its files are called, without an ending, and whether
+         *     it's notes, which can be changed by asking.
+         */
+        AnswerDocument: {
+            /** Name */
+            name: string;
+            /**
+             * Notes
+             * @default false
+             */
+            notes: boolean;
         };
         /** Attachment */
         Attachment: {
@@ -4747,6 +4766,8 @@ export interface components {
              * @default
              */
             filename: string;
+            /** Name */
+            name?: string | null;
             /** Chat Id */
             chat_id?: string | null;
             /** Message Id */
@@ -4840,6 +4861,7 @@ export interface components {
             images?: components["schemas"]["ImageJob"][] | null;
             /** Files */
             files?: ("docx" | "xlsx")[];
+            document?: components["schemas"]["AnswerDocument"] | null;
             /** Transcript Of */
             transcript_of?: string | null;
             recording?: components["schemas"]["RecordingRef"] | null;

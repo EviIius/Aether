@@ -5,7 +5,8 @@ document), `answer:<message id>:docx|xlsx` (a file made from an answer), `form:<
 (a filled copy of a PDF form) or `doc:<id>` (a file in Aether's own Files). The originals of
 the first four are never changed: saving writes an edited copy under `<data>/files/`, which
 the reader opens and Download gives until Jake goes back to the original. A file in Files is
-his own and is saved in place (`<data>/files/docs/`).
+his own and is saved in place (`<data>/files/docs/`). `answer:<message id>:md` is the answer
+itself, its text in the chat: saving it changes that, and the files made from it follow.
 """
 
 from __future__ import annotations
@@ -27,12 +28,13 @@ from ..db.connections import now, uid
 from ..db.core import Store
 from ..errors import AppError
 from ..forms import service as forms
-from ..office import export
+from ..office import export, naming
 
 REF = re.compile(
     r"^(attachment|library|form|doc):([A-Za-z0-9_-]{1,64})$"
-    r"|^answer:([A-Za-z0-9_-]{1,64}):(docx|xlsx)$"
+    r"|^answer:([A-Za-z0-9_-]{1,64}):(docx|xlsx|md)$"
 )
+TEXT_OF_ANSWER = re.compile(r"^answer:([A-Za-z0-9_-]{1,64}):md$")
 READABLE = {"word", "sheet", "slides", "pdf", "image", "text"}
 WORD = {".docx"}
 SHEET = {".xlsx", ".csv", ".tsv"}
@@ -115,6 +117,13 @@ class Opened:
     def kind(self) -> str:
         return kind_of(self.name)
 
+    @property
+    def called(self) -> str:
+        """The name it's known by: an answer's own text is the Word file made from it."""
+        if TEXT_OF_ANSWER.match(self.ref):
+            return f"{self.name.removesuffix('.md')}.docx"
+        return self.name
+
     def info(self) -> dict[str, Any]:
         kind = self.kind
         return {
@@ -187,14 +196,22 @@ class Files:
         stem = name[:-4] if name.lower().endswith(".pdf") else name
         return f"{stem} (filled).pdf", "application/pdf", await read(path)
 
-    async def answer(self, ident: str, kind: str) -> tuple[str, str, bytes]:
+    async def answer(
+        self, ident: str, kind: str, text: str | None = None
+    ) -> tuple[str, str, bytes]:
+        """A file made from an answer, or from what its `text` would be after changes."""
         message = await messages.message(self.store, ident)
         if message.role != "assistant" or message.kind != "text" or not message.content.strip():
             raise not_found()
         if message.status == "streaming":
             raise AppError("file_not_ready", "This answer is still being written.", 409)
         chat = await chats.chat(self.store, message.chat_id)
+        if kind == "md":
+            name = f"{naming.of(message, chat)}.md"
+            return name, mime_of(name), message.content.encode("utf-8")
         sources = (await messages.sources(self.store, message.chat_id)).get(message.id, [])
+        if text is not None:
+            message.content = text
         body, name = await asyncio.to_thread(export.answer, message, chat, sources, kind)
         return name, export.MIME[kind], body
 
@@ -206,6 +223,8 @@ class Files:
             data = await read(self.data_dir / str(doc["path"]))
             return Opened(ref, name, mime_of(name), data, False, str(doc["updated_at"]), True)
         name, mime, data = await self.original(ref)
+        if TEXT_OF_ANSWER.match(ref):
+            return Opened(ref, name, mime, data, False, None, True)
         row = await self.store.one("SELECT * FROM file_edits WHERE ref=?", (ref,))
         if row:
             path = self.data_dir / str(row["path"])
@@ -222,6 +241,12 @@ class Files:
     async def store_edit(self, opened: Opened, data: bytes) -> Opened:
         if len(data) > SAVE_LIMIT:
             raise AppError("file_too_large", "The edited file is too large to keep.", 413)
+        if answer := TEXT_OF_ANSWER.match(opened.ref):
+            text = data.decode("utf-8")
+            if not text.strip():
+                raise AppError("bad_input", "That would leave nothing of it.", 422)
+            await messages.rewrite(self.store, answer.group(1), text)
+            return Opened(opened.ref, opened.name, opened.mime, data, False, now(), True)
         if opened.owned:
             doc = await self.doc_row(opened.ref[4:])
             await asyncio.to_thread(write, self.data_dir / str(doc["path"]), data)
@@ -253,7 +278,7 @@ class Files:
         return Opened(opened.ref, opened.name, opened.mime, data, True, moment)
 
     async def revert(self, ref: str) -> None:
-        if ref.startswith("doc:"):
+        if ref.startswith("doc:") or TEXT_OF_ANSWER.match(ref):
             return
         row = await self.store.one("SELECT * FROM file_edits WHERE ref=?", (ref,))
         if not row:

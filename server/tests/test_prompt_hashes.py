@@ -6,6 +6,7 @@ import json
 import re
 from pathlib import Path
 
+from app.agent.prompt import DOCUMENT as AGENT_DOCUMENT
 from app.agent.prompt import EARLIER as AGENT_EARLIER
 from app.agent.prompt import FINAL as AGENT_FINAL
 from app.agent.prompt import PROMPT as AGENT
@@ -17,9 +18,12 @@ from app.brief.prompt import PROMPT as BRIEF
 from app.browser.hint import HINT as BROWSER_HINT
 from app.db.settings import DEFAULTS
 from app.library.prompt import PROMPT as LIBRARY
-from app.office.intent import EXCEL_LINE, FLOW_LINE, NOTES_LINE, WORD_LINE
+from app.office.intent import EXCEL_LINE, FLOW_LINE, WORD_LINE, notes_line
+from app.office.naming import ASK as NAME_ASK
 from app.office.owners import ASK as OWNERS_ASK
 from app.office.owners import CHECK as OWNERS_CHECK
+from app.office.reading import ASK as READING_ASK
+from app.office.reading import READ
 from app.office.terms import HEADER as TERMS_HEADER
 from app.projects import prompt as project
 from app.research import prompts as research
@@ -149,7 +153,21 @@ def test_phase3_prompt_hashes() -> None:
     # Notes precision (8 December 2026): the notes guide is sized to its source and checks who
     # said what; a list of the user's own names and terms that the source mentions follows it,
     # for local models only. Before/after evidence: SPEC §F14, "Getting it right".
-    values["office/intent.py notes and flows"] = json.dumps([NOTES_LINE, FLOW_LINE])
+    # The layout of 23 December 2026, whole as it's sent: with the user's DAT handover notes as
+    # the standard, after a close reading that says whether it was a training. SPEC §F14.
+    values["office/intent.py notes and flows"] = json.dumps(
+        [
+            *[notes_line(words) for words in (0, 600, 4000)],
+            notes_line(4000, "Sunday, December 6, 2026", "training"),
+            notes_line(4000, "Sunday, December 6, 2026", "meeting"),
+            FLOW_LINE,
+        ]
+    )
+    values["office/reading.py close reading"] = json.dumps([READ, READING_ASK])
+    values["office/naming.py"] = NAME_ASK
+    # A recording's chat offers only the tools for its notes and files; where the notes can be
+    # changed, that's said (23 December 2026).
+    values["agent/prompt.py notes"] = json.dumps([agent_prompt(EDIT_TOOLS), AGENT_DOCUMENT])
     values["office/terms.py header"] = TERMS_HEADER
     # The owner check after notes (9 December 2026); evidence in SPEC §F14, "Owners checked".
     values["office/owners.py check"] = json.dumps([OWNERS_CHECK, OWNERS_ASK])

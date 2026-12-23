@@ -14,7 +14,7 @@ from fastapi import FastAPI
 from pywebpush import WebPusher, WebPushException, webpush
 
 from app import push as push_module
-from app.push import service
+from app.push import notes_line, service
 from tests.test_chat import chat_app, finish, start  # noqa: F401
 
 APPLE = "https://web.push.apple.com/QGuQyavXutnMH-test-endpoint"
@@ -32,6 +32,16 @@ def subscriber() -> tuple[ec.EllipticCurvePrivateKey, bytes, dict[str, str]]:
         serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint
     )
     return key, secret, {"p256dh": b64(public), "auth": b64(secret)}
+
+
+def test_notes_show_the_first_point_of_their_summary() -> None:
+    notes = (
+        "# Booking sync\n\n| Item | Detail |\n|---|---|\n| **Purpose** | Plan |\n\n"
+        "## 1. Summary\n\n1. **Paper is gone.** Every loan is on the site.\n2. **Next.** May 3.\n"
+    )
+    assert notes_line(notes) == "Paper is gone. Every loan is on the site."
+    assert notes_line("## Summary\nWe agreed on *May*.\n\n- One") == "We agreed on May."
+    assert notes_line("Just a line.") == "Just a line."
 
 
 @pytest.mark.parametrize(

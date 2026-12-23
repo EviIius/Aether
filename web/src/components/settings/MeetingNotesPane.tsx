@@ -111,11 +111,11 @@ export function MeetingNotesPane({
                     onClick={onOpen}
                     className="inset-row-title truncate hover:underline"
                   >
-                    {stem(note.filename)}
+                    {note.name ?? stem(note.filename)}
                   </Link>
                 ) : (
                   <span className="inset-row-title truncate">
-                    {stem(note.filename)}
+                    {note.name ?? stem(note.filename)}
                   </span>
                 )}
                 <span className="inset-row-hint" data-status={note.status}>

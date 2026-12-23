@@ -1,5 +1,6 @@
-"""Which files an answer can draft changes for: the ones attached in its chat, and those of the
-chat's project. A file that was picked by name or from the reader is that file itself."""
+"""Which files an answer can draft changes for: the ones attached in its chat, the documents
+written there (meeting notes, a Word document), and the files of the chat's project. A file that
+was picked by name or from the reader is that file itself."""
 
 from __future__ import annotations
 
@@ -11,6 +12,7 @@ from pathlib import PurePath
 
 from ..db.core import Store
 from ..files.service import kind_of
+from ..office import naming
 from ..projects.along import Project
 from ..schemas import Message
 
@@ -30,12 +32,15 @@ class Editable:
     ref: str
     name: str
     kind: str
+    written: bool = False  # An answer in this chat: notes, or a document.
 
 
 async def editable(store: Store, messages: list[Message], project: Project) -> list[Editable]:
     """The newest first; a file that's in the chat twice, once."""
     found: dict[str, Editable] = {}
     for message in reversed(messages):
+        if message.role == "assistant" and (written := await document(store, message)):
+            found[written.ref] = written
         for item in message.attachments if message.role == "user" else []:
             kind = kind_of(item.filename)
             if item.kind != "text" or kind not in KINDS:
@@ -59,6 +64,20 @@ async def editable(store: Store, messages: list[Message], project: Project) -> l
         if kind in KINDS:
             found.setdefault(ref, Editable(ref, file.name, kind))
     return list(found.values())
+
+
+async def document(store: Store, message: Message) -> Editable | None:
+    """An answer that's a document: its own text, or once the Word file made from it was
+    changed by hand, that file."""
+    written = message.document is not None or naming.is_notes(message)
+    if not written or message.status not in ("complete", "stopped"):
+        return None
+    if message.files == ["xlsx"]:
+        return None
+    name, ref = f"{naming.of(message, None)}.docx", f"answer:{message.id}:docx"
+    if await store.one("SELECT ref FROM file_edits WHERE ref=?", (ref,)):
+        return Editable(ref, name, "word", True)
+    return Editable(f"answer:{message.id}:md", name, "text", True)
 
 
 def closest(name: str, files: list[Editable]) -> Editable | None:

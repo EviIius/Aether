@@ -8,7 +8,7 @@ from urllib.parse import quote
 
 from ..schemas import Chat, Message, Source
 from ..search import citations
-from . import docx, xlsx
+from . import docx, naming, xlsx
 from .markdown import Block, Heading, Paragraph, Run, first_heading, parse
 
 MIME = {"docx": docx.MIME, "xlsx": xlsx.MIME}
@@ -78,8 +78,11 @@ def answer(
     title = title_of(message.content, chat)
     text = with_sources(message.content, sources, kind)
     moment = datetime.fromisoformat(message.created_at.replace("Z", "+00:00"))
-    body = docx.build(text, title, moment) if kind == "docx" else xlsx.build(text, title, moment)
-    return body, filename(title, kind)
+    if kind == "docx":
+        body = docx.build(text, title, moment, naming.is_notes(message))
+    else:
+        body = xlsx.build(text, title, moment)
+    return body, f"{naming.of(message, chat)}.{kind}"
 
 
 def chat_document(chat: Chat, branch: list[Message], sources: dict[str, list[Source]]) -> bytes:

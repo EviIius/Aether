@@ -11,6 +11,7 @@ from ..edits.reach import Editable, editable
 from ..edits.service import told as told_of_edits
 from ..errors import AppError
 from ..files.current import current
+from ..office.spoken import Spoken, spoken
 from ..projects.along import Project, project_of
 from ..providers.base import ChatRequest, ProviderMessage
 from ..schemas import Chat, Message, ModelInfo
@@ -34,6 +35,7 @@ class Context:
     project: Project = field(default_factory=Project)  # What the chat's project sends along.
     # The files in this chat and its project that changes can be drafted for (SPEC §F23).
     files: list[Editable] = field(default_factory=list)
+    recordings: list[Spoken] = field(default_factory=list)  # The nearest first.
 
 
 def path(messages: list[Message], leaf: str | None) -> list[Message]:
@@ -287,4 +289,5 @@ async def assemble(
         ),
         project,
         await editable(store, selected, project),
+        await spoken(store, selected),
     )

@@ -4,6 +4,7 @@ which of its paragraphs or cells are new, which changed and how, and what's gone
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
@@ -15,6 +16,7 @@ from .lines import Line, Listing
 from .text import Change, composed, different
 
 Box = tuple[int | None, int]  # The slide and its text box, as numbered before.
+CITED = re.compile(r"\[\d{1,3}\]")  # In a file an answer's sources are numbered anew.
 
 
 @dataclass
@@ -93,13 +95,20 @@ class Marks:
 
 
 def of_lines(before: Listing, after: Listing, kept: list[Change], rest: list[Change]) -> Marks:
-    """The marks on a document's paragraphs, a deck's or a text file's lines. Of the `rest`,
-    the changes that are left out, only where they'd be."""
-    plan = list(planned(before, kept))
+    """The marks on a document's paragraphs, a deck's or a text file's lines."""
+    return of_plan(list(planned(before, kept)), after, rest)
+
+
+def of_plan(plan: list[Told | tuple[Line, Change]], after: Listing, rest: list[Change]) -> Marks:
+    """The marks on a file, from the lines it should have by now. Of the `rest`, the changes
+    that are left out, only where they'd be."""
     told = [one for one in plan if isinstance(one, Told)]
     # A cloned table row can bring an empty paragraph along: the texts say which is which.
     pairs = SequenceMatcher(
-        None, [one.text for one in told], [line.text for line in after.lines], autojunk=False
+        None,
+        [CITED.sub("", one.text) for one in told],
+        [CITED.sub("", line.text) for line in after.lines],
+        autojunk=False,
     )
     there: dict[int, Line] = {}
     for a, b, size in pairs.get_matching_blocks():

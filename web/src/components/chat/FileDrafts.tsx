@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowDownToLine, ArrowRight, ChevronDown, Undo2 } from "lucide-react";
+import { Breakable } from "@/components/chat/AnswerFiles";
 import { KINDS, kindOf } from "@/components/files/kinds";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
@@ -130,7 +131,9 @@ function DraftCard({ draft }: { draft: FileDraft }) {
           {!pending && <Done />}
         </span>
         <span className="edit-title">
-          <b>{draft.filename}</b>
+          <b>
+            <Breakable name={draft.filename} />
+          </b>
           <small aria-live="polite">
             {pending
               ? `${changesCopy(changes.length)} to review`

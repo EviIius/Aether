@@ -94,6 +94,18 @@ def brief_line(message: Message) -> str:
     return f"{degrees:.0f}°, {(sky.note or sky.condition or 'dry').lower()}. {first}"
 
 
+# The first point of a summary, "1. **Paper is gone.** Every loan is on the site.", or its
+# first line.
+SUMMARY = re.compile(r"(?m)^#{2,3}\s+(?:\d+\.\s+)?Summary\s*\n+(?:\d+[.)]\s+|[-*]\s+)?(\S.*)$")
+
+
+def notes_line(content: str) -> str:
+    """Meeting notes on the lock screen: the first point of their summary, not the table of who
+    was there."""
+    found = SUMMARY.search(content)
+    return preview(found[1] if found else content)
+
+
 def b64(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
 
@@ -284,9 +296,10 @@ class Push:
                 if notes
                 else "This run failed. Open it to see why."
             )
+            said = notes_line(message.content) if notes else preview(message.content)
             await self.send(
                 title,
-                preview(message.content) if message.status == "complete" else failed,
+                said if message.status == "complete" else failed,
                 "/c/" + message.chat_id,
                 f"notes-{notes}" if notes else f"routine-{routine}",
             )

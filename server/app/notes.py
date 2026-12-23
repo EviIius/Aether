@@ -55,7 +55,8 @@ def request_text(recording: catalog.Recording) -> str:
 
 
 NOTES_SQL = (
-    "SELECT n.*, a.filename FROM meeting_notes n JOIN attachments a ON a.id = n.attachment_id "
+    "SELECT n.*, a.filename, json_extract(m.document_json, '$.name') AS name FROM meeting_notes n "
+    "JOIN attachments a ON a.id = n.attachment_id LEFT JOIN messages m ON m.id = n.message_id "
 )
 
 
@@ -188,7 +189,7 @@ class MeetingNotes:
         )
         folder = await self.folder()
         await self.store.execute(
-            "UPDATE chats SET title=?,title_source='user',folder_id=? WHERE id=?",
+            "UPDATE chats SET title=?,title_source='auto',folder_id=? WHERE id=?",
             (f"Notes · {recording.title}"[:200], folder, chat.id),
         )
         request = cast(Request, SimpleNamespace(app=self.app))

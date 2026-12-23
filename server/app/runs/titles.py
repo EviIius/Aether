@@ -10,26 +10,28 @@ from ..schemas import ModelInfo
 from .manager import Run, RunManager
 
 
-async def wanted(store: Store, run: Run, values: dict[str, Any]) -> bool:
-    """Whether the chat still needs a name: it's on its first answer, and nobody named it."""
+async def unnamed(store: Store, run: Run) -> bool:
+    """Whether the chat is on its first answer, and nobody named it."""
     chat = await store.one("SELECT title_source FROM chats WHERE id=?", (run.message.chat_id,))
     count = await store.one(
         "SELECT count(*) AS n FROM messages WHERE chat_id=? AND role='assistant'",
         (run.message.chat_id,),
     )
-    return bool(
-        values["auto_title"]
-        and chat
-        and chat["title_source"] != "user"
-        and count
-        and count["n"] == 1
-    )
+    return bool(chat and chat["title_source"] != "user" and count and count["n"] == 1)
+
+
+async def wanted(store: Store, run: Run, values: dict[str, Any]) -> bool:
+    return bool(values["auto_title"]) and await unnamed(store, run)
 
 
 async def title(manager: RunManager, run: Run, model: ModelInfo) -> None:
     if run.message.watch or (run.message.research and run.message.research.title):
         return  # Named after its plan, or what it watches, already.
     store = manager.store
+    if run.message.document and run.message.document.notes:
+        if await unnamed(store, run):  # Notes have the name of their file.
+            await name(store, run, run.message.document.name)
+        return
     values = await settings.get(store)
     if not await wanted(store, run, values):
         return

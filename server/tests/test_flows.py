@@ -167,6 +167,8 @@ def test_figures_fit_their_words_and_never_stop_a_document(
         raise RuntimeError("no fonts")
 
     monkeypatch.setattr(figures, "layout", broken)
+    assert figures.png(flow) is not None  # One that's drawn already stays ready.
+    figures.DRAWN.clear()
     assert figures.png(flow) is None  # The document draws shapes instead.
 
 
@@ -176,35 +178,40 @@ def test_an_unreadable_flow_stays_as_code() -> None:
     assert '<w:pStyle w:val="Code"/>' in xml
 
 
-def test_notes_take_the_template_title_contents_callouts_and_footer() -> None:
+def test_notes_open_with_meeting_notes_and_their_own_title() -> None:
     markdown = (
-        "# Detailed notes: Synthetic sync (December 6, 2026)\n\n"
-        "| Item | Detail |\n|---|---|\n| Meeting | An invented sync |\n\n"
+        "# Synthetic sync 3: Who Buys the Seeds\n\n"
+        "| Item | Detail |\n|---|---|\n| Meeting date | Sunday, December 6, 2026, 9 AM |\n\n"
         "> [!NOTE] Note on the transcript\n> No speaker labels.\n\n"
-        "> [!CAUTION] Sensitive\n> Includes an invented budget.\n\n"
-        "## 1. At a glance\n\ntext\n\n### Three things to know\n\n1. **One.** Two.\n\n"
-        "## 2. Budget\n\ntext\n\n## 3. Registers\n\n| Owner | Action |\n|---|---|\n| A | B |\n"
+        "> [!CAUTION] Internal only\n> Includes an invented budget.\n\n"
+        "## 1. Summary\n\n1. **One.** Two.\n\n"
+        "## 2. How to buy seeds\n\n### 2.1 The steps\n\n"
+        "| Step | Who has it |\n|---|---|\n| Count | Casey |\n| Order | Drew |\n\n"
+        "## 3. Action items\n\n| Action | Owner |\n|---|---|\n| Call the shop | Avery |\n"
     )
-    data = docx.build(markdown)
+    data = docx.build(markdown, notes=True)
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         xml = archive.read("word/document.xml").decode()
         foot = archive.read("word/footer1.xml").decode()
         styles = archive.read("word/styles.xml").decode()
-    assert '<w:pStyle w:val="Title"/></w:pPr><w:r><w:t xml:space="preserve">Detailed Notes' in xml
-    assert '<w:pStyle w:val="Subtitle"/>' in xml and "Synthetic sync (December 6, 2026)" in xml
-    assert "1. At a glance • 2. Budget • 3. Registers" in xml
-    assert xml.index("Contents") < xml.index("1. At a glance</w:t>")
-    # "##" sections are Heading 1 and "###" Heading 2, as in the template.
-    assert '<w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t xml:space="preserve">2. Budget' in xml
-    assert '<w:pStyle w:val="Heading2"/></w:pPr><w:r><w:t xml:space="preserve">Three things' in xml
+    assert '<w:pStyle w:val="Title"/></w:pPr><w:r><w:t xml:space="preserve">Meeting Notes' in xml
+    assert '<w:pStyle w:val="Subtitle"/>' in xml and "Synthetic sync 3: Who Buys the Seeds" in xml
+    # "##" sections are Heading 1 and "###" Heading 2.
+    assert '<w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t xml:space="preserve">1. Summary' in xml
+    assert '<w:pStyle w:val="Heading2"/></w:pPr><w:r><w:t xml:space="preserve">2.1 The' in xml
     assert 'w:fill="FFF2CC"' in xml and 'w:color="BF8F00"' in xml  # The amber note.
     assert 'w:fill="FBE4E4"' in xml  # The red caution.
-    assert 'w:fill="1F3864"' in xml  # Navy table headers.
-    # The Item column is bold; other tables' first columns aren't.
-    assert re.search(r"<w:b/><w:bCs/></w:rPr><w:t[^>]*>Meeting</w:t>", xml)
-    assert not re.search(r"<w:b/><w:bCs/></w:rPr><w:t[^>]*>A</w:t>", xml)
-    assert "Synthetic sync (December 6, 2026) — detailed notes — page " in foot
+    assert 'w:fill="1F3864"' in xml and xml.count(f'w:fill="{docx.TINT}"') == 2 * 1
+    # What a row is about is bold; an action is a sentence, so it isn't.
+    bold = r"<w:b/><w:bCs/></w:rPr><w:t[^>]*>"
+    for word in ("Meeting date", "Count"):
+        assert re.search(bold + word, xml), word
+    assert not re.search(bold + "Call the shop", xml)
+    assert "Synthetic sync 3 (December 6, 2026) • Page " in foot
     assert "PAGE" in foot and '<w:rFonts w:ascii="Calibri"' in styles
+    # Notes on an article have no meeting.
+    article = zipfile.ZipFile(io.BytesIO(docx.build("# Seeds\n\nText.\n", notes=True)))
+    assert ">Notes</w:t>" in article.read("word/document.xml").decode()
 
 
 def test_answers_keep_their_own_title_and_a_plain_footer() -> None:
@@ -212,6 +219,6 @@ def test_answers_keep_their_own_title_and_a_plain_footer() -> None:
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         xml = archive.read("word/document.xml").decode()
         foot = archive.read("word/footer1.xml").decode()
-    assert "Detailed Notes" not in xml and "Contents" not in xml
+    assert "Meeting Notes" not in xml
     assert '<w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t xml:space="preserve">Costs' in xml
-    assert "Garden budget — page " in foot
+    assert "Garden budget • Page " in foot

@@ -13,7 +13,7 @@ from fastapi import FastAPI
 
 from app.office import intent, terms
 from tests.test_chat import chat_app, finish  # noqa: F401
-from tests.test_office import ask
+from tests.test_office import ask, guide
 
 LIST = """# Me
 Drew: the user; treasurer of the garden co-op
@@ -76,15 +76,29 @@ def test_a_long_list_is_capped() -> None:
 
 
 def test_notes_are_sized_to_their_source() -> None:
-    assert intent.shape(565) == {"words": 600, "minutes": 4, "target": 800, "flows": 1}
-    assert intent.shape(3654) == {"words": 3700, "minutes": 24, "target": 2100, "flows": 2}
-    assert intent.shape(8748) == {"words": 8700, "minutes": 58, "target": 4100, "flows": 3}
-    assert intent.shape(0)["target"] == 600
+    sizes = ("words", "minutes", "target", "flows", "subjects")
+    assert [intent.shape(565)[key] for key in sizes] == [600, 4, 500, 1, 3]
+    assert [intent.shape(3654)[key] for key in sizes] == [3700, 24, 1000, 2, 4]
+    assert [intent.shape(8748)[key] for key in sizes] == [8700, 58, 1900, 3, 8]
+    assert intent.shape(0)["target"] == 400
     assert intent.shape(40_000)["flows"] == 4
-    line = intent.notes_line(8748)
+    when = "Tuesday, December 8, 2026, starting at 9:30 AM, 58 minutes long"
+    line = intent.notes_line(8748, when)
     assert "about 8,700 words (roughly 58 minutes if spoken)" in line
-    assert "aim for about 4,100 words of notes" in line and "at most 3." in line
+    assert "aim for about 1,900 words of notes" in line and "at most 3." in line
+    assert f"| **Meeting date** | {when} |" in line
+    assert "## 3. Discussion, in order" in line and "about 8 in all" in line
     assert "{" not in line.replace(intent.FLOW_GUIDE, "")
+
+
+def test_a_short_call_gets_a_short_layout() -> None:
+    line = intent.notes_line(565)
+    assert "discussion" not in line.casefold().replace("not that it was discussed", "")
+    assert "How to" not in line.replace("title: How", "") and "three to five numbered" in line
+    assert "## 2. Decisions" in line and "## 4. Open questions" in line
+    assert f"| **Meeting date** | {intent.UNDATED} |" in line
+    # A message that only asks for notes has no size to go by: it gets every part.
+    assert "## 7. Open questions" in intent.notes_line(0)
 
 
 async def test_notes_get_the_names_their_source_mentions(
@@ -95,7 +109,7 @@ async def test_notes_get_the_names_their_source_mentions(
     assert saved.status_code == 200
     text = "Take notes on this: Avary says the seed bank is nearly empty."
     await finish(app, await ask(client, text))
-    system = runtime.state.captures[-1]["messages"][0]["content"]
+    system = guide(runtime)
     assert system.endswith(
         intent.notes_line(len(text.split())) + "\n\n" + terms.for_source(LIST, text)
     )
@@ -120,7 +134,7 @@ async def test_names_never_go_to_a_model_off_this_mac(
     monkeypatch.setattr("app.library.privacy.local", remote)
     text = "Take notes on this: Avary says the seed bank is nearly empty."
     await finish(app, await ask(client, text))
-    system = runtime.state.captures[-1]["messages"][0]["content"]
+    system = guide(runtime)
     assert system.endswith(intent.notes_line(len(text.split())))
     assert terms.HEADER not in system
 

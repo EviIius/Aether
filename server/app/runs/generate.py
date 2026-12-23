@@ -5,7 +5,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import AsyncGenerator
+import re
+from collections.abc import AsyncGenerator, Awaitable
+from dataclasses import replace
 from time import monotonic
 from typing import TYPE_CHECKING, Any
 
@@ -16,7 +18,8 @@ from ..browser import hint as browser_hint
 from ..browser import sites as browser_sites
 from ..db import chats, messages, settings
 from ..errors import AppError
-from ..office import intent, owners, template, terms
+from ..office import days, docx, intent, naming, owners, reading, spoken, template, terms
+from ..office.markdown import first_heading, parse
 from ..providers.base import (
     ChatRequest,
     Finish,
@@ -28,7 +31,18 @@ from ..providers.base import (
     ToolCall,
     Usage,
 )
-from ..schemas import AgentThought, Chat, ErrorDetail, ModelInfo, Source, Stats, WebInfo
+from ..schemas import (
+    AgentInfo,
+    AgentStep,
+    AgentThought,
+    AnswerDocument,
+    Chat,
+    ErrorDetail,
+    ModelInfo,
+    Source,
+    Stats,
+    WebInfo,
+)
 from . import earlier
 from .context import Context, learned
 
@@ -56,7 +70,24 @@ async def names_and_terms(manager: RunManager, connection_id: str, source: str) 
 NAMED_FILES: dict[str, list[intent.Kind]] = {"word": ["docx"], "excel": ["xlsx"]}
 OWNER_CHECK_SECONDS = 300  # At low thinking the check takes about a minute.
 OWNER_CHECK_REASONING = "low"
+NAME_SECONDS = 20
 FIGURE_BUDGET_WORDS = 1500  # About ten minutes of speech.
+BROUGHT = re.compile(r"<(?:transcript|file) name=")
+
+
+async def reply_to(adapter: Any, request: ChatRequest) -> str:
+    """What the model says to one more request, outside the chat."""
+    reply = ""
+    stream = adapter.stream(request)
+    try:
+        async for event in stream:
+            if isinstance(event, TextDelta):
+                reply += event.text
+            elif isinstance(event, Finish) and event.reason == "error":
+                raise AppError("provider_error", event.detail or "provider_error", 502)
+    finally:
+        await stream.aclose()
+    return reply
 
 
 async def check_owners(
@@ -82,17 +113,69 @@ async def check_owners(
         model.context_length,
         OWNER_CHECK_REASONING if low else params.get("reasoning"),
     )
-    reply = ""
-    stream = adapter.stream(request)
+    return await reply_to(adapter, request)
+
+
+async def named(
+    run: Run, adapter: Any, model: ModelInfo, context: Context, notes: bool
+) -> AnswerDocument:
+    """What the answer's files are called (office/naming.py). Notes are asked for a short name
+    and are about the day of their recording; without one, the title and today do."""
+    content = run.message.content
+    title = ""
+    if notes:
+        request = ChatRequest(
+            model.model_id,
+            [ProviderMessage("user", naming.ASK + content[: naming.ASKED])],
+            {"temperature": 0.2, "max_tokens": 40},
+            model.context_length,
+            "off",
+        )
+        try:
+            title = naming.said(await asyncio.wait_for(reply_to(adapter, request), NAME_SECONDS))
+        except Exception:  # noqa: BLE001 - its own title names it too.
+            log.warning("naming the notes failed", exc_info=True)
+    blocks = parse(content)
+    title = title or naming.short(first_heading(blocks), notes)
+    recorded = next(iter(context.recordings), None)
+    day = recorded.at.date() if recorded else days.dated(blocks) if notes else None
+    day = day or naming.local(run.message.created_at).date()
+    return AnswerDocument(name=naming.stem(title, day, notes), notes=notes)
+
+
+async def read_closely(run: Run, call: Awaitable[Step], recorded: bool) -> str:
+    """The reading before the notes, as a step of the answer with what it thought and found.
+    "Answer now" ends it early, and the notes are written from the source alone."""
+    done = AgentStep(
+        tool="read_closely",
+        kind="transcript",
+        label="Read it closely",
+        detail="recording" if recorded else "transcript",
+    )
+    info = run.message.agent = AgentInfo(steps=[done], model_calls=1)
+    await run.emit("tool.started", {"index": 0, "step": done.model_dump()})
+    began = monotonic()
+    task = asyncio.ensure_future(call)
+    waiter = asyncio.ensure_future(run.answer_now.wait())
     try:
-        async for event in stream:
-            if isinstance(event, TextDelta):
-                reply += event.text
-            elif isinstance(event, Finish) and event.reason == "error":
-                raise AppError("provider_error", event.detail or "provider_error", 502)
+        await asyncio.wait({task, waiter}, return_when=asyncio.FIRST_COMPLETED)
+        if task.done():
+            done.status = "done"
+            return task.result().text
+        done.status, info.answered_early = "skipped", True
+        return ""
+    except asyncio.CancelledError:
+        done.status = "skipped"
+        raise
+    except Exception:
+        done.status = "failed"
+        raise
     finally:
-        await stream.aclose()
-    return reply
+        for one in (task, waiter):
+            one.cancel()
+        await asyncio.gather(task, waiter, return_exceptions=True)
+        done.ms = (monotonic() - began) * 1000
+        await run.emit("tool.finished", {"index": 0, "step": done.model_dump()})
 
 
 async def finish_notes(
@@ -102,9 +185,11 @@ async def finish_notes(
     model: ModelInfo,
     params: dict[str, Any],
     source: str,
+    read: bool,
 ) -> None:
     """Notes put back into the template's shape, then, for a model on this Mac, their action
-    owners checked against the source. Either step failing leaves the notes as written."""
+    owners checked against the source, unless that was `read` closely before they were written.
+    Either step failing leaves the notes as written."""
     words = len(source.split())
     # The figure budget follows a recording's length. A short message asking for notes is no
     # recording, so it keeps every figure the model drew.
@@ -112,7 +197,7 @@ async def finish_notes(
     draft = template.repair(run.message.content, budget)
     from ..library.privacy import local
 
-    if owners.rows(draft) and await local(manager.store, model.connection_id):
+    if not read and owners.rows(draft) and await local(manager.store, model.connection_id):
         started = monotonic()
         try:
             raw = await asyncio.wait_for(
@@ -135,6 +220,17 @@ async def finish_notes(
         for thought in run.message.agent.thoughts:
             thought.offset = 0
     run.message.content = draft
+
+
+def source_of(context: Context) -> tuple[str, bool]:
+    """What notes are written from: the message as sent, or the last one before it that brought
+    a transcript or a file, when this one didn't; and whether it did."""
+    said = [m.content for m in context.messages if m.role == "user"]
+    if not said:
+        return "", False
+    if BROUGHT.search(said[-1]):
+        return said[-1], True
+    return next((one for one in reversed(said) if BROUGHT.search(one)), said[-1]), False
 
 
 def retell(context: Context, labelled: bool, looks: bool) -> None:
@@ -198,8 +294,9 @@ async def generate(
     queued = False
     stream: AsyncGenerator[ProviderEvent, None] | None = None
 
-    async def step(adapter: Any, request: ChatRequest) -> Step:
-        """One provider call, streamed into the message. Returns any tool calls."""
+    async def step(adapter: Any, request: ChatRequest, aside: bool = False) -> Step:
+        """One provider call, streamed into the message. Returns any tool calls. What's said
+        `aside` leads up to the answer, and goes with the thinking."""
         nonlocal stream, first, reasoning_started, last_delta, last_flush, generated_ms
         result = Step()
         # Agent steps continue one answer: keep their text and thinking apart.
@@ -221,14 +318,18 @@ async def generate(
         try:
             async for event in stream:
                 clock = monotonic()
-                if not isinstance(event, ReasoningDelta):
+                spoken_aside = aside and isinstance(event, TextDelta)
+                if spoken_aside and not result.text:
+                    await thought_over(clock)  # What it puts down is a stretch of its own.
+                    thought_gap = "\n\n" if (run.message.reasoning or "").strip() else ""
+                elif not spoken_aside and not isinstance(event, ReasoningDelta):
                     await thought_over(clock)
                 if isinstance(event, (TextDelta, ReasoningDelta)):
                     if first is None:
                         first = clock
                         stats.ttft_ms = (first - started) * 1000
                     last_delta = clock
-                    if isinstance(event, TextDelta):
+                    if isinstance(event, TextDelta) and not aside:
                         if reasoning_started is not None and stats.reasoning_ms is None:
                             stats.reasoning_ms = (clock - reasoning_started) * 1000
                         text, text_gap = text_gap + event.text, ""
@@ -245,6 +346,7 @@ async def generate(
                                 start=len(before) + len(text) - len(event.text),
                                 offset=len(run.message.content),
                                 step=len(agent.steps),
+                                findings=spoken_aside,
                             )
                             thought_since = clock
                             agent.thoughts.append(thought)
@@ -255,7 +357,10 @@ async def generate(
                                     "thought": thought.model_dump(),
                                 },
                             )
-                        result.thinking += event.text
+                        if spoken_aside:
+                            result.text += event.text
+                        else:
+                            result.thinking += event.text
                         run.message.reasoning = (run.message.reasoning or "") + text
                         await run.emit("reasoning.delta", {"text": text})
                     if last_flush == started or clock - last_flush >= 1:
@@ -356,24 +461,41 @@ async def generate(
             )
             files = intent.wanted(str(asked["content"])) if asked else []
             files = NAMED_FILES.get(run.tool or "", files)
+            plain = context.messages[0].content
             if files and run.message.kind == "text" and context.messages[0].role == "system":
                 run.message.files = files
                 context.messages[0].content += intent.prompt(files)
-            # Notes follow the template; a request for a flow gets the flow syntax.
-            found = intent.guides(str(asked["content"])) if asked else []
-            notes, source = False, ""
-            if found and run.message.kind == "text" and context.messages[0].role == "system":
-                # The message as sent, with its transcript or files: it sets the notes' size,
-                # and decides which of the user's names and terms come along.
-                source = next(
-                    (m.content for m in reversed(context.messages) if m.role == "user"), ""
-                )
-                context.messages[0].content += intent.guide_prompt(found, len(source.split()))
-                if "notes" in found:
-                    notes = True
-                    context.messages[0].content += await names_and_terms(manager, conn, source)
-            values = await settings.get(manager.store)
+            # Notes follow their layout; a request for a flow gets the flow syntax.
             typed = str(asked["content"]) if asked else ""
+            source, beside = source_of(context)
+            found = intent.guides(typed, any(f.written for f in context.files) and not beside)
+            system, known = context.messages[0], ""
+            written = run.message.kind == "text" and system.role == "system"
+            notes = written and "notes" in found
+            # The message with the transcript or the files sets the notes' size, and decides
+            # which of the user's names and terms come along: also for "What did Priya say?",
+            # where the transcript has another spelling.
+            words, when = len(source.split()), spoken.told(context.recordings)
+            if notes or written and context.has_recording:
+                known = await names_and_terms(manager, conn, source)
+            # Notes on people talking are written from a close reading of what was said.
+            closely: list[ProviderMessage] = []
+            close = (
+                notes
+                and not (force_web or run.tool in ("search", "library", "recordings"))
+                and (model.context_length or 8192) - context.used_tokens >= reading.ROOM
+                and reading.talk(source)
+                and reading.thinks(model, params.get("reasoning"))
+            )
+            if close:
+                asked_for = source if typed in source else f"{source}\n\n{typed}"
+                closely = [
+                    ProviderMessage("system", f"{plain}\n\n{reading.prompt(words)}{known}"),
+                    ProviderMessage("user", asked_for + reading.ASK),
+                ]
+            elif written:
+                system.content += intent.guide_prompt(found, words, when) + known
+            values = await settings.get(manager.store)
             if run.message.kind == "text" and context.messages[0].role == "system":
                 from ..library.privacy import local
 
@@ -411,10 +533,10 @@ async def generate(
                     await manager.agent.page_ready(model, values, typed),
                     await manager.agent.project_ready(model, context, run.message.chat_id),
                 )
-                if manager.agent
+                if manager.agent and not close
                 else []
             )
-            searches = not tools and (
+            searches = not (tools or close) and (
                 bool(chat.library_enabled and manager.library_hook)
                 or bool(manager.web_hook and (chat.web_enabled or force_web))
             )
@@ -426,7 +548,29 @@ async def generate(
                     said.content = labelled
                 if context.earlier.sources and context.messages[0].role == "system":
                     context.messages[0].content += "\n\n" + agent_prompt.EARLIER
-            if tools and manager.agent:
+            private = context.has_recording and bool(values["transcription.block_web"])
+            library = bool(chat.library_enabled and manager.library_hook)
+            if private and not library:
+                run.message.web = WebInfo(
+                    status="skipped",
+                    notice=ErrorDetail(code="search_blocked_recording", message=""),
+                )
+                await run.emit("search.skipped", {"reason": "recording"})
+            if close:
+                if adapter.capacity and adapter.capacity.busy:
+                    await run.emit("run.queued", {"position": 1})
+                ahead = replace(request, messages=closely)
+                recorded = "<transcript name=" in source
+                findings = await read_closely(run, step(adapter, ahead, aside=True), recorded)
+                close = bool(findings.strip())  # Not when it was cut short.
+                kind = reading.kind(findings) if close else ""
+                system.content += intent.guide_prompt(found, words, when, kind) + known
+                if close:
+                    latest = next(m for m in reversed(context.messages) if m.role == "user")
+                    latest.content = reading.with_findings(latest.content, findings)
+                request.reasoning = reading.quick(model) or request.reasoning
+                await step(adapter, request)
+            elif tools and manager.agent:
                 if adapter.capacity and adapter.capacity.busy:
                     await run.emit("run.queued", {"position": 1})
 
@@ -437,21 +581,19 @@ async def generate(
                     run, request, context, tools, values, agent_step, slot, force_web
                 )
             else:
-                if chat.library_enabled and manager.library_hook:
+                if library and manager.library_hook:
                     await manager.library_hook(run, request, context)
-                elif context.has_recording and values["transcription.block_web"]:
-                    run.message.web = WebInfo(
-                        status="skipped",
-                        notice=ErrorDetail(code="search_blocked_recording", message=""),
-                    )
-                    await run.emit("search.skipped", {"reason": "recording"})
-                elif manager.web_hook and (chat.web_enabled or force_web):
+                elif not private and manager.web_hook and (chat.web_enabled or force_web):
                     await manager.web_hook(run, request, context, force_web)
                 if adapter.capacity and adapter.capacity.busy:
                     await run.emit("run.queued", {"position": 1})
                 await step(adapter, request)
             if notes and run.message.content.strip():
-                await finish_notes(manager, run, adapter, model, params, source)
+                await finish_notes(manager, run, adapter, model, params, source, read=close)
+                run.message.files = run.message.files or ["docx"]
+            if run.message.files and run.message.content.strip():
+                run.message.document = await named(run, adapter, model, context, notes)
+                docx.prepare(run.message.content)
             run.message.status = "complete"
         finally:
             slot.release()

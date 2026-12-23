@@ -11,22 +11,18 @@ from app.office import owners
 from tests.test_chat import chat_app, finish  # noqa: F401
 from tests.test_office import ask
 
-NOTES = """# Detailed notes: Garden co-op stand-up (2026-12-08)
+NOTES = """# Garden co-op stand-up: The Van
 
-## 1. At a glance
+## 1. Summary
 
-### 1 thing to know
+1. **The van is booked.** For Friday.
 
-1. **The van is booked.**
+## 2. Action items
 
-## 2. Registers
-
-### Action items
-
-| Owner | Action | When |
+| Action | Owner | When |
 |---|---|---|
-| Avery | Book the van | Friday |
-| Casey | Send the seed order | Monday |
+| Book the van | Avery | Friday |
+| Send the seed order | Casey | Monday |
 """
 
 
@@ -36,37 +32,43 @@ def fix(line: str, fixed: str) -> str:
 
 def test_rows_are_the_action_items_table_only() -> None:
     assert owners.rows(NOTES) == [
-        "| Avery | Book the van | Friday |",
-        "| Casey | Send the seed order | Monday |",
+        "| Book the van | Avery | Friday |",
+        "| Send the seed order | Casey | Monday |",
     ]
     assert owners.rows("# Notes\n\n| Owner | Action |\n|---|---|\n| A | B |\n") == []
+    # Wherever the column is, and nothing where there isn't one.
+    other = "### Action items\n\n| Owner | Action |\n|---|---|\n| Avery | Book the van |\n"
+    assert owners.rows(other) == ["| Avery | Book the van |"]
+    fixed, changed = owners.apply(other, fix("| Avery | Book the van |", "| Drew | Book the van |"))
+    assert changed == 1 and "| Drew | Book the van |" in fixed
+    assert owners.rows("## Action items\n\n| Action | Due |\n|---|---|\n| A | B |\n") == []
 
 
 def test_only_the_owner_cell_changes() -> None:
     raw = "Here you go:\n" + fix(
-        "| Avery | Book the van | Friday |", "| Blake | Book the van | Friday |"
+        "| Book the van | Avery | Friday |", "| Book the van | Blake | Friday |"
     )
     fixed, changed = owners.apply(NOTES, raw)
     assert changed == 1
-    assert "| Blake | Book the van | Friday |" in fixed
-    assert "| Casey | Send the seed order | Monday |" in fixed
+    assert "| Book the van | Blake | Friday |" in fixed
+    assert "| Send the seed order | Casey | Monday |" in fixed
 
 
 def test_a_row_copied_with_other_spacing_still_matches() -> None:
-    raw = fix("|Avery|Book the  van|Friday|", "| Blake |Book the van| friday |")
+    raw = fix("|Book the  van|Avery|Friday|", "|Book the van| Blake | friday |")
     fixed, changed = owners.apply(NOTES, raw)
     assert changed == 1
-    assert "| Blake | Book the van | Friday |" in fixed  # The row as written, owner replaced.
+    assert "| Book the van | Blake | Friday |" in fixed  # The row as written, owner replaced.
 
 
 @pytest.mark.parametrize(
     "line, fixed",
     [
-        ("| Avery | Book the van | Friday |", "| Blake | Book a bus | Friday |"),  # Action changed.
-        ("| Avery | Book the van | Friday |", "| Blake | Book the van |"),  # Cell dropped.
-        ("| Drew | Water the beds | Daily |", "| Blake | Water the beds | Daily |"),  # Not a row.
-        ("| Avery | Book the van | Friday |", "|  | Book the van | Friday |"),  # No owner.
-        ("| Avery | Book the van | Friday |", "| " + "x" * 90 + " | Book the van | Friday |"),
+        ("| Book the van | Avery | Friday |", "| Book a bus | Blake | Friday |"),  # Action changed.
+        ("| Book the van | Avery | Friday |", "| Book the van | Blake |"),  # Cell dropped.
+        ("| Water the beds | Drew | Daily |", "| Water the beds | Blake | Daily |"),  # Not a row.
+        ("| Book the van | Avery | Friday |", "| Book the van |  | Friday |"),  # No owner.
+        ("| Book the van | Avery | Friday |", "| Book the van | " + "x" * 90 + " | Friday |"),
     ],
 )
 def test_anything_more_than_an_owner_is_refused(line: str, fixed: str) -> None:
@@ -78,11 +80,11 @@ def test_a_reply_that_is_not_the_json_asked_for_changes_nothing() -> None:
         assert owners.apply(NOTES, raw) == (NOTES, 0)
 
 
-ROW = "| Avery | Book the van | Friday |"
-FIXED = "| Blake | Book the van | Friday |"
+ROW = "| Book the van | Avery | Friday |"
+FIXED = "| Book the van | Blake | Friday |"
 ASK = (
     "#planner:Make detailed notes from this stand-up.\n"
-    + NOTES.replace("| Casey | Send the seed order | Monday |\n", "")
+    + NOTES.replace("| Send the seed order | Casey | Monday |\n", "")
     + "#owners:"
     + json.dumps([{"line": ROW, "fixed": FIXED, "quote": "Blake: I'll book it.", "why": "x"}])
 )
@@ -97,13 +99,14 @@ async def test_notes_come_back_repaired_with_their_owners_checked(
     run = await finish(app, await ask(client, ASK))
     content = run.message.content
     assert run.message.status == "complete"
-    assert content.startswith("# Detailed notes: Garden co-op stand-up")  # Request text dropped.
+    assert content.startswith("# Garden co-op stand-up")  # Request text dropped.
     assert FIXED in content and ROW not in content
     assert "#owners" not in content  # A closing line after the registers is trimmed.
-    check = runtime.state.captures[-1]["messages"]
+    asked = [body["messages"] for body in runtime.state.captures if "messages" in body]
+    check = next(one for one in asked if one[0]["content"].startswith(owners.CHECK))
     assert check[0]["content"].startswith(owners.CHECK)
     assert check[1]["content"].startswith("The transcript:\n\n#planner:")
-    assert "The draft notes:\n\n# Detailed notes:" in check[1]["content"]
+    assert "The draft notes:\n\n# Garden co-op" in check[1]["content"]
     assert "owner check: 1 of 1 suggested changes applied" in caplog.text  # In the log file.
 
 
@@ -158,8 +161,8 @@ async def test_a_chat_made_without_a_model_uses_the_default_model(
 
 FLOWS = (
     "#planner:Make detailed notes from this stand-up.\n"
-    "# Detailed notes: Garden co-op stand-up (2026-12-08)\n\n"
-    "## 1. At a glance\n\n"
+    "# Garden co-op stand-up: Seeds\n\n"
+    "## 1. Summary\n\n1. **Seeds.** They go out.\n\n"
     "```flow\ntitle: Seed order\n- Count (blue): count the trays\n- Order (green): send it\n```\n\n"
     "```flow\ntitle: Watering\n- Rota (blue): who waters\n- Check (green): Friday walk\n```\n\n"
     "## 2. The beds\n\n{filler}\n"

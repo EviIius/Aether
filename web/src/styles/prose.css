@@ -277,6 +277,14 @@
   .prose-answer :is(th, td) {
     max-width: 220px;
   }
+  /* Up to three columns fit the screen, each at least as wide as its longest word. */
+  .prose-answer table:not(:has(tr > :nth-child(4))) {
+    width: 100%;
+  }
+  .prose-answer table:not(:has(tr > :nth-child(4))) :is(th, td) {
+    max-width: none;
+    padding-right: 14px;
+  }
   /* Nothing scrolls up and down inside the page. */
   .prose-answer [data-streamdown="code-block-body"] {
     max-height: none !important;

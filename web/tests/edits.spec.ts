@@ -251,6 +251,118 @@ test("a file picked by name is that file, and Ask puts the open one in the messa
   await expect(page.locator(".composer textarea")).toBeFocused();
 });
 
+// Notes on an invented training, and what was said there, with its speakers named.
+const notes = [
+  "# Tool library training 2: How a Loan Works",
+  "",
+  "| Item | Detail |",
+  "|---|---|",
+  "| **Meeting date** | Sunday, December 6, 2026 |",
+  "| **New volunteers** | Casey, Priya (starts on Saturdays) |",
+  "",
+  "## 1. Summary",
+  "",
+  "1. **Four checks.** Member, deposit, condition and a safety talk.",
+  "2. **Paper is gone.** Every loan is on the site.",
+  "",
+  "## 2. Action items",
+  "",
+  "| Action | Owner | When |",
+  "|---|---|---|",
+  "| Write up the four checks | Casey | By December 13 |",
+].join("\n");
+const talk = Array.from(
+  { length: 3 },
+  () => "Avery: A booking only holds a tool.\nCasey: Who holds the key?",
+).join("\n");
+
+for (const width of [390, 1280])
+  test(`notes are written after a close reading, and changed by asking ${width}`, async ({
+    page,
+    request,
+  }) => {
+    await page.setViewportSize({ width, height: 860 });
+    await request.patch("/api/settings", {
+      data: { default_model_id: "fake-reasoning" },
+    });
+    await page.goto("/");
+    await page.locator(".composer-file-input").setInputFiles({
+      name: "2026-12-06 Training.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from(talk),
+    });
+    await expect(
+      page.getByRole("button", { name: /Review file .*Training\.txt/ }),
+    ).toBeVisible();
+    await send(page, "#planner:Take notes on this. #reading:20", notes);
+    // What it does shows while it reads, and what it found is kept with the answer.
+    const line = page.locator("[data-slot=work-group]").first();
+    await expect(line).toContainText("Reading the transcript");
+    const name = "Tool_Library_Training_2_How_a_Loan_Works_Notes_2026-12-06";
+    const files = page.getByRole("group", { name: "Files from this answer" });
+    await expect(files.locator(".answer-file-name")).toHaveText(name, {
+      timeout: 20_000,
+    });
+    const chat = page.url().split("/").at(-1);
+    const titled = await (await request.get(`/api/chats/${chat}`)).json();
+    expect(titled.chat.title).toBe(name); // Its chat has the same name.
+    await expect(line).toContainText(/Read the transcript closely for \d+s/);
+    await line.getByRole("button").first().click();
+    const found = page.locator(".work-thought[data-findings]");
+    await expect(found).toContainText("Front desk, presenting: Avery");
+    await expect(found).not.toContainText("Kind: training");
+    await expect(found).not.toContainText("**");
+    if (width < 640)
+      await page.getByRole("button", { name: "Close the details" }).click();
+
+    // The same chat changes them: only those words, for him to look at first.
+    await request.patch(`/api/chats/${chat}`, {
+      data: { model_id: "fake-tools" },
+    });
+    await page.reload();
+    await expect(files).toBeVisible();
+    await send(
+      page,
+      "Priya starts on weekdays, and Drew orders new tags.",
+      call("edit_file", {
+        changes: [
+          { find: "starts on Saturdays", text: "starts on weekdays" },
+          {
+            find: "Write up the four checks",
+            action: "insert_after",
+            text: "| Order new tags | Drew | Not stated |",
+          },
+        ],
+      }),
+      "#say I've drafted both.",
+    );
+    const card = page.getByRole("region", {
+      name: `Review the changes to ${name}.docx`,
+    });
+    await expect(card).toContainText("2 changes to review");
+    // "Weekdays" is Priya's, not a wish to have this every weekday.
+    await expect(page.locator("[data-slot=routine-offer]")).toHaveCount(0);
+    await card.getByRole("button", { name: /See the changes in/ }).click();
+    const paper = page.locator("[data-slot=reader] .word-page");
+    await expect(paper.locator("ins").first()).toHaveText("weekdays");
+    await expect(paper.locator("[data-looked]")).toBeInViewport();
+    await page
+      .locator("[data-slot=reader] .draft-bar")
+      .getByRole("button", { name: /^Apply/ })
+      .click();
+    await expect(paper).toContainText("Order new tags");
+    await page.getByRole("button", { name: "Close the file" }).click();
+    const table = page.locator(".prose-answer table").first();
+    await expect(table).toContainText("Priya (starts on weekdays)");
+    await expect(page.locator(".prose-answer table").nth(1)).toContainText(
+      "Order new tags",
+    );
+    // On a phone its tables fit the screen.
+    const box = (await table.boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  });
+
 test("changes wait on Home until they're looked at", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");

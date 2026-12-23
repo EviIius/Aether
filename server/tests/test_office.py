@@ -187,9 +187,7 @@ def test_a_long_title_is_cut_at_a_word_in_the_footer() -> None:
     long = title + " — " + title
     assert docx.shortened(long) == title + "…"
     footer = parts(docx.build("# " + long))["word/footer1.xml"].decode()
-    assert title + "… — page " in footer and "Garde…" not in footer
-    notes = parts(docx.build("# Detailed notes: " + long + "\n\nText."))["word/footer1.xml"]
-    assert "the waiting list… — detailed notes — page " in notes.decode()
+    assert title + "… • Page " in footer and "Garde…" not in footer
 
 
 def test_tables_keep_whole_words_and_short_tables_stay_on_one_page() -> None:
@@ -303,6 +301,17 @@ def test_intent_guides_notes_and_flows() -> None:
     assert intent.guides("Take notes on this transcript") == ["notes"]
     assert intent.guides("Make notes from this meeting in a Word doc") == ["notes"]
     assert intent.guides("Write detailed notes from the recording “Sync”") == ["notes"]
+    # Where there are notes already, asking about them isn't asking for new ones.
+    assert intent.guides("Make the notes say that Drew waters the beds", True) == []
+    assert intent.guides("Take notes on this transcript", True) == []
+    for again in (
+        "Write the notes again, shorter",
+        "redo the notes",
+        "Rewrite all of my meeting notes please",
+        "Start over and make new notes",
+    ):
+        assert intent.guides(again, True) == intent.guides(again) == ["notes"], again
+    assert intent.guides("Rewrite the second point in the notes", True) == []
     assert intent.guides("draw a flowchart of the onboarding process") == ["flow"]
     assert intent.guides("show it as a timeline") == ["flow"]
     for text in [
@@ -332,6 +341,15 @@ async def ask(client: httpx.AsyncClient, content: str) -> dict[str, Any]:
     return {"chat": chat, **response.json()}
 
 
+def guide(runtime: FastAPI) -> str:
+    """The system prompt of the newest request that has the notes guide."""
+    for body in reversed(runtime.state.captures):
+        system = str(body.get("messages", [{}])[0].get("content", ""))
+        if "The user wants notes" in system:
+            return system
+    return ""
+
+
 async def test_asking_for_word_adds_the_line_and_a_file(
     chat_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],  # noqa: F811
 ) -> None:
@@ -348,7 +366,11 @@ async def test_asking_for_word_adds_the_line_and_a_file(
     assert download.status_code == 200
     assert download.headers["content-type"] == docx.MIME
     assert download.headers["cache-control"] == "no-store"
-    assert "Invented%20notes.docx" in download.headers["content-disposition"]
+    # Called after its title and the day it was written, as its card says.
+    assert run.message.document and not run.message.document.notes
+    assert re.fullmatch(r"Invented_Notes_\d{4}-\d\d-\d\d", run.message.document.name)
+    assert f'"{run.message.document.name}.docx"' in download.headers["content-disposition"]
+    assert detail["messages"][-1]["document"] == run.message.document.model_dump()
     assert download.content.startswith(b"PK")
     document = ET.fromstring(parts(download.content)["word/document.xml"])
     assert [p.get(f"{W}val") for p in document.iter(f"{W}pStyle")][0] == "Title"
@@ -363,6 +385,8 @@ async def test_asking_for_word_adds_the_line_and_a_file(
 
     exported = await client.get(f"/api/chats/{started['chat']['id']}/export?format=docx")
     assert exported.status_code == 200 and exported.content.startswith(b"PK")
+    named = re.search(r'filename="(.+?)\.docx"', exported.headers["content-disposition"])
+    assert named and re.fullmatch(r"[\w-]+_\d{4}-\d\d-\d\d", named[1]), named
     chat_doc = ET.fromstring(parts(exported.content)["word/document.xml"])
     texts = [t.text for t in chat_doc.iter(f"{W}t")]
     assert "You" in texts and "Aether" in texts
@@ -373,9 +397,10 @@ async def test_asking_for_notes_or_a_flow_adds_its_guide(
 ) -> None:
     app, client, runtime = chat_app
     text = "Take notes on this: we agreed to meet Friday."
-    await finish(app, await ask(client, text))
-    system = runtime.state.captures[-1]["messages"][0]["content"]
-    assert system.endswith(intent.notes_line(len(text.split())))
+    run = await finish(app, await ask(client, text))
+    assert guide(runtime).endswith(intent.notes_line(len(text.split())))
+    assert run.message.files == ["docx"]  # Notes are a document of their own.
+    assert run.message.document and run.message.document.notes
     await finish(app, await ask(client, "Draw a flow of how an invented refund works"))
     assert runtime.state.captures[-1]["messages"][0]["content"].endswith(intent.FLOW_LINE)
 
@@ -388,7 +413,7 @@ async def test_other_messages_keep_their_prompt(
     assert run.message.files == []
     system = runtime.state.captures[-1]["messages"][0]["content"]
     assert intent.WORD_LINE not in system and intent.EXCEL_LINE not in system
-    assert "The user wants notes." not in system and intent.FLOW_GUIDE not in system
+    assert "The user wants notes" not in system and intent.FLOW_GUIDE not in system
 
 
 def test_sources_follow_the_answer() -> None:

@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { ArrowDownToLine, FileSpreadsheet, FileText } from "lucide-react";
 import type { Message } from "@/lib/api";
 import { fileRef, openFile } from "@/lib/files";
@@ -16,7 +17,8 @@ const KINDS: Record<
   },
 };
 
-/** The answer's title as the server names the file: its first top-level heading. */
+/** The answer's title: its first top-level heading. Its files are called after it when the
+ * answer has no name of its own (server/app/office/naming.py). */
 export function answerTitle(content: string): string {
   const lines = content.split("\n");
   let fenced = false;
@@ -44,7 +46,29 @@ export function downloadUrl(message: Pick<Message, "id">, kind: Kind) {
   return `/api/messages/${message.id}/download?format=${kind}`;
 }
 
-/** Files the user asked for ("make this a Word doc"), made from the answer: open one to read
+const DAY = /^\d{4}-\d{2}-\d{2}/;
+
+/** A name whose words are joined by underscores breaks after one of them, and never in the
+ * day it ends with. */
+export function Breakable({ name }: { name: string }) {
+  const parts = name.split(/(?<=_)/);
+  return (
+    <>
+      {parts.map((part, index) => (
+        <Fragment key={index}>
+          {index > 0 && <wbr />}
+          {DAY.test(part) ? (
+            <span className="whitespace-nowrap">{part}</span>
+          ) : (
+            part
+          )}
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
+/** The files of an answer that's a document (notes, "make this a Word doc"): open one to read
  * and edit it in Aether, or download it. */
 export function AnswerFiles({ message }: { message: Message }) {
   const files = message.files ?? [];
@@ -55,7 +79,7 @@ export function AnswerFiles({ message }: { message: Message }) {
     (message.status !== "complete" && message.status !== "stopped")
   )
     return null;
-  const title = answerTitle(message.content);
+  const title = message.document?.name ?? answerTitle(message.content);
   return (
     <div
       role="group"
@@ -83,7 +107,7 @@ export function AnswerFiles({ message }: { message: Message }) {
               </span>
               <span className="answer-file-text">
                 <span className="answer-file-name">
-                  {title || "This answer"}
+                  <Breakable name={title || "This answer"} />
                 </span>
                 <span className="answer-file-meta">
                   {label} · .{kind}

@@ -103,7 +103,7 @@ def parts_of(lines: list[str], size: int) -> list[list[str]]:
 
 def shown(agent: AgentRun, page: Page, args: OpenFileArgs, size: int) -> tuple[str, str]:
     """A file as the model gets it, and a word about how much of it that is."""
-    name = page.opened.name
+    name = page.opened.called
     if page.kind == "sheet":
         sheet = cells.find_sheet(page.sheets, args.sheet)
         agent.opened.add((page.opened.ref, sheet.name.casefold()))
@@ -149,7 +149,7 @@ async def open_file(agent: AgentRun, args: OpenFileArgs) -> Outcome:
     except Refused as exc:
         return Outcome(str(exc)[0].upper() + str(exc)[1:] + ".", "failed", "No such sheet")
     agent.private |= shingles(text)
-    return Outcome(text, detail=detail, label=page.opened.name)
+    return Outcome(text, detail=detail, label=page.opened.called)
 
 
 async def edit_file(agent: AgentRun, args: EditFileArgs) -> Outcome:
@@ -191,7 +191,7 @@ async def unseen(agent: AgentRun, page: Page, sheet: str) -> Outcome:
         f"changes again.\n{text}",
         "failed",
         "Opened it first",
-        label=page.opened.name,
+        label=page.opened.called,
     )
 
 
@@ -203,7 +203,7 @@ async def add(
     draft, problems, fresh = await agent.agent.edits.add(
         page, message.chat_id, message.id, changes, sheet
     )
-    name = page.opened.name
+    name = page.opened.called
     trouble = "; ".join(problems[:20])
     if draft is None or not fresh:
         return Outcome(
