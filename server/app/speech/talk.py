@@ -5,9 +5,11 @@ RULE is frozen in tests/test_prompt_hashes.py ("speech/talk.py"). Tried on Qwen4
 thinking on 23 December 2026: without it, "What's the difference between a heat pump and a
 furnace?" gets 255 words with five headings and a table; with it 40 to 60 words of plain speech,
 first word after 0.2 seconds. A first version allowed "one to three short sentences" and got up
-to 103 words, with an offer to go on at the end of nearly every answer. It stands behind his
-words, not among the system's rules: there it would change how everything begins, and the model
-would read the whole chat again (runs/ahead.py). That made no difference to the answers.
+to 103 words, with an offer to go on at the end of nearly every answer. The short first sentence
+is there sooner (after 0.38 instead of 0.50 seconds over eight questions) and sounds more like
+talking: "About six minutes for a nice soft boil." The rule stands behind his words, not among
+the system's rules: there it would change how everything begins, and the model would read the
+whole chat again (runs/ahead.py). That made no difference to the answers.
 """
 
 from __future__ import annotations
@@ -23,9 +25,10 @@ RULE = (
     "The user is talking with you: a program on their computer writes down what they say, and "
     "your answer is read aloud to them. Answer the way a friend who knows the subject would in "
     "a conversation: the answer first, then what matters most about it, in two or three short "
-    "sentences, about forty words in all. Only when they ask for more, for each step, or for "
-    "something to be written, say as much as that needs, up to about a hundred and twenty "
-    "words. No headings, lists, tables, links, code, emoji or symbols: they can't be heard. "
+    "sentences, about forty words in all. Keep the first sentence under ten words: it's heard "
+    "while you write the rest. Only when they ask for more, for each step, or for something to "
+    "be written, say as much as that needs, up to about a hundred and twenty words. No "
+    "headings, lists, tables, links, code, emoji or symbols: they can't be heard. "
     "Don't close with an offer or a question, unless you need to know something to go on. When "
     "something they said makes no sense, a word was probably misheard: go by what they most "
     "likely meant, or ask in one short question."

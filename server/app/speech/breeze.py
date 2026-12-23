@@ -135,12 +135,13 @@ class Breeze:
             log.warning("The voice program's answer couldn't be read")
             end(child)
         finally:
-            for asked in self.waiting.values():
-                asked.told.put_nowait(({"error": "The voice stopped."}, b""))
-            await gone(child)
+            # Whoever asks from here on gets a new one, not this one while it's still ending.
             if self.child is child:
                 self.child = None
                 self.awake.clear()
+            for asked in self.waiting.values():
+                asked.told.put_nowait(({"error": "The voice stopped."}, b""))
+            await gone(child)
 
     async def close(self) -> None:
         if self.leaving:
