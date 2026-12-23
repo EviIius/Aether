@@ -3,11 +3,12 @@ and edited cell by cell, keeping the rest of the workbook as it was.
 
 A workbook's cells are shown as Excel shows them (shared strings, number and date formats,
 bold, colours, fills, alignment, column widths, merged cells, frozen panes). An edit is what
-Jake would type into Excel's formula bar: a number, a percentage, TRUE or FALSE, text, or a
-formula starting with "=". Formulas are written for Excel to work out when the file opens
-(Aether doesn't calculate them), so the workbook is marked to recalculate on open and its
-calculation chain is dropped (Excel rebuilds it). A cell whose formula is shared with other
-cells, or is an array formula, is left for Excel.
+Jake would type into Excel's formula bar: a number, a percentage, a date, TRUE or FALSE, text,
+or a formula starting with "="; or rows and columns that come or go (rows.py). What rests on a
+change is worked out again (calc.py), so totals are right in the reader and wherever the file
+is only looked at. Excel still works everything out when it opens the file: the workbook is
+marked for that and its calculation chain is dropped (Excel rebuilds it). A cell of an array
+formula is left for Excel.
 """
 
 from __future__ import annotations
@@ -17,12 +18,16 @@ import csv
 import io
 import math
 import re
+from collections.abc import Iterator
 from datetime import datetime, timedelta
 from typing import Any
 from xml.etree import ElementTree as ET
 
 from ..errors import AppError
+from .calc import Book, Cell, Fault, Key, Table, Value, recalculated
+from .formula import Shift, area, filled, letters, tokens
 from .ooxml import Package, damaged, relationships, resolve, serialize
+from .rows import move
 
 S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
@@ -35,6 +40,7 @@ WORKSHEET = "http://schemas.openxmlformats.org/officeDocument/2006/relationships
 SHARED = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings"
 STYLES = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles"
 CALC_CHAIN = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/calcChain"
+TABLE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/table"
 XML_SPACE = "{http://www.w3.org/XML/1998/namespace}space"
 MAX_ROWS = 5000  # Shown per sheet; the rest stays in the file, untouched.
 MAX_COLS = 200
@@ -49,6 +55,9 @@ BUILTIN = {
     37: "#,##0 ;(#,##0)", 38: "#,##0 ;[Red](#,##0)", 39: "#,##0.00;(#,##0.00)",
     40: "#,##0.00;[Red](#,##0.00)", 45: "mm:ss", 46: "[h]:mm:ss", 47: "mmss.0", 49: "@",
 }  # fmt: skip
+LOCKED = ("array", "dataTable")
+# Functions whose result is an amount of the same kind as what they're given.
+AMOUNTS = {"SUM", "AVERAGE", "MIN", "MAX", "MEDIAN", "SUMIF", "SUMIFS", "ROUND", "SUBTOTAL"}
 NUMBER = re.compile(r"^[+-]?(\d{1,3}(,\d{3})+|\d+)?(\.\d+)?([eE][+-]?\d+)?$")
 CELL = re.compile(r"^([A-Z]{1,3})(\d{1,7})$")
 # Workbook children that come before calcPr (CT_Workbook's order).
@@ -57,16 +66,6 @@ BEFORE_CALC = ("sheets", "functionGroups", "externalReferences", "definedNames")
 
 def q(tag: str, ns: str = S) -> str:
     return f"{{{ns}}}{tag}"
-
-
-def letters(index: int) -> str:
-    """0 -> A, 25 -> Z, 26 -> AA."""
-    out = ""
-    index += 1
-    while index:
-        index, rest = divmod(index - 1, 26)
-        out = chr(65 + rest) + out
-    return out
 
 
 def position(ref: str) -> tuple[int, int]:
@@ -78,6 +77,54 @@ def position(ref: str) -> tuple[int, int]:
     for char in match.group(1):
         column = column * 26 + ord(char) - 64
     return int(match.group(2)) - 1, column - 1
+
+
+MONTHS = {
+    name: n for n, name in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split(), 1)
+}
+DAYS = (
+    (re.compile(r"(\d{4})-(\d{1,2})-(\d{1,2})"), "ymd"),
+    (re.compile(r"(\d{1,2})/(\d{1,2})/(\d{4}|\d{2})"), "mdy"),
+    (re.compile(r"([A-Za-z]{3,9})\.? (\d{1,2}),? (\d{4})"), "mdy"),
+    (re.compile(r"(\d{1,2})[ -]([A-Za-z]{3,9})\.?[ -](\d{4})"), "dmy"),
+)
+CLOCK = re.compile(r"(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AaPp][Mm])?")
+
+
+def typed_moment(text: str) -> tuple[float, int] | None:
+    """A date, a time or both as Excel's day count (from 1900) with the number format it
+    gives them: 12/24/2026, 2026-12-24, Dec 24, 2026, 2:30 PM, 12/24/2026 14:30."""
+    rest, day = text.strip(), 0.0
+    for pattern, order in DAYS:
+        match = pattern.match(rest)
+        if match is None or (rest[match.end() :][:1].strip() and match.end() < len(rest)):
+            continue
+        parts = dict(zip(order, match.groups(), strict=True))
+        month = parts["m"]
+        number = int(month) if month.isdigit() else MONTHS.get(month[:3].lower(), 0)
+        year = int(parts["y"])
+        year += (2000 if year < 30 else 1900) if year < 100 else 0
+        try:
+            day = float((datetime(year, number, int(parts["d"])) - datetime(1899, 12, 30)).days)
+        except ValueError:
+            return None
+        rest = rest[match.end() :].strip()
+        break
+    if not rest:
+        return (day, 14) if day else None
+    clock = CLOCK.fullmatch(rest)
+    if clock is None:
+        return None
+    hours, minutes, seconds = int(clock[1]), int(clock[2]), int(clock[3] or 0)
+    if clock[4]:
+        if not 1 <= hours <= 12:
+            return None
+        hours = hours % 12 + (12 if clock[4].lower() == "pm" else 0)
+    if hours > 23 or minutes > 59 or seconds > 59:
+        return None
+    return day + (hours * 3600 + minutes * 60 + seconds) / 86_400, 22 if day else 18 if clock[
+        4
+    ] else 20
 
 
 def parse_input(text: str) -> tuple[str, str]:
@@ -101,21 +148,25 @@ def parse_input(text: str) -> tuple[str, str]:
         if percent:
             value /= 100
         if math.isfinite(value):
-            return "number", repr(int(value)) if value.is_integer() and abs(value) < 1e15 else repr(
-                value
-            )
-    return "text", text
+            return "number", plain_number(value)
+    when = typed_moment(stripped)
+    return ("number", plain_number(when[0])) if when else ("text", text)
+
+
+def plain_number(value: float) -> str:
+    return repr(int(value)) if value.is_integer() and abs(value) < 1e15 else repr(value)
 
 
 def input_format(text: str) -> int | None:
     """The number format Excel gives a General cell for what was typed: 25% is a
-    percentage (0%, or 0.00% with decimals), $1,200 or $12.50 is currency."""
+    percentage (0%, or 0.00% with decimals), $1,200 or $12.50 is currency, 12/24/2026 a date."""
     stripped = text.strip()
     if stripped.endswith("%"):
         return 10 if "." in stripped else 9
     if stripped.lstrip("+-").startswith("$"):
         return 7 if "." in stripped else 5
-    return None
+    when = typed_moment(stripped)
+    return when[1] if when else None
 
 
 def general(value: float) -> str:
@@ -221,7 +272,14 @@ class Workbook:
         if not self.sheets:
             raise damaged("workbook")
         self.strings = self.shared()
+        self.custom: dict[int, str] = {}  # The workbook's own number formats.
         self.formats, self.styles = self.read_styles()
+        # While it's edited: the sheets as read, which of them changed, and the styles.
+        self.loaded: dict[int, tuple[bytes, ET.Element]] = {}
+        self.dirty: set[int] = set()
+        self.formats_root: ET.Element | None = None
+        self.formats_raw = b""
+        self.styles_part = ""
 
     def shared(self) -> list[str]:
         found = [t for k, t, e in self.rels.values() if k == SHARED and not e]
@@ -238,7 +296,7 @@ class Workbook:
         if not found or not self.package.has(found[0]):
             return [], []
         root = self.package.xml(found[0])
-        custom = {
+        custom = self.custom = {
             int(node.get("numFmtId") or 0): node.get("formatCode") or "General"
             for node in root.findall(f"{q('numFmts')}/{q('numFmt')}")
         }
@@ -296,6 +354,7 @@ class Workbook:
         cells: list[list[Any]] = []
         rows = cols = 0
         truncated = False
+        shares = shared_formulas(root)
         widths: dict[int, float] = {}
         heights: dict[int, float] = {}
         for col in root.findall(f"{q('cols')}/{q('col')}"):
@@ -325,7 +384,7 @@ class Workbook:
                 if column >= MAX_COLS:
                     truncated = True
                     continue
-                shown, typed, kind = self.cell(cell)
+                shown, typed, kind = self.cell(cell, formula_of(cell, shares))
                 if shown == "" and typed == "" and cell.get("s") is None:
                     continue
                 style = int(cell.get("s") or 0)
@@ -357,9 +416,10 @@ class Workbook:
             "truncated": truncated,
         }
 
-    def cell(self, cell: ET.Element) -> tuple[str, str, str]:
-        """(shown, as typed, kind) for one cell. Kinds: s text, n number, b TRUE/FALSE,
-        e error, f formula, shared (a shared or array formula, left for Excel)."""
+    def cell(self, cell: ET.Element, words: str = "") -> tuple[str, str, str]:
+        """(shown, as typed, kind) for one cell, given its formula's words. Kinds: s text,
+        n number, b TRUE/FALSE, e error, f formula, shared (an array formula, left for
+        Excel)."""
         kind = cell.get("t") or "n"
         formula = cell.find(q("f"))
         value = cell.find(q("v"))
@@ -390,62 +450,218 @@ class Workbook:
         else:
             shown = ""
         if formula is not None:
-            text = "=" + formula.text if formula.text else shown
-            if formula.get("t") in ("shared", "array"):
-                return shown, text, "shared"
-            return shown, text, "f"
+            locked = formula.get("t") in LOCKED
+            return shown, "=" + words if words else shown, "shared" if locked else "f"
         simple = {"s": "s", "inlineStr": "s", "str": "s", "b": "b", "e": "e"}.get(kind, "n")
         return shown, typed or shown, simple
 
     # Editing
 
     def apply(self, edits: list[dict[str, Any]]) -> bytes:
-        by_sheet: dict[int, list[tuple[int, int, str]]] = {}
+        """Edits in order, each on the workbook as the ones before left it. {"cell": "B7",
+        "input": "12%"} types into a cell (an empty one with a "like" takes that cell's look);
+        {"op": "insert_rows", "at": 13, "count": 2} puts two rows before the fourteenth, and
+        delete_rows, insert_columns and delete_columns do as they say."""
+        before = self.book()
+        typed: set[Key] = set()
+        touched: set[Key] = set()
+        moves: list[tuple[int, Shift]] = []
         for edit in edits[:20_000]:
             index = int(edit.get("sheet") or 0)
             if not 0 <= index < len(self.sheets):
                 raise AppError("bad_input", "That sheet isn't in this workbook.", 422)
+            if edit.get("op"):
+                shift = shift_of(edit)
+                hit = move(self, index, shift)
+                typed, touched = moved(typed, index, shift), moved(touched, index, shift) | hit
+                moves.append((index, shift))
+                continue
             r, c = position(str(edit.get("cell") or ""))
             if r >= MAX_ROWS or c >= MAX_COLS:
                 raise AppError("bad_input", "That cell is beyond what Aether shows.", 422)
-            by_sheet.setdefault(index, []).append((r, c, str(edit.get("input") or "")[:32_767]))
-        for index, changes in by_sheet.items():
-            part = self.sheets[index][1]
-            raw = self.package.read(part)
-            try:
-                root = ET.fromstring(raw)
-            except ET.ParseError:
-                raise damaged("workbook") from None
-            for r, c, text in changes:
-                self.set(root, r, c, text)
+            self.set(
+                index, r, c, str(edit.get("input") or "")[:32_767], str(edit.get("like") or "")
+            )
+            typed.add((index, r, c))
+        self.widen_tables(typed)
+        if before is not None:
+            self.work_out(before, typed, touched, moves)
+        for index in sorted(self.dirty):
+            raw, root = self.loaded[index]
             self.dimension(root)
-            self.package.put(part, serialize(raw, root, default=S))
+            self.package.put(self.sheets[index][1], serialize(raw, root, default=S))
         if self.formats_root is not None:
             self.package.put(
                 self.styles_part, serialize(self.formats_raw, self.formats_root, default=S)
             )
-        if by_sheet:
+        if edits:
             self.recalculate()
         return self.package.save()
 
-    formats_root: ET.Element | None = None
-    formats_raw = b""
-    styles_part = ""
+    def sheet_root(self, index: int) -> ET.Element:
+        """A sheet's XML, read once. Every row and cell says where it stands."""
+        if index not in self.loaded:
+            raw = self.package.read(self.sheets[index][1])
+            try:
+                root = ET.fromstring(raw)
+            except ET.ParseError:
+                raise damaged("workbook") from None
+            data = root.find(q("sheetData"))
+            number = 0
+            for row in data if data is not None else []:
+                number = int(row.get("r") or number + 1)
+                row.set("r", str(number))
+                column = -1
+                for cell in row.findall(q("c")):
+                    column = position(cell.get("r") or "")[1] if cell.get("r") else column + 1
+                    cell.set("r", f"{letters(column)}{number}")
+            self.loaded[index] = raw, root
+        return self.loaded[index][1]
+
+    def unshare(self, index: int) -> None:
+        """Formulas that cells share, written out in each of them."""
+        root = self.sheet_root(index)
+        shares = shared_formulas(root)
+        for cell in root.iter(q("c")) if shares else []:
+            formula = cell.find(q("f"))
+            if formula is not None and formula.get("t") == "shared":
+                formula.text = formula_of(cell, shares)
+                for name in ("t", "ref", "si"):
+                    formula.attrib.pop(name, None)
+
+    def book(self) -> Book | None:
+        """Everything there is to calculate with, or None for a workbook too large for that."""
+        cells: dict[Key, Cell] = {}
+        tables: dict[str, Table] = {}
+        for index, (_, part, _) in enumerate(self.sheets):
+            root = self.sheet_root(index)
+            shares = shared_formulas(root)
+            for cell in root.iter(q("c")):
+                r, c = position(cell.get("r") or "A1")
+                cells[index, r, c] = self.calculable(cell, shares)
+            if len(cells) > MAX_CELLS:
+                return None
+            for kind, target, external in relationships(self.package, part).values():
+                if kind == TABLE and not external and self.package.has(target):
+                    node = self.package.xml(target)
+                    found = table_of(node, index)
+                    tables[(node.get("displayName") or node.get("name") or "").casefold()] = found
+        names = {
+            (node.get("name") or "").casefold(): node.text
+            for node in self.root.findall(f"{q('definedNames')}/{q('definedName')}")
+            if node.text and not (node.get("name") or "").startswith("_xlnm")
+        }
+        return Book([name for name, _, _ in self.sheets], cells, names, tables, self.epoch1904)
+
+    def calculable(self, cell: ET.Element, shares: Shares) -> Cell:
+        kind, value = cell.get("t") or "n", cell.find(q("v"))
+        raw = value.text or "" if value is not None else None
+        words = formula_of(cell, shares)
+        found: Value = None
+        if kind == "inlineStr":
+            node = cell.find(q("is"))
+            found = "".join(t.text or "" for t in node.iter(q("t"))) if node is not None else ""
+        elif raw is None:
+            formula = cell.find(q("f"))
+            given_up = formula is not None and formula.get("ca") == "1"
+            return Cell(None, words, given_up)
+        elif kind == "s":
+            found = self.strings[int(raw)] if raw.isdigit() and int(raw) < len(self.strings) else ""
+        elif kind == "b":
+            found = raw == "1"
+        elif kind == "e":
+            found = Fault(raw)
+        elif kind == "str":
+            found = raw
+        elif raw:
+            try:
+                found = float(raw)
+            except ValueError:
+                found = raw
+        return Cell(found, words)
+
+    def work_out(
+        self, before: Book, typed: set[Key], touched: set[Key], moves: list[tuple[int, Shift]]
+    ) -> None:
+        """The formulas that rest on what changed, worked out and written into their cells.
+        Where Aether can't, the old result goes: the reader shows the formula instead."""
+        after = self.book()
+        if after is None:
+            return
+
+        def origin(key: Key) -> Key | None:
+            for index, shift in reversed(moves):
+                if key[0] == index:
+                    place = shift.undone().place(key[1] if shift.rows else key[2])
+                    if place is None:
+                        return None
+                    key = (index, place, key[2]) if shift.rows else (index, key[1], place)
+            return key
+
+        results, lost = recalculated(before, after, typed, touched, origin)
+        for index in {key[0] for key in (*results, *lost)}:
+            for r, c, cell in cells_of(self.sheet_root(index)):
+                key = (index, r, c)
+                if key not in results and key not in lost:
+                    continue
+                self.dirty.add(index)
+                for gone in cell.findall(q("v")):
+                    cell.remove(gone)
+                cell.attrib.pop("t", None)
+                formula = cell.find(q("f"))
+                if key in lost:
+                    if formula is not None:
+                        formula.set("ca", "1")
+                    continue
+                if formula is not None and formula.get("ca") and key not in after.cells:
+                    formula.attrib.pop("ca")
+                put_value(cell, results[key])
+
+    def widen_tables(self, typed: set[Key]) -> None:
+        """What's typed right below a table becomes a row of it, as in Excel."""
+        for index in {key[0] for key in typed}:
+            for kind, target, external in relationships(
+                self.package, self.sheets[index][1]
+            ).values():
+                if kind != TABLE or external or not self.package.has(target):
+                    continue
+                raw = self.package.read(target)
+                node = ET.fromstring(raw)
+                if int(node.get("totalsRowCount") or 0):
+                    continue
+                start, end = area(node.get("ref") or "A1")
+                if end.row is None or start.col is None or end.col is None:
+                    continue
+                wide, last = range(start.col, end.col + 1), end.row
+                there = {(r, c) for r, c, cell in cells_of(self.sheet_root(index)) if len(cell)}
+                while any((index, last + 1, c) in typed and (last + 1, c) in there for c in wide):
+                    last += 1
+                if last > end.row:
+                    ref = f"{letters(start.col)}{(start.row or 0) + 1}:{letters(end.col)}{last + 1}"
+                    old = node.get("ref")
+                    for part in node.iter():
+                        if part.get("ref") == old:
+                            part.set("ref", ref)
+                    self.package.put(target, serialize(raw, node, default=S))
+
+    def open_styles(self) -> ET.Element | None:
+        """styles.xml, read once; it's written back with the rest."""
+        if self.formats_root is None:
+            found = [t for k, t, e in self.rels.values() if k == STYLES and not e]
+            if found and self.package.has(found[0]):
+                self.styles_part = found[0]
+                self.formats_raw = self.package.read(found[0])
+                try:
+                    self.formats_root = ET.fromstring(self.formats_raw)
+                except ET.ParseError:
+                    return None
+        return self.formats_root
 
     def number_style(self, current: str | None, number: int) -> str | None:
         """The style index for a General cell's style with this number format, made in
         styles.xml if the workbook doesn't have it yet. None where the cell has a format."""
-        if self.formats_root is None:
-            found = [t for k, t, e in self.rels.values() if k == STYLES and not e]
-            if not found or not self.package.has(found[0]):
-                return None
-            self.styles_part = found[0]
-            self.formats_raw = self.package.read(found[0])
-            try:
-                self.formats_root = ET.fromstring(self.formats_raw)
-            except ET.ParseError:
-                return None
-        cell_xfs = self.formats_root.find(q("cellXfs"))
+        styles = self.open_styles()
+        cell_xfs = styles.find(q("cellXfs")) if styles is not None else None
         if cell_xfs is None:
             return None
         xfs = cell_xfs.findall(q("xf"))
@@ -453,7 +669,7 @@ class Workbook:
         if not xfs or base_index >= len(xfs):
             return None
         base = xfs[base_index]
-        if int(base.get("numFmtId") or 0) != 0:
+        if self.code(int(base.get("numFmtId") or 0)) != "General":
             return None
         same = ("fontId", "fillId", "borderId", "xfId")
         for index, xf in enumerate(xfs):
@@ -468,25 +684,31 @@ class Workbook:
         cell_xfs.set("count", str(len(xfs) + 1))
         return str(len(xfs))
 
-    def set(self, root: ET.Element, r: int, c: int, text: str) -> None:
+    def style_of(self, index: int, r: int, c: int) -> str | None:
+        found = next((cell for y, x, cell in cells_of(self.sheet_root(index), r) if x == c), None)
+        return found.get("s") if found is not None else None
+
+    def set(self, index: int, r: int, c: int, text: str, like: str = "") -> None:
+        root = self.sheet_root(index)
+        self.dirty.add(index)
         data = root.find(q("sheetData"))
         if data is None:
             data = ET.SubElement(root, q("sheetData"))
         row = None
-        for index, node in enumerate(list(data)):
+        for at, node in enumerate(data):
             number = int(node.get("r") or 0)
             if number == r + 1:
                 row = node
                 break
             if number > r + 1:
                 row = ET.Element(q("row"), {"r": str(r + 1)})
-                data.insert(index, row)
+                data.insert(at, row)
                 break
         if row is None:
             row = ET.SubElement(data, q("row"), {"r": str(r + 1)})
         ref = f"{letters(c)}{r + 1}"
         cell = None
-        for index, node in enumerate(list(row)):
+        for at, node in enumerate(row):
             if node.tag != q("c"):
                 continue
             _, other = position(node.get("r") or ref)
@@ -495,23 +717,27 @@ class Workbook:
                 break
             if other > c:
                 cell = ET.Element(q("c"), {"r": ref})
-                row.insert(index, cell)
+                row.insert(at, cell)
                 break
         if cell is None:
             cell = ET.SubElement(row, q("c"), {"r": ref})
         formula = cell.find(q("f"))
-        if formula is not None and formula.get("t") in ("shared", "array"):
+        if formula is not None and formula.get("t") in LOCKED:
             raise AppError(
-                "cell_locked",
-                f"{ref} holds a formula shared with other cells. Change it in Excel.",
-                422,
+                "cell_locked", f"{ref} is part of an array formula. Change it in Excel.", 422
             )
+        if formula is not None and formula.get("t") == "shared":
+            self.unshare(index)
         for child in list(cell):
             if child.tag in (q("f"), q("v"), q("is")):
                 cell.remove(child)
         cell.attrib.pop("t", None)
         cell.attrib.pop("cm", None)
         cell.attrib.pop("vm", None)
+        if like and cell.get("s") is None:
+            style = self.style_of(index, *position(like))
+            if style is not None:
+                cell.set("s", style)
         kind, value = parse_input(text)
         if kind == "empty":
             if cell.get("s") is None:
@@ -520,7 +746,12 @@ class Workbook:
         if kind == "formula":
             node = ET.SubElement(cell, q("f"))
             node.text = value
+            style = self.look_of_result(index, value, cell.get("s"))
+            if style is not None:
+                cell.set("s", style)
         elif kind == "number":
+            if self.epoch1904 and typed_moment(text):
+                value = plain_number(float(value) - 1462)
             ET.SubElement(cell, q("v")).text = value
             wanted = input_format(text)
             if wanted is not None:
@@ -537,6 +768,37 @@ class Workbook:
             node.text = re.sub("[\x00-\x08\x0b\x0c\x0e-\x1f]", "", value)
             if value != value.strip() or "\n" in value:
                 node.set(XML_SPACE, "preserve")
+
+    def look_of_result(self, index: int, formula: str, current: str | None) -> str | None:
+        """A sum of prices is a price: a General cell takes its number format from the cells its
+        formula names, as in Excel. Not from a percentage it's multiplied by, and the days
+        between two dates are no date."""
+        parts = [(kind, text) for kind, text in tokens(formula) if kind != "space"]
+        if parts and parts[0][0] == "name" and parts[0][1].upper() not in AMOUNTS:
+            return None
+        if any(kind == "sheet" or (kind == "op" and text in "&/^=<>") for kind, text in parts):
+            return None
+        styles = self.open_styles()
+        xfs = styles.findall(f"{q('cellXfs')}/{q('xf')}") if styles is not None else []
+        found: list[int] = []
+        for kind, text in parts:
+            corner = area(text)[0] if kind in ("cell", "range") else None
+            if corner is None or corner.row is None or corner.col is None:
+                continue
+            style = int(self.style_of(index, corner.row, corner.col) or 0)
+            number = int(xfs[style].get("numFmtId") or 0) if style < len(xfs) else 0
+            if self.code(number) not in ("General", "@"):
+                found.append(number)
+        dates = [n for n in found if n in DATE_FORMATS or is_date_format(self.code(n))]
+        times = ("op", "*") in parts
+        percent = [n for n in found if "%" in self.code(n)]
+        best = [n for n in found if n not in percent] or ([] if times else percent)
+        if not best or (len(dates) > 1 and ("op", "-") in parts):
+            return None
+        return self.number_style(current, best[0])
+
+    def code(self, number: int) -> str:
+        return self.custom.get(number) or BUILTIN.get(number, "General")
 
     def dimension(self, root: ET.Element) -> None:
         node = root.find(q("dimension"))
@@ -582,6 +844,93 @@ class Workbook:
                     types.remove(item)
             self.package.put("[Content_Types].xml", serialize(raw_types, types, default=TYPES))
         self.package.put(self.part, serialize(self.raw, self.root, default=S))
+
+
+Shares = dict[str, tuple[str, int, int]]
+
+
+def shared_formulas(root: ET.Element) -> Shares:
+    """The formulas that cells of a sheet share, by number: the words, and where they stand."""
+    found: Shares = {}
+    for cell in root.iter(q("c")):
+        formula = cell.find(q("f"))
+        if formula is not None and formula.get("t") == "shared" and formula.text:
+            found[formula.get("si") or ""] = (formula.text, *position(cell.get("r") or "A1"))
+    return found
+
+
+def formula_of(cell: ET.Element, shares: Shares) -> str:
+    """The words of a cell's formula, also where it shares another cell's."""
+    formula = cell.find(q("f"))
+    if formula is None:
+        return ""
+    if formula.get("t") == "shared" and (formula.get("si") or "") in shares:
+        text, r, c = shares[formula.get("si") or ""]
+        row, column = position(cell.get("r") or "A1")
+        return filled(text, row - r, column - c)
+    return formula.text or ""
+
+
+def cells_of(root: ET.Element, row: int | None = None) -> Iterator[tuple[int, int, ET.Element]]:
+    """A sheet's cells with their places, or one row's."""
+    data = root.find(q("sheetData"))
+    for line in data if data is not None else []:
+        if row is None or int(line.get("r") or 0) == row + 1:
+            for cell in line.findall(q("c")):
+                yield *position(cell.get("r") or "A1"), cell
+
+
+def put_value(cell: ET.Element, value: Value) -> None:
+    node = ET.SubElement(cell, q("v"))
+    if isinstance(value, bool):
+        cell.set("t", "b")
+        node.text = "1" if value else "0"
+    elif isinstance(value, Fault):
+        cell.set("t", "e")
+        node.text = value.code
+    elif isinstance(value, str):
+        cell.set("t", "str")
+        node.text = value
+    else:
+        node.text = plain_number(value or 0.0)
+
+
+def table_of(node: ET.Element, sheet: int) -> Table:
+    start, end = area(node.get("ref") or "A1")
+    top, bottom = start.row or 0, end.row or 0
+    header = node.get("headerRowCount") != "0"
+    return Table(
+        sheet,
+        top + header,
+        bottom - int(node.get("totalsRowCount") or 0),
+        start.col or 0,
+        [column.get("name") or "" for column in node.iter(q("tableColumn"))],
+    )
+
+
+def shift_of(edit: dict[str, Any]) -> Shift:
+    """An edit that adds or removes rows or columns."""
+    kinds = {
+        "insert_rows": (1, True), "delete_rows": (-1, True),
+        "insert_columns": (1, False), "delete_columns": (-1, False),
+    }  # fmt: skip
+    kind = kinds.get(str(edit.get("op")))
+    at, count = int(edit.get("at", -1)), int(edit.get("count") or 1)
+    if kind is None or at < 0 or count < 1 or at >= (MAX_ROWS if kind[1] else MAX_COLS):
+        raise AppError("bad_input", "That edit isn't one Aether knows.", 422)
+    return Shift(at, count * kind[0], kind[1])
+
+
+def moved(keys: set[Key], index: int, shift: Shift) -> set[Key]:
+    """Places on a sheet after its rows moved; what went is left out."""
+    out = set()
+    for sheet, r, c in keys:
+        place = shift.place(r if shift.rows else c) if sheet == index else r
+        if sheet != index:
+            out.add((sheet, r, c))
+        elif place is not None:
+            out.add((sheet, place, c) if shift.rows else (sheet, r, place))
+    return out
 
 
 def in_phonetic(item: ET.Element, node: ET.Element) -> bool:
@@ -660,6 +1009,18 @@ class Delimited:
         for edit in edits[:20_000]:
             if int(edit.get("sheet") or 0) != 0:
                 raise AppError("bad_input", "That sheet isn't in this file.", 422)
+            if edit.get("op"):
+                shift = shift_of(edit)
+                at, fresh = shift.at, max(0, shift.count)
+                gone = at - min(0, shift.count)
+                if shift.rows:
+                    self.rows[at:gone] = [[] for _ in range(fresh)]
+                else:
+                    self.rows = [
+                        row[:at] + [""] * fresh + row[gone:] if len(row) > at else row
+                        for row in self.rows
+                    ]
+                continue
             r, c = position(str(edit.get("cell") or ""))
             if r >= MAX_ROWS or c >= MAX_COLS:
                 raise AppError("bad_input", "That cell is beyond what Aether shows.", 422)

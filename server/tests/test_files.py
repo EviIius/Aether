@@ -250,7 +250,8 @@ def test_workbook_cells_formats_and_edits() -> None:
         for r, c, shown, typed, _, kind in Workbook(edited).model()["sheets"][0]["cells"]
     }
     assert again[(2, 2)] == ("$30.00", "30", "n")
-    assert again[(1, 3)] == ("", "=B2*C2", "f")
+    # Worked out, and shown as the price it is.
+    assert again[(1, 3)] == ("$0.00", "=B2*C2", "f")
     assert again[(4, 0)] == ("New plot", "New plot", "s")
     assert (1, 1) not in again or again[(1, 1)][0] == ""
     workbook_xml = zipfile.ZipFile(io.BytesIO(edited)).read("xl/workbook.xml").decode()
@@ -464,3 +465,144 @@ async def test_only_files_aether_knows(chat_app: Client) -> None:  # noqa: F811
         "/api/files/picture", params={"ref": word, "name": "word/document.xml"}
     )
     assert outside.status_code == 404
+
+
+RED = '<w:rPr><w:color w:val="C00000"/><w:sz w:val="28"/></w:rPr>'
+
+
+def styled() -> bytes:
+    """A Word document whose second paragraph has a red word, with a comment's marks around
+    it, and a table with a header."""
+    data = docx.build(NOTES, "Garden plot plan")
+    xml = zipfile.ZipFile(io.BytesIO(data)).read("word/document.xml").decode()
+    plain = (
+        '<w:p><w:r><w:t>Pay </w:t></w:r><w:commentRangeStart w:id="4"/><w:r>'
+        + RED
+        + '<w:t>$400</w:t></w:r><w:commentRangeEnd w:id="4"/><w:r><w:t xml:space="preserve">'
+        " by Friday, not later</w:t></w:r></w:p>"
+    )
+    xml = xml.replace("</w:p>", "</w:p>" + plain, 1)
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(data)) as source, zipfile.ZipFile(out, "w") as target:
+        for item in source.infolist():
+            same = item.filename != "word/document.xml"
+            target.writestr(item, source.read(item) if same else xml)
+    return out.getvalue()
+
+
+def test_every_word_keeps_its_look() -> None:
+    model = Word(styled()).model()
+    pay = paragraphs(model)[1]
+    assert [r["text"] for r in pay["runs"]] == ["Pay ", "$400", " by Friday, not later"]
+    edited = Word(styled()).apply(
+        [
+            {
+                "op": "set",
+                "id": pay["id"],
+                "runs": [
+                    {"text": "Pay Casey $450 by Monday, "},
+                    {"text": "not", "b": True},
+                    {"text": " later"},
+                ],
+            }
+        ]
+    )
+    runs = paragraphs(Word(edited).model())[1]["runs"]
+    looks = {r["text"]: (r.get("color"), r.get("size"), r.get("b")) for r in runs}
+    # The new amount is red as the old one was; what stands around it isn't.
+    assert looks["$450"] == ("#C00000", 14.0, None)
+    assert looks["Pay Casey "][0] is None and looks[" by Monday, "][0] is None
+    assert looks["not"] == (None, runs[0].get("size"), True)
+    xml = zipfile.ZipFile(io.BytesIO(edited)).read("word/document.xml").decode()
+    assert 'commentRangeStart w:id="4"' in xml and 'commentRangeEnd w:id="4"' in xml
+
+
+def test_new_paragraphs_and_rows_look_like_the_ones_they_join() -> None:
+    document = Word(styled())
+    model = document.model()
+    blocks = paragraphs(model)
+    heading = next(b for b in blocks if b["heading"] == 1 and b["runs"][0]["text"] == "Steps")
+    table = next(b for b in model["blocks"] if b["type"] == "table")
+    first, last = (table["rows"][n]["cells"][0]["blocks"][0]["id"] for n in (0, 2))
+    edited = Word(styled()).apply(
+        [
+            {"op": "insert", "after": heading["id"], "id": "n1", "runs": [{"text": "In order:"}]},
+            {
+                "op": "insert",
+                "after": "n1",
+                "like": heading["id"],
+                "id": "n2",
+                "runs": [{"text": "More", "b": True}],
+            },
+            {
+                "op": "add_row",
+                "after": last,
+                "id": "n3",
+                "cells": [[{"text": "C3"}], [{"text": "12"}], [{"text": "$9.00"}]],
+            },
+            {"op": "add_row", "after": first, "id": "n4", "cells": [[{"text": "Z0"}]]},
+            {"op": "delete_row", "id": last},
+        ]
+    )
+    again = Word(edited).model()
+    new = [
+        b for b in paragraphs(again) if b["runs"] and b["runs"][0]["text"] in ("In order:", "More")
+    ]
+    assert [b["heading"] for b in new] == [0, 1]
+    rows = next(b for b in again["blocks"] if b["type"] == "table")["rows"]
+    text = [
+        ["".join(r["text"] for r in cell["blocks"][0]["runs"]) for cell in row["cells"]]
+        for row in rows
+    ]
+    assert text == [
+        ["Plot", "Size", "Cost"],
+        ["Z0", "", ""],
+        ["A1", "10", "$25.00"],
+        ["C3", "12", "$9.00"],
+    ]
+    assert [row["header"] for row in rows].count(True) <= 1
+    # Under the header a row looks like the rows below it, not like the header.
+    assert not rows[1]["cells"][0]["blocks"][0]["runs"][0].get("b")
+    with pytest.raises(Exception, match="isn't in a table"):
+        Word(styled()).apply([{"op": "add_row", "after": blocks[0]["id"], "id": "x", "cells": []}])
+    with pytest.raises(Exception, match="3 columns"):
+        Word(styled()).apply(
+            [{"op": "add_row", "after": last, "id": "x", "cells": [[], [], [], []]}]
+        )
+
+
+def test_slides_keep_looks_and_come_with_text() -> None:
+    model = Deck(deck()).model()
+    first = next(
+        s for s in model["slides"][0]["shapes"] if s.get("paragraphs") and len(s["paragraphs"]) > 1
+    )
+    ident = first["paragraphs"][0]["id"]
+    edited = Deck(deck()).apply(
+        [
+            {
+                "op": "set",
+                "id": ident,
+                "runs": [{"text": "Plots open in "}, {"text": "June", "b": True}],
+            },
+            {
+                "op": "add_slide",
+                "after": 0,
+                "title": "Who does what",
+                "points": ["Avery: water", "  on Mondays"],
+            },
+        ]
+    )
+    again = Deck(edited).model()
+    runs = again["slides"][0]["shapes"][1]["paragraphs"][0]["runs"]
+    assert [(r["text"], r.get("b"), r.get("size")) for r in runs] == [
+        ("Plots open in ", None, 24.0),
+        ("June", True, 24.0),
+    ]
+    assert runs[0]["color"] == runs[1]["color"]
+    texts = [
+        "".join(r["text"] for r in paragraph["runs"])
+        for shape in again["slides"][1]["shapes"]
+        for paragraph in shape.get("paragraphs", [])
+    ]
+    assert texts == ["Who does what", "Avery: water", "on Mondays"]
+    assert len(again["slides"]) == 3

@@ -7,10 +7,12 @@ own (bold, italic, underline, colour, size, font, links, pictures). A paragraph 
 anything Aether can't write back faithfully (fields like page numbers, tracked changes,
 text boxes, equations, footnote marks) is shown but locked.
 
-Edits are operations on paragraphs by id: set its text and runs, insert one after another,
-or delete one. A set keeps the paragraph's properties and bookmarks, and builds its runs on
-the first run's own properties, so the font, size and colour stay; bold, italic, underline
-and strikethrough are written only where they differ from the paragraph's style.
+Edits are operations on paragraphs by id: set its text and runs, insert one after another (that
+looks like it, or like any other), or delete one; and on the table row a paragraph stands in:
+add one after it, or delete it. A set keeps the paragraph's properties and bookmarks, and every
+word that was there keeps its font, size and colour (a new one takes its neighbour's); bold,
+italic, underline and strikethrough are written only where they differ from the paragraph's
+style.
 """
 
 from __future__ import annotations
@@ -23,6 +25,7 @@ from xml.etree import ElementTree as ET
 
 from ..errors import AppError
 from .ooxml import Package, damaged, relationships, serialize
+from .words import Dressed, dressed, origins
 
 W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
@@ -399,6 +402,12 @@ SKIPPED = {
 }  # fmt: skip
 
 
+# What marks a stretch of a paragraph (bookmarks, comments, permissions) keeps marking it.
+OPENING = {q("bookmarkStart"), q("commentRangeStart"), q("permStart")}
+CLOSING = {q("bookmarkEnd"), q("commentRangeEnd"), q("permEnd")}
+SPECIAL = {q("tab"): "\t", q("br"): "\n", q("cr"): "\n", q("noBreakHyphen"): "\u2011"}
+
+
 class Word:
     """One Word document, read for the reader and edited by paragraph."""
 
@@ -692,22 +701,18 @@ class Word:
                 parent = self.parents.get(anchor)
                 if parent is None:
                     raise damaged("Word document")
-                fresh = ET.Element(q("p"))
-                ppr = anchor.find(q("pPr"))
-                if ppr is not None:
-                    kept = copy.deepcopy(ppr)
-                    style = kept.find(q("pStyle"))
-                    look = self.styles.paragraph(val(style) or "")
-                    if look.heading and style is not None:
-                        kept.remove(style)
-                    for gone in kept.findall(q("sectPr")) + kept.findall(q("outlineLvl")):
-                        kept.remove(gone)
-                    fresh.append(kept)
-                base = first_run_props(anchor)
-                self.write(fresh, op.get("runs") or [], base)
+                model = find(str(op["like"])) if op.get("like") else anchor
+                fresh = self.another(model, whole=model is not anchor)
+                self.write(fresh, op.get("runs") or [], main_run_props(model))
                 parent.insert(list(parent).index(anchor) + (0 if before else 1), fresh)
                 self.parents[fresh] = parent
                 made[str(op.get("id"))] = fresh
+            elif kind == "add_row":
+                made[str(op.get("id"))] = self.add_row(
+                    find(str(op.get("after"))), op.get("cells") or []
+                )
+            elif kind == "delete_row":
+                self.delete_row(find(str(op.get("id"))))
             elif kind == "delete":
                 node = find(str(op.get("id")))
                 parent = self.parents.get(node)
@@ -725,6 +730,83 @@ class Word:
         self.package.put(self.part, serialize(self.raw, self.root))
         return self.package.save()
 
+    def another(self, model: ET.Element, whole: bool) -> ET.Element:
+        """A new, empty paragraph with a paragraph's properties. After a heading comes text,
+        unless it's to look like the heading (`whole`)."""
+        fresh = ET.Element(q("p"))
+        ppr = model.find(q("pPr"))
+        if ppr is not None:
+            kept = copy.deepcopy(ppr)
+            style = kept.find(q("pStyle"))
+            gone = kept.findall(q("sectPr"))
+            if not whole:
+                gone += kept.findall(q("outlineLvl"))
+                if style is not None and self.styles.paragraph(val(style) or "").heading:
+                    gone.append(style)
+            for child in gone:
+                kept.remove(child)
+            fresh.append(kept)
+        return fresh
+
+    def row_of(self, node: ET.Element) -> tuple[ET.Element, ET.Element]:
+        """The table a paragraph stands in, and its row there."""
+        at: ET.Element | None = node
+        while at is not None and at.tag != q("tr"):
+            at = self.parents.get(at)
+        table = self.parents.get(at) if at is not None else None
+        if at is None or table is None or table.tag != q("tbl"):
+            raise AppError("bad_input", "That isn't in a table.", 422)
+        if at.find(f"{q('tc')}/{q('tcPr')}/{q('vMerge')}") is not None:
+            raise AppError(
+                "paragraph_locked", "Rows with merged cells can only be changed in Word.", 422
+            )
+        return table, at
+
+    def add_row(self, node: ET.Element, cells: list[list[dict[str, Any]]]) -> ET.Element:
+        """A row after the one a paragraph stands in, which it looks like; after the header it
+        looks like the row below."""
+        table, row = self.row_of(node)
+        rows = table.findall(q("tr"))
+        at = rows.index(row)
+        header = on(row.find(f"{q('trPr')}/{q('tblHeader')}")) or at == 0
+        model = rows[at + 1] if header and len(rows) > at + 1 else row
+        self.row_of(next(model.iter(q("p"))))
+        fresh = copy.deepcopy(model)
+        for gone in fresh.findall(q("trPr")):
+            for mark in gone.findall(q("tblHeader")):
+                gone.remove(mark)
+        places = fresh.findall(q("tc"))
+        if len(cells) > len(places):
+            raise AppError("bad_input", f"That table has {len(places)} columns.", 422)
+        for index, cell in enumerate(places):
+            first = next(iter(cell.findall(q("p"))), None)
+            if first is None:
+                first = ET.SubElement(cell, q("p"))
+            base = main_run_props(first)
+            for child in list(cell):
+                if child is not first and child.tag != q("tcPr"):
+                    cell.remove(child)
+            for child in list(first):
+                if child.tag != q("pPr"):
+                    first.remove(child)
+            self.write(first, cells[index] if index < len(cells) else [], base)
+        for part in fresh.iter():
+            for name in [n for n in part.attrib if n.endswith(("}paraId", "}textId"))]:
+                del part.attrib[name]  # Word wants these to be unlike any other.
+        table.insert(list(table).index(row) + 1, fresh)
+        self.parents[fresh] = table
+        self.parents.update({child: parent for parent in fresh.iter() for child in parent})
+        return next(fresh.iter(q("p")))
+
+    def delete_row(self, node: ET.Element) -> None:
+        table, row = self.row_of(node)
+        if len(table.findall(q("tr"))) > 1:
+            table.remove(row)
+            return
+        holder = self.parents.get(table)
+        if holder is not None:
+            holder.remove(table)
+
     def editable(self, node: ET.Element) -> bool:
         runs: list[dict[str, Any]] = []
         return not self.collect(node, Look(), runs, None)
@@ -732,20 +814,20 @@ class Word:
     def write(
         self, node: ET.Element, runs: list[dict[str, Any]], base: ET.Element | None = None
     ) -> None:
-        """Replace a paragraph's runs, keeping its properties and bookmarks."""
+        """Replace a paragraph's runs, keeping its properties and bookmarks, and the look of
+        every word that was there."""
         ppr = node.find(q("pPr"))
         style_id = val(ppr.find(q("pStyle")) if ppr is not None else None) or ""
         style_look = self.styles.paragraph(style_id).look
+        there = looks(node)
         if base is None:
             base = first_run_props(node)
         link_props: dict[str, ET.Element | None] = {}
         for link in node.findall(q("hyperlink")):
             first = link.find(q("r"))
-            link_props[link.get(q("id", R)) or link.get(q("anchor")) or ""] = (
-                first.find(q("rPr")) if first is not None else None
-            )
-        starts = [c for c in node if c.tag == q("bookmarkStart")]
-        ends = [c for c in node if c.tag == q("bookmarkEnd")]
+            link_props[link_key(link)] = first.find(q("rPr")) if first is not None else None
+        starts = [c for c in node if c.tag in OPENING]
+        ends = [c for c in node if c.tag in CLOSING]
         for child in list(node):
             if child.tag != q("pPr"):
                 node.remove(child)
@@ -753,29 +835,31 @@ class Word:
             node.append(mark)
         group: ET.Element | None = None
         group_key = ""
-        for item in runs[:2000]:
-            text = str(item.get("text") or "")
-            if not text:
-                continue
+        wanted = [(str(item.get("text") or "")[:20_000], item) for item in runs[:2000]]
+        was = origins("".join(char for char, _, _ in there), "".join(text for text, _ in wanted))
+        at = 0
+        for text, item in wanted:
             key = str(item.get("rid") or item.get("anchor") or "")
-            props = link_props.get(key, base) if key else base
-            run = ET.Element(q("r"))
-            rpr = self.run_props(props, style_look, item)
-            if len(rpr):
-                run.append(rpr)
-            add_text(run, text[:20_000])
-            if key and (item.get("rid") in self.rels or item.get("anchor")):
-                if group is None or group_key != key:
-                    group = ET.SubElement(node, q("hyperlink"))
-                    group_key = key
-                    if item.get("rid"):
-                        group.set(q("id", R), str(item["rid"]))
-                    else:
-                        group.set(q("anchor"), str(item["anchor"]))
-                group.append(run)
-            else:
-                group, group_key = None, ""
-                node.append(run)
+            plain = link_props.get(key, base) if key else base
+            for piece, props in dressed(text, was[at : at + len(text)], there, key, plain):
+                run = ET.Element(q("r"))
+                rpr = self.run_props(props, style_look, item)
+                if len(rpr):
+                    run.append(rpr)
+                add_text(run, piece)
+                if key and (item.get("rid") in self.rels or item.get("anchor")):
+                    if group is None or group_key != key:
+                        group = ET.SubElement(node, q("hyperlink"))
+                        group_key = key
+                        if item.get("rid"):
+                            group.set(q("id", R), str(item["rid"]))
+                        else:
+                            group.set(q("anchor"), str(item["anchor"]))
+                    group.append(run)
+                else:
+                    group, group_key = None, ""
+                    node.append(run)
+            at += len(text)
         for mark in ends:
             node.append(mark)
 
@@ -800,6 +884,25 @@ class Word:
         return rpr
 
 
+def link_key(link: ET.Element) -> str:
+    return link.get(q("id", R)) or link.get(q("anchor")) or ""
+
+
+def looks(paragraph: ET.Element) -> list[Dressed]:
+    """Every character of a paragraph's text with the properties of the run it's in."""
+    found: list[Dressed] = []
+    for child in paragraph:
+        link = child.tag == q("hyperlink")
+        for run in child if link else [child]:
+            if run.tag != q("r"):
+                continue
+            props = run.find(q("rPr"))
+            for part in run:
+                text = part.text or "" if part.tag == q("t") else SPECIAL.get(part.tag, "")
+                found.extend((char, props, link_key(child) if link else "") for char in text)
+    return found
+
+
 def first_run_props(paragraph: ET.Element) -> ET.Element | None:
     """The properties of a paragraph's first run of text, outside links."""
     for run in paragraph.findall(q("r")):
@@ -818,6 +921,18 @@ def first_run_props(paragraph: ET.Element) -> ET.Element | None:
                 kept.remove(found)
         return kept
     return None
+
+
+def main_run_props(paragraph: ET.Element) -> ET.Element | None:
+    """How most of a paragraph looks: a new one like it doesn't start with its lead-in's bold."""
+    longest, found = 0, None
+    for run in paragraph.findall(q("r")):
+        size = sum(len(text.text or "") for text in run.findall(q("t")))
+        if size > longest:
+            longest, found = size, run.find(q("rPr"))
+    if not longest:
+        return first_run_props(paragraph)
+    return copy.deepcopy(found) if found is not None else None
 
 
 def place(rpr: ET.Element, element: ET.Element) -> None:

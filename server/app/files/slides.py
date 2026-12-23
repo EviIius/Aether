@@ -2,10 +2,10 @@
 fills, placed where PowerPoint places them, with the text editable paragraph by paragraph.
 
 A shape without its own position takes its placeholder's from the slide layout, then the
-master. Colours come from the deck's theme. Editing rewrites a paragraph's runs on its first
-run's own properties (so the size, colour and font stay), with bold, italic and underline
-as asked; a paragraph with a field (a slide number, a date) is shown but locked. Tables,
-charts, SmartArt and video are shown as boxes, left as they are.
+master. Colours come from the deck's theme. Editing rewrites a paragraph's runs, and every
+word that was there keeps its size, colour, font and link, with bold, italic and underline as
+asked; a paragraph with a field (a slide number, a date) is shown but locked. Tables, charts,
+SmartArt and video are shown as boxes, left as they are.
 """
 
 from __future__ import annotations
@@ -15,10 +15,11 @@ import posixpath
 import re
 from typing import Any
 from xml.etree import ElementTree as ET
-from xml.sax.saxutils import quoteattr
+from xml.sax.saxutils import escape, quoteattr
 
 from ..errors import AppError
 from .ooxml import Package, damaged, relationships, resolve, serialize
+from .words import Dressed, dressed, origins
 
 P = "http://schemas.openxmlformats.org/presentationml/2006/main"
 A = "http://schemas.openxmlformats.org/drawingml/2006/main"
@@ -477,11 +478,13 @@ class Deck:
                     raise AppError("paragraph_locked", "That text can't be edited here.", 422)
                 self.write(para, op.get("runs") or [])
             elif kind == "insert":
+                like = str(op.get("like") or "")
+                model = (made.get(like) or index_of.get(like) or found)[2]
                 fresh = ET.Element(a("p"))
-                props = para.find(a("pPr"))
+                props = model.find(a("pPr"))
                 if props is not None:
                     fresh.append(copy.deepcopy(props))
-                self.write(fresh, op.get("runs") or [], base=first_props(para))
+                self.write(fresh, op.get("runs") or [], base=first_props(model))
                 children = list(body)
                 body.insert(children.index(para) + (0 if op.get("before") else 1), fresh)
                 made[str(op.get("id"))] = (part, body, fresh)
@@ -531,7 +534,9 @@ class Deck:
                 while f"ppt/slides/slide{number}.xml" in taken:
                     number += 1
                 part = f"ppt/slides/slide{number}.xml"
-                self.package.put(part, self.new_slide(layout))
+                self.package.put(
+                    part, self.new_slide(layout, str(op.get("title") or ""), op.get("points") or [])
+                )
                 self.package.put(
                     f"ppt/slides/_rels/slide{number}.xml.rels",
                     (
@@ -639,26 +644,42 @@ class Deck:
                         return target
         return own
 
-    def new_slide(self, layout: str) -> bytes:
-        """A slide with the layout's own placeholders, empty, ready to type into."""
+    def new_slide(self, layout: str, title: str = "", points: list[str] | None = None) -> bytes:
+        """A slide with the layout's own placeholders: empty, ready to type into, or with a
+        title and points, one paragraph each (two spaces in front put one a level lower)."""
         root = self.package.xml(layout)
         shapes = []
         number = 2
+        lines = [line for line in points or [] if line.strip()]
         for shape in root.iter(p("sp")):
             ph = shape.find(f"{p('nvSpPr')}/{p('nvPr')}/{p('ph')}")
-            if ph is None or (ph.get("type") or "") in FURNITURE:
+            kind = (ph.get("type") or "") if ph is not None else ""
+            if ph is None or kind in FURNITURE:
                 continue
             attrs = "".join(f" {key}={quoteattr(value)}" for key, value in ph.attrib.items())
             named = shape.find(f"{p('nvSpPr')}/{p('cNvPr')}")
             label = quoteattr((named.get("name") if named is not None else "") or "Placeholder")
+            text: list[str] = []
+            if kind in ("title", "ctrTitle"):
+                text, title = [title] if title else [], ""
+            elif kind in ("", "obj", "body", "subTitle"):
+                text, lines = lines, []
             shapes.append(
                 f'<p:sp><p:nvSpPr><p:cNvPr id="{number}" name={label}/>'
                 '<p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr>'
-                f"<p:nvPr><p:ph{attrs}/></p:nvPr></p:nvSpPr><p:spPr/>"
-                '<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="en-US" dirty="0"/>'
-                "</a:p></p:txBody></p:sp>"
+                f"<p:nvPr><p:ph{attrs}/></p:nvPr></p:nvSpPr><p:spPr/>" + body_of(text) + "</p:sp>"
             )
             number += 1
+        left = [line for line in [title, *lines] if line]
+        if left:  # The layout has no place for them: a text box where the content goes.
+            width, height = int(self.width * EMU), int(self.height * EMU)
+            shapes.append(
+                f'<p:sp><p:nvSpPr><p:cNvPr id="{number}" name="Text"/><p:cNvSpPr txBox="1"/>'
+                f'<p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="{width * 7 // 100}" '
+                f'y="{height * 27 // 100}"/><a:ext cx="{width * 86 // 100}" '
+                f'cy="{height * 60 // 100}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/>'
+                "</a:prstGeom><a:noFill/></p:spPr>" + body_of(left) + "</p:sp>"
+            )
         return (
             '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n'
             f'<p:sld xmlns:a="{A}" xmlns:r="{R}" xmlns:p="{P}"><p:cSld><p:spTree>'
@@ -675,6 +696,8 @@ class Deck:
     def write(
         self, para: ET.Element, runs: list[dict[str, Any]], base: ET.Element | None = None
     ) -> None:
+        """Replace a paragraph's text, keeping the look of every word that was there."""
+        there = looks(para)
         if base is None:
             base = first_props(para)
         end = para.find(a("endParaRPr"))
@@ -683,38 +706,66 @@ class Deck:
                 para.remove(child)
         if end is not None:
             para.remove(end)
-        for item in runs[:2000]:
-            text = str(item.get("text") or "")
-            pieces = text.split("\n")
-            for number, piece in enumerate(pieces):
-                if number:
-                    para.append(ET.Element(a("br")))
-                if not piece:
-                    continue
-                run = ET.SubElement(para, a("r"))
-                props = (
-                    copy.deepcopy(base)
-                    if base is not None
-                    else ET.Element(a("rPr"), {"lang": "en-US"})
-                )
-                for key, attr in (("b", "b"), ("i", "i")):
-                    inherited = (base.get(attr) if base is not None else None) == "1"
-                    want = bool(item.get(key))
-                    if want:
-                        props.set(attr, "1")
-                    elif inherited:
-                        props.set(attr, "0")
-                    else:
-                        props.attrib.pop(attr, None)
-                if item.get("u"):
-                    props.set("u", "sng")
-                elif props.get("u") not in (None, "none"):
-                    props.set("u", "none")
-                run.append(props)
-                node = ET.SubElement(run, a("t"))
-                node.text = "".join(ch for ch in piece if ch.isprintable() or ch == "\t")[:20_000]
+        wanted = [(str(item.get("text") or "")[:20_000], item) for item in runs[:2000]]
+        was = origins("".join(char for char, _, _ in there), "".join(text for text, _ in wanted))
+        at = 0
+        for text, item in wanted:
+            for piece, props in dressed(text, was[at : at + len(text)], there, "", base):
+                for number, line in enumerate(piece.split("\n")):
+                    if number:
+                        para.append(ET.Element(a("br")))
+                    if line:
+                        para.append(self.run(line, props, item))
+            at += len(text)
         if end is not None:
             para.append(end)
+
+    def run(self, text: str, base: ET.Element | None, item: dict[str, Any]) -> ET.Element:
+        run = ET.Element(a("r"))
+        props = copy.deepcopy(base) if base is not None else ET.Element(a("rPr"), {"lang": "en-US"})
+        for key in ("b", "i"):
+            if item.get(key):
+                props.set(key, "1")
+            elif props.get(key) == "1":
+                props.set(key, "0")
+            else:
+                props.attrib.pop(key, None)
+        if item.get("u"):
+            props.set("u", "sng")
+        elif props.get("u") not in (None, "none"):
+            props.set("u", "none")
+        run.append(props)
+        node = ET.SubElement(run, a("t"))
+        node.text = "".join(ch for ch in text if ch.isprintable() or ch == "\t")
+        return run
+
+
+def body_of(lines: list[str]) -> str:
+    """A shape's text: a paragraph for each line, or one empty one to type into."""
+    paragraphs = []
+    for line in lines:
+        text = "".join(ch for ch in line.strip() if ch.isprintable())
+        level = ' lvl="1"' if line.startswith(("  ", "\t")) else ""
+        paragraphs.append(
+            f'<a:p><a:pPr{level}/><a:r><a:rPr lang="en-US" dirty="0"/>'
+            f"<a:t>{escape(text)}</a:t></a:r></a:p>"
+        )
+    empty = '<a:p><a:endParaRPr lang="en-US" dirty="0"/></a:p>'
+    return "<p:txBody><a:bodyPr/><a:lstStyle/>" + ("".join(paragraphs) or empty) + "</p:txBody>"
+
+
+def looks(para: ET.Element) -> list[Dressed]:
+    """Every character of a paragraph's text with the properties of the run it's in."""
+    found: list[Dressed] = []
+    for child in para:
+        if child.tag == a("r"):
+            text = "".join(t.text or "" for t in child.findall(a("t")))
+        elif child.tag == a("br"):
+            text = "\n"
+        else:
+            continue
+        found.extend((char, child.find(a("rPr")), "") for char in text)
+    return found
 
 
 def group_frame(

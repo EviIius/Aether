@@ -14,6 +14,7 @@ import re
 import threading
 import zipfile
 from xml.etree import ElementTree as ET
+from xml.sax.saxutils import quoteattr
 
 from ..errors import AppError
 
@@ -105,6 +106,12 @@ def namespaces(raw: str) -> dict[str, str]:
     return {prefix or "": uri for prefix, uri in XMLNS.findall(raw)}
 
 
+def unprefixed(original: bytes) -> str | None:
+    """The namespace a part's elements are in without a prefix, when it has one."""
+    root = ROOT.search(original.decode("utf-8", errors="replace"))
+    return dict(XMLNS.findall(root.group(0))).get("") if root else None
+
+
 def serialize(original: bytes, root: ET.Element, default: str | None = None) -> bytes:
     """`root` as XML, with the original part's prefixes and root namespace declarations."""
     raw = original.decode("utf-8", errors="replace")
@@ -137,6 +144,10 @@ def serialize(original: bytes, root: ET.Element, default: str | None = None) -> 
             if (prefix or "") not in declared
         )
         tag = original_tag
+        for name, value in root.attrib.items():  # What was changed on the root itself.
+            if not name.startswith("{"):
+                quoted = f" {name}={quoteattr(value)}".replace("\\", r"\\")
+                tag = re.sub(rf"\s{re.escape(name)}\s*=\s*(?:\"[^\"]*\"|'[^']*')", quoted, tag)
         if extra:
             end = -2 if tag.endswith("/>") else -1
             tag = f"{tag[:end]} {extra}{tag[end:]}"
