@@ -7,7 +7,8 @@ import re
 from difflib import SequenceMatcher
 from xml.etree import ElementTree as ET
 
-TOKEN = re.compile(r"\w+|\s+|[^\w\s]", re.U)
+# A price or a date is one word: "$1,250.00" changes as a whole.
+TOKEN = re.compile(r"[$€£]?\d+(?:[.,:/-]\d+)*%?|\w+(?:['’]\w+)*|\s+|[^\w\s]", re.U)
 Step = tuple[str, int, int, int, int]
 Dressed = tuple[str, ET.Element | None, str]  # A character, its run's properties, its link.
 
@@ -32,13 +33,40 @@ def origins(old: str, new: str) -> list[int]:
         return []
     found: list[int] = []
     for tag, start, end, low, high in steps(old, new):
-        for offset in range(high - low):
-            if tag == "equal":
-                found.append(start + offset)
-            elif tag == "replace":
-                found.append(min(start + offset, end - 1))
-            else:
-                found.append(max(0, start - 1))
+        if tag == "equal":
+            found += range(start, end)
+        elif tag == "replace":
+            found += exchanged(old, start, end, new[low:high])
+        else:
+            found += [max(0, start - 1)] * (high - low)
+    return found
+
+
+def sort_of(token: str) -> str:
+    return "" if not token.strip() else "number" if re.match(r"[$€£]?\d", token) else "word"
+
+
+def exchanged(old: str, start: int, end: int, new: str) -> list[int]:
+    """Where the words that take the place of others have their look from: a number from the
+    number that was there, a word from the word. In "Casey $450" for "$400" the name has no word
+    to follow, and looks like what's before it."""
+    there: dict[str, list[tuple[int, int]]] = {"number": [], "word": []}
+    for match in TOKEN.finditer(old[start:end]):
+        if kind := sort_of(match[0]):
+            there[kind].append((start + match.start(), start + match.end()))
+    fresh = [(match[0], sort_of(match[0])) for match in TOKEN.finditer(new)]
+    paired = any(kind and there[kind] for _, kind in fresh)
+    found: list[int] = []
+    count = {"number": 0, "word": 0}
+    for token, kind in fresh:
+        if kind and there[kind]:
+            low, high = there[kind][min(count[kind], len(there[kind]) - 1)]
+            count[kind] += 1
+        elif kind and paired:
+            low, high = (max(0, start - 1),) * 2
+        else:  # Spaces go with the word before them.
+            low, high = (found[-1],) * 2 if found else (start, end)
+        found += [min(low + n, max(low, high - 1)) for n in range(len(token))]
     return found
 
 

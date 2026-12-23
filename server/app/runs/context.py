@@ -7,7 +7,10 @@ from typing import Any, cast
 from urllib.parse import urlsplit
 
 from ..db.core import Store
+from ..edits.reach import Editable, editable
+from ..edits.service import told as told_of_edits
 from ..errors import AppError
+from ..files.current import current
 from ..projects.along import Project, project_of
 from ..providers.base import ChatRequest, ProviderMessage
 from ..schemas import Chat, Message, ModelInfo
@@ -29,6 +32,8 @@ class Context:
     has_form: bool = False  # A fillable PDF is attached in this branch: offer the form tools.
     earlier: Earlier = field(default_factory=Earlier)  # What earlier answers cite.
     project: Project = field(default_factory=Project)  # What the chat's project sends along.
+    # The files in this chat and its project that changes can be drafted for (SPEC §F23).
+    files: list[Editable] = field(default_factory=list)
 
 
 def path(messages: list[Message], leaf: str | None) -> list[Message]:
@@ -191,6 +196,7 @@ async def assemble(
     last_users = {m.id for m in [m for m in selected if m.role == "user"][-3:]}
     output = [ProviderMessage("system", system)]
     cite = await earlier.numbered(store, [m.id for m in selected if m.role == "assistant"])
+    drafts = await told_of_edits(store, chat.id)
     answers: list[tuple[Message, ProviderMessage]] = []
     for m in selected:
         if m.role == "assistant" and m.status in ("error", "interrupted"):
@@ -200,6 +206,8 @@ async def assemble(
             # Their labels mean nothing under this answer's numbers (see earlier.py). Code
             # keeps its brackets.
             content = citations.renumber(content, {}) if m.id in cite else citations.loose(content)
+            if m.id in drafts:
+                content += drafts[m.id]
         images: list[bytes] = []
         for attachment in m.attachments:
             row = await store.one("SELECT path FROM attachments WHERE id=?", (attachment.id,))
@@ -211,7 +219,7 @@ async def assemble(
             if attachment.kind == "text":
                 content = (
                     f'<file name="{escape(attachment.filename, quote=True)}">'
-                    + file.read_text(errors="replace")
+                    + current(file).read_text(errors="replace")
                     + "</file>\n"
                     + content
                 )
@@ -278,4 +286,5 @@ async def assemble(
             project.sources,
         ),
         project,
+        await editable(store, selected, project),
     )

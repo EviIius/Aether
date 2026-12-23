@@ -62,9 +62,13 @@ def test_formulas_follow_their_cells(formula: str, at: int, count: int, result: 
 
 def test_ranges_take_in_what_comes_right_after_them() -> None:
     after = Shift(13, 1)
-    assert after.formula("SUM(B2:B13)", "Budget", "Budget", grow=True) == ("SUM(B2:B14)", True)
+    assert after.formula("SUM(B2:B13)", "Budget", "Budget", "both") == ("SUM(B2:B14)", True)
     assert after.formula("SUM(B2:B13)", "Budget", "Budget") == ("SUM(B2:B13)", False)
     assert after.places("A2:H13 C1") == "A2:H14 C1"
+    # And what comes right before the first one, where a total stands below.
+    first = Shift(1, 1)
+    assert first.formula("SUM(B2:B13)", "Budget", "Budget", "both") == ("SUM(B2:B14)", True)
+    assert first.formula("SUM(B2:B13)", "Budget", "Budget", "end") == ("SUM(B3:B14)", False)
     assert Shift(2, 1, rows=False).formula("SUM(B2:D2)", "B", "B")[0] == "SUM(B2:E2)"
     assert filled("B2+$C$2+D$2+$E2", 1, 1) == "C3+$C$2+E$2+$E3"
     assert filled("A1", -1, 0) == "#REF!"
@@ -146,6 +150,14 @@ def test_rows_come_in_with_all_that_names_them() -> None:
     assert "$C$15" in part(data, "xl/workbook.xml")
     assert "$B$2:$B$14" in part(data, "xl/charts/chart1.xml")
     assert cells(data, 1)["F1"][1] == "=Budget!E15"
+
+
+def test_a_new_first_row_counts_too() -> None:
+    after = cells(
+        apply({"op": "insert_rows", "at": 1, "count": 1}, {"cell": "B2", "input": "1000"})
+    )
+    assert after["B15"] == ("16060", "=SUM(B2:B14)") and after["E3"][1] == "=SUM(B3:D3)"
+    assert after["B2"][0] == "$1,000.00"  # Not like the heading above it.
 
 
 def test_rows_go_with_all_that_names_them() -> None:

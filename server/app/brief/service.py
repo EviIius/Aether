@@ -27,7 +27,8 @@ import httpx
 from fastapi import FastAPI, Request
 
 from ..agent.loop import AgentRun, Slot, Step
-from ..agent.tools import Outcome, blocks_readers, clean, note_refusal, source_block
+from ..agent.outcome import Outcome, clean
+from ..agent.tools import blocks_readers, note_refusal, source_block
 from ..db import chats, messages
 from ..db.connections import now, uid
 from ..db.core import Store

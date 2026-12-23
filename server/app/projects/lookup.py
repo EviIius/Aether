@@ -24,7 +24,7 @@ from .along import File, source_of
 
 if TYPE_CHECKING:
     from ..agent.loop import Agent
-    from ..agent.tools import Outcome
+    from ..agent.outcome import Outcome
 
 TOKENS = 2400  # Passages per search.
 EACH = 6  # Passages of one file: a long one may have the answer in several places.
@@ -58,7 +58,7 @@ def closest(name: str, files: Sequence[File]) -> File | None:
 
 
 def unknown(files: Sequence[File]) -> Outcome:
-    from ..agent.tools import Outcome, clean
+    from ..agent.outcome import Outcome, clean
 
     names = ", ".join(clean(file.name) for file in files[:20])
     return Outcome(f"No file has that name. The long files are: {names}.", "failed", "No such file")

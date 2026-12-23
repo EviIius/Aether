@@ -1,0 +1,605 @@
+"""Changes to a spreadsheet's cells: the sheet as a model reads it, what it asks for as drafted
+changes, what Jake sees (with the totals that come out differently), and the file's own edits.
+
+The changes of a draft follow each other, each on the sheet as the ones before left it, as a
+model writes them. Jake can leave any of them out: what comes after one that was to add or
+remove rows is then moved back to where it belongs (`edits`)."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field, field_validator
+
+from ..errors import AppError
+from ..files.formula import Grow, Shift, letters
+from ..files.sheet import MAX_COLS, MAX_ROWS, position
+from ..schemas import FileCell, FileChange
+from .text import Already, Change, Refused, troubles
+
+CELL_CHARS = 300
+EFFECTS = 30
+GONE = 12  # Rows (or columns) that go, shown one by one.
+MOST_COLS = 26
+RESULT = re.compile(
+    r"\b(?:total|sum|balance|net|remaining|left|profit|grand|overall|average)\b", re.I
+)
+STRUCTURE = ("insert_rows", "delete_rows", "insert_columns", "delete_columns")
+
+
+class CellChange(BaseModel):
+    action: Literal["set", "insert_rows", "delete_rows", "insert_columns", "delete_columns"] = "set"
+    cell: str = Field(
+        max_length=40,
+        description="The cell, such as B7: for set the first one to type into, for insert_rows "
+        "the row the new rows come before. For delete_rows and delete_columns it can be a "
+        "range, such as A14:A16.",
+    )
+    values: list[list[str]] = Field(
+        default_factory=list,
+        max_length=2000,
+        description="Rows of cells, from that cell to the right and down, each as typed into "
+        'Excel: [["Dec", "1250", "=B14*2"]]. "" clears a cell. For insert_rows the new rows.',
+    )
+
+    @field_validator("values", mode="before")
+    @classmethod
+    def rows(cls, value: Any) -> Any:
+        """One value, or one row of them, is a table too."""
+        if isinstance(value, str):
+            value = [line.split("\t") for line in value.split("\n")]
+        if not isinstance(value, list):
+            value = [[value]]
+        if value and not any(isinstance(row, list) for row in value):
+            value = [value]
+        return [
+            [typed(cell) for cell in (row if isinstance(row, list) else [row])] for row in value
+        ]
+
+
+def typed(value: Any) -> str:
+    if isinstance(value, bool):
+        return "TRUE" if value else "FALSE"
+    return "" if value is None else str(value)
+
+
+@dataclass
+class Sheet:
+    index: int
+    name: str
+    cells: dict[tuple[int, int], tuple[str, str]]  # (shown, typed)
+    truncated: bool = False
+
+    @property
+    def rows(self) -> int:
+        return max((r for r, _ in self.cells), default=-1) + 1
+
+    @property
+    def cols(self) -> int:
+        return max((c for _, c in self.cells), default=-1) + 1
+
+    def typed(self, r: int, c: int) -> str:
+        return self.cells.get((r, c), ("", ""))[1]
+
+    def shown(self, r: int, c: int) -> str:
+        return self.cells.get((r, c), ("", ""))[0]
+
+    def moved(self, shift: Shift) -> None:
+        """Its rows (or columns) moved, with its formulas as the file will have them."""
+        after = {}
+        for (r, c), (shown, words) in self.cells.items():
+            place = shift.place(r if shift.rows else c)
+            if place is None:
+                continue
+            if words.startswith("="):
+                grow: Grow = "both" if (r if shift.rows else c) >= shift.at else ""
+                fresh = "=" + shift.formula(words[1:], self.name, self.name, grow)[0]
+                shown, words = (fresh if shown == words else shown), fresh
+            after[(place, c) if shift.rows else (r, place)] = shown, words
+        self.cells = after
+
+    def head(self, r: int, c: int) -> str:
+        """What stands above a cell's column, where that's words."""
+        top = r
+        while top > 0 and self.shown(top - 1, c).strip():
+            top -= 1
+        words = " ".join(self.shown(top, c).split())[:40] if top < r else ""
+        return "" if re.fullmatch(r"[-$€£\d.,%() ]*", words) else words
+
+    def label(self, r: int, c: int) -> str:
+        """What a cell is about: the first words of its row, and its column's heading."""
+        row = next(
+            (
+                self.shown(r, x)
+                for x in range(c)
+                if self.shown(r, x).strip() and not self.typed(r, x).startswith("=")
+            ),
+            "",
+        )
+        parts = [part for part in (" ".join(row.split())[:40], self.head(r, c)) if part]
+        return ", ".join(dict.fromkeys(parts))
+
+
+def sheets(model: dict[str, Any]) -> list[Sheet]:
+    return [
+        Sheet(
+            sheet["index"],
+            sheet["name"],
+            {(r, c): (str(shown), str(words)) for r, c, shown, words, _, _ in sheet["cells"]
+             if shown != "" or words != ""},
+            bool(sheet["truncated"]),
+        )
+        for sheet in model["sheets"]
+        if not sheet["hidden"]
+    ]  # fmt: skip
+
+
+def told(sheet: Sheet, part: int, size: int) -> tuple[list[str], int]:
+    """A sheet as a model gets it, one part of it when it's long: its rows with their numbers,
+    a formula with what it comes to. Every part starts with the sheet's first row."""
+    if not sheet.cells:
+        return ["(This sheet is empty.)"], 1
+    rows: dict[int, dict[int, str]] = {}
+    for (r, c), (shown, words) in sheet.cells.items():
+        text = f"{words} → {shown}" if words.startswith("=") and shown != words else shown or words
+        text = " / ".join(text.replace("|", "¦").split("\n"))
+        rows.setdefault(r, {})[c] = text if len(text) <= CELL_CHARS else text[:CELL_CHARS] + "…"
+    width = sheet.cols
+    lines = {
+        r: f"{r + 1} | " + " | ".join(cells.get(c, "") for c in range(max(cells) + 1))
+        for r, cells in sorted(rows.items())
+    }
+    first = min(lines)
+    head = "  | " + " | ".join(letters(c) for c in range(width))
+    parts: list[list[str]] = [[]]
+    used = 0
+    for r, line in lines.items():
+        if used + len(line) > size and parts[-1]:
+            parts.append([lines[first]] if r != first else [])
+            used = 0
+        parts[-1].append(line)
+        used += len(line) + 1
+    chosen = parts[min(part, len(parts)) - 1]
+    return [head, *chosen], len(parts)
+
+
+# Drafting -----------------------------------------------------------------------------------
+
+
+def draft(
+    all_sheets: list[Sheet], name: str, asked: list[CellChange], known: list[Change]
+) -> list[str]:
+    """Add what's asked for to the changes there are, on the sheet as they leave it. Gives what
+    couldn't be."""
+    sheet = find_sheet(all_sheets, name)
+    state = Sheet(sheet.index, sheet.name, dict(sheet.cells), sheet.truncated)
+    for change in known:
+        if change["sheet"] == sheet.index:
+            follow(state, change)
+    problems: list[Refused] = []
+    done = 0
+    for one in asked:
+        try:
+            change = cell_change(state, one)
+        except (Refused, AppError) as exc:
+            problems.append(exc if isinstance(exc, Refused) else Refused(exc.message))
+            continue
+        done += 1
+        if change["do"] == "cells":
+            forget(known, change)
+        known.append(change)
+        follow(state, change)
+    return troubles(problems, done > 0)
+
+
+def find_sheet(all_sheets: list[Sheet], name: str) -> Sheet:
+    if not all_sheets:
+        raise Refused("this workbook has no sheets")
+    wanted = name.strip().strip("'!").casefold()
+    if not wanted:
+        return all_sheets[0]
+    for sheet in all_sheets:
+        if sheet.name.casefold() == wanted:
+            return sheet
+    names = ", ".join(f'"{sheet.name}"' for sheet in all_sheets)
+    raise Refused(f'there is no sheet "{name}". The sheets are {names}')
+
+
+def cell_change(sheet: Sheet, asked: CellChange) -> Change:
+    first, _, last = asked.cell.strip().rpartition("!")[2].partition(":")
+    if not re.fullmatch(r"\$?[A-Za-z]{1,3}\$?\d{1,7}", first.strip()):
+        first = {"r": f"A{first}", "c": f"{first}1"}[
+            "c" if first.strip().isalpha() else "r"
+        ]  # "14" for a row, "C" for a column.
+        last = f"A{last}" if last.strip().isdigit() else f"{last}1" if last.strip() else ""
+    r, c = position(first.strip())
+    r2, c2 = position(last.strip()) if last.strip() else (r, c)
+    base: Change = {"sheet": sheet.index, "name": sheet.name}
+    if asked.action in ("delete_rows", "delete_columns"):
+        rows = asked.action == "delete_rows"
+        low, high = sorted((r, r2) if rows else (c, c2))
+        old = [
+            [sheet.shown(low + n, x) for x in range(sheet.cols)]
+            if rows
+            else [sheet.shown(y, low + n) for y in range(sheet.rows)]
+            for n in range(min(high - low + 1, 50))
+        ]
+        if not any(cell for line in old for cell in line):
+            what = f"row {low + 1}" if rows else f"column {letters(low)}"
+            raise Refused(f"{what} is empty already")
+        return {**base, "do": asked.action, "at": low, "count": high - low + 1, "old": old}
+    if asked.action in ("insert_rows", "insert_columns"):
+        rows = asked.action == "insert_rows"
+        size = len(asked.values) if rows else max((len(row) for row in asked.values), default=0)
+        count = max(1, size)
+        place = r if rows else c
+        shift = Shift(place, count, rows)
+        moved = Sheet(sheet.index, sheet.name, dict(sheet.cells))
+        moved.moved(shift)
+        return {
+            **base, "do": asked.action, "at": place, "count": count,
+            "edge": edge(sheet, place, rows),
+            "cells": filled_in(moved, r, c, asked.values, True),
+        }  # fmt: skip
+    if not asked.values:
+        raise Refused(f'{asked.cell}: give the values to type, or [[""]] to clear it')
+    cells = filled_in(sheet, r, c, asked.values, False)
+    if not cells:
+        raise Already(f"{asked.cell} says that already")
+    return {**base, "do": "cells", "cells": cells}
+
+
+def edge(sheet: Sheet, at: int, rows: bool) -> list[str]:
+    """What stands on both sides of a place where something comes in."""
+
+    def line(n: int) -> str:
+        cells = [
+            sheet.shown(n, x) if rows else sheet.shown(x, n)
+            for x in range(sheet.cols if rows else min(sheet.rows, 50))
+        ]
+        return " | ".join(cells).strip(" |")
+
+    return [line(at - 1), line(at)]
+
+
+def filled_in(
+    sheet: Sheet, r: int, c: int, values: list[list[str]], fresh: bool
+) -> list[dict[str, str]]:
+    """What's typed cell by cell. An empty cell takes the look of the one above it, or of the one
+    below when what's above is the heading; the rows that were put in have theirs already."""
+    out = []
+    for down, row in enumerate(values):
+        for right, value in enumerate(row):
+            y, x = r + down, c + right
+            if y >= MAX_ROWS or x >= MAX_COLS:
+                raise Refused(f"{letters(x)}{y + 1} is beyond what Aether can change")
+            was = sheet.typed(y, x)
+            if value.strip() == was.strip() or value == sheet.shown(y, x) != "":
+                continue
+            check_formula(value, f"{letters(x)}{y + 1}")
+            cell = {"cell": f"{letters(x)}{y + 1}", "was": was, "input": value}
+            if not was and not fresh:
+                above = [y - n for n in range(1, y + 1) if sheet.shown(y - n, x)][:1]
+                heading = above and not sheet.shown(above[0] - 1, x) and sheet.shown(y + 1, x)
+                model = y + 1 if heading else above[0] if above else None
+                if model is not None and abs(model - y) <= 3:
+                    cell["like"] = f"{letters(x)}{model + 1}"
+            out.append(cell)
+    return out
+
+
+def check_formula(value: str, cell: str) -> None:
+    if not value.startswith("="):
+        return
+    bare = re.sub(r'"(?:[^"]|"")*"', "", value)
+    if '"' in bare or bare.count("(") != bare.count(")"):
+        raise Refused(f"{cell}: the formula {value[:80]} isn't complete")
+
+
+def follow(sheet: Sheet, change: Change) -> None:
+    """The sheet as a change leaves it."""
+    if change["do"] in STRUCTURE:
+        sheet.moved(shift_of(change))
+    for cell in change.get("cells", []):
+        r, c = position(cell["cell"])
+        if cell["input"].strip():
+            sheet.cells[r, c] = (cell["input"], cell["input"])
+        else:
+            sheet.cells.pop((r, c), None)
+
+
+def shift_of(change: Change) -> Shift:
+    sign = 1 if change["do"].startswith("insert") else -1
+    return Shift(change["at"], sign * change["count"], change["do"].endswith("rows"))
+
+
+def forget(known: list[Change], change: Change) -> None:
+    """A cell that's changed again is only changed the new way."""
+    again = {cell["cell"]: cell for cell in change["cells"]}
+    for old in reversed(known):
+        if old["sheet"] != change["sheet"]:
+            continue
+        for cell in [cell for cell in old.get("cells", []) if cell["cell"] in again]:
+            again[cell["cell"]]["was"] = cell["was"]
+            if "like" in cell:
+                again[cell["cell"]]["like"] = cell["like"]
+            old["cells"].remove(cell)
+        if old["do"] in STRUCTURE:
+            break  # Before this one the cells had other names.
+    known[:] = [old for old in known if old["do"] in STRUCTURE or old["cells"]]
+
+
+# Into the file ------------------------------------------------------------------------------
+
+
+@dataclass
+class Ghosts:
+    """The rows and columns that were to come or go and don't, as places on the sheet with every
+    change made."""
+
+    shifts: dict[int, list[Shift]] = field(default_factory=dict)
+
+    def passed(self, sheet: int, shift: Shift) -> None:
+        self.shifts[sheet] = [
+            Shift(place if (place := shift.place(ghost.at)) is not None else shift.at, *rest)
+            if ghost.rows == shift.rows
+            else ghost
+            for ghost in self.shifts.get(sheet, [])
+            for rest in [(ghost.count, ghost.rows)]
+        ]
+
+    def back(self, sheet: int) -> list[Shift]:
+        """What takes a place back to where it is without them, one after the other."""
+        left, out = list(self.shifts.get(sheet, [])), []
+        while left:
+            gone = left.pop().undone()
+            out.append(gone)
+            left = [
+                Shift(
+                    place if (place := gone.place(g.at)) is not None else gone.at, g.count, g.rows
+                )
+                if g.rows == gone.rows
+                else g
+                for g in left
+            ]
+        return out
+
+
+def edits(changes: list[Change], keep: set[int]) -> list[dict[str, Any]]:
+    """The kept changes as the spreadsheet editor's own edits, in order."""
+    out: list[dict[str, Any]] = []
+    ghosts = Ghosts()
+    for change in changes:
+        index, name = change["sheet"], change["name"]
+        kept, back = change["id"] in keep, ghosts.back(index)
+        if change["do"] in STRUCTURE:
+            shift = shift_of(change)
+            if kept:
+                place: int | None = shift.at
+                for step in back:
+                    if step.rows == shift.rows and place is not None:
+                        place = step.place(place)
+                at = shift.at if place is None else place
+                out.append(
+                    {
+                        "sheet": index,
+                        "op": change["do"],
+                        "at": at,
+                        "count": change["count"],
+                        "change": change["id"],
+                    }
+                )
+            ghosts.passed(index, shift)
+            if not kept:
+                ghosts.shifts.setdefault(index, []).append(shift)
+                continue
+            back = ghosts.back(index)
+        elif not kept:
+            continue
+        for cell in change.get("cells", []):
+            place_now = returned(cell["cell"], back)
+            if place_now is None:
+                continue
+            words = cell["input"]
+            for step in back if words.startswith("=") else []:
+                words = "=" + step.formula(words[1:], name, name)[0]
+            edit = {"sheet": index, "cell": place_now, "input": words, "change": change["id"]}
+            if cell.get("like") and (like := returned(cell["like"], back)):
+                edit["like"] = like
+            out.append(edit)
+    return out
+
+
+def returned(cell: str, back: list[Shift]) -> str | None:
+    """A cell's name without the rows that don't come or go, or None when it was in one."""
+    r, c = position(cell)
+    for step in back:
+        place = step.place(r if step.rows else c)
+        if place is None:
+            return None
+        r, c = (place, c) if step.rows else (r, place)
+    return f"{letters(c)}{r + 1}"
+
+
+def forward(cell: str, later: list[Change], sheet: int) -> str | None:
+    """Where a cell stands once the changes after its own are made too."""
+    r, c = position(cell)
+    for change in later:
+        if change["sheet"] == sheet and change["do"] in STRUCTURE:
+            shift = shift_of(change)
+            place = shift.place(r if shift.rows else c)
+            if place is None:
+                return None
+            r, c = (place, c) if shift.rows else (r, place)
+    return f"{letters(c)}{r + 1}"
+
+
+# What Jake sees -------------------------------------------------------------------------------
+
+
+def seen(changes: list[Change], before: list[Sheet], after: list[Sheet]) -> list[FileChange]:
+    """The changes as rows on the card, with what every cell shows once all are made."""
+    old = {sheet.index: Sheet(sheet.index, sheet.name, dict(sheet.cells)) for sheet in before}
+    new = {sheet.index: sheet for sheet in after}
+    out = []
+    for index, change in enumerate(changes):
+        state, final = old[change["sheet"]], new[change["sheet"]]
+        do, name = change["do"], change["name"]
+        if do.startswith("delete"):
+            cells = []
+            for n, line in enumerate(change["old"][:GONE]):
+                for m, was in enumerate(line[: MOST_COLS if do.endswith("rows") else GONE]):
+                    r, c = (change["at"] + n, m) if do.endswith("rows") else (m, change["at"] + n)
+                    if was:
+                        cells.append(described(state, r, c, before=was))
+            out.append(
+                FileChange(id=0, kind="remove", place=f"{name}, {span(change)}", cells=cells)
+            )
+            follow(state, change)
+            continue
+        cells = []
+        for cell in change["cells"]:
+            r, c = position(cell["cell"])
+            place = forward(cell["cell"], changes[index + 1 :], change["sheet"])
+            y, x = position(place) if place else (r, c)
+            shown = final.shown(y, x) if place else cell["input"]
+            formula = cell["input"] if cell["input"].startswith("=") else ""
+            was = state.shown(r, c) if do == "cells" else ""
+            comes = shown if cell["input"].strip() else ""
+            one = described(final, y, x, before=was, after=comes, formula=formula)
+            cells.append(one.model_copy(update={"cell": cell["cell"]}))
+        place = f"{name}, {span(change)}" if do != "cells" else name
+        fresh = do != "cells" or not any(cell.before for cell in cells)
+        out.append(FileChange(id=0, kind="add" if fresh else "change", place=place, cells=cells))
+        follow(state, change)
+    return out
+
+
+def described(sheet: Sheet, r: int, c: int, **more: str) -> FileCell:
+    """A cell by its name and what it's about."""
+    return FileCell(
+        cell=f"{letters(c)}{r + 1}", label=sheet.label(r, c), head=sheet.head(r, c), **more
+    )
+
+
+def span(change: Change) -> str:
+    first, last = change["at"], change["at"] + change["count"] - 1
+    if change["do"].endswith("rows"):
+        return f"row {first + 1}" if first == last else f"rows {first + 1} to {last + 1}"
+    return (
+        f"column {letters(first)}"
+        if first == last
+        else f"columns {letters(first)} to {letters(last)}"
+    )
+
+
+def through(shifts: Iterable[Shift], r: int, c: int) -> tuple[int, int] | None:
+    """Where a cell stands after rows and columns came and went, or None when it went too."""
+    for shift in shifts:
+        place = shift.place(r if shift.rows else c)
+        if place is None:
+            return None
+        r, c = (place, c) if shift.rows else (r, place)
+    return r, c
+
+
+@dataclass
+class Typed:
+    """A cell that's typed into: where it is in the end, and where it was in the beginning."""
+
+    sheet: int
+    place: tuple[int, int]
+    was: tuple[int, int] | None
+    change: int
+
+
+@dataclass
+class Trail:
+    """What the file's own edits do to its cells' places."""
+
+    shifts: dict[int, list[Shift]]
+    typed: list[Typed]
+
+
+def trail(ops: list[dict[str, Any]]) -> Trail:
+    shifts: dict[int, list[Shift]] = {}
+    found: list[tuple[int, int, int, int, int]] = []
+    for op in ops:
+        mine = shifts.setdefault(op["sheet"], [])
+        if "op" in op:
+            mine.append(shift_of({**op, "do": op["op"]}))
+        else:
+            found.append((op["sheet"], *position(op["cell"]), len(mine), op["change"]))
+    typed_in = []
+    for sheet, r, c, passed, change in found:
+        mine = shifts[sheet]
+        if place := through(mine[passed:], r, c):
+            was = through([shift.undone() for shift in reversed(mine[:passed])], r, c)
+            typed_in.append(Typed(sheet, place, was, change))
+    return Trail(shifts, typed_in)
+
+
+def results(
+    moves: Trail, before: list[Sheet], after: list[Sheet]
+) -> list[tuple[Sheet, tuple[int, int], str]]:
+    """The formulas that weren't touched and come out differently: where they stand, and what
+    they showed."""
+    new = {sheet.index: sheet for sheet in after}
+    typed_in = {(one.sheet, one.place) for one in moves.typed}
+    found = []
+    for sheet in before:
+        final = new.get(sheet.index)
+        for (r, c), (shown, words) in sorted(sheet.cells.items()):
+            if not words.startswith("=") or final is None:
+                continue
+            place = through(moves.shifts.get(sheet.index, []), r, c)
+            if place and (sheet.index, place) not in typed_in and final.shown(*place) != shown:
+                found.append((final, place, shown))
+    return found
+
+
+def effects(moves: Trail, before: list[Sheet], after: list[Sheet]) -> list[FileCell]:
+    """Those results as Jake sees them, the totals first."""
+    several = len(before) > 1
+    found = []
+    for sheet, (r, c), shown in results(moves, before, after):
+        one = described(
+            sheet, r, c, before=shown, after=sheet.shown(r, c), formula=sheet.typed(r, c)
+        )
+        name = f"{sheet.name}!{one.cell}" if several else one.cell
+        found.append(one.model_copy(update={"cell": name}))
+
+    def interest(cell: FileCell) -> int:
+        """What people look at first: the row of totals, then a column of them."""
+        row = cell.label.split(", ")[0]
+        return 0 if RESULT.search(row) else 1 if RESULT.search(cell.label) else 2
+
+    return sorted(found, key=interest)[:EFFECTS]
+
+
+def lost(now: list[Sheet], changes: list[Change]) -> set[int]:
+    """The changes that no longer fit: what they were drafted on says something else now."""
+    state = {sheet.index: Sheet(sheet.index, sheet.name, dict(sheet.cells)) for sheet in now}
+    gone: set[int] = set()
+    for change in changes:
+        sheet = state.get(change["sheet"])
+        if sheet is None or sheet.name != change["name"] or not fits(sheet, change):
+            gone.add(change["id"])
+            if sheet is None or change["do"] == "cells":
+                continue
+        follow(sheet, change)
+    return gone
+
+
+def fits(sheet: Sheet, change: Change) -> bool:
+    if change["do"] == "cells":
+        return all(sheet.typed(*position(c["cell"])) == c["was"] for c in change["cells"])
+    rows = change["do"].endswith("rows")
+    if change["do"].startswith("insert"):
+        return bool(edge(sheet, change["at"], rows) == change["edge"])
+    at = int(change["at"])
+    line: list[str] = change["old"][0]
+    return [sheet.shown(at, x) if rows else sheet.shown(x, at) for x in range(len(line))] == line

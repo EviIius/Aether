@@ -40,6 +40,15 @@ _TRANSCRIPTS = (
     "recordings (meetings, calls, voice notes) by date, title or what was said. Transcripts "
     "are private: after reading one, don't use the web tools.\n"
 )
+_EDITS = (
+    "- open_file shows one of the user's files here as it is now, with its lines or cells "
+    "numbered. edit_file drafts changes to a document, a presentation or a text file, edit_cells "
+    "to a spreadsheet. Use them whenever the user wants a file changed, corrected, filled in or "
+    "added to, instead of writing out the new version in your answer; not when they only ask "
+    "about it. Change what was asked for and nothing else: when you reword something, its facts, "
+    "amounts and conditions stay. Nothing is changed until the user applies the draft, which they "
+    "see under your answer.\n"
+)
 _FORMS = (
     "- form_fields lists the fillable fields of a PDF form the user attached, numbered; "
     "fill_form proposes values for them by number. The user reviews every value before a "
@@ -88,6 +97,7 @@ def build(names: list[str]) -> str:
         + (_FILES if "read_file" in names else "")
         + (_CHATS if "search_chats" in names else "")
         + (_LIBRARY if "library_search" in names else "")
+        + (_EDITS if "open_file" in names else "")
         + (_FORMS if "fill_form" in names else "")
         + (_TRANSCRIPTS if "read_transcript" in names else "")
         + (_MEMORY if "remember" in names else "")

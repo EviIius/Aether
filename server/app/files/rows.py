@@ -12,7 +12,7 @@ from xml.etree import ElementTree as ET
 
 from ..errors import AppError
 from .calc import Key
-from .formula import REF_LOST, Shift, area, letters
+from .formula import REF_LOST, Grow, Shift, area, letters
 from .ooxml import relationships, serialize, unprefixed
 
 if TYPE_CHECKING:
@@ -53,7 +53,8 @@ def move(book: Workbook, index: int, shift: Shift) -> set[Key]:
             if formula is None or not formula.text:
                 continue
             below = number == index and (r if shift.rows else c) >= shift.at
-            formula.text, differs = shift.formula(formula.text, name, own, below)
+            grow: Grow = "both" if below else ""  # A total takes in what's added above it.
+            formula.text, differs = shift.formula(formula.text, name, own, grow)
             if formula.get("ref") and number == index:
                 formula.set("ref", shift.reference(formula.get("ref") or ""))
             row, col = shift.place(r) if shift.rows else r, c if shift.rows else shift.place(c)
@@ -224,7 +225,7 @@ def rules(root: ET.Element, shift: Shift, name: str, own: str, here: bool) -> No
                     holder.set("count", str(len(holder)))
         for node in (root.find(q("autoFilter")), root.find(f"{q('autoFilter')}/{q('sortState')}")):
             if node is not None and node.get("ref"):
-                ref = shift.reference(node.get("ref") or "", True)
+                ref = shift.reference(node.get("ref") or "", "end")
                 if ref != REF_LOST:
                     node.set("ref", ref)
         breaks = root.find(q("rowBreaks" if shift.rows else "colBreaks"))
@@ -243,7 +244,7 @@ def rules(root: ET.Element, shift: Shift, name: str, own: str, here: bool) -> No
         if here and node.tag == q("sqref", XM) and node.text:
             node.text = shift.places(node.text) or node.text
         elif node.text and node.tag in (q("formula"), q("formula1"), q("formula2"), q("f", XM)):
-            node.text, _ = shift.formula(node.text, name, own, here)
+            node.text, _ = shift.formula(node.text, name, own, "both" if here else "")
     listing = root.find(q("dataValidations"))
     if listing is not None and here:
         if len(listing):
@@ -255,13 +256,14 @@ def rules(root: ET.Element, shift: Shift, name: str, own: str, here: bool) -> No
 def names(book: Workbook, shift: Shift, sheet: str) -> None:
     for node in book.root.findall(f"{q('definedNames')}/{q('definedName')}"):
         if node.text:
-            node.text, _ = shift.formula(node.text, sheet, "\0", True)
+            node.text, _ = shift.formula(node.text, sheet, "\0", "both")
 
 
 def table(book: Workbook, part: str, shift: Shift) -> None:
     def change(root: ET.Element) -> None:
         start, end = area(root.get("ref") or "A1")
-        ref = shift.reference(root.get("ref") or "A1", not int(root.get("totalsRowCount") or 0))
+        ends: Grow = "" if int(root.get("totalsRowCount") or 0) else "end"
+        ref = shift.reference(root.get("ref") or "A1", ends)
         fits = ref != REF_LOST
         if fits and shift.rows:
             first, last = area(ref)
@@ -275,7 +277,7 @@ def table(book: Workbook, part: str, shift: Shift) -> None:
         root.set("ref", ref)
         for node in root.iter():
             if node is not root and node.get("ref"):
-                node.set("ref", shift.reference(node.get("ref") or "", True))
+                node.set("ref", shift.reference(node.get("ref") or "", "end"))
 
     rewrite(book, part, change)
 
@@ -341,7 +343,7 @@ def charts(book: Workbook, shift: Shift, sheet: str) -> None:
             def change(root: ET.Element) -> None:
                 for node in root.iter(q("f", CHART)):
                     if node.text:
-                        node.text, _ = shift.formula(node.text, sheet, "\0", True)
+                        node.text, _ = shift.formula(node.text, sheet, "\0", "both")
 
             rewrite(book, part, change)
 

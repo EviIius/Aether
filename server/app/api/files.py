@@ -18,11 +18,11 @@ from ..errors import AppError
 from ..files import sheet, slides, word
 from ..files.service import (
     SAVE_LIMIT,
-    TEXT_LIMIT,
     Files,
     Opened,
     check_image,
     check_pdf,
+    model_of,
     suffix,
     version,
 )
@@ -58,28 +58,6 @@ def checked(opened: Opened, wanted: str) -> None:
             "This file changed since you opened it. Open it again to see the latest.",
             409,
         )
-
-
-def model_of(opened: Opened) -> dict[str, Any]:
-    kind = opened.kind
-    if kind == "word":
-        return word.Word(opened.data).model()
-    if kind == "slides":
-        return slides.Deck(opened.data).model()
-    if kind == "sheet":
-        ext = suffix(opened.name)
-        if ext in (".csv", ".tsv"):
-            return sheet.Delimited(opened.data, ext).model()
-        return sheet.Workbook(opened.data).model()
-    if kind == "text":
-        if len(opened.data) > TEXT_LIMIT:
-            raise AppError("file_too_large", "This text file is too large to edit here.", 413)
-        try:
-            text = opened.data.decode("utf-8-sig")
-        except UnicodeDecodeError:
-            text = opened.data.decode("latin-1")
-        return {"kind": "text", "text": text}
-    raise AppError("not_editable", "Aether shows this kind of file as it is.", 422)
 
 
 def edited(opened: Opened, body: FileEdit) -> bytes:

@@ -1,0 +1,721 @@
+"""Changes a model drafts to files and Jake applies (SPEC §F23). A scripted model asks for them;
+every file is invented."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+from fastapi import FastAPI
+
+from app.agent.loop import Agent
+from app.edits import cells, preview, text
+from app.edits.lines import listing
+from app.edits.marks import locate, parse, pieces, show
+from app.edits.reach import Editable
+from app.edits.text import LineChange
+from app.files.sheet import Workbook
+from app.files.slides import Deck
+from app.files.word import Word
+from app.runs.context import Context
+from app.schemas import Chat, ModelInfo
+from tests.test_agent import model_calls
+from tests.test_chat import chat_app, finish  # noqa: F401
+from tests.test_files import NOTES, deck, styled
+from tests.test_library import select, terminal
+
+App = tuple[FastAPI, httpx.AsyncClient, FastAPI]
+BUDGET = (Path(__file__).parent / "fixtures/files/budget.xlsx").read_bytes()
+RENT = """# Rental agreement
+
+The monthly rent is $400, due on the first.
+
+## Utilities
+
+- Water
+- Heat
+"""
+
+
+# Words -------------------------------------------------------------------------------------
+
+
+def test_stars_are_bold_and_italic_and_nothing_else_is() -> None:
+    assert parse("Pay **$450** *now*, 5 * 3 * 2") == [
+        {"text": "Pay "},
+        {"text": "$450", "b": True},
+        {"text": " "},
+        {"text": "now", "i": True},
+        {"text": ", 5 * 3 * 2"},
+    ]
+    mixed: list[dict[str, Any]] = [
+        {"text": "Pay "},
+        {"text": "$450 ", "b": True},
+        {"text": "now"},
+    ]
+    assert show(mixed) == "Pay **$450** now"
+    assert show([{"text": "All of it", "b": True}]) == "All of it"  # A heading isn't starred.
+
+
+def test_a_quotation_is_found_in_spite_of_quotes_dashes_and_capitals() -> None:
+    line = "It’s “fine” – really  so"
+    assert locate(line, 'it\'s "fine" - really so') == [(0, len(line))]
+    assert locate("rent and Rent", "Rent") == [(9, 13)]
+    assert locate("nothing", " ") == []
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "shown"),
+    [
+        ("The rent is $400 a month.", "The rent is $450 a month.",
+         "=The rent is |-$400|+$450|= a month."),
+        ("We recieve teh goods.", "We receive the goods.",
+         "=We |-recieve teh|+receive the|= goods."),
+        ("Red, green and blue.", "Something else altogether here, friend",
+         "-Red, green and blue.|+Something else altogether here, friend"),
+    ],
+)  # fmt: skip
+def test_only_what_is_different_is_marked(old: str, new: str, shown: str) -> None:
+    sign = {"same": "=", "out": "-", "in": "+"}
+    assert "|".join(sign[p.kind] + p.text for p in pieces(old, new)) == shown
+
+
+def drafted(model: dict[str, Any], *asked: dict[str, Any]) -> tuple[Any, list[Any], list[str]]:
+    page, known = listing(model), []  # type: ignore[var-annotated]
+    problems = text.draft(page, [LineChange(**one) for one in asked], known)
+    return page, known, problems
+
+
+def test_a_word_document_changes_line_by_line() -> None:
+    page, known, problems = drafted(
+        Word(styled()).model(),
+        {"line": 2, "find": "$400", "text": "$450"},
+        {"line": "L2", "find": "friday", "text": "Monday"},
+        {"line": 3, "text": "Intro with **bold words**, and a link."},
+        {"line": 4, "action": "insert_after", "text": "Do these in order:\n- Zeroth bullet"},
+        {"line": 6, "action": "delete"},
+        {"line": 16, "action": "add_row_after", "text": "C3 | 12 | $9.00"},
+        {"line": 13, "action": "delete_row"},
+        {"line": 0, "action": "insert_after", "text": "# Draft"},
+        {"line": 1, "text": "# Garden plot plan 2027"},
+        # What can't be done is said, in words to act on.
+        {"line": 99, "text": "x"},
+        {"find": "nothing like it", "text": "x"},
+        {"line": 5, "text": "[bullet] First bullet"},
+        {"line": 8, "find": "Three", "text": "x"},
+        {"line": 1, "action": "add_row_after", "text": "x"},
+    )
+    assert problems == [
+        "there is no L99",
+        '"nothing like it" isn\'t in the file: open it and quote it exactly',
+        'L8 doesn\'t say "Three", it says "One"',
+        "L1 isn't in a table",
+    ]
+    after = Word(Word(styled()).apply(text.operations(page, known))).model()
+    assert listing(after).told() == [
+        "L1 [heading 1] Draft",
+        "L2 [heading 1] Garden plot plan 2027",
+        "L3 Pay $450 by Monday, not later",
+        "L4 Intro with **bold words**, and a link.",
+        "L5 [heading 1] Steps",
+        "L6 Do these in order:",
+        "L7 [bullet] Zeroth bullet",
+        "L8 [bullet] First bullet",
+        "L9 [bullet] Nested one",
+        "L10 [1.] One",
+        "L11 [2.] Two",
+        "[table 1, row 1] L12 Plot | L13 Size | L14 Cost",
+        "[table 1, row 2] L15 B2 | L16 20 | L17 $40.50",
+        "[table 1, row 3] L18 C3 | L19 12 | L20 $9.00",
+    ]
+    shown = [text.seen(page, change) for change in known]
+    assert [(one.kind, one.place) for one in shown[:4]] == [
+        ("change", "Garden plot plan"),
+        ("change", "Garden plot plan"),
+        ("change", "Garden plot plan"),
+        ("add", "Steps"),
+    ]
+    assert [(c.label, c.after) for c in shown[5].cells] == [
+        ("Plot", "C3"),
+        ("Size", "12"),
+        ("Cost", "$9.00"),
+    ]
+
+
+def test_a_later_change_takes_the_place_of_an_earlier_one() -> None:
+    _, known, _ = drafted(
+        Word(styled()).model(),
+        {"line": 2, "find": "$400", "text": "$450"},
+        {"line": 2, "find": "$400", "text": "$475"},
+        {"line": 5, "text": "Zeroth bullet"},
+        {"line": 5, "action": "delete"},
+    )
+    assert [(one["do"], one.get("runs")) for one in known] == [
+        ("words", [{"text": "$475"}]),
+        ("remove", None),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("find", "words", "after"),
+    [
+        # It quotes one word and writes out the whole line.
+        ("hosue", "No smoking in the house or the garden.",
+         "No smoking in the house or the garden."),
+        ("hosue", "in the house", "No smoking in the house or the garden."),
+        ("hosue", "house or the yard", "No smoking in the house or the yard or the garden."),
+        ("the garden", "the yard", "No smoking in the hosue or the yard."),
+        ("smoking", "smoking, no smoking", "No smoking, no smoking in the hosue or the garden."),
+        ("garden.", "garden. No candles.", "No smoking in the hosue or the garden. No candles."),
+    ],
+)  # fmt: skip
+def test_words_written_out_around_a_quotation_are_not_doubled(
+    find: str, words: str, after: str
+) -> None:
+    old = "No smoking in the hosue or the garden."
+    page, known, problems = drafted(
+        {"kind": "text", "text": old}, {"line": 1, "find": find, "text": words}
+    )
+    assert not problems and text.written(old, page, known) == after
+
+
+def test_a_model_can_correct_its_own_draft() -> None:
+    page, known, problems = drafted(
+        Word(styled()).model(),
+        {"line": 2, "text": "Please pay **$450** by Friday, or do please be late."},
+        {"line": 2, "find": "or do please be late", "text": "or tell us"},
+        {"line": 4, "action": "insert_after", "text": "Do this in ordre."},
+        {"line": 4, "find": "ordre", "text": "order"},
+    )
+    assert not problems and len(known) == 2
+    after = listing(Word(Word(styled()).apply(text.operations(page, known))).model()).told()
+    assert after[1] == "L2 Please pay **$450** by Friday, or tell us."
+    assert after[4] == "L5 Do this in order."
+
+
+def marked_up(page: Any, after: Any, known: list[Any]) -> list[str]:
+    """What a preview shows, line by line: new ones with +, changed ones with ~, gone with -."""
+    told = preview.of_lines(page, listing(after), known)
+    marks = {mark.id: mark for mark in told.marks}
+    out = []
+    for one in [one for one in told.gone if one.before]:
+        out.append(f"- {one.text}")
+    for line in listing(after).lines:
+        mark = marks.get(line.id)
+        sign = "+" if mark and mark.new else "~" if mark else "="
+        out.append(f"{sign} {line.text}")
+        out += [f"- {one.text}" for one in told.gone if one.after == line.id]
+    return out
+
+
+def test_a_preview_marks_what_is_different() -> None:
+    page, known, _ = drafted(
+        Word(styled()).model(),
+        {"line": 1, "action": "delete"},
+        {"line": 2, "find": "$400", "text": "$450"},
+        {"line": 4, "action": "insert_after", "text": "Do these in order:\n- Zeroth bullet"},
+        {"line": 6, "action": "delete"},
+        {"line": 16, "action": "add_row_after", "text": "C3 | 12 | $9.00"},
+        {"line": 13, "action": "delete_row"},
+    )
+    for number, change in enumerate(known, 1):
+        change["id"] = number
+    after = Word(Word(styled()).apply(text.operations(page, known))).model()
+    assert marked_up(page, after, known) == [
+        "- Garden plot plan",
+        "~ Pay $450 by Friday, not later",
+        "= Intro with bold words, italics and a link.",
+        "= Steps",
+        "+ Do these in order:",
+        "+ Zeroth bullet",
+        "= First bullet",
+        "- Second bullet",
+        "= Nested one",
+        "= One",
+        "= Two",
+        "= Plot",
+        "= Size",
+        "= Cost",
+        "= B2",
+        "= 20",
+        "= $40.50",
+        "+ C3",
+        "+ 12",
+        "+ $9.00",
+        "= ",
+    ]
+    told = preview.of_lines(page, listing(after), known)
+    lines = {line.id: line.text for line in listing(after).lines}
+    assert {n: lines[place] for n, place in told.places.items()} == {
+        1: "Pay $450 by Friday, not later",
+        2: "Pay $450 by Friday, not later",
+        3: "Do these in order:",
+        4: "First bullet",
+        5: "C3",
+        6: "Cost",
+    }
+
+
+def test_a_deck_gets_slides_and_words() -> None:
+    page, known, problems = drafted(
+        Deck(deck()).model(),
+        {"line": 2, "find": "May", "text": "June"},
+        {"line": 3, "action": "insert_after", "text": "Compost rota"},
+        {"line": 1, "action": "add_slide_after", "text": "# Who\n- Avery\n  - Mondays\n- Blake"},
+        {"line": 6, "action": "delete_slide"},
+        {"line": 4, "text": "2"},
+    )
+    assert problems == ["L4 can't be changed here"]
+    model = Deck(Deck(deck()).apply(text.operations(page, known))).model()
+    for number, change in enumerate(known, 1):
+        change["id"] = number
+    assert marked_up(page, model, known) == [
+        "= Garden co-op",
+        "~ Plots open in June",
+        "= Water rota",
+        "+ Compost rota",
+        "= 1",
+        "+ Who",
+        "+ Avery",
+        "+ Mondays",
+        "+ Blake",
+    ]
+    after = listing(model)
+    assert after.told() == [
+        "--- Slide 1 ---",
+        "L1 [title] Garden co-op",
+        "L2 Plots open in June",
+        "L3 Water rota",
+        "L4 Compost rota",
+        "L5 1 (can't be changed here)",
+        "--- Slide 2 ---",
+        "L6 [title] Who",
+        "L7 Avery",
+        "L8 Mondays",
+        "L9 Blake",
+    ]
+
+
+def test_a_text_file_keeps_its_blank_lines() -> None:
+    page, known, problems = drafted(
+        {"kind": "text", "text": NOTES},
+        {"line": 1, "text": "# New title\n\nWith a line"},
+        {"line": 3, "action": "insert_after", "text": "Another paragraph"},
+        {"line": 7, "action": "insert_after", "text": "- One more"},
+        {"line": 9, "action": "delete"},
+    )
+    assert not problems
+    written = text.written(NOTES, page, known)
+    assert written.startswith("# New title\n\nWith a line\n\nIntro with **bold words**")
+    assert "\n\nAnother paragraph\n\n## Steps\n\n- First bullet\n- One more\n- Second" in written
+    assert "Nested one" not in written and written.endswith("| B2 | 20 | $40.50 |\n")
+    for number, change in enumerate(known, 1):
+        change["id"] = number
+    shown = marked_up(page, {"kind": "text", "text": written}, known)
+    assert shown[:5] == ["~ # New title", "+ ", "+ With a line", "= ", shown[4]]
+    assert [line for line in shown if line[0] in "+-"][2:] == [
+        "+ ",
+        "+ Another paragraph",
+        "+ - One more",
+        "-   - Nested one",
+    ]
+    windows = NOTES.replace("\n", "\r\n")
+    page, known, _ = drafted({"kind": "text", "text": windows}, {"find": "Intro", "text": "Now"})
+    assert text.written(windows, page, known) == windows.replace("Intro", "Now")
+
+
+# Cells -------------------------------------------------------------------------------------
+
+
+def asked(*changes: dict[str, Any]) -> list[cells.CellChange]:
+    return [cells.CellChange(**change) for change in changes]
+
+
+def test_rows_can_be_left_out_and_the_rest_still_lands_right() -> None:
+    before = cells.sheets(Workbook(BUDGET).model())
+    known: list[dict[str, Any]] = []
+    problems = cells.draft(
+        before,
+        "budget",
+        asked(
+            {"cell": "B7", "values": "1500"},
+            {"action": "insert_rows", "cell": "A14", "values": [["1/1/2027", 1400, 300, 50]]},
+            {"cell": "B17", "values": [["=AVERAGE(B2:B14)*2"]]},
+            {"action": "delete_rows", "cell": "A3:A4"},
+        ),
+        known,
+    )
+    assert not problems
+    for number, change in enumerate(known, 1):
+        change["id"] = number
+
+    def after(*keep: int) -> cells.Sheet:
+        data = Workbook(BUDGET).apply(cells.edits(known, set(keep)))
+        return cells.sheets(Workbook(data).model())[0]
+
+    everything = after(1, 2, 3, 4)
+    assert everything.shown(11, 0) == "Jan 2027" and everything.shown(12, 0) == "Total"
+    assert everything.typed(12, 1) == "=SUM(B2:B12)"
+    assert everything.typed(14, 1) == "=AVERAGE(B2:B12)*2"
+    # Without the new row the average stands a row higher, and its formula names one row less.
+    without = after(1, 3)
+    assert without.typed(15, 1) == "=AVERAGE(B2:B13)*2" and without.shown(6, 1) == "$1,500.00"
+    # Without the rows that go, what was to come before them stays where it was.
+    assert after(2).shown(13, 0) == "Jan 2027" and after(4).shown(2, 0) == "Apr 2026"
+
+
+def test_formulas_that_follow_by_themselves_are_no_change() -> None:
+    before = cells.sheets(Workbook(BUDGET).model())
+    known: list[dict[str, Any]] = []
+    problems = cells.draft(
+        before,
+        "",
+        asked(
+            {"action": "insert_rows", "cell": "A14", "values": [["1/1/2027", 1400]]},
+            {"cell": "B15", "values": [["=SUM(B2:B14)", "=SUM(C2:C14)"]]},
+        ),
+        known,
+    )
+    assert not problems and [one["do"] for one in known] == ["insert_rows"]
+
+
+def test_cells_are_checked_before_they_are_drafted() -> None:
+    before = cells.sheets(Workbook(BUDGET).model())
+    known: list[dict[str, Any]] = []
+    problems = cells.draft(
+        before,
+        "",
+        asked(
+            {"cell": "B7", "values": [["1250"]]},
+            {"cell": "ZZZ9", "values": "1"},
+            {"cell": "B2", "values": "=SUM(B3"},
+            {"cell": "nowhere", "values": "1"},
+            {"cell": "B8", "values": 5},
+            {"cell": "B8", "values": 6},
+        ),
+        known,
+    )
+    assert problems == [
+        "ZZZ9 is beyond what Aether can change",
+        "B2: the formula =SUM(B3 isn't complete",
+        "“nowhere1” isn't a cell.",
+    ]
+    assert [one["cells"] for one in known] == [[{"cell": "B8", "was": "1260", "input": "6"}]]
+    # What it says already is only worth a word when that's all there is.
+    assert cells.draft(before, "", asked({"cell": "B7", "values": 1250}), []) == [
+        "B7 says that already"
+    ]
+    lines, parts = cells.told(before[0], 1, 600)
+    assert parts > 2 and lines[1].startswith("1 | Month | Rent")
+    second, _ = cells.told(before[0], 2, 600)
+    assert second[1] == lines[1] and second[2] != lines[2]  # Each part has the headings.
+
+
+# In a chat ---------------------------------------------------------------------------------
+
+
+async def ask(
+    app: FastAPI, client: httpx.AsyncClient, content: str, chat: str | None = None, **more: Any
+) -> Any:
+    if chat is None:
+        chat = (
+            await client.post(
+                "/api/chats",
+                json={
+                    "connection_id": app.state.test_connection,
+                    "model_id": "fake-tools",
+                    "web_enabled": False,
+                },
+            )
+        ).json()["id"]
+    response = await client.post(f"/api/chats/{chat}/messages", json={"content": content, **more})
+    assert response.status_code == 202, response.text
+    return (await finish(app, response.json())).message
+
+
+async def attach(client: httpx.AsyncClient, name: str, data: bytes) -> str:
+    response = await client.post("/api/attachments", files={"file": (name, data)})
+    assert response.status_code == 201, response.text
+    return str(response.json()["id"])
+
+
+def do(tool: str, **arguments: Any) -> str:
+    return f"#do {tool} {json.dumps(arguments)}\n"
+
+
+def results(fake: FastAPI) -> list[str]:
+    """What the tools told the model in the latest answer."""
+    return [m["content"] for m in model_calls(fake)[-1]["messages"] if m["role"] == "tool"]
+
+
+async def drafts(client: httpx.AsyncClient, message: Any) -> list[dict[str, Any]]:
+    return list((await client.get(f"/api/edits?message_id={message.id}")).json())
+
+
+async def model(client: httpx.AsyncClient, ref: str) -> dict[str, Any]:
+    return dict((await client.get(f"/api/files/model?ref={ref}")).json())
+
+
+async def test_a_workbook_is_opened_changed_applied_and_taken_back(chat_app: App) -> None:  # noqa: F811
+    app, client, _ = chat_app
+    attachment = await attach(client, "Garden budget.xlsx", BUDGET)
+    ref = f"attachment:{attachment}"
+    message = await ask(
+        app,
+        client,
+        "Add January and put June's rent at 1500.\n"
+        + do("open_file", file="garden budget")
+        + do(
+            "edit_cells",
+            file="Garden budget.xlsx",
+            sheet="Budget",
+            changes=[
+                {"cell": "B7", "values": [["1500"]]},
+                {
+                    "action": "insert_rows",
+                    "cell": "A14",
+                    "values": [["1/1/2027", 1400, 300, 50, "=SUM(B14:D14)"]],
+                },
+            ],
+        )
+        + "#say I drafted two changes.",
+        attachment_ids=[attachment],
+    )
+    assert message.status == "complete", message.error
+    assert [(s.tool, s.status, s.result) for s in message.agent.steps] == [
+        ("open_file", "done", ""),
+        ("edit_cells", "done", "2 changes to review"),
+    ]
+    told = results(chat_app[2])
+    assert 'sheet "Budget": the first empty row is' in told[0]
+    assert "7 | Jun 2026 | $1,250.00" in told[0]
+    assert "- change (Budget): B7 $1,250.00 → $1,500.00" in told[1]
+    assert "(Total, Rent) 15060 → 16710" in told[1]
+
+    (draft,) = await drafts(client, message)
+    assert (draft["status"], draft["filename"]) == ("pending", "Garden budget.xlsx")
+    first, second = draft["changes"]
+    assert first["cells"] == [
+        {
+            "cell": "B7",
+            "label": "Jun 2026, Rent",
+            "head": "Rent",
+            "before": "$1,250.00",
+            "after": "$1,500.00",
+            "formula": "",
+        }
+    ]
+    assert (second["kind"], second["place"]) == ("add", "Budget, row 14")
+    assert second["cells"][4]["after"] == "$1,750.00"
+    assert draft["effects"][0]["label"].startswith("Total")
+    # Nothing has happened to the file, and it waits on Home.
+    assert not (await client.get(f"/api/files/info?ref={ref}")).json()["edited"]
+    inbox = (await client.get("/api/inbox")).json()
+    assert [(i["kind"], i["text"], i["values"]) for i in inbox["items"]] == [
+        ("edit", "Garden budget.xlsx", 2)
+    ]
+
+    # How it would look with only the second one: nothing of it is kept.
+    preview = await client.post(f"/api/edits/{draft['id']}/preview", json={"keep": [2]})
+    assert preview.status_code == 200, preview.text
+    looks = preview.json()
+    shown = {(r, c): shown for r, c, shown, *_ in looks["model"]["sheets"][0]["cells"]}
+    assert shown[13, 0] == "Jan 2027" and shown[6, 1] == "$1,250.00"
+    kinds = {(m["r"], m["c"]): (m["kind"], m["before"]) for m in looks["cells"]}
+    assert kinds[13, 1] == ("add", "") and kinds[14, 1] == ("result", "15060")
+    assert (6, 1) not in kinds and looks["places"] == {"2": "0:13:0"}
+    assert looks["effects"][0]["after"] == "16460"
+    whole = (await client.post(f"/api/edits/{draft['id']}/preview", json={"keep": [1, 2]})).json()
+    assert {"sheet": 0, "r": 6, "c": 1, "kind": "change", "before": "$1,250.00"} in whole["cells"]
+    assert not (await client.get(f"/api/files/info?ref={ref}")).json()["edited"]
+
+    applied = await client.post(f"/api/edits/{draft['id']}/apply", json={"keep": [2]})
+    assert applied.status_code == 200, applied.text
+    assert [c["applied"] for c in applied.json()["changes"]] == [False, True]
+    assert applied.json()["undoable"] and not (await client.get("/api/inbox")).json()["items"]
+    sheet = (await model(client, ref))["sheets"][0]
+    shown = {(r, c): shown for r, c, shown, *_ in sheet["cells"]}
+    assert shown[13, 0] == "Jan 2027" and shown[6, 1] == "$1,250.00" and shown[14, 1] == "16460"
+    assert (
+        await client.post(f"/api/edits/{draft['id']}/apply", json={"keep": [1]})
+    ).status_code == 409
+
+    # The chat goes on from the file as it is now, and knows what became of the changes.
+    await ask(app, client, "And now?\n#say Fine.", chat=message.chat_id, parent_id=message.id)
+    context = model_calls(chat_app[2])[-1]["messages"]
+    assert any("Jan 2027" in m["content"] for m in context if m["role"] == "user")
+    assert any("the user applied 1 of the 2" in m["content"] for m in context)
+
+    undone = await client.post(f"/api/edits/{draft['id']}/undo")
+    assert undone.json()["status"] == "pending"
+    assert not (await client.get(f"/api/files/info?ref={ref}")).json()["edited"]
+    await ask(app, client, "And now?\n#say Fine.", chat=message.chat_id, parent_id=message.id)
+    context = model_calls(chat_app[2])[-1]["messages"]
+    assert not any("Jan 2027" in m["content"] for m in context if m["role"] == "user")
+
+    # Changed by hand in the meantime, it can't be taken back in one go.
+    await client.post(f"/api/edits/{draft['id']}/apply", json={"keep": [1, 2]})
+    info = (await client.get(f"/api/files/info?ref={ref}")).json()
+    body = {"ref": ref, "version": info["version"], "edits": [{"cell": "A20", "input": "x"}]}
+    assert (await client.post("/api/files/edit", json=body)).status_code == 200
+    late = await client.post(f"/api/edits/{draft['id']}/undo")
+    assert late.status_code == 409 and "changed again" in late.json()["error"]["message"]
+
+
+async def test_numbers_of_a_file_it_has_not_seen_are_not_taken(chat_app: App) -> None:  # noqa: F811
+    app, client, fake = chat_app
+    attachment = await attach(client, "Agreement.docx", styled())
+    message = await ask(
+        app,
+        client,
+        "Fix it.\n"
+        + do("edit_file", changes=[{"line": 2, "find": "$400", "text": "$450"}])
+        + do("edit_file", changes=[{"line": 2, "find": "$400", "text": "$450"}])
+        + do("edit_file", changes=[{"find": "First bullet", "text": "Zeroth bullet"}])
+        + do("edit_cells", changes=[{"cell": "A1", "values": "x"}])
+        + "#say Done.",
+        attachment_ids=[attachment],
+    )
+    steps = [(s.status, s.result) for s in message.agent.steps]
+    assert steps[:3] == [
+        ("failed", "Opened it first"),
+        ("done", "1 change to review"),
+        ("done", "1 change to review"),
+    ]
+    assert steps[3][0] == "failed"  # Not offered: there's no spreadsheet here.
+    assert "L2 Pay $400 by Friday" in results(fake)[0]
+    # Both are on one card.
+    (draft,) = await drafts(client, message)
+    assert [c["id"] for c in draft["changes"]] == [1, 2]
+    assert message.agent.tools == ["open_file", "edit_file", "calculate", "current_time"]
+
+
+async def test_a_file_of_aethers_own_changes_in_place(chat_app: App) -> None:  # noqa: F811
+    app, client, fake = chat_app
+    doc = (
+        await client.post("/api/docs/upload", files={"file": ("Rental agreement.md", RENT)})
+    ).json()
+    item = (await client.post("/api/attachments/from", json={"ref": doc["ref"]})).json()
+    assert item["filename"] == "Rental agreement.md"
+    message = await ask(
+        app,
+        client,
+        "Rent goes up.\n"
+        + do("edit_file", changes=[{"find": "$400", "text": "$450"}])
+        + "#say Drafted.",
+        attachment_ids=[item["id"]],
+    )
+    (draft,) = await drafts(client, message)
+    assert draft["ref"] == doc["ref"] and draft["changes"][0]["place"] == "Rental agreement"
+    # Changed by hand meanwhile: the change still finds its line.
+    now = await model(client, doc["ref"])
+    body = {"ref": doc["ref"], "version": now["version"], "text": "Signed.\n\n" + RENT}
+    assert (await client.post("/api/files/edit", json=body)).status_code == 200
+    await client.post(f"/api/edits/{draft['id']}/apply", json={"keep": [1]})
+    after = (await model(client, doc["ref"]))["text"]
+    assert after == "Signed.\n\n" + RENT.replace("$400", "$450")
+    # The chat it was picked in reads it as it is now.
+    await ask(app, client, "How much?\n#say $450.", chat=message.chat_id, parent_id=message.id)
+    context = "\n".join(m["content"] for m in model_calls(fake)[-1]["messages"])
+    assert "Signed." in context and "$450, due" in context and "$400, due" not in context
+    undone = await client.post(f"/api/edits/{draft['id']}/undo")
+    assert undone.status_code == 200
+    assert (await model(client, doc["ref"]))["text"] == "Signed.\n\n" + RENT
+
+    # When its line is gone, the change no longer fits, and says so.
+    now = await model(client, doc["ref"])
+    body = {"ref": doc["ref"], "version": now["version"], "text": "Nothing left"}
+    assert (await client.post("/api/files/edit", json=body)).status_code == 200
+    gone = await client.post(f"/api/edits/{draft['id']}/apply", json={"keep": [1]})
+    assert gone.status_code == 409 and "no longer fit" in gone.json()["error"]["message"]
+    dismissed = await client.post(f"/api/edits/{draft['id']}/dismiss")
+    assert dismissed.json()["status"] == "dismissed"
+    # Without the file in Files, the copy in the chat is what's left to change.
+    await client.delete(f"/api/docs/{doc['id']}")
+    again = await ask(
+        app,
+        client,
+        "Again.\n" + do("edit_file", changes=[{"find": "Nothing", "text": "x"}]) + "#say Done.",
+        chat=message.chat_id,
+        parent_id=message.id,
+    )
+    assert again.agent.steps[0].status == "failed"
+
+
+async def test_a_projects_file_changes_for_all_its_chats(chat_app: App) -> None:  # noqa: F811
+    app, client, fake = chat_app
+    await select(app, client)
+    project = (await client.post("/api/folders", json={"name": "Flat"})).json()["id"]
+    added = await client.post(
+        f"/api/folders/{project}/files", files={"file": ("Agreement.md", RENT)}
+    )
+    document = added.json()["documents"][0]["id"]
+    await terminal(app.state.library, document)
+    chat = (
+        await client.post(
+            "/api/chats",
+            json={
+                "connection_id": app.state.test_connection,
+                "model_id": "fake-tools",
+                "folder_id": project,
+                "web_enabled": False,
+            },
+        )
+    ).json()["id"]
+    message = await ask(
+        app,
+        client,
+        "Rent goes up.\n"
+        + do("edit_file", file="agreement", changes=[{"find": "$400", "text": "$450"}])
+        + "#say Drafted.",
+        chat=chat,
+    )
+    (draft,) = await drafts(client, message)
+    assert draft["ref"] == f"library:{document}"
+    assert (await client.post(f"/api/edits/{draft['id']}/apply", json={"keep": [1]})).is_success
+    await terminal(app.state.library, document)
+    text_now = (await client.get(f"/api/library/documents/{document}/text")).json()["text"]
+    assert "$450" in text_now and "$400" not in text_now
+    rows = await app.state.store.rows(
+        "SELECT text FROM library_chunks WHERE document_id=?", (document,)
+    )
+    assert rows and not any("$400" in str(row["text"]) for row in rows)
+    # The original is still there to go back to, and what's known goes back with it.
+    await client.delete(f"/api/files/edits?ref=library:{document}")
+    text_now = (await client.get(f"/api/library/documents/{document}/text")).json()["text"]
+    assert "$400" in text_now
+    await terminal(app.state.library, document)
+    assert fake
+
+
+def test_only_the_tools_a_file_needs_are_offered() -> None:
+    agent = Agent.__new__(Agent)
+    agent.edits = object()  # type: ignore[assignment]
+    model = ModelInfo(connection_id="c", model_id="m", display_name="m", tools=True)
+    chat = Chat.model_construct(web_enabled=False, library_enabled=False)
+    offered = {}
+    for kinds in (["word"], ["sheet"], ["text", "sheet"]):
+        context = Context([], 0, 0, 0, 0.3)
+        context.files = [Editable(f"doc:{kind}", f"a.{kind}", kind) for kind in kinds]
+        offered[*kinds] = agent.offer(model, chat, context, {"agent.enabled": True}, False)
+    rest = ["calculate", "current_time"]
+    assert offered == {
+        ("word",): ["open_file", "edit_file", *rest],
+        ("sheet",): ["open_file", "edit_cells", *rest],
+        ("text", "sheet"): ["open_file", "edit_file", "edit_cells", *rest],
+    }
+
+
+async def test_files_that_cannot_be_changed_offer_no_tools(chat_app: App) -> None:  # noqa: F811
+    app, client, _ = chat_app
+    pdf = (Path(__file__).parent / "fixtures/documents/two-pages.pdf").read_bytes()
+    message = await ask(
+        app,
+        client,
+        "What is this?\n#say A PDF.",
+        attachment_ids=[await attach(client, "a.pdf", pdf)],
+    )
+    assert not message.agent

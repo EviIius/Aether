@@ -1,10 +1,10 @@
 """Waiting for you (P3): one list of everything that needs the user.
 
 Each item is the live state of something that already exists, not a copy of it: a fact the
-model suggested remembering (Save or Don't save), values drafted for a form (reviewed on the
-form's card, or discarded), meeting notes that are ready or couldn't be written, and what a
-watch has told (both opened or dismissed). Acting on one anywhere, in its chat or on Home,
-takes it off the list.
+model suggested remembering (Save or Don't save), values drafted for a form and changes
+drafted to a file (reviewed on their card, or discarded), meeting notes that are ready or
+couldn't be written, and what a watch has told (both opened or dismissed). Acting on one
+anywhere, in its chat or on Home, takes it off the list.
 """
 
 import json
@@ -27,6 +27,14 @@ FORMS = (
     "FROM form_drafts d JOIN attachments a ON a.id = d.attachment_id "
     "LEFT JOIN chats c ON c.id = d.chat_id WHERE d.status = 'pending'"
 )
+# The newest changes drafted to a file: asking again takes the place of what was drafted before.
+EDITS = (
+    "SELECT 'edit' AS kind, e.id, e.filename AS text, e.chat_id, c.title AS chat_title, "
+    "e.message_id, e.created_at AS at, e.shown_json AS draft, NULL AS failed, NULL AS now "
+    "FROM file_drafts e JOIN chats c ON c.id = e.chat_id WHERE e.status = 'pending' "
+    "AND NOT EXISTS (SELECT 1 FROM file_drafts later WHERE later.ref = e.ref "
+    "AND later.created_at > e.created_at)"
+)
 # Notes wait from the moment they're ready (or failed) until they're opened or dismissed.
 NOTES = (
     "SELECT 'notes' AS kind, n.attachment_id AS id, a.filename AS text, n.chat_id, "
@@ -47,7 +55,7 @@ WATCHES = (
     "FROM routines r JOIN chats c ON c.id = r.chat_id "
     "WHERE json_extract(r.watch_json, '$.alert.head') IS NOT NULL"
 )
-WAITING = f"{MEMORY} UNION ALL {FORMS} UNION ALL {NOTES} UNION ALL {WATCHES}"
+WAITING = " UNION ALL ".join((MEMORY, FORMS, EDITS, NOTES, WATCHES))
 
 
 def item(row: dict[str, Any]) -> InboxItem:

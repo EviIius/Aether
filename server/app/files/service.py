@@ -17,6 +17,7 @@ import json
 import mimetypes
 import os
 import re
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -138,6 +139,8 @@ class Files:
         self.data_dir = data_dir.expanduser()
         self.folder = self.data_dir / "files"
         self.library_folder = library_folder
+        # What reads a file's text again once it's changed (files/current.py).
+        self.changed: Callable[[Opened], Awaitable[None]] | None = None
 
     async def original(self, ref: str) -> tuple[str, str, bytes]:
         """The file as it was: (name, mime type, bytes)."""
@@ -211,6 +214,12 @@ class Files:
         return Opened(ref, name, mime, data, False, None)
 
     async def save(self, opened: Opened, data: bytes) -> Opened:
+        saved = await self.store_edit(opened, data)
+        if self.changed:
+            await self.changed(saved)
+        return saved
+
+    async def store_edit(self, opened: Opened, data: bytes) -> Opened:
         if len(data) > SAVE_LIMIT:
             raise AppError("file_too_large", "The edited file is too large to keep.", 413)
         if opened.owned:
@@ -256,6 +265,8 @@ class Files:
             path.parent.rmdir()
         except OSError:
             pass
+        if self.changed:
+            await self.changed(await self.open(ref))
 
     # Files: Aether's own files
 
@@ -332,6 +343,34 @@ class Files:
         await self.store.execute("DELETE FROM docs WHERE id=?", (ident,))
         await self.store.execute("DELETE FROM file_edits WHERE ref=?", (f"doc:{ident}",))
         (self.data_dir / str(row["path"])).unlink(missing_ok=True)
+
+
+def model_of(opened: Opened) -> dict[str, Any]:
+    """What the reader draws for a Word document, a workbook, a deck or a text file."""
+    from . import sheet, slides, word
+
+    kind = opened.kind
+    if kind == "word":
+        return word.Word(opened.data).model()
+    if kind == "slides":
+        return slides.Deck(opened.data).model()
+    if kind == "sheet":
+        ext = suffix(opened.name)
+        if ext in (".csv", ".tsv"):
+            return sheet.Delimited(opened.data, ext).model()
+        return sheet.Workbook(opened.data).model()
+    if kind == "text":
+        if len(opened.data) > TEXT_LIMIT:
+            raise AppError("file_too_large", "This text file is too large to edit here.", 413)
+        return {"kind": "text", "text": decoded(opened.data)}
+    raise AppError("not_editable", "Aether shows this kind of file as it is.", 422)
+
+
+def decoded(data: bytes) -> str:
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return data.decode("latin-1")
 
 
 def doc_json(row: dict[str, Any]) -> dict[str, Any]:

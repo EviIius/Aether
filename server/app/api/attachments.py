@@ -1,4 +1,5 @@
 import asyncio
+import io
 import json
 import mimetypes
 import shutil
@@ -17,9 +18,10 @@ from ..documents import ocr
 from ..documents.extract import UPLOAD_LIMIT, error
 from ..documents.kinds import DOCUMENT, DOCUMENT_TYPES, TEXT
 from ..errors import AppError, error_response
+from ..files.current import current
 from ..forms.service import companions
 from ..images.uploads import HEIF_EXTENSIONS, is_heif, unreadable
-from ..schemas import Attachment, DocumentText
+from ..schemas import Attachment, AttachmentFrom, DocumentText
 from ..transcribe.engine import AUDIO
 from ..transcribe.jobs import TranscriptionManager
 
@@ -192,6 +194,19 @@ async def upload(
     return attachment
 
 
+@router.post("/from", status_code=201)
+async def pick(body: AttachmentFrom, request: Request) -> Attachment:
+    """A file Aether has, attached by its name. It is that file, not a copy of it: changes
+    drafted in the chat go there, and what the chat reads follows it (files/current.py)."""
+    opened = await request.app.state.files.open(body.ref)
+    file = UploadFile(io.BytesIO(opened.data), filename=opened.name)
+    item = await upload(file, request, "mix")
+    await request.app.state.store.execute(
+        "UPDATE attachments SET origin=? WHERE id=?", (body.ref, item.id)
+    )
+    return item
+
+
 async def recognize_photo(request: Request, path: Path) -> None:
     """Best effort: the text in a photo, kept beside it for the model to read exactly.
 
@@ -288,7 +303,7 @@ async def document_text(identifier: str, request: Request) -> DocumentText:
     path = (root / str(row["path"])).resolve()
     if not path.is_relative_to(root) or not path.is_file():
         raise AppError("not_found", "Document text not found.", 404)
-    return DocumentText(text=path.read_text())
+    return DocumentText(text=current(path).read_text())
 
 
 @router.get("/pending")

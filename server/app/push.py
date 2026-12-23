@@ -310,19 +310,30 @@ class Push:
         )
 
     async def review(self, message: Message) -> str:
-        """What an answer left for review on its form cards ("W-2.pdf · 12 values"), or ""."""
-        rows = await self.store.rows(
-            "SELECT a.filename,d.values_json FROM form_drafts d JOIN attachments a "
-            "ON a.id=d.attachment_id WHERE d.message_id=? AND d.status='pending' "
-            "ORDER BY d.created_at",
-            (message.id,),
-        )
-        if not rows:
+        """What an answer left for review on its cards ("W-2.pdf · 12 values", "Budget.xlsx ·
+        3 changes"), or ""."""
+        found: list[tuple[str, int, str]] = []
+        for what, query in (
+            (
+                "value",
+                "SELECT a.filename,d.values_json AS items FROM form_drafts d JOIN attachments a "
+                "ON a.id=d.attachment_id WHERE d.message_id=? AND d.status='pending' "
+                "ORDER BY d.created_at",
+            ),
+            (
+                "change",
+                "SELECT filename,shown_json AS items FROM file_drafts WHERE message_id=? "
+                "AND status='pending' ORDER BY created_at",
+            ),
+        ):
+            for row in await self.store.rows(query, (message.id,)):
+                found.append((str(row["filename"]), len(json.loads(str(row["items"]))), what))
+        if not found:
             return ""
-        values = sum(len(json.loads(str(r["values_json"]))) for r in rows)
-        first = str(rows[0]["filename"])
-        name = first if len(rows) == 1 else f"{first} and {len(rows) - 1} more"
-        return f"{name} · {values} {'value' if values == 1 else 'values'}"
+        name = found[0][0] if len(found) == 1 else f"{found[0][0]} and {len(found) - 1} more"
+        count, kinds = sum(size for _, size, _ in found), {what for _, _, what in found}
+        noun = kinds.pop() if len(kinds) == 1 else "change"
+        return f"{name} · {count} {noun}{'' if count == 1 else 's'}"
 
     async def suggested(self, message: Message) -> None:
         """A routine runs while you're away, so each fact it suggests remembering asks on the

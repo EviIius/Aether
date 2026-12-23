@@ -722,6 +722,7 @@ class AgentStep(BaseModel):
         "page",
         "news",
         "project",
+        "edit",
     ]
     label: str
     detail: str = ""
@@ -824,16 +825,16 @@ class MeetingNote(BaseModel):
 
 
 class InboxItem(BaseModel):
-    """Something waiting for the user: a memory to save, form values to review, meeting notes
-    to read, or what a watch has to tell."""
+    """Something waiting for the user: a memory to save, form values or changes to a file to
+    review, meeting notes to read, or what a watch has to tell."""
 
-    kind: Literal["memory", "form", "notes", "watch"]
-    id: str  # The memory, the form draft, the recording the notes are from, or the watch.
-    text: str  # The fact, the form's file name, the recording's name, or what happened.
+    kind: Literal["memory", "form", "edit", "notes", "watch"]
+    id: str  # The memory, the draft, the recording the notes are from, or the watch.
+    text: str  # The fact, the file's name, the recording's name, or what happened.
     chat_id: str | None = None
     chat_title: str | None = None
     message_id: str | None = None
-    values: int = 0  # A form draft: how many values wait for review.
+    values: int = 0  # A draft: how many values or changes wait for review.
     failed: str | None = None  # Meeting notes that couldn't be written: why.
     now: str | None = None  # How it stands with what a watch told: it can be over again.
     created_at: str
@@ -1787,3 +1788,101 @@ class FileEdit(Input):
     ops: list[dict[str, Any]] = Field(default_factory=list, max_length=20_000)
     edits: list[dict[str, Any]] = Field(default_factory=list, max_length=20_000)
     text: str | None = Field(default=None, max_length=2_000_000)
+
+
+class FilePiece(BaseModel):
+    """A stretch of words in a drafted change: as it was, gone, or new."""
+
+    kind: Literal["same", "out", "in"]
+    text: str
+
+
+class FileCell(BaseModel):
+    """A cell in a drafted change, as it's shown before and after."""
+
+    cell: str
+    label: str = ""  # Its row and its column, in the sheet's own words: "Mar 2026, Rent".
+    head: str = ""  # Its column alone: "Rent".
+    before: str = ""
+    after: str = ""
+    formula: str = ""  # What was typed, where that's a formula.
+
+
+class FileChange(BaseModel):
+    """One change a model drafted to a file. Nothing is changed until Jake applies it."""
+
+    id: int
+    kind: Literal["change", "add", "remove"]
+    place: str = ""  # Where it is: the heading above it, "Slide 3", "Budget, row 14".
+    pieces: list[FilePiece] = Field(default_factory=list)
+    cells: list[FileCell] = Field(default_factory=list)
+    applied: bool | None = None  # Once the draft was applied: whether this was among them.
+
+
+class FileDraft(BaseModel):
+    """The changes an answer drafted to one file (SPEC §F23)."""
+
+    id: str
+    ref: str
+    filename: str
+    kind: Literal["word", "sheet", "slides", "text"]
+    message_id: str
+    status: Literal["pending", "applied", "dismissed"]
+    changes: list[FileChange]
+    # Totals and other results that come out differently with every change applied.
+    effects: list[FileCell] = Field(default_factory=list)
+    undoable: bool = False
+    created_at: str
+    updated_at: str
+
+
+class FileMark(BaseModel):
+    """A paragraph (or a line of a text file) that's new or says something else."""
+
+    id: str
+    new: bool = False
+    pieces: list[FilePiece]
+
+
+class FileGone(BaseModel):
+    """A paragraph that goes, and the one it stood after (or before, at the top)."""
+
+    text: str
+    after: str | None = None
+    before: str | None = None
+
+
+class FileCellMark(BaseModel):
+    """A cell that's typed into, or a result that comes out differently with it."""
+
+    sheet: int
+    r: int
+    c: int
+    kind: Literal["add", "change", "result"]
+    before: str = ""
+
+
+class FilePreview(BaseModel):
+    """A file as a draft would leave it (SPEC §F23), with what's different marked."""
+
+    model: dict[str, Any]  # As GET /api/files/model gives the file itself.
+    marks: list[FileMark] = Field(default_factory=list)
+    gone: list[FileGone] = Field(default_factory=list)
+    cells: list[FileCellMark] = Field(default_factory=list)
+    # Where each change is to be seen: a paragraph's id, or "sheet:row:column".
+    places: dict[int, str] = Field(default_factory=dict)
+    effects: list[FileCell] = Field(default_factory=list)
+
+
+class AttachmentFrom(Input):
+    """A file Aether has, picked by name: one of its own, the Library's or a project's."""
+
+    ref: str = Field(min_length=5, max_length=120, pattern=r"^(doc|library):[A-Za-z0-9_-]+$")
+
+
+class FileDraftApply(Input):
+    keep: list[int] = Field(min_length=1, max_length=2000)
+
+
+class FileDraftPreview(Input):
+    keep: list[int] = Field(default_factory=list, max_length=2000)

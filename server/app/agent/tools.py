@@ -10,7 +10,7 @@ import asyncio
 import re
 import socket
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 from html import escape
 from time import monotonic
@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import urlsplit
 
 import httpx
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import Field
 
 from .. import memory
 from ..browser import drafts as page_drafts
@@ -42,15 +42,20 @@ from ..search.merge import canonical, merge
 from ..search.providers import Providers
 from ..search.rank import rank
 from . import calculator
+from .file_tools import (
+    EditCellsArgs,
+    EditFileArgs,
+    OpenFileArgs,
+    edit_cells,
+    edit_file,
+    open_file,
+)
+from .outcome import Arguments, Outcome, clean
 
 if TYPE_CHECKING:
     from .loop import AgentRun
 
 Tier = Literal["read", "write", "act"]
-
-
-class Arguments(BaseModel):
-    model_config = ConfigDict(extra="forbid")
 
 
 class WebSearchArgs(Arguments):
@@ -230,18 +235,6 @@ class ScrollPageArgs(Arguments):
     )
 
 
-@dataclass
-class Outcome:
-    """What a tool tells the model, and what the host shows and logs."""
-
-    text: str
-    status: Literal["done", "failed", "refused", "skipped"] = "done"
-    detail: str = ""
-    sources: list[int] = field(default_factory=list)
-    label: str = ""  # A better name for what was used (a recording's title), once known.
-    images: list[bytes] = field(default_factory=list)  # Pictures for a model that sees.
-
-
 @dataclass(frozen=True)
 class Tool:
     name: str
@@ -258,6 +251,7 @@ class Tool:
         "form",
         "page",
         "project",
+        "edit",
     ]
     label: str
     description: str
@@ -270,6 +264,8 @@ class Tool:
         parameters.pop("title", None)
         for value in parameters.get("properties", {}).values():
             value.pop("title", None)
+        if "$defs" in parameters:
+            parameters = written_out(parameters, parameters.pop("$defs"))
         parameters.setdefault("properties", {})
         parameters["additionalProperties"] = False
         return {
@@ -282,12 +278,25 @@ class Tool:
         }
 
 
-UNTRUSTED_TAGS = re.compile(r"</?\s*(?:tool_result|source|search_results)\b[^>]*>", re.I)
-
-
-def clean(text: str) -> str:
-    """Untrusted text can't close or open the host's own markup."""
-    return UNTRUSTED_TAGS.sub("", text)
+def written_out(schema: Any, parts: dict[str, Any]) -> Any:
+    """A schema with the parts it refers to in their places, and only what a model needs."""
+    if isinstance(schema, list):
+        return [written_out(item, parts) for item in schema]
+    if not isinstance(schema, dict):
+        return schema
+    if "$ref" in schema:
+        return written_out(parts[schema["$ref"].rsplit("/", 1)[-1]], parts)
+    if len(kinds := [k for k in schema.get("anyOf", []) if k.get("type") != "null"]) == 1:
+        schema = {**kinds[0], **{k: v for k, v in schema.items() if k not in ("anyOf", "default")}}
+    if schema.get("type") == "object":
+        schema = {k: v for k, v in schema.items() if k != "title"}
+    return {
+        key: {name: written_out(value, parts) for name, value in item.items()}
+        if key == "properties"
+        else written_out(item, parts)
+        for key, item in schema.items()
+        if not (key == "title" and isinstance(item, str) and "type" in schema)
+    }
 
 
 def source_block(source: Source, passages: list[Passage]) -> str:
@@ -1390,6 +1399,40 @@ TOOLS: dict[str, Tool] = {
             lambda args: args.recording_id,
         ),
         Tool(
+            "open_file",
+            "read",
+            "edit",
+            "Opened a file",
+            "Show one of the user's files as it is now, with the numbers of its lines or the "
+            "names of its cells. Use it before edit_file or edit_cells.",
+            OpenFileArgs,
+            open_file,
+            lambda args: args.file or "the newest file",
+        ),
+        Tool(
+            "edit_file",
+            "write",
+            "edit",
+            "Drafted changes",
+            "Draft changes to a Word document, a presentation or a text file, by line number "
+            "from open_file. The user reviews them before anything changes.",
+            EditFileArgs,
+            edit_file,
+            lambda args: args.file or "the newest file",
+        ),
+        Tool(
+            "edit_cells",
+            "write",
+            "edit",
+            "Drafted changes",
+            "Draft changes to a spreadsheet: type into cells, add or delete rows and columns. "
+            "Formulas and totals below follow by themselves. The user reviews them before "
+            "anything changes.",
+            EditCellsArgs,
+            edit_cells,
+            lambda args: args.file or "the newest file",
+        ),
+        Tool(
             "form_fields",
             "read",
             "form",
@@ -1513,6 +1556,7 @@ TRANSCRIPT_TOOLS = ["list_recordings", "search_transcripts", "read_transcript"]
 FILE_TOOLS = ["search_files", "read_file"]
 PROJECT_TOOLS = [*FILE_TOOLS, "search_chats"]
 FORM_TOOLS = ["form_fields", "fill_form"]
+EDIT_TOOLS = ["open_file", "edit_file", "edit_cells"]
 PAGE_TOOLS = ["open_page", "page_fields", "look_at_page", "scroll_page", "fill_page"]
 # Tools that send the model a picture of the page: only for a model that sees.
 SEEING_TOOLS = ["look_at_page", "scroll_page"]
@@ -1522,6 +1566,7 @@ ORDER = [
     "weather",
     *PROJECT_TOOLS,
     "library_search",
+    *EDIT_TOOLS,
     *FORM_TOOLS,
     *PAGE_TOOLS,
     *TRANSCRIPT_TOOLS,

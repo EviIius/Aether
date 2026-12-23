@@ -24,7 +24,8 @@ from fastapi import FastAPI, Request
 from pydantic import Field
 
 from ..agent.loop import AgentRun, Slot, Step
-from ..agent.tools import Outcome, source_block
+from ..agent.outcome import Outcome
+from ..agent.tools import source_block
 from ..brief import desk
 from ..db import chats, settings
 from ..db.connections import now, uid

@@ -702,7 +702,7 @@ class Word:
                 if parent is None:
                     raise damaged("Word document")
                 model = find(str(op["like"])) if op.get("like") else anchor
-                fresh = self.another(model, whole=model is not anchor)
+                fresh = self.another(model, whole=bool(op.get("like")))
                 self.write(fresh, op.get("runs") or [], main_run_props(model))
                 parent.insert(list(parent).index(anchor) + (0 if before else 1), fresh)
                 self.parents[fresh] = parent

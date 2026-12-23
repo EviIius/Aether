@@ -23,15 +23,8 @@ from urllib.parse import urlsplit
 from fastapi import FastAPI
 
 from ..agent.loop import AgentRun, Slot, Step, links
-from ..agent.tools import (
-    TOOLS,
-    Outcome,
-    blocks_readers,
-    clean,
-    note_refusal,
-    shingles,
-    source_block,
-)
+from ..agent.outcome import Outcome, clean
+from ..agent.tools import TOOLS, blocks_readers, note_refusal, shingles, source_block
 from ..db import messages
 from ..errors import AppError
 from ..providers.base import (

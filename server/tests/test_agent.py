@@ -12,7 +12,8 @@ from fastapi import FastAPI
 
 from app.agent import calculator, prompt, tools
 from app.agent.loop import Agent, Budgets
-from app.agent.tools import TOOLS, clean, shingles
+from app.agent.outcome import clean
+from app.agent.tools import TOOLS, shingles
 from app.providers.base import (
     ChatRequest,
     Finish,
@@ -363,7 +364,14 @@ def test_offer_only_with_tools_web_and_no_recording() -> None:
         name
         for name in tools.ORDER
         if name
-        not in ("remember", "weather", *tools.PROJECT_TOOLS, *tools.FORM_TOOLS, *tools.PAGE_TOOLS)
+        not in (
+            "remember",
+            "weather",
+            *tools.PROJECT_TOOLS,
+            *tools.EDIT_TOOLS,
+            *tools.FORM_TOOLS,
+            *tools.PAGE_TOOLS,
+        )
     ]
     both = [name for name in reading if name not in tools.TRANSCRIPT_TOOLS]
     assert agent.offer(model, chat, context, values, False, True) == both

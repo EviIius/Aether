@@ -21,6 +21,7 @@ from .api import (
     chats,
     connected_apps,
     connections,
+    edits,
     files,
     folders,
     forms,
@@ -49,7 +50,9 @@ from .capacity import Capacity
 from .config import APP_NAME, VERSION, Settings
 from .db.core import Store, connect
 from .documents.service import Extractor
+from .edits.service import Edits
 from .errors import AppError, register_handlers
+from .files.current import Current
 from .files.service import Files
 from .forms.service import Forms
 from .images.jobs import Images
@@ -124,6 +127,12 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
             app.state.runs.agent.forms = app.state.forms
             app.state.library_search = LibraryPipeline(app.state.runs, app.state.library)
             app.state.files = Files(app.state.store, config.data_dir, app.state.library.folder)
+            app.state.files.changed = Current(
+                app.state.store, config.data_dir, app.state.documents, app.state.library
+            )
+            app.state.edits = Edits(app.state.store, app.state.files)
+            await app.state.edits.sweep()
+            app.state.runs.agent.edits = app.state.edits
             app.state.runs.library_hook = app.state.library_search
             app.state.runs.library_finalize = app.state.library_search.finalize
             await app.state.runs.recover()
@@ -206,6 +215,7 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
     for router in (
         activity.router,
         attachments.router,
+        edits.router,
         files.router,
         files.docs_router,
         folders.router,

@@ -101,6 +101,7 @@ class Forms:
         for path in [
             *folder.glob("*.pdf"),
             *folder.glob("*.ocr.txt"),
+            *folder.glob("*.now.txt"),
             *folder.glob("*.original.*"),
         ]:
             if path.name.split(".", 1)[0] not in known:
@@ -109,11 +110,12 @@ class Forms:
 
 def companions(data_dir: Path, attachment_id: str) -> list[Path]:
     """Files kept beside an attachment, for deleting with it: a form's original and filled
-    copies, a document's original, and a photo's recognized text."""
+    copies, a document's original, its text as changed, and a photo's recognized text."""
     folder = data_dir / "attachments"
     return [
         folder / f"{attachment_id}.pdf",
         folder / f"{attachment_id}.ocr.txt",
+        folder / f"{attachment_id}.now.txt",
         *folder.glob(f"{attachment_id}.filled-*.pdf"),
         *folder.glob(f"{attachment_id}.original.*"),
     ]

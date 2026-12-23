@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from typing import Literal
 
 MAX_ROW, MAX_COL = 1_048_576, 16_384
 REF_LOST = "#REF!"
@@ -87,6 +88,7 @@ class Corner:
 
 
 Area = tuple[Corner, Corner]
+Grow = Literal["", "end", "both"]
 
 
 def area(text: str) -> Area:
@@ -149,12 +151,13 @@ class Shift:
     def undone(self) -> Shift:
         return Shift(self.at, -self.count, self.rows)
 
-    def span(self, start: int, end: int, grow: bool = False) -> tuple[int, int] | None:
+    def span(self, start: int, end: int, grow: Grow = "") -> tuple[int, int] | None:
         """A stretch of rows afterwards: longer when some came inside it, shorter when some
-        went, None when all of them did. With `grow` rows that come right after its last one
-        belong to it too."""
-        if grow and self.count > 0 and start < end == self.at - 1:
-            return start, end + self.count
+        went, None when all of them did. Growing, it takes in the rows that come right after
+        its last one ("end"), or before its first one as well ("both")."""
+        if grow and self.count > 0 and start < end:
+            if end == self.at - 1 or (grow == "both" and start == self.at):
+                return start, end + self.count
         low, high = self.place(start), self.place(end)
         if low is None:
             low = self.at
@@ -167,7 +170,7 @@ class Shift:
         low, high = (start.row, end.row) if self.rows else (start.col, end.col)
         return None if low is None or high is None else (min(low, high), max(low, high))
 
-    def reference(self, text: str, grow: bool = False) -> str:
+    def reference(self, text: str, grow: Grow = "") -> str:
         """A cell or range ("B2:C9") as it's named afterwards, or #REF!."""
         start, end = area(text)
         there = self.ends(start, end)
@@ -192,7 +195,7 @@ class Shift:
         there = self.ends(*area(text)) if text != REF_LOST else (0, -1)
         return None if there is None else there[1] - there[0]
 
-    def formula(self, text: str, sheet: str, own: str, grow: bool = False) -> tuple[str, bool]:
+    def formula(self, text: str, sheet: str, own: str, grow: Grow = "") -> tuple[str, bool]:
         """A formula that stands on the sheet `own`, after the rows moved on `sheet`, and
         whether what it names got larger or smaller, which can change its result."""
         differs = False
@@ -207,7 +210,7 @@ class Shift:
 
         return rewritten(text, change), differs
 
-    def places(self, sqref: str, grow: bool = True) -> str:
+    def places(self, sqref: str, grow: Grow = "both") -> str:
         """A list of ranges ("A1:B2 D4"), as in a sheet's rules; what's gone is left out."""
         found = [self.reference(part, grow) for part in sqref.split()]
         return " ".join(part for part in found if part != REF_LOST)

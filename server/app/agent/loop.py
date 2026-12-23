@@ -25,6 +25,7 @@ from ..browser import hint as browser_hint
 from ..browser import sites as browser_sites
 from ..db import activity, messages
 from ..db.connections import now
+from ..edits.service import Edits
 from ..errors import AppError
 from ..forms.service import Forms
 from ..library.privacy import guard
@@ -46,6 +47,7 @@ from ..search import citations
 from ..search.fixtures import Fixtures
 from ..search.merge import canonical
 from . import prompt
+from .outcome import Outcome
 from .tools import (
     FILE_TOOLS,
     FORM_TOOLS,
@@ -58,7 +60,6 @@ from .tools import (
     TRANSCRIPT_TOOLS,
     WEB_TOOLS,
     WORDS,
-    Outcome,
     private_text,
     shingles,
 )
@@ -146,6 +147,7 @@ class Agent:
         self.library: Library | None = None  # Set once the Library service has started.
         self.transcription: TranscriptionManager | None = None  # Read-only: transcripts.
         self.forms: Forms = Forms(manager.data_dir)  # main.py shares the app's own.
+        self.edits: Edits | None = None  # Drafted changes to files, once main.py has them.
         self.browser: Browser | None = None  # Aether's own browser, once main.py starts it.
 
     async def page_ready(
@@ -255,6 +257,7 @@ class Agent:
             and not transcripts
             and not memory
             and not context.has_form
+            and not context.files
             and not page
             and not project
         ):
@@ -275,6 +278,13 @@ class Agent:
             names.add("remember")
         if context.has_form:
             names.update(FORM_TOOLS)
+        kinds = {file.kind for file in context.files} if context.files and self.edits else set()
+        if kinds:
+            names.add("open_file")
+        if "sheet" in kinds:
+            names.add("edit_cells")
+        if kinds - {"sheet"}:
+            names.add("edit_file")
         if page:
             names.update(page)
         if project:
@@ -394,6 +404,8 @@ class AgentRun:
         self.form_read = False
         self.pictures: list[bytes] = []  # From the last tool, for its result message.
         self.form_fields: dict[str, list[Any]] = {}
+        # The files (and sheets) it has seen with their lines or cells numbered.
+        self.opened: set[tuple[str, str]] = set()
         self.page: PageRead | None = None  # The last read of the browser's page.
         self.private = private_text(self)
         latest = next((m for m in reversed(request.messages) if m.role == "user"), None)

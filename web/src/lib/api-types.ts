@@ -58,6 +58,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/attachments/from": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pick
+         * @description A file Aether has, attached by its name. It is that file, not a copy of it: changes
+         *     drafted in the chat go there, and what the chat reads follows it (files/current.py).
+         */
+        post: operations["pick_api_attachments_from_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/attachments/{identifier}/text": {
         parameters: {
             query?: never;
@@ -121,6 +142,98 @@ export interface paths {
         get: operations["info_api_attachments__identifier__info_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/edits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Drafts */
+        get: operations["drafts_api_edits_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/edits/{identifier}/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply
+         * @description Make the kept changes. One of Aether's own files changes in place; of any other an
+         *     edited copy is kept, and the original stays as it was.
+         */
+        post: operations["apply_api_edits__identifier__apply_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/edits/{identifier}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview
+         * @description The file as the kept changes would leave it. Reads only.
+         */
+        post: operations["preview_api_edits__identifier__preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/edits/{identifier}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Undo */
+        post: operations["undo_api_edits__identifier__undo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/edits/{identifier}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Dismiss */
+        post: operations["dismiss_api_edits__identifier__dismiss_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2694,7 +2807,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "search" | "read" | "calculate" | "time" | "invalid" | "limit" | "note" | "library" | "transcript" | "memory" | "weather" | "form" | "page" | "news" | "project";
+            kind: "search" | "read" | "calculate" | "time" | "invalid" | "limit" | "note" | "library" | "transcript" | "memory" | "weather" | "form" | "page" | "news" | "project" | "edit";
             /** Label */
             label: string;
             /**
@@ -2776,6 +2889,14 @@ export interface components {
             text?: string[];
             /** Document */
             document?: string[];
+        };
+        /**
+         * AttachmentFrom
+         * @description A file Aether has, picked by name: one of its own, the Library's or a project's.
+         */
+        AttachmentFrom: {
+            /** Ref */
+            ref: string;
         };
         /** AudioStorage */
         AudioStorage: {
@@ -3672,6 +3793,132 @@ export interface components {
             error: components["schemas"]["ErrorDetail"];
         };
         /**
+         * FileCell
+         * @description A cell in a drafted change, as it's shown before and after.
+         */
+        FileCell: {
+            /** Cell */
+            cell: string;
+            /**
+             * Label
+             * @default
+             */
+            label: string;
+            /**
+             * Head
+             * @default
+             */
+            head: string;
+            /**
+             * Before
+             * @default
+             */
+            before: string;
+            /**
+             * After
+             * @default
+             */
+            after: string;
+            /**
+             * Formula
+             * @default
+             */
+            formula: string;
+        };
+        /**
+         * FileCellMark
+         * @description A cell that's typed into, or a result that comes out differently with it.
+         */
+        FileCellMark: {
+            /** Sheet */
+            sheet: number;
+            /** R */
+            r: number;
+            /** C */
+            c: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "add" | "change" | "result";
+            /**
+             * Before
+             * @default
+             */
+            before: string;
+        };
+        /**
+         * FileChange
+         * @description One change a model drafted to a file. Nothing is changed until Jake applies it.
+         */
+        FileChange: {
+            /** Id */
+            id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "change" | "add" | "remove";
+            /**
+             * Place
+             * @default
+             */
+            place: string;
+            /** Pieces */
+            pieces?: components["schemas"]["FilePiece"][];
+            /** Cells */
+            cells?: components["schemas"]["FileCell"][];
+            /** Applied */
+            applied?: boolean | null;
+        };
+        /**
+         * FileDraft
+         * @description The changes an answer drafted to one file (SPEC §F23).
+         */
+        FileDraft: {
+            /** Id */
+            id: string;
+            /** Ref */
+            ref: string;
+            /** Filename */
+            filename: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "word" | "sheet" | "slides" | "text";
+            /** Message Id */
+            message_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "applied" | "dismissed";
+            /** Changes */
+            changes: components["schemas"]["FileChange"][];
+            /** Effects */
+            effects?: components["schemas"]["FileCell"][];
+            /**
+             * Undoable
+             * @default false
+             */
+            undoable: boolean;
+            /** Created At */
+            created_at: string;
+            /** Updated At */
+            updated_at: string;
+        };
+        /** FileDraftApply */
+        FileDraftApply: {
+            /** Keep */
+            keep: number[];
+        };
+        /** FileDraftPreview */
+        FileDraftPreview: {
+            /** Keep */
+            keep?: number[];
+        };
+        /**
          * FileEdit
          * @description Changes to a file in the reader, against the version that was opened. Word: `ops`
          *     on paragraphs; spreadsheets: `edits` by cell; slides: `ops` on paragraphs in shapes;
@@ -3692,6 +3939,18 @@ export interface components {
             }[];
             /** Text */
             text?: string | null;
+        };
+        /**
+         * FileGone
+         * @description A paragraph that goes, and the one it stood after (or before, at the top).
+         */
+        FileGone: {
+            /** Text */
+            text: string;
+            /** After */
+            after?: string | null;
+            /** Before */
+            before?: string | null;
         };
         /**
          * FileInfo
@@ -3726,6 +3985,56 @@ export interface components {
              * @default false
              */
             owned: boolean;
+        };
+        /**
+         * FileMark
+         * @description A paragraph (or a line of a text file) that's new or says something else.
+         */
+        FileMark: {
+            /** Id */
+            id: string;
+            /**
+             * New
+             * @default false
+             */
+            new: boolean;
+            /** Pieces */
+            pieces: components["schemas"]["FilePiece"][];
+        };
+        /**
+         * FilePiece
+         * @description A stretch of words in a drafted change: as it was, gone, or new.
+         */
+        FilePiece: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "same" | "out" | "in";
+            /** Text */
+            text: string;
+        };
+        /**
+         * FilePreview
+         * @description A file as a draft would leave it (SPEC §F23), with what's different marked.
+         */
+        FilePreview: {
+            /** Model */
+            model: {
+                [key: string]: unknown;
+            };
+            /** Marks */
+            marks?: components["schemas"]["FileMark"][];
+            /** Gone */
+            gone?: components["schemas"]["FileGone"][];
+            /** Cells */
+            cells?: components["schemas"]["FileCellMark"][];
+            /** Places */
+            places?: {
+                [key: string]: string;
+            };
+            /** Effects */
+            effects?: components["schemas"]["FileCell"][];
         };
         /**
          * Folder
@@ -4128,15 +4437,15 @@ export interface components {
         };
         /**
          * InboxItem
-         * @description Something waiting for the user: a memory to save, form values to review, meeting notes
-         *     to read, or what a watch has to tell.
+         * @description Something waiting for the user: a memory to save, form values or changes to a file to
+         *     review, meeting notes to read, or what a watch has to tell.
          */
         InboxItem: {
             /**
              * Kind
              * @enum {string}
              */
-            kind: "memory" | "form" | "notes" | "watch";
+            kind: "memory" | "form" | "edit" | "notes" | "watch";
             /** Id */
             id: string;
             /** Text */
@@ -5988,6 +6297,39 @@ export interface operations {
             };
         };
     };
+    pick_api_attachments_from_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttachmentFrom"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Attachment"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     document_text_api_attachments__identifier__text_get: {
         parameters: {
             query?: never;
@@ -6117,6 +6459,169 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Attachment"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    drafts_api_edits_get: {
+        parameters: {
+            query: {
+                message_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileDraft"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    apply_api_edits__identifier__apply_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FileDraftApply"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileDraft"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_api_edits__identifier__preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FileDraftPreview"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilePreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    undo_api_edits__identifier__undo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileDraft"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    dismiss_api_edits__identifier__dismiss_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileDraft"];
                 };
             };
             /** @description Validation Error */

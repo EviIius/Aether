@@ -12,7 +12,7 @@ from app.agent.prompt import PROMPT as AGENT
 from app.agent.prompt import RECORDINGS_FIRST as AGENT_RECORDINGS_FIRST
 from app.agent.prompt import SEARCH_FIRST as AGENT_SEARCH_FIRST
 from app.agent.prompt import build as agent_prompt
-from app.agent.tools import FORM_TOOLS, ORDER, PROJECT_TOOLS, TRANSCRIPT_TOOLS
+from app.agent.tools import EDIT_TOOLS, FORM_TOOLS, ORDER, PROJECT_TOOLS, TRANSCRIPT_TOOLS
 from app.brief.prompt import PROMPT as BRIEF
 from app.browser.hint import HINT as BROWSER_HINT
 from app.db.settings import DEFAULTS
@@ -60,7 +60,11 @@ def test_phase3_prompt_hashes() -> None:
             [
                 agent_prompt(TRANSCRIPT_TOOLS + ["calculate", "current_time"]),
                 agent_prompt(
-                    [n for n in ORDER if n != "remember" and n not in (*FORM_TOOLS, *PROJECT_TOOLS)]
+                    [
+                        n
+                        for n in ORDER
+                        if n != "remember" and n not in (*FORM_TOOLS, *PROJECT_TOOLS, *EDIT_TOOLS)
+                    ]
                 ),
             ]
         ),
@@ -185,6 +189,27 @@ def test_phase3_prompt_hashes() -> None:
             agent_prompt([*PROJECT_TOOLS, "calculate", "current_time"]),
             agent_prompt(["web_search", "read_page", *PROJECT_TOOLS, "calculate", "current_time"]),
         ]
+    )
+    # Changes to files (22 December 2026): one more tool line, only where the chat has a file that
+    # can be changed, and after an answer that drafted some, what became of them. Tried on Qwen4
+    # with four invented files: SPEC §F23.
+    values["agent/prompt.py edits"] = json.dumps(
+        [
+            agent_prompt([*EDIT_TOOLS, "calculate", "current_time"]),
+            agent_prompt(["web_search", "read_page", *EDIT_TOOLS, "calculate", "current_time"]),
+        ]
+    )
+    tree = ast.parse((ROOT / "server/app/edits/service.py").read_text())
+    function = next(
+        n for n in tree.body if isinstance(n, ast.AsyncFunctionDef) and n.name == "told"
+    )
+    values["edits/service.py told"] = json.dumps(
+        [
+            n.value
+            for n in ast.walk(function)
+            if isinstance(n, ast.Constant) and isinstance(n.value, str)
+        ],
+        ensure_ascii=False,
     )
     match = re.search(
         r"### 6\.2 Prompt.*?```text\n(.*?)\n```",

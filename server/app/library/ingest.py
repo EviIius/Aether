@@ -494,6 +494,38 @@ class Library:
             await self.emit("document.queued", {"id": identifier, "status": "queued"})
             self.resume()
 
+    async def reworded(self, identifier: str, text: str, pages: int | None) -> None:
+        """A file that was changed says something else: its words are known at once, and it's
+        indexed again."""
+        async with self.control:
+            if not await self.store.one(
+                "SELECT id FROM library_documents WHERE id=?", (identifier,)
+            ):
+                return
+            await self.close()
+            try:
+                chunks = "(SELECT id FROM library_chunks WHERE document_id=?)"
+                vectors = self.available and await self.store.one(
+                    "SELECT name FROM sqlite_master WHERE name='library_vectors'"
+                )
+                statements: list[tuple[str, tuple[object, ...]]] = []
+                if vectors:
+                    statements.append(
+                        (f"DELETE FROM library_vectors WHERE chunk_id IN {chunks}", (identifier,))
+                    )
+                statements += [
+                    ("DELETE FROM library_chunks WHERE document_id=?", (identifier,)),
+                    (
+                        "UPDATE library_documents SET extracted_text=?,pages=?,token_estimate=?,"
+                        "status='queued',error_json=NULL,updated_at=? WHERE id=?",
+                        (text, pages, (len(text) + 3) // 4, now(), identifier),
+                    ),
+                ]
+                await self.store.batch(statements)
+                await self.emit("document.queued", {"id": identifier, "status": "queued"})
+            finally:
+                self.resume()
+
     async def delete(self, identifier: str | None = None, everywhere: bool = False) -> None:
         """Take a file, or all of them, out of the Library. One that a project uses stays
         there, for that project alone, unless it goes `everywhere`."""
