@@ -238,6 +238,10 @@
   .voice-row:hover {
     background: var(--hover-fill);
   }
+  /* On the darker row the quiet grey would be too faint. */
+  .voice-row:hover .inset-row-hint {
+    color: var(--text-2);
+  }
 }
 .voice-fun {
   display: inline-flex;
