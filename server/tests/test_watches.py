@@ -203,7 +203,7 @@ async def test_a_page_is_opened_in_a_browser_when_that_can_help(
             return RawPage(url, SHOP.encode(), "text/html")
         raise ValueError("HTTP 403")
 
-    async def draw(url: str) -> RawPage:
+    async def draw(url: str, signs: str) -> RawPage:
         drawn.append(url)
         if "broken" in url:
             raise ValueError("timed out")
@@ -275,13 +275,18 @@ async def test_a_real_browser_reads_what_the_page_shows(monkeypatch: pytest.Monk
 fetch("/stock.json").catch(() => 0); fetch("http://localhost:9/secret").catch(() => 0) }, 150)
 </script>"""
 
+    # Everything has loaded long before it says whether it can be bought.
+    late = """<title>Harbor 2</title><main><h1>Harbor 2, a folding bike</h1><p>$449.00</p>
+<p id="buy"></p></main>
+<script>setTimeout(() => { buy.textContent = "Out of stock" }, 1800)</script>"""
+
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:  # noqa: N802 - the stdlib's name.
             asked.append(self.path)
             self.send_response(404 if self.path == "/gone" else 200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.end_headers()
-            self.wfile.write(html.encode())
+            self.wfile.write((late if self.path == "/late" else html).encode())
 
         def log_message(self, *_: Any) -> None:
             pass
@@ -309,6 +314,8 @@ fetch("/stock.json").catch(() => 0); fetch("http://localhost:9/secret").catch(()
         assert "http://localhost:9/secret" in refused
         with pytest.raises(ValueError, match="HTTP 404"):
             await render.drawn(here + "/gone")
+        found, _ = await reading.words_of(await render.drawn(here + "/late", reading.SIGNS))
+        assert found.text.split("\n\n") == ["Harbor 2, a folding bike", "$449.00", "Out of stock"]
     finally:
         httpd.shutdown()
 
@@ -673,6 +680,9 @@ async def test_trouble_is_told_once_and_ends_when_it_works_again(world: World, s
     )
     assert watch["watch"]["checked_at"] and watch["last_status"] == "complete"
     assert first["agent"]["steps"][0]["status"] == "failed"
+    assert (
+        watch["chat_title"] == "Larch 250 is back in stock"
+    )  # Not the wish with its address, cut short.
     for _ in range(4):
         await due(world, watch["id"])
     assert len(await said(world, watch)) == 1 and not sent.calls

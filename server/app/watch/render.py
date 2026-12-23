@@ -26,6 +26,10 @@ SHOWN = """() => {
     if (!/^(SCRIPT|META|LINK|BR|WBR)$/.test(el.tagName) &&
         el.checkVisibility && !el.checkVisibility({visibilityProperty: true})) el.remove()
 }"""
+SAYS = r"""(signs) => {
+  const text = document.body ? document.body.innerText : "";
+  return !/[$\u20ac\u00a3]\s?\d/.test(text) || new RegExp(signs, "i").test(text)
+}"""
 _one = asyncio.Lock()  # A browser takes a few hundred megabytes: one at a time.
 
 
@@ -55,7 +59,9 @@ class Guard:
             await route.continue_()
 
 
-async def drawn(url: str) -> RawPage:
+async def drawn(url: str, signs: str = "") -> RawPage:
+    """The page once its scripts have filled it in. One with a price on it is waited for until
+    it says one of the `signs` too (a pattern), for a while."""
     from playwright.async_api import Error, async_playwright
 
     guard = Guard()
@@ -86,6 +92,9 @@ async def drawn(url: str) -> RawPage:
                         raise ValueError(f"HTTP {answer.status}")
                     with suppress(Error):  # Some pages never stop asking for more.
                         await page.wait_for_load_state("networkidle", timeout=SETTLE_MS)
+                    if signs:  # A shop often says last whether it can be bought.
+                        with suppress(Error):
+                            await page.wait_for_function(SAYS, arg=signs, timeout=SETTLE_MS)
                     with suppress(Error):
                         await page.evaluate(SHOWN)
                     html = await page.content()

@@ -41,6 +41,8 @@ BUY = re.compile(
     re.I,
 )
 
+SIGNS = f"{SOLD.pattern}|{BUY.pattern}"
+
 
 class Words(HTMLParser):
     """All the words of a page, a line for each block, without its menus and its footer."""
@@ -179,7 +181,7 @@ async def read_page(url: str, draw: bool = False) -> tuple[Page, list[str], bool
             if FINAL.search(str(exc)):
                 raise
     try:
-        return *(await words_of(await render.drawn(url))), True
+        return *(await words_of(await render.drawn(url, SIGNS))), True
     except ValueError:
         if sent is None:
             raise

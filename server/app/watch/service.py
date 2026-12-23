@@ -490,6 +490,10 @@ class Watches:
                 memory.lost = True
                 text = words.blind(memory.url, memory.topic, problem, minutes, first)
                 said = Said(text, "Can't look any more", text)
+            if first and memory.url and not memory.title:
+                # Its address often says what it is. Read after all, the page names it again.
+                await self.name(memory, way, memory.url)
+                memory.topic = ""
         else:
             await way.ended()
             memory.text, memory.titles = seen.text or memory.text, seen.titles or memory.titles
