@@ -142,8 +142,15 @@ export default function SheetView({
   useEffect(() => {
     register({
       save: async () => {
-        if (!pending.size) return null;
-        const edits = Array.from(pending, ([key, input]) => {
+        const all = new Map(pending);
+        // What's still being typed counts, without Enter first.
+        if (editing !== null) {
+          const at = `${current}:${selected.r}:${selected.c}`;
+          const there = cells.get(`${selected.r}:${selected.c}`)?.[3] ?? "";
+          if (editing !== there || pending.has(at)) all.set(at, editing);
+        }
+        if (!all.size) return null;
+        const edits = Array.from(all, ([key, input]) => {
           const [index, r, c] = key.split(":").map(Number);
           return { sheet: index, cell: `${letters(c)}${r + 1}`, input };
         });
@@ -151,7 +158,16 @@ export default function SheetView({
       },
     });
     return () => register(null);
-  }, [register, pending, ref_, model.version]);
+  }, [
+    register,
+    pending,
+    editing,
+    current,
+    selected,
+    cells,
+    ref_,
+    model.version,
+  ]);
 
   useEffect(() => {
     const element = grid.current;
@@ -216,8 +232,10 @@ export default function SheetView({
     if (
       value === (cells.get(`${r}:${c}`)?.[3] ?? "") &&
       !pending.has(key(r, c))
-    )
+    ) {
+      onDirty(pending.size > 0);
       return;
+    }
     setPending((old) => new Map(old).set(key(r, c), value));
     onDirty(true);
   };
@@ -285,7 +303,11 @@ export default function SheetView({
       const id = `${r}:${c}`;
       if (covered.has(id)) continue;
       const cell = cells.get(id);
-      const edit = pending.get(key(r, c));
+      // What's being typed shows in its cell too, as it's typed.
+      const edit =
+        editing !== null && r === selected.r && c === selected.c
+          ? editing
+          : pending.get(key(r, c));
       const span = spans.get(id);
       const style = cell ? (model.styles[cell[4]] ?? {}) : {};
       const text = edit ?? cell?.[2] ?? "";
@@ -355,7 +377,10 @@ export default function SheetView({
           onFocus={() =>
             setEditing((now) => now ?? typed(selected.r, selected.c))
           }
-          onChange={(event) => setEditing(event.target.value)}
+          onChange={(event) => {
+            setEditing(event.target.value);
+            onDirty(true);
+          }}
           onBlur={() => {
             if (editing !== null) commit(selected.r, selected.c, editing);
             setEditing(null);
@@ -369,6 +394,7 @@ export default function SheetView({
               grid.current?.focus();
             } else if (event.key === "Escape") {
               setEditing(null);
+              onDirty(pending.size > 0);
               grid.current?.focus();
             }
           }}
@@ -481,6 +507,7 @@ export default function SheetView({
             // Typing replaces the cell, as in Excel: the formula bar takes it from here.
             event.preventDefault();
             setEditing(event.key);
+            onDirty(true);
             bar.current?.focus();
             requestAnimationFrame(() => {
               const input = bar.current;

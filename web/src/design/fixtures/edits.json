@@ -1,1 +1,2095 @@
-{"word":{"draft":{"id":"design-edit-word","ref":"attachment:design-edit-word","filename":"Room rental.docx","kind":"word","message_id":"message-design-edit-word","status":"pending","changes":[{"id":1,"kind":"change","place":"Rent","pieces":[{"kind":"same","text":"The rent is "},{"kind":"out","text":"$400"},{"kind":"in","text":"$425"},{"kind":"same","text":" a month, due on the "},{"kind":"out","text":"first"},{"kind":"in","text":"5th"},{"kind":"same","text":". Pay by bank transfer or check."}],"looks":[],"cells":[],"applied":null},{"id":2,"kind":"change","place":"Rent","pieces":[{"kind":"same","text":"Rent includes heat and water. "},{"kind":"out","text":"Electricty"},{"kind":"in","text":"Electricity"},{"kind":"same","text":" is shared: each housemate pays a quarter of the bill."}],"looks":[],"cells":[],"applied":null},{"id":3,"kind":"add","place":"House rules","pieces":[{"kind":"in","text":"Shoes off at the door."}],"looks":["bullet"],"cells":[],"applied":null},{"id":4,"kind":"change","place":"House rules","pieces":[{"kind":"same","text":"No smoking anywhere in the "},{"kind":"out","text":"hosue"},{"kind":"in","text":"house"},{"kind":"same","text":" or the garden."}],"looks":[],"cells":[],"applied":null},{"id":5,"kind":"add","place":"House rules","pieces":[{"kind":"in","text":"Parking\nOne spot in the driveway comes with the room for $40 a month. No trailers."}],"looks":["heading",""],"cells":[],"applied":null},{"id":6,"kind":"add","place":"What's in the room, table row 4","pieces":[],"looks":[],"cells":[{"cell":"","label":"Item","head":"Item","before":"","after":"Lamp","formula":""},{"cell":"","label":"Condition","head":"Condition","before":"","after":"New","formula":""}],"applied":null}],"effects":[],"undoable":false,"created_at":"2026-12-22T19:00:00+00:00","updated_at":"2026-12-22T19:00:00+00:00"},"preview":{"model":{"kind":"word","page":{"width":612.0,"height":792.0,"top":72.0,"right":72.0,"bottom":72.0,"left":72.0},"base":{"font":"Calibri","size":11.0},"blocks":[{"type":"p","id":"p0","heading":1,"align":"","before":0.0,"after":3.0,"line":1.0,"left":0,"first":0,"marker":"","level":0,"look":{"b":true,"color":"#1F3864","size":22.0,"font":"Calibri"},"runs":[{"text":"Room rental agreement","b":true,"color":"#1F3864","size":22.0,"font":"Calibri"}],"locked":false},{"type":"p","id":"p1","heading":0,"align":"","before":0,"after":6.0,"line":1.1,"left":0,"first":0,"marker":"","level":0,"look":{"size":11.0,"font":"Calibri"},"runs":[{"text":"This agreement is between Mara (the landlord) and Drew (the tenant) for the back room at the house on Larch Street. It starts on February 1, 2027.","size":11.0,"font":"Calibri"}],"locked":false},{"type":"p","id":"p2","heading":1,"align":"","before":16.0,"after":7.0,"line":1.08,"left":0,"first":0,"marker":"","level":0,"look":{"b":true,"color":"#1F3864","size":15.0,"font":"Calibri"},"runs":[{"text":"Rent","b":true,"color":"#1F3864","size":15.0,"font":"Calibri"}],"locked":false},{"type":"p","id":"p3","heading":0,"align":"","before":0,"after":6.0,"line":1.1,"left":0,"first":0,"marker":"","level":0,"look":{"size":11.0,"font":"Calibri"},"runs":[{"text":"The rent is $425 a month, due on the 5th. Pay by bank transfer or check.","size":11.0,"font":"Calibri"}],"locked":false},{"type":"p","id":"p4","heading":0,"align":"","before":0,"after":6.0,"line":1.1,"left":0,"first":0,"marker":"","level":0,"look":{"size":11.0,"font":"Calibri"},"runs":[{"text":"Rent includes heat and water. Electricity is shared: each housemate pays a quarter of the bill.","size":11.0,"font":"Calibri"}],"locked":false},{"type":"p","id":"p5","heading":1,"align":"","before":16.0,"after":7.0,"line":1.08,"left":0,"first":0,"marker":"","level":0,"look":{"b":true,"color":"#1F3864","size":15.0,"font":"Calibri"},"runs":[{"text":"House rules","b":true,"color":"#1F3864","size":15.0,"font":"Calibri"}],"locked":false},{"type":"p","id":"p6","heading":0,"align":"","before":0,"after":3.0,"line":1.1,"left":36.0,"first":0,"marker":"•","level":0,"look":{"size":11.0,"font":"Calibri"},"runs":[{"text":"Quiet hours are from 10 PM to 7 AM.","size":11.0,"font":"Calibri"}],"locked":false},{"type":"p","id":"p7","heading":0,"align":"","before":0,"after":3.0,"line":1.1,"left":36.0,"first":0,"marker":"•","level":0,"look":{"size":11.0,"font":"Calibri"},"runs":[{"text":"Shoes off at the door.","size":11.0,"font":"Calibri"}],"locked":false},{"type":"p","id":"p8","heading":0,"align":"","before":0,"after":3.0,"line":1.1,"left":36.0,"first":0,"marker":"•","level":0,"look":{"size":11.0,"font":"Calibri"},"runs":[{"text":"Guests can stay up to three nights in a row.","size":11.0,"font":"Calibri"}],"locked":false},{"type":"p","id":"p9","heading":0,"align":"","before":0,"after":3.0,"line":1.1,"left":36.0,"first":0,"marker":"•","level":0,"look":{"size":11.0,"font":"Calibri"},"runs":[{"text":"No smoking anywhere in the house or the garden.","size":11.0,"font":"Calibri"}],"locked":false},{"type":"p","id":"p10","heading":0,"align":"","before":0,"after":3.0,"line":1.1,"left":36.0,"first":0,"marker":"•","level":0,"look":{"size":11.0,"font":"Calibri"},"runs":[{"text":"Cats are welcome. Dogs only after talking to Mara.","size":11.0,"font":"Calibri"}],"locked":false},{"type":"p","id":"p11","heading":1,"align":"","before":16.0,"after":7.0,"line":1.08,"left":0,"first":0,"marker":"","level":0,"look":{"b":true,"color":"#1F3864","size":15.0,"font":"Calibri"},"runs":[{"text":"Parking","b":true,"color":"#1F3864","size":15.0,"font":"Calibri"}],"locked":false},{"type":"p","id":"p12","heading":0,"align":"","before":0,"after":6.0,"line":1.1,"left":0,"first":0,"marker":"","level":0,"look":{"size":11.0,"font":"Calibri"},"runs":[{"text":"One spot in the driveway comes with the room for $40 a month. No trailers.","size":11.0,"font":"Calibri"}],"locked":false},{"type":"p","id":"p13","heading":1,"align":"","before":16.0,"after":7.0,"line":1.08,"left":0,"first":0,"marker":"","level":0,"look":{"b":true,"color":"#1F3864","size":15.0,"font":"Calibri"},"runs":[{"text":"What's in the room","b":true,"color":"#1F3864","size":15.0,"font":"Calibri"}],"locked":false},{"type":"table","widths":[178.25,289.75],"rows":[{"cells":[{"span":1,"merged":false,"fill":"#1F3864","blocks":[{"type":"p","id":"p14","heading":0,"align":"","before":0.0,"after":0.0,"line":1.05,"left":0,"first":0,"marker":"","level":0,"look":{"size":10.0,"font":"Calibri"},"runs":[{"text":"Item","b":true,"color":"#FFFFFF","size":10.0,"font":"Calibri"}],"locked":false}]},{"span":1,"merged":false,"fill":"#1F3864","blocks":[{"type":"p","id":"p15","heading":0,"align":"","before":0.0,"after":0.0,"line":1.05,"left":0,"first":0,"marker":"","level":0,"look":{"size":10.0,"font":"Calibri"},"runs":[{"text":"Condition","b":true,"color":"#FFFFFF","size":10.0,"font":"Calibri"}],"locked":false}]}],"header":true},{"cells":[{"span":1,"merged":false,"fill":"","blocks":[{"type":"p","id":"p16","heading":0,"align":"","before":0.0,"after":0.0,"line":1.05,"left":0,"first":0,"marker":"","level":0,"look":{"size":10.0,"font":"Calibri"},"runs":[{"text":"Bed and mattress","b":true,"size":10.0,"font":"Calibri"}],"locked":false}]},{"span":1,"merged":false,"fill":"","blocks":[{"type":"p","id":"p17","heading":0,"align":"","before":0.0,"after":0.0,"line":1.05,"left":0,"first":0,"marker":"","level":0,"look":{"size":10.0,"font":"Calibri"},"runs":[{"text":"New","size":10.0,"font":"Calibri"}],"locked":false}]}],"header":false},{"cells":[{"span":1,"merged":false,"fill":"","blocks":[{"type":"p","id":"p18","heading":0,"align":"","before":0.0,"after":0.0,"line":1.05,"left":0,"first":0,"marker":"","level":0,"look":{"size":10.0,"font":"Calibri"},"runs":[{"text":"Desk","b":true,"size":10.0,"font":"Calibri"}],"locked":false}]},{"span":1,"merged":false,"fill":"","blocks":[{"type":"p","id":"p19","heading":0,"align":"","before":0.0,"after":0.0,"line":1.05,"left":0,"first":0,"marker":"","level":0,"look":{"size":10.0,"font":"Calibri"},"runs":[{"text":"A scratch on the left side","size":10.0,"font":"Calibri"}],"locked":false}]}],"header":false},{"cells":[{"span":1,"merged":false,"fill":"","blocks":[{"type":"p","id":"p20","heading":0,"align":"","before":0.0,"after":0.0,"line":1.05,"left":0,"first":0,"marker":"","level":0,"look":{"size":10.0,"font":"Calibri"},"runs":[{"text":"Wardrobe","b":true,"size":10.0,"font":"Calibri"}],"locked":false}]},{"span":1,"merged":false,"fill":"","blocks":[{"type":"p","id":"p21","heading":0,"align":"","before":0.0,"after":0.0,"line":1.05,"left":0,"first":0,"marker":"","level":0,"look":{"size":10.0,"font":"Calibri"},"runs":[{"text":"Good","size":10.0,"font":"Calibri"}],"locked":false}]}],"header":false},{"cells":[{"span":1,"merged":false,"fill":"","blocks":[{"type":"p","id":"p22","heading":0,"align":"","before":0.0,"after":0.0,"line":1.05,"left":0,"first":0,"marker":"","level":0,"look":{"size":10.0,"font":"Calibri"},"runs":[{"text":"Lamp","b":true,"size":10.0,"font":"Calibri"}],"locked":false}]},{"span":1,"merged":false,"fill":"","blocks":[{"type":"p","id":"p23","heading":0,"align":"","before":0.0,"after":0.0,"line":1.05,"left":0,"first":0,"marker":"","level":0,"look":{"size":10.0,"font":"Calibri"},"runs":[{"text":"New","size":10.0,"font":"Calibri"}],"locked":false}]}],"header":false}]},{"type":"p","id":"p24","heading":0,"align":"","before":0.0,"after":8.0,"line":1.1,"left":0,"first":0,"marker":"","level":0,"look":{"size":11.0,"font":"Calibri"},"runs":[],"locked":false},{"type":"p","id":"p25","heading":1,"align":"","before":16.0,"after":7.0,"line":1.08,"left":0,"first":0,"marker":"","level":0,"look":{"b":true,"color":"#1F3864","size":15.0,"font":"Calibri"},"runs":[{"text":"Moving out","b":true,"color":"#1F3864","size":15.0,"font":"Calibri"}],"locked":false},{"type":"p","id":"p26","heading":0,"align":"","before":0,"after":6.0,"line":1.1,"left":0,"first":0,"marker":"","level":0,"look":{"size":11.0,"font":"Calibri"},"runs":[{"text":"Either side can end this agreement with 30 days' notice in writing. The deposit of $400 is returned within two weeks, less any damage.","size":11.0,"font":"Calibri"}],"locked":false}],"version":"dc812897daea3b7b","file":{"ref":"attachment:design-edit-word","name":"Room rental.docx","kind":"word","mime":"","bytes":6240,"version":"dc812897daea3b7b","edited":false,"updated_at":null,"editable":true,"download":"Room rental.docx","owned":false}},"marks":[{"id":"p3","new":false,"pieces":[{"kind":"same","text":"The rent is "},{"kind":"out","text":"$400"},{"kind":"in","text":"$425"},{"kind":"same","text":" a month, due on the "},{"kind":"out","text":"first"},{"kind":"in","text":"5th"},{"kind":"same","text":". Pay by bank transfer or check."}],"changes":[1]},{"id":"p4","new":false,"pieces":[{"kind":"same","text":"Rent includes heat and water. "},{"kind":"out","text":"Electricty"},{"kind":"in","text":"Electricity"},{"kind":"same","text":" is shared: each housemate pays a quarter of the bill."}],"changes":[2]},{"id":"p7","new":true,"pieces":[{"kind":"in","text":"Shoes off at the door."}],"changes":[3]},{"id":"p9","new":false,"pieces":[{"kind":"same","text":"No smoking anywhere in the "},{"kind":"out","text":"hosue"},{"kind":"in","text":"house"},{"kind":"same","text":" or the garden."}],"changes":[4]},{"id":"p11","new":true,"pieces":[{"kind":"in","text":"Parking"}],"changes":[5]},{"id":"p12","new":true,"pieces":[{"kind":"in","text":"One spot in the driveway comes with the room for $40 a month. No trailers."}],"changes":[5]},{"id":"p22","new":true,"pieces":[{"kind":"in","text":"Lamp"}],"changes":[6]},{"id":"p23","new":true,"pieces":[{"kind":"in","text":"New"}],"changes":[6]}],"gone":[],"cells":[],"places":{"1":"p3","2":"p4","3":"p7","4":"p9","5":"p11","6":"p22"},"effects":[]}},"sheet":{"draft":{"id":"design-edit-sheet","ref":"attachment:design-edit-sheet","filename":"Household 2026.xlsx","kind":"sheet","message_id":"message-design-edit-sheet","status":"pending","changes":[{"id":1,"kind":"change","place":"","pieces":[],"looks":[],"cells":[{"cell":"C5","label":"October, Food","head":"Food","before":"$395.00","after":"$382.50","formula":""}],"applied":null},{"id":2,"kind":"add","place":"Row 7","pieces":[],"looks":[],"cells":[{"cell":"A7","label":"Month","head":"Month","before":"","after":"December","formula":""},{"cell":"B7","label":"December, Rent","head":"Rent","before":"","after":"$1,280.00","formula":""},{"cell":"C7","label":"December, Food","head":"Food","before":"","after":"$402.00","formula":""},{"cell":"D7","label":"December, Water","head":"Water","before":"","after":"$41.00","formula":""},{"cell":"E7","label":"December, Total","head":"Total","before":"","after":"$1,723.00","formula":"=SUM(B7:D7)"}],"applied":null}],"effects":[{"cell":"B8","label":"Total, Rent","head":"Rent","before":"$6,340.00","after":"$7,620.00","formula":"=SUM(B2:B7)"},{"cell":"C8","label":"Total, Food","head":"Food","before":"$2,016.00","after":"$2,405.50","formula":"=SUM(C2:C7)"},{"cell":"D8","label":"Total, Water","head":"Water","before":"$217.00","after":"$258.00","formula":"=SUM(D2:D7)"},{"cell":"E8","label":"Total","head":"Total","before":"$8,573.00","after":"$10,283.50","formula":"=SUM(E2:E7)"},{"cell":"E5","label":"October, Total","head":"Total","before":"$1,716.00","after":"$1,703.50","formula":"=SUM(B5:D5)"}],"undoable":false,"created_at":"2026-12-22T19:00:00+00:00","updated_at":"2026-12-22T19:00:00+00:00"},"preview":{"model":{"kind":"sheet","styles":[{"color":"#1F2328"},{"b":true,"color":"#0F172A","fill":"#F1F4F8"},{"color":"#1F2328"},{"color":"#1F2328"},{"color":"#1F2328"},{"color":"#1F2328"},{"color":"#1F2328"},{"color":"#1F2328"},{"color":"#1F2328"},{"color":"#1F2328","date":true},{"color":"#1F2328","wrap":true}],"sheets":[{"index":0,"name":"Table 1","hidden":false,"rows":8,"cols":5,"cells":[[0,0,"Month","Month",1,"s"],[0,1,"Rent","Rent",1,"s"],[0,2,"Food","Food",1,"s"],[0,3,"Water","Water",1,"s"],[0,4,"Total","Total",1,"s"],[1,0,"July","July",0,"s"],[1,1,"$1,250.00","1250",4,"n"],[1,2,"$410.00","410",4,"n"],[1,3,"$44.00","44",4,"n"],[1,4,"$1,704.00","=SUM(B2:D2)",4,"f"],[2,0,"August","August",0,"s"],[2,1,"$1,250.00","1250",4,"n"],[2,2,"$388.00","388",4,"n"],[2,3,"$47.00","47",4,"n"],[2,4,"$1,685.00","=SUM(B3:D3)",4,"f"],[3,0,"September","September",0,"s"],[3,1,"$1,280.00","1280",4,"n"],[3,2,"$402.00","402",4,"n"],[3,3,"$45.00","45",4,"n"],[3,4,"$1,727.00","=SUM(B4:D4)",4,"f"],[4,0,"October","October",0,"s"],[4,1,"$1,280.00","1280",4,"n"],[4,2,"$382.50","382.5",4,"n"],[4,3,"$41.00","41",4,"n"],[4,4,"$1,703.50","=SUM(B5:D5)",4,"f"],[5,0,"November","November",0,"s"],[5,1,"$1,280.00","1280",4,"n"],[5,2,"$421.00","421",4,"n"],[5,3,"$40.00","40",4,"n"],[5,4,"$1,741.00","=SUM(B6:D6)",4,"f"],[6,0,"December","December",0,"s"],[6,1,"$1,280.00","1280",4,"n"],[6,2,"$402.00","402",4,"n"],[6,3,"$41.00","41",4,"n"],[6,4,"$1,723.00","=SUM(B7:D7)",4,"f"],[7,0,"Total","Total",0,"s"],[7,1,"$7,620.00","=SUM(B2:B7)",4,"f"],[7,2,"$2,405.50","=SUM(C2:C7)",4,"f"],[7,3,"$258.00","=SUM(D2:D7)",4,"f"],[7,4,"$10,283.50","=SUM(E2:E7)",4,"f"]],"widths":{"0":88,"1":104,"2":104,"3":104,"4":104},"heights":{},"merged":[],"frozen":[1,0],"truncated":false}],"version":"96d7e6bfe3da9c97","file":{"ref":"attachment:design-edit-sheet","name":"Household 2026.xlsx","kind":"sheet","mime":"","bytes":3902,"version":"96d7e6bfe3da9c97","edited":false,"updated_at":null,"editable":true,"download":"Household 2026.xlsx","owned":false}},"marks":[],"gone":[],"cells":[{"sheet":0,"r":4,"c":2,"kind":"change","before":"$395.00"},{"sheet":0,"r":6,"c":0,"kind":"add","before":""},{"sheet":0,"r":6,"c":1,"kind":"add","before":""},{"sheet":0,"r":6,"c":2,"kind":"add","before":""},{"sheet":0,"r":6,"c":3,"kind":"add","before":""},{"sheet":0,"r":6,"c":4,"kind":"add","before":""},{"sheet":0,"r":4,"c":4,"kind":"result","before":"$1,716.00"},{"sheet":0,"r":7,"c":1,"kind":"result","before":"$6,340.00"},{"sheet":0,"r":7,"c":2,"kind":"result","before":"$2,016.00"},{"sheet":0,"r":7,"c":3,"kind":"result","before":"$217.00"},{"sheet":0,"r":7,"c":4,"kind":"result","before":"$8,573.00"}],"places":{"1":"0:4:2","2":"0:6:0"},"effects":[{"cell":"B8","label":"Total, Rent","head":"Rent","before":"$6,340.00","after":"$7,620.00","formula":"=SUM(B2:B7)"},{"cell":"C8","label":"Total, Food","head":"Food","before":"$2,016.00","after":"$2,405.50","formula":"=SUM(C2:C7)"},{"cell":"D8","label":"Total, Water","head":"Water","before":"$217.00","after":"$258.00","formula":"=SUM(D2:D7)"},{"cell":"E8","label":"Total","head":"Total","before":"$8,573.00","after":"$10,283.50","formula":"=SUM(E2:E7)"},{"cell":"E5","label":"October, Total","head":"Total","before":"$1,716.00","after":"$1,703.50","formula":"=SUM(B5:D5)"}]}},"slides":{"draft":{"id":"design-edit-slides","ref":"attachment:design-edit-slides","filename":"Garden co-op.pptx","kind":"slides","message_id":"message-design-edit-slides","status":"pending","changes":[{"id":1,"kind":"change","place":"Slide 1","pieces":[{"kind":"same","text":"Plots open in "},{"kind":"out","text":"May"},{"kind":"in","text":"June"}],"looks":[],"cells":[],"applied":null},{"id":2,"kind":"remove","place":"Slide 2","pieces":[{"kind":"out","text":"Seeds"}],"looks":[""],"cells":[],"applied":null},{"id":3,"kind":"add","place":"New slide after slide 2","pieces":[{"kind":"in","text":"Next steps\nOrder seeds\nCall the city\nSet a date"}],"looks":["heading","bullet","bullet","bullet"],"cells":[],"applied":null}],"effects":[],"undoable":false,"created_at":"2026-12-22T19:00:00+00:00","updated_at":"2026-12-22T19:00:00+00:00"},"preview":{"model":{"kind":"slides","size":{"width":960.0,"height":540.0},"slides":[{"index":0,"background":"#FFFFFF","shapes":[{"type":"text","x":66.0,"y":28.8,"w":828.0,"h":104.4,"rotate":0.0,"placeholder":"title","fill":"","border":"","anchor":"top","paragraphs":[{"id":"s0p0","align":"left","level":0,"bullet":"","size":40,"title":true,"runs":[{"text":"Garden co-op","b":true}],"locked":false}]},{"type":"text","x":66.0,"y":143.8,"w":828.0,"h":342.6,"rotate":0.0,"placeholder":"","fill":"","border":"","anchor":"top","paragraphs":[{"id":"s0p1","align":"left","level":0,"bullet":"","size":18.0,"title":false,"runs":[{"text":"Plots open in June","size":24.0,"color":"#2F5BEA"}],"locked":false},{"id":"s0p2","align":"left","level":0,"bullet":"","size":18.0,"title":false,"runs":[{"text":"Water rota","size":24.0}],"locked":false},{"id":"s0p3","align":"left","level":0,"bullet":"","size":18.0,"title":false,"runs":[{"text":"1"}],"locked":true}]}],"notes":""},{"index":1,"background":"#FFFFFF","shapes":[{"type":"text","x":66.0,"y":28.8,"w":828.0,"h":104.4,"rotate":0.0,"placeholder":"title","fill":"","border":"","anchor":"top","paragraphs":[{"id":"s1p0","align":"left","level":0,"bullet":"","size":40,"title":true,"runs":[{"text":"Budget","b":true}],"locked":false}]},{"type":"text","x":66.0,"y":143.8,"w":828.0,"h":342.6,"rotate":0.0,"placeholder":"","fill":"","border":"","anchor":"top","paragraphs":[{"id":"s1p1","align":"left","level":0,"bullet":"","size":18.0,"title":false,"runs":[{"text":"Water rota","size":24.0}],"locked":false},{"id":"s1p2","align":"left","level":0,"bullet":"","size":18.0,"title":false,"runs":[{"text":"1"}],"locked":true}]}],"notes":""},{"index":2,"background":"#FFFFFF","shapes":[{"type":"text","x":66.0,"y":28.8,"w":828.0,"h":104.4,"rotate":0.0,"placeholder":"title","fill":"","border":"","anchor":"top","paragraphs":[{"id":"s2p0","align":"left","level":0,"bullet":"","size":40,"title":true,"runs":[{"text":"Next steps"}],"locked":false}]},{"type":"text","x":67.2,"y":145.8,"w":825.6,"h":324.0,"rotate":0.0,"placeholder":"","fill":"","border":"","anchor":"top","paragraphs":[{"id":"s2p1","align":"left","level":0,"bullet":"","size":18.0,"title":false,"runs":[{"text":"Order seeds"}],"locked":false},{"id":"s2p2","align":"left","level":0,"bullet":"","size":18.0,"title":false,"runs":[{"text":"Call the city"}],"locked":false},{"id":"s2p3","align":"left","level":0,"bullet":"","size":18.0,"title":false,"runs":[{"text":"Set a date"}],"locked":false}]}],"notes":""}],"version":"e945e3259a14dc32","file":{"ref":"attachment:design-edit-slides","name":"Garden co-op.pptx","kind":"slides","mime":"","bytes":5891,"version":"e945e3259a14dc32","edited":false,"updated_at":null,"editable":true,"download":"Garden co-op.pptx","owned":false}},"marks":[{"id":"s0p1","new":false,"pieces":[{"kind":"same","text":"Plots open in "},{"kind":"out","text":"May"},{"kind":"in","text":"June"}],"changes":[1]},{"id":"s2p0","new":true,"pieces":[{"kind":"in","text":"Next steps"}],"changes":[3]},{"id":"s2p1","new":true,"pieces":[{"kind":"in","text":"Order seeds"}],"changes":[3]},{"id":"s2p2","new":true,"pieces":[{"kind":"in","text":"Call the city"}],"changes":[3]},{"id":"s2p3","new":true,"pieces":[{"kind":"in","text":"Set a date"}],"changes":[3]}],"gone":[{"text":"Seeds","change":2,"after":null,"before":"s1p1"}],"cells":[],"places":{"1":"s0p1","2":"s1p0","3":"s2p0"},"effects":[]}},"text":{"draft":{"id":"design-edit-text","ref":"attachment:design-edit-text","filename":"Shopping.md","kind":"text","message_id":"message-design-edit-text","status":"pending","changes":[{"id":1,"kind":"remove","place":"Shopping","pieces":[{"kind":"out","text":"- Bread"}],"looks":[""],"cells":[],"applied":null},{"id":2,"kind":"add","place":"Shopping","pieces":[{"kind":"in","text":"- Oat milk"}],"looks":[""],"cells":[],"applied":null},{"id":3,"kind":"change","place":"Shopping","pieces":[{"kind":"same","text":"For Saturday: "},{"kind":"out","text":"2"},{"kind":"in","text":"3"},{"kind":"same","text":" kg potatoes, cream"}],"looks":[],"cells":[],"applied":null}],"effects":[],"undoable":false,"created_at":"2026-12-22T19:00:00+00:00","updated_at":"2026-12-22T19:00:00+00:00"},"preview":{"model":{"kind":"text","text":"# Shopping\n\n- Eggs\n- Coffee\n- Dish soap\n- Oat milk\n\nFor Saturday: 3 kg potatoes, cream\n","version":"67ca1ed98b99d8cb","file":{"ref":"attachment:design-edit-text","name":"Shopping.md","kind":"text","mime":"","bytes":87,"version":"67ca1ed98b99d8cb","edited":false,"updated_at":null,"editable":true,"download":"Shopping.md","owned":false}},"marks":[{"id":"l5","new":true,"pieces":[{"kind":"in","text":"- Oat milk"}],"changes":[2]},{"id":"l7","new":false,"pieces":[{"kind":"same","text":"For Saturday: "},{"kind":"out","text":"2"},{"kind":"in","text":"3"},{"kind":"same","text":" kg potatoes, cream"}],"changes":[3]}],"gone":[{"text":"- Bread","change":1,"after":"l2","before":null}],"cells":[],"places":{"1":"l2","2":"l5","3":"l7"},"effects":[]}}}
+{
+  "word": {
+    "draft": {
+      "id": "design-edit-word",
+      "ref": "attachment:design-edit-word",
+      "filename": "Room rental.docx",
+      "kind": "word",
+      "message_id": "message-design-edit-word",
+      "status": "pending",
+      "changes": [
+        {
+          "id": 1,
+          "kind": "change",
+          "place": "Rent",
+          "pieces": [
+            {
+              "kind": "same",
+              "text": "The rent is "
+            },
+            {
+              "kind": "out",
+              "text": "$400"
+            },
+            {
+              "kind": "in",
+              "text": "$425"
+            },
+            {
+              "kind": "same",
+              "text": " a month, due on the "
+            },
+            {
+              "kind": "out",
+              "text": "first"
+            },
+            {
+              "kind": "in",
+              "text": "5th"
+            },
+            {
+              "kind": "same",
+              "text": ". Pay by bank transfer or check."
+            }
+          ],
+          "looks": [],
+          "cells": [],
+          "applied": null
+        },
+        {
+          "id": 2,
+          "kind": "change",
+          "place": "Rent",
+          "pieces": [
+            {
+              "kind": "same",
+              "text": "Rent includes heat and water. "
+            },
+            {
+              "kind": "out",
+              "text": "Electricty"
+            },
+            {
+              "kind": "in",
+              "text": "Electricity"
+            },
+            {
+              "kind": "same",
+              "text": " is shared: each housemate pays a quarter of the bill."
+            }
+          ],
+          "looks": [],
+          "cells": [],
+          "applied": null
+        },
+        {
+          "id": 3,
+          "kind": "add",
+          "place": "House rules",
+          "pieces": [
+            {
+              "kind": "in",
+              "text": "Shoes off at the door."
+            }
+          ],
+          "looks": ["bullet"],
+          "cells": [],
+          "applied": null
+        },
+        {
+          "id": 4,
+          "kind": "change",
+          "place": "House rules",
+          "pieces": [
+            {
+              "kind": "same",
+              "text": "No smoking anywhere in the "
+            },
+            {
+              "kind": "out",
+              "text": "hosue"
+            },
+            {
+              "kind": "in",
+              "text": "house"
+            },
+            {
+              "kind": "same",
+              "text": " or the garden."
+            }
+          ],
+          "looks": [],
+          "cells": [],
+          "applied": null
+        },
+        {
+          "id": 5,
+          "kind": "add",
+          "place": "House rules",
+          "pieces": [
+            {
+              "kind": "in",
+              "text": "Parking\nOne spot in the driveway comes with the room for $40 a month. No trailers."
+            }
+          ],
+          "looks": ["heading", ""],
+          "cells": [],
+          "applied": null
+        },
+        {
+          "id": 6,
+          "kind": "add",
+          "place": "What's in the room, table row 4",
+          "pieces": [],
+          "looks": [],
+          "cells": [
+            {
+              "cell": "",
+              "label": "Item",
+              "head": "Item",
+              "before": "",
+              "after": "Lamp",
+              "formula": ""
+            },
+            {
+              "cell": "",
+              "label": "Condition",
+              "head": "Condition",
+              "before": "",
+              "after": "New",
+              "formula": ""
+            }
+          ],
+          "applied": null
+        }
+      ],
+      "effects": [],
+      "undoable": false,
+      "created_at": "2026-12-22T19:00:00+00:00",
+      "updated_at": "2026-12-22T19:00:00+00:00"
+    },
+    "preview": {
+      "model": {
+        "kind": "word",
+        "page": {
+          "width": 612.0,
+          "height": 792.0,
+          "top": 72.0,
+          "right": 72.0,
+          "bottom": 72.0,
+          "left": 72.0
+        },
+        "base": {
+          "font": "Calibri",
+          "size": 11.0
+        },
+        "blocks": [
+          {
+            "type": "p",
+            "id": "p0",
+            "heading": 1,
+            "align": "",
+            "before": 0.0,
+            "after": 3.0,
+            "line": 1.0,
+            "left": 0,
+            "first": 0,
+            "marker": "",
+            "level": 0,
+            "look": {
+              "b": true,
+              "color": "#1F3864",
+              "size": 22.0,
+              "font": "Calibri"
+            },
+            "runs": [
+              {
+                "text": "Room rental agreement",
+                "b": true,
+                "color": "#1F3864",
+                "size": 22.0,
+                "font": "Calibri"
+              }
+            ],
+            "locked": false
+          },
+          {
+            "type": "p",
+            "id": "p1",
+            "heading": 0,
+            "align": "",
+            "before": 0,
+            "after": 6.0,
+            "line": 1.1,
+            "left": 0,
+            "first": 0,
+            "marker": "",
+            "level": 0,
+            "look": {
+              "size": 11.0,
+              "font": "Calibri"
+            },
+            "runs": [
+              {
+                "text": "This agreement is between Mara (the landlord) and Drew (the tenant) for the back room at the house on Larch Street. It starts on February 1, 2027.",
+                "size": 11.0,
+                "font": "Calibri"
+              }
+            ],
+            "locked": false
+          },
+          {
+            "type": "p",
+            "id": "p2",
+            "heading": 1,
+            "align": "",
+            "before": 16.0,
+            "after": 7.0,
+            "line": 1.08,
+            "left": 0,
+            "first": 0,
+            "marker": "",
+            "level": 0,
+            "look": {
+              "b": true,
+              "color": "#1F3864",
+              "size": 15.0,
+              "font": "Calibri"
+            },
+            "runs": [
+              {
+                "text": "Rent",
+                "b": true,
+                "color": "#1F3864",
+                "size": 15.0,
+                "font": "Calibri"
+              }
+            ],
+            "locked": false
+          },
+          {
+            "type": "p",
+            "id": "p3",
+            "heading": 0,
+            "align": "",
+            "before": 0,
+            "after": 6.0,
+            "line": 1.1,
+            "left": 0,
+            "first": 0,
+            "marker": "",
+            "level": 0,
+            "look": {
+              "size": 11.0,
+              "font": "Calibri"
+            },
+            "runs": [
+              {
+                "text": "The rent is $425 a month, due on the 5th. Pay by bank transfer or check.",
+                "size": 11.0,
+                "font": "Calibri"
+              }
+            ],
+            "locked": false
+          },
+          {
+            "type": "p",
+            "id": "p4",
+            "heading": 0,
+            "align": "",
+            "before": 0,
+            "after": 6.0,
+            "line": 1.1,
+            "left": 0,
+            "first": 0,
+            "marker": "",
+            "level": 0,
+            "look": {
+              "size": 11.0,
+              "font": "Calibri"
+            },
+            "runs": [
+              {
+                "text": "Rent includes heat and water. Electricity is shared: each housemate pays a quarter of the bill.",
+                "size": 11.0,
+                "font": "Calibri"
+              }
+            ],
+            "locked": false
+          },
+          {
+            "type": "p",
+            "id": "p5",
+            "heading": 1,
+            "align": "",
+            "before": 16.0,
+            "after": 7.0,
+            "line": 1.08,
+            "left": 0,
+            "first": 0,
+            "marker": "",
+            "level": 0,
+            "look": {
+              "b": true,
+              "color": "#1F3864",
+              "size": 15.0,
+              "font": "Calibri"
+            },
+            "runs": [
+              {
+                "text": "House rules",
+                "b": true,
+                "color": "#1F3864",
+                "size": 15.0,
+                "font": "Calibri"
+              }
+            ],
+            "locked": false
+          },
+          {
+            "type": "p",
+            "id": "p6",
+            "heading": 0,
+            "align": "",
+            "before": 0,
+            "after": 3.0,
+            "line": 1.1,
+            "left": 36.0,
+            "first": 0,
+            "marker": "•",
+            "level": 0,
+            "look": {
+              "size": 11.0,
+              "font": "Calibri"
+            },
+            "runs": [
+              {
+                "text": "Quiet hours are from 10 PM to 7 AM.",
+                "size": 11.0,
+                "font": "Calibri"
+              }
+            ],
+            "locked": false
+          },
+          {
+            "type": "p",
+            "id": "p7",
+            "heading": 0,
+            "align": "",
+            "before": 0,
+            "after": 3.0,
+            "line": 1.1,
+            "left": 36.0,
+            "first": 0,
+            "marker": "•",
+            "level": 0,
+            "look": {
+              "size": 11.0,
+              "font": "Calibri"
+            },
+            "runs": [
+              {
+                "text": "Shoes off at the door.",
+                "size": 11.0,
+                "font": "Calibri"
+              }
+            ],
+            "locked": false
+          },
+          {
+            "type": "p",
+            "id": "p8",
+            "heading": 0,
+            "align": "",
+            "before": 0,
+            "after": 3.0,
+            "line": 1.1,
+            "left": 36.0,
+            "first": 0,
+            "marker": "•",
+            "level": 0,
+            "look": {
+              "size": 11.0,
+              "font": "Calibri"
+            },
+            "runs": [
+              {
+                "text": "Guests can stay up to three nights in a row.",
+                "size": 11.0,
+                "font": "Calibri"
+              }
+            ],
+            "locked": false
+          },
+          {
+            "type": "p",
+            "id": "p9",
+            "heading": 0,
+            "align": "",
+            "before": 0,
+            "after": 3.0,
+            "line": 1.1,
+            "left": 36.0,
+            "first": 0,
+            "marker": "•",
+            "level": 0,
+            "look": {
+              "size": 11.0,
+              "font": "Calibri"
+            },
+            "runs": [
+              {
+                "text": "No smoking anywhere in the house or the garden.",
+                "size": 11.0,
+                "font": "Calibri"
+              }
+            ],
+            "locked": false
+          },
+          {
+            "type": "p",
+            "id": "p10",
+            "heading": 0,
+            "align": "",
+            "before": 0,
+            "after": 3.0,
+            "line": 1.1,
+            "left": 36.0,
+            "first": 0,
+            "marker": "•",
+            "level": 0,
+            "look": {
+              "size": 11.0,
+              "font": "Calibri"
+            },
+            "runs": [
+              {
+                "text": "Cats are welcome. Dogs only after talking to Mara.",
+                "size": 11.0,
+                "font": "Calibri"
+              }
+            ],
+            "locked": false
+          },
+          {
+            "type": "p",
+            "id": "p11",
+            "heading": 1,
+            "align": "",
+            "before": 16.0,
+            "after": 7.0,
+            "line": 1.08,
+            "left": 0,
+            "first": 0,
+            "marker": "",
+            "level": 0,
+            "look": {
+              "b": true,
+              "color": "#1F3864",
+              "size": 15.0,
+              "font": "Calibri"
+            },
+            "runs": [
+              {
+                "text": "Parking",
+                "b": true,
+                "color": "#1F3864",
+                "size": 15.0,
+                "font": "Calibri"
+              }
+            ],
+            "locked": false
+          },
+          {
+            "type": "p",
+            "id": "p12",
+            "heading": 0,
+            "align": "",
+            "before": 0,
+            "after": 6.0,
+            "line": 1.1,
+            "left": 0,
+            "first": 0,
+            "marker": "",
+            "level": 0,
+            "look": {
+              "size": 11.0,
+              "font": "Calibri"
+            },
+            "runs": [
+              {
+                "text": "One spot in the driveway comes with the room for $40 a month. No trailers.",
+                "size": 11.0,
+                "font": "Calibri"
+              }
+            ],
+            "locked": false
+          },
+          {
+            "type": "p",
+            "id": "p13",
+            "heading": 1,
+            "align": "",
+            "before": 16.0,
+            "after": 7.0,
+            "line": 1.08,
+            "left": 0,
+            "first": 0,
+            "marker": "",
+            "level": 0,
+            "look": {
+              "b": true,
+              "color": "#1F3864",
+              "size": 15.0,
+              "font": "Calibri"
+            },
+            "runs": [
+              {
+                "text": "What's in the room",
+                "b": true,
+                "color": "#1F3864",
+                "size": 15.0,
+                "font": "Calibri"
+              }
+            ],
+            "locked": false
+          },
+          {
+            "type": "table",
+            "widths": [178.25, 289.75],
+            "rows": [
+              {
+                "cells": [
+                  {
+                    "span": 1,
+                    "merged": false,
+                    "fill": "#1F3864",
+                    "blocks": [
+                      {
+                        "type": "p",
+                        "id": "p14",
+                        "heading": 0,
+                        "align": "",
+                        "before": 0.0,
+                        "after": 0.0,
+                        "line": 1.05,
+                        "left": 0,
+                        "first": 0,
+                        "marker": "",
+                        "level": 0,
+                        "look": {
+                          "size": 10.0,
+                          "font": "Calibri"
+                        },
+                        "runs": [
+                          {
+                            "text": "Item",
+                            "b": true,
+                            "color": "#FFFFFF",
+                            "size": 10.0,
+                            "font": "Calibri"
+                          }
+                        ],
+                        "locked": false
+                      }
+                    ]
+                  },
+                  {
+                    "span": 1,
+                    "merged": false,
+                    "fill": "#1F3864",
+                    "blocks": [
+                      {
+                        "type": "p",
+                        "id": "p15",
+                        "heading": 0,
+                        "align": "",
+                        "before": 0.0,
+                        "after": 0.0,
+                        "line": 1.05,
+                        "left": 0,
+                        "first": 0,
+                        "marker": "",
+                        "level": 0,
+                        "look": {
+                          "size": 10.0,
+                          "font": "Calibri"
+                        },
+                        "runs": [
+                          {
+                            "text": "Condition",
+                            "b": true,
+                            "color": "#FFFFFF",
+                            "size": 10.0,
+                            "font": "Calibri"
+                          }
+                        ],
+                        "locked": false
+                      }
+                    ]
+                  }
+                ],
+                "header": true
+              },
+              {
+                "cells": [
+                  {
+                    "span": 1,
+                    "merged": false,
+                    "fill": "",
+                    "blocks": [
+                      {
+                        "type": "p",
+                        "id": "p16",
+                        "heading": 0,
+                        "align": "",
+                        "before": 0.0,
+                        "after": 0.0,
+                        "line": 1.05,
+                        "left": 0,
+                        "first": 0,
+                        "marker": "",
+                        "level": 0,
+                        "look": {
+                          "size": 10.0,
+                          "font": "Calibri"
+                        },
+                        "runs": [
+                          {
+                            "text": "Bed and mattress",
+                            "b": true,
+                            "size": 10.0,
+                            "font": "Calibri"
+                          }
+                        ],
+                        "locked": false
+                      }
+                    ]
+                  },
+                  {
+                    "span": 1,
+                    "merged": false,
+                    "fill": "",
+                    "blocks": [
+                      {
+                        "type": "p",
+                        "id": "p17",
+                        "heading": 0,
+                        "align": "",
+                        "before": 0.0,
+                        "after": 0.0,
+                        "line": 1.05,
+                        "left": 0,
+                        "first": 0,
+                        "marker": "",
+                        "level": 0,
+                        "look": {
+                          "size": 10.0,
+                          "font": "Calibri"
+                        },
+                        "runs": [
+                          {
+                            "text": "New",
+                            "size": 10.0,
+                            "font": "Calibri"
+                          }
+                        ],
+                        "locked": false
+                      }
+                    ]
+                  }
+                ],
+                "header": false
+              },
+              {
+                "cells": [
+                  {
+                    "span": 1,
+                    "merged": false,
+                    "fill": "",
+                    "blocks": [
+                      {
+                        "type": "p",
+                        "id": "p18",
+                        "heading": 0,
+                        "align": "",
+                        "before": 0.0,
+                        "after": 0.0,
+                        "line": 1.05,
+                        "left": 0,
+                        "first": 0,
+                        "marker": "",
+                        "level": 0,
+                        "look": {
+                          "size": 10.0,
+                          "font": "Calibri"
+                        },
+                        "runs": [
+                          {
+                            "text": "Desk",
+                            "b": true,
+                            "size": 10.0,
+                            "font": "Calibri"
+                          }
+                        ],
+                        "locked": false
+                      }
+                    ]
+                  },
+                  {
+                    "span": 1,
+                    "merged": false,
+                    "fill": "",
+                    "blocks": [
+                      {
+                        "type": "p",
+                        "id": "p19",
+                        "heading": 0,
+                        "align": "",
+                        "before": 0.0,
+                        "after": 0.0,
+                        "line": 1.05,
+                        "left": 0,
+                        "first": 0,
+                        "marker": "",
+                        "level": 0,
+                        "look": {
+                          "size": 10.0,
+                          "font": "Calibri"
+                        },
+                        "runs": [
+                          {
+                            "text": "A scratch on the left side",
+                            "size": 10.0,
+                            "font": "Calibri"
+                          }
+                        ],
+                        "locked": false
+                      }
+                    ]
+                  }
+                ],
+                "header": false
+              },
+              {
+                "cells": [
+                  {
+                    "span": 1,
+                    "merged": false,
+                    "fill": "",
+                    "blocks": [
+                      {
+                        "type": "p",
+                        "id": "p20",
+                        "heading": 0,
+                        "align": "",
+                        "before": 0.0,
+                        "after": 0.0,
+                        "line": 1.05,
+                        "left": 0,
+                        "first": 0,
+                        "marker": "",
+                        "level": 0,
+                        "look": {
+                          "size": 10.0,
+                          "font": "Calibri"
+                        },
+                        "runs": [
+                          {
+                            "text": "Wardrobe",
+                            "b": true,
+                            "size": 10.0,
+                            "font": "Calibri"
+                          }
+                        ],
+                        "locked": false
+                      }
+                    ]
+                  },
+                  {
+                    "span": 1,
+                    "merged": false,
+                    "fill": "",
+                    "blocks": [
+                      {
+                        "type": "p",
+                        "id": "p21",
+                        "heading": 0,
+                        "align": "",
+                        "before": 0.0,
+                        "after": 0.0,
+                        "line": 1.05,
+                        "left": 0,
+                        "first": 0,
+                        "marker": "",
+                        "level": 0,
+                        "look": {
+                          "size": 10.0,
+                          "font": "Calibri"
+                        },
+                        "runs": [
+                          {
+                            "text": "Good",
+                            "size": 10.0,
+                            "font": "Calibri"
+                          }
+                        ],
+                        "locked": false
+                      }
+                    ]
+                  }
+                ],
+                "header": false
+              },
+              {
+                "cells": [
+                  {
+                    "span": 1,
+                    "merged": false,
+                    "fill": "",
+                    "blocks": [
+                      {
+                        "type": "p",
+                        "id": "p22",
+                        "heading": 0,
+                        "align": "",
+                        "before": 0.0,
+                        "after": 0.0,
+                        "line": 1.05,
+                        "left": 0,
+                        "first": 0,
+                        "marker": "",
+                        "level": 0,
+                        "look": {
+                          "size": 10.0,
+                          "font": "Calibri"
+                        },
+                        "runs": [
+                          {
+                            "text": "Lamp",
+                            "b": true,
+                            "size": 10.0,
+                            "font": "Calibri"
+                          }
+                        ],
+                        "locked": false
+                      }
+                    ]
+                  },
+                  {
+                    "span": 1,
+                    "merged": false,
+                    "fill": "",
+                    "blocks": [
+                      {
+                        "type": "p",
+                        "id": "p23",
+                        "heading": 0,
+                        "align": "",
+                        "before": 0.0,
+                        "after": 0.0,
+                        "line": 1.05,
+                        "left": 0,
+                        "first": 0,
+                        "marker": "",
+                        "level": 0,
+                        "look": {
+                          "size": 10.0,
+                          "font": "Calibri"
+                        },
+                        "runs": [
+                          {
+                            "text": "New",
+                            "size": 10.0,
+                            "font": "Calibri"
+                          }
+                        ],
+                        "locked": false
+                      }
+                    ]
+                  }
+                ],
+                "header": false
+              }
+            ]
+          },
+          {
+            "type": "p",
+            "id": "p24",
+            "heading": 0,
+            "align": "",
+            "before": 0.0,
+            "after": 8.0,
+            "line": 1.1,
+            "left": 0,
+            "first": 0,
+            "marker": "",
+            "level": 0,
+            "look": {
+              "size": 11.0,
+              "font": "Calibri"
+            },
+            "runs": [],
+            "locked": false
+          },
+          {
+            "type": "p",
+            "id": "p25",
+            "heading": 1,
+            "align": "",
+            "before": 16.0,
+            "after": 7.0,
+            "line": 1.08,
+            "left": 0,
+            "first": 0,
+            "marker": "",
+            "level": 0,
+            "look": {
+              "b": true,
+              "color": "#1F3864",
+              "size": 15.0,
+              "font": "Calibri"
+            },
+            "runs": [
+              {
+                "text": "Moving out",
+                "b": true,
+                "color": "#1F3864",
+                "size": 15.0,
+                "font": "Calibri"
+              }
+            ],
+            "locked": false
+          },
+          {
+            "type": "p",
+            "id": "p26",
+            "heading": 0,
+            "align": "",
+            "before": 0,
+            "after": 6.0,
+            "line": 1.1,
+            "left": 0,
+            "first": 0,
+            "marker": "",
+            "level": 0,
+            "look": {
+              "size": 11.0,
+              "font": "Calibri"
+            },
+            "runs": [
+              {
+                "text": "Either side can end this agreement with 30 days' notice in writing. The deposit of $400 is returned within two weeks, less any damage.",
+                "size": 11.0,
+                "font": "Calibri"
+              }
+            ],
+            "locked": false
+          }
+        ],
+        "version": "a6ee2bd5e2b883d2",
+        "file": {
+          "ref": "attachment:design-edit-word",
+          "name": "Room rental.docx",
+          "kind": "word",
+          "mime": "",
+          "bytes": 6240,
+          "version": "a6ee2bd5e2b883d2",
+          "edited": false,
+          "updated_at": null,
+          "editable": true,
+          "download": "Room rental.docx",
+          "owned": false
+        }
+      },
+      "marks": [
+        {
+          "id": "p3",
+          "new": false,
+          "pieces": [
+            {
+              "kind": "same",
+              "text": "The rent is "
+            },
+            {
+              "kind": "out",
+              "text": "$400"
+            },
+            {
+              "kind": "in",
+              "text": "$425"
+            },
+            {
+              "kind": "same",
+              "text": " a month, due on the "
+            },
+            {
+              "kind": "out",
+              "text": "first"
+            },
+            {
+              "kind": "in",
+              "text": "5th"
+            },
+            {
+              "kind": "same",
+              "text": ". Pay by bank transfer or check."
+            }
+          ],
+          "changes": [1]
+        },
+        {
+          "id": "p4",
+          "new": false,
+          "pieces": [
+            {
+              "kind": "same",
+              "text": "Rent includes heat and water. "
+            },
+            {
+              "kind": "out",
+              "text": "Electricty"
+            },
+            {
+              "kind": "in",
+              "text": "Electricity"
+            },
+            {
+              "kind": "same",
+              "text": " is shared: each housemate pays a quarter of the bill."
+            }
+          ],
+          "changes": [2]
+        },
+        {
+          "id": "p7",
+          "new": true,
+          "pieces": [
+            {
+              "kind": "in",
+              "text": "Shoes off at the door."
+            }
+          ],
+          "changes": [3]
+        },
+        {
+          "id": "p9",
+          "new": false,
+          "pieces": [
+            {
+              "kind": "same",
+              "text": "No smoking anywhere in the "
+            },
+            {
+              "kind": "out",
+              "text": "hosue"
+            },
+            {
+              "kind": "in",
+              "text": "house"
+            },
+            {
+              "kind": "same",
+              "text": " or the garden."
+            }
+          ],
+          "changes": [4]
+        },
+        {
+          "id": "p11",
+          "new": true,
+          "pieces": [
+            {
+              "kind": "in",
+              "text": "Parking"
+            }
+          ],
+          "changes": [5]
+        },
+        {
+          "id": "p12",
+          "new": true,
+          "pieces": [
+            {
+              "kind": "in",
+              "text": "One spot in the driveway comes with the room for $40 a month. No trailers."
+            }
+          ],
+          "changes": [5]
+        },
+        {
+          "id": "p22",
+          "new": true,
+          "pieces": [
+            {
+              "kind": "in",
+              "text": "Lamp"
+            }
+          ],
+          "changes": [6]
+        },
+        {
+          "id": "p23",
+          "new": true,
+          "pieces": [
+            {
+              "kind": "in",
+              "text": "New"
+            }
+          ],
+          "changes": [6]
+        }
+      ],
+      "gone": [],
+      "cells": [],
+      "places": {
+        "1": "p3",
+        "2": "p4",
+        "3": "p7",
+        "4": "p9",
+        "5": "p11",
+        "6": "p22"
+      },
+      "effects": []
+    }
+  },
+  "sheet": {
+    "draft": {
+      "id": "design-edit-sheet",
+      "ref": "attachment:design-edit-sheet",
+      "filename": "Household 2026.xlsx",
+      "kind": "sheet",
+      "message_id": "message-design-edit-sheet",
+      "status": "pending",
+      "changes": [
+        {
+          "id": 1,
+          "kind": "change",
+          "place": "",
+          "pieces": [],
+          "looks": [],
+          "cells": [
+            {
+              "cell": "C5",
+              "label": "October, Food",
+              "head": "Food",
+              "before": "$395.00",
+              "after": "$382.50",
+              "formula": ""
+            }
+          ],
+          "applied": null
+        },
+        {
+          "id": 2,
+          "kind": "add",
+          "place": "Row 7",
+          "pieces": [],
+          "looks": [],
+          "cells": [
+            {
+              "cell": "A7",
+              "label": "Month",
+              "head": "Month",
+              "before": "",
+              "after": "December",
+              "formula": ""
+            },
+            {
+              "cell": "B7",
+              "label": "December, Rent",
+              "head": "Rent",
+              "before": "",
+              "after": "$1,280.00",
+              "formula": ""
+            },
+            {
+              "cell": "C7",
+              "label": "December, Food",
+              "head": "Food",
+              "before": "",
+              "after": "$402.00",
+              "formula": ""
+            },
+            {
+              "cell": "D7",
+              "label": "December, Water",
+              "head": "Water",
+              "before": "",
+              "after": "$41.00",
+              "formula": ""
+            },
+            {
+              "cell": "E7",
+              "label": "December, Total",
+              "head": "Total",
+              "before": "",
+              "after": "$1,723.00",
+              "formula": "=SUM(B7:D7)"
+            }
+          ],
+          "applied": null
+        }
+      ],
+      "effects": [
+        {
+          "cell": "B8",
+          "label": "Total, Rent",
+          "head": "Rent",
+          "before": "$6,340.00",
+          "after": "$7,620.00",
+          "formula": "=SUM(B2:B7)"
+        },
+        {
+          "cell": "C8",
+          "label": "Total, Food",
+          "head": "Food",
+          "before": "$2,016.00",
+          "after": "$2,405.50",
+          "formula": "=SUM(C2:C7)"
+        },
+        {
+          "cell": "D8",
+          "label": "Total, Water",
+          "head": "Water",
+          "before": "$217.00",
+          "after": "$258.00",
+          "formula": "=SUM(D2:D7)"
+        },
+        {
+          "cell": "E8",
+          "label": "Total",
+          "head": "Total",
+          "before": "$8,573.00",
+          "after": "$10,283.50",
+          "formula": "=SUM(E2:E7)"
+        },
+        {
+          "cell": "E5",
+          "label": "October, Total",
+          "head": "Total",
+          "before": "$1,716.00",
+          "after": "$1,703.50",
+          "formula": "=SUM(B5:D5)"
+        }
+      ],
+      "undoable": false,
+      "created_at": "2026-12-22T19:00:00+00:00",
+      "updated_at": "2026-12-22T19:00:00+00:00"
+    },
+    "preview": {
+      "model": {
+        "kind": "sheet",
+        "styles": [
+          {
+            "color": "#1F2328"
+          },
+          {
+            "b": true,
+            "color": "#0F172A",
+            "fill": "#F1F4F8"
+          },
+          {
+            "color": "#1F2328"
+          },
+          {
+            "color": "#1F2328"
+          },
+          {
+            "color": "#1F2328"
+          },
+          {
+            "color": "#1F2328"
+          },
+          {
+            "color": "#1F2328"
+          },
+          {
+            "color": "#1F2328"
+          },
+          {
+            "color": "#1F2328"
+          },
+          {
+            "color": "#1F2328",
+            "date": true
+          },
+          {
+            "color": "#1F2328",
+            "wrap": true
+          }
+        ],
+        "sheets": [
+          {
+            "index": 0,
+            "name": "Table 1",
+            "hidden": false,
+            "rows": 8,
+            "cols": 5,
+            "cells": [
+              [0, 0, "Month", "Month", 1, "s"],
+              [0, 1, "Rent", "Rent", 1, "s"],
+              [0, 2, "Food", "Food", 1, "s"],
+              [0, 3, "Water", "Water", 1, "s"],
+              [0, 4, "Total", "Total", 1, "s"],
+              [1, 0, "July", "July", 0, "s"],
+              [1, 1, "$1,250.00", "1250", 4, "n"],
+              [1, 2, "$410.00", "410", 4, "n"],
+              [1, 3, "$44.00", "44", 4, "n"],
+              [1, 4, "$1,704.00", "=SUM(B2:D2)", 4, "f"],
+              [2, 0, "August", "August", 0, "s"],
+              [2, 1, "$1,250.00", "1250", 4, "n"],
+              [2, 2, "$388.00", "388", 4, "n"],
+              [2, 3, "$47.00", "47", 4, "n"],
+              [2, 4, "$1,685.00", "=SUM(B3:D3)", 4, "f"],
+              [3, 0, "September", "September", 0, "s"],
+              [3, 1, "$1,280.00", "1280", 4, "n"],
+              [3, 2, "$402.00", "402", 4, "n"],
+              [3, 3, "$45.00", "45", 4, "n"],
+              [3, 4, "$1,727.00", "=SUM(B4:D4)", 4, "f"],
+              [4, 0, "October", "October", 0, "s"],
+              [4, 1, "$1,280.00", "1280", 4, "n"],
+              [4, 2, "$382.50", "382.5", 4, "n"],
+              [4, 3, "$41.00", "41", 4, "n"],
+              [4, 4, "$1,703.50", "=SUM(B5:D5)", 4, "f"],
+              [5, 0, "November", "November", 0, "s"],
+              [5, 1, "$1,280.00", "1280", 4, "n"],
+              [5, 2, "$421.00", "421", 4, "n"],
+              [5, 3, "$40.00", "40", 4, "n"],
+              [5, 4, "$1,741.00", "=SUM(B6:D6)", 4, "f"],
+              [6, 0, "December", "December", 0, "s"],
+              [6, 1, "$1,280.00", "1280", 4, "n"],
+              [6, 2, "$402.00", "402", 4, "n"],
+              [6, 3, "$41.00", "41", 4, "n"],
+              [6, 4, "$1,723.00", "=SUM(B7:D7)", 4, "f"],
+              [7, 0, "Total", "Total", 0, "s"],
+              [7, 1, "$7,620.00", "=SUM(B2:B7)", 4, "f"],
+              [7, 2, "$2,405.50", "=SUM(C2:C7)", 4, "f"],
+              [7, 3, "$258.00", "=SUM(D2:D7)", 4, "f"],
+              [7, 4, "$10,283.50", "=SUM(E2:E7)", 4, "f"]
+            ],
+            "widths": {
+              "0": 88,
+              "1": 104,
+              "2": 104,
+              "3": 104,
+              "4": 104
+            },
+            "heights": {},
+            "merged": [],
+            "frozen": [1, 0],
+            "truncated": false
+          }
+        ],
+        "version": "fd808b2dfcd45507",
+        "file": {
+          "ref": "attachment:design-edit-sheet",
+          "name": "Household 2026.xlsx",
+          "kind": "sheet",
+          "mime": "",
+          "bytes": 3902,
+          "version": "fd808b2dfcd45507",
+          "edited": false,
+          "updated_at": null,
+          "editable": true,
+          "download": "Household 2026.xlsx",
+          "owned": false
+        }
+      },
+      "marks": [],
+      "gone": [],
+      "cells": [
+        {
+          "sheet": 0,
+          "r": 4,
+          "c": 2,
+          "kind": "change",
+          "before": "$395.00"
+        },
+        {
+          "sheet": 0,
+          "r": 6,
+          "c": 0,
+          "kind": "add",
+          "before": ""
+        },
+        {
+          "sheet": 0,
+          "r": 6,
+          "c": 1,
+          "kind": "add",
+          "before": ""
+        },
+        {
+          "sheet": 0,
+          "r": 6,
+          "c": 2,
+          "kind": "add",
+          "before": ""
+        },
+        {
+          "sheet": 0,
+          "r": 6,
+          "c": 3,
+          "kind": "add",
+          "before": ""
+        },
+        {
+          "sheet": 0,
+          "r": 6,
+          "c": 4,
+          "kind": "add",
+          "before": ""
+        },
+        {
+          "sheet": 0,
+          "r": 4,
+          "c": 4,
+          "kind": "result",
+          "before": "$1,716.00"
+        },
+        {
+          "sheet": 0,
+          "r": 7,
+          "c": 1,
+          "kind": "result",
+          "before": "$6,340.00"
+        },
+        {
+          "sheet": 0,
+          "r": 7,
+          "c": 2,
+          "kind": "result",
+          "before": "$2,016.00"
+        },
+        {
+          "sheet": 0,
+          "r": 7,
+          "c": 3,
+          "kind": "result",
+          "before": "$217.00"
+        },
+        {
+          "sheet": 0,
+          "r": 7,
+          "c": 4,
+          "kind": "result",
+          "before": "$8,573.00"
+        }
+      ],
+      "places": {
+        "1": "0:4:2",
+        "2": "0:6:0"
+      },
+      "effects": [
+        {
+          "cell": "B8",
+          "label": "Total, Rent",
+          "head": "Rent",
+          "before": "$6,340.00",
+          "after": "$7,620.00",
+          "formula": "=SUM(B2:B7)"
+        },
+        {
+          "cell": "C8",
+          "label": "Total, Food",
+          "head": "Food",
+          "before": "$2,016.00",
+          "after": "$2,405.50",
+          "formula": "=SUM(C2:C7)"
+        },
+        {
+          "cell": "D8",
+          "label": "Total, Water",
+          "head": "Water",
+          "before": "$217.00",
+          "after": "$258.00",
+          "formula": "=SUM(D2:D7)"
+        },
+        {
+          "cell": "E8",
+          "label": "Total",
+          "head": "Total",
+          "before": "$8,573.00",
+          "after": "$10,283.50",
+          "formula": "=SUM(E2:E7)"
+        },
+        {
+          "cell": "E5",
+          "label": "October, Total",
+          "head": "Total",
+          "before": "$1,716.00",
+          "after": "$1,703.50",
+          "formula": "=SUM(B5:D5)"
+        }
+      ]
+    }
+  },
+  "slides": {
+    "draft": {
+      "id": "design-edit-slides",
+      "ref": "attachment:design-edit-slides",
+      "filename": "Garden co-op.pptx",
+      "kind": "slides",
+      "message_id": "message-design-edit-slides",
+      "status": "pending",
+      "changes": [
+        {
+          "id": 1,
+          "kind": "change",
+          "place": "Slide 1",
+          "pieces": [
+            {
+              "kind": "same",
+              "text": "Plots open in "
+            },
+            {
+              "kind": "out",
+              "text": "May"
+            },
+            {
+              "kind": "in",
+              "text": "June"
+            }
+          ],
+          "looks": [],
+          "cells": [],
+          "applied": null
+        },
+        {
+          "id": 2,
+          "kind": "remove",
+          "place": "Slide 2",
+          "pieces": [
+            {
+              "kind": "out",
+              "text": "Seeds"
+            }
+          ],
+          "looks": [""],
+          "cells": [],
+          "applied": null
+        },
+        {
+          "id": 3,
+          "kind": "add",
+          "place": "New slide after slide 2",
+          "pieces": [
+            {
+              "kind": "in",
+              "text": "Next steps\nOrder seeds\nCall the city\nSet a date"
+            }
+          ],
+          "looks": ["heading", "bullet", "bullet", "bullet"],
+          "cells": [],
+          "applied": null
+        }
+      ],
+      "effects": [],
+      "undoable": false,
+      "created_at": "2026-12-22T19:00:00+00:00",
+      "updated_at": "2026-12-22T19:00:00+00:00"
+    },
+    "preview": {
+      "model": {
+        "kind": "slides",
+        "size": {
+          "width": 960.0,
+          "height": 540.0
+        },
+        "slides": [
+          {
+            "index": 0,
+            "background": "#FFFFFF",
+            "shapes": [
+              {
+                "type": "text",
+                "x": 66.0,
+                "y": 28.8,
+                "w": 828.0,
+                "h": 104.4,
+                "rotate": 0.0,
+                "placeholder": "title",
+                "fill": "",
+                "border": "",
+                "anchor": "top",
+                "paragraphs": [
+                  {
+                    "id": "s0p0",
+                    "align": "left",
+                    "level": 0,
+                    "bullet": "",
+                    "size": 40,
+                    "title": true,
+                    "runs": [
+                      {
+                        "text": "Garden co-op",
+                        "b": true
+                      }
+                    ],
+                    "locked": false
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "x": 66.0,
+                "y": 143.8,
+                "w": 828.0,
+                "h": 342.6,
+                "rotate": 0.0,
+                "placeholder": "",
+                "fill": "",
+                "border": "",
+                "anchor": "top",
+                "paragraphs": [
+                  {
+                    "id": "s0p1",
+                    "align": "left",
+                    "level": 0,
+                    "bullet": "",
+                    "size": 18.0,
+                    "title": false,
+                    "runs": [
+                      {
+                        "text": "Plots open in June",
+                        "size": 24.0,
+                        "color": "#2F5BEA"
+                      }
+                    ],
+                    "locked": false
+                  },
+                  {
+                    "id": "s0p2",
+                    "align": "left",
+                    "level": 0,
+                    "bullet": "",
+                    "size": 18.0,
+                    "title": false,
+                    "runs": [
+                      {
+                        "text": "Water rota",
+                        "size": 24.0
+                      }
+                    ],
+                    "locked": false
+                  },
+                  {
+                    "id": "s0p3",
+                    "align": "left",
+                    "level": 0,
+                    "bullet": "",
+                    "size": 18.0,
+                    "title": false,
+                    "runs": [
+                      {
+                        "text": "1"
+                      }
+                    ],
+                    "locked": true
+                  }
+                ]
+              }
+            ],
+            "notes": ""
+          },
+          {
+            "index": 1,
+            "background": "#FFFFFF",
+            "shapes": [
+              {
+                "type": "text",
+                "x": 66.0,
+                "y": 28.8,
+                "w": 828.0,
+                "h": 104.4,
+                "rotate": 0.0,
+                "placeholder": "title",
+                "fill": "",
+                "border": "",
+                "anchor": "top",
+                "paragraphs": [
+                  {
+                    "id": "s1p0",
+                    "align": "left",
+                    "level": 0,
+                    "bullet": "",
+                    "size": 40,
+                    "title": true,
+                    "runs": [
+                      {
+                        "text": "Budget",
+                        "b": true
+                      }
+                    ],
+                    "locked": false
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "x": 66.0,
+                "y": 143.8,
+                "w": 828.0,
+                "h": 342.6,
+                "rotate": 0.0,
+                "placeholder": "",
+                "fill": "",
+                "border": "",
+                "anchor": "top",
+                "paragraphs": [
+                  {
+                    "id": "s1p1",
+                    "align": "left",
+                    "level": 0,
+                    "bullet": "",
+                    "size": 18.0,
+                    "title": false,
+                    "runs": [
+                      {
+                        "text": "Water rota",
+                        "size": 24.0
+                      }
+                    ],
+                    "locked": false
+                  },
+                  {
+                    "id": "s1p2",
+                    "align": "left",
+                    "level": 0,
+                    "bullet": "",
+                    "size": 18.0,
+                    "title": false,
+                    "runs": [
+                      {
+                        "text": "1"
+                      }
+                    ],
+                    "locked": true
+                  }
+                ]
+              }
+            ],
+            "notes": ""
+          },
+          {
+            "index": 2,
+            "background": "#FFFFFF",
+            "shapes": [
+              {
+                "type": "text",
+                "x": 66.0,
+                "y": 28.8,
+                "w": 828.0,
+                "h": 104.4,
+                "rotate": 0.0,
+                "placeholder": "title",
+                "fill": "",
+                "border": "",
+                "anchor": "top",
+                "paragraphs": [
+                  {
+                    "id": "s2p0",
+                    "align": "left",
+                    "level": 0,
+                    "bullet": "",
+                    "size": 40,
+                    "title": true,
+                    "runs": [
+                      {
+                        "text": "Next steps"
+                      }
+                    ],
+                    "locked": false
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "x": 67.2,
+                "y": 145.8,
+                "w": 825.6,
+                "h": 324.0,
+                "rotate": 0.0,
+                "placeholder": "",
+                "fill": "",
+                "border": "",
+                "anchor": "top",
+                "paragraphs": [
+                  {
+                    "id": "s2p1",
+                    "align": "left",
+                    "level": 0,
+                    "bullet": "",
+                    "size": 18.0,
+                    "title": false,
+                    "runs": [
+                      {
+                        "text": "Order seeds"
+                      }
+                    ],
+                    "locked": false
+                  },
+                  {
+                    "id": "s2p2",
+                    "align": "left",
+                    "level": 0,
+                    "bullet": "",
+                    "size": 18.0,
+                    "title": false,
+                    "runs": [
+                      {
+                        "text": "Call the city"
+                      }
+                    ],
+                    "locked": false
+                  },
+                  {
+                    "id": "s2p3",
+                    "align": "left",
+                    "level": 0,
+                    "bullet": "",
+                    "size": 18.0,
+                    "title": false,
+                    "runs": [
+                      {
+                        "text": "Set a date"
+                      }
+                    ],
+                    "locked": false
+                  }
+                ]
+              }
+            ],
+            "notes": ""
+          }
+        ],
+        "version": "1c21675250d24302",
+        "file": {
+          "ref": "attachment:design-edit-slides",
+          "name": "Garden co-op.pptx",
+          "kind": "slides",
+          "mime": "",
+          "bytes": 5891,
+          "version": "1c21675250d24302",
+          "edited": false,
+          "updated_at": null,
+          "editable": true,
+          "download": "Garden co-op.pptx",
+          "owned": false
+        }
+      },
+      "marks": [
+        {
+          "id": "s0p1",
+          "new": false,
+          "pieces": [
+            {
+              "kind": "same",
+              "text": "Plots open in "
+            },
+            {
+              "kind": "out",
+              "text": "May"
+            },
+            {
+              "kind": "in",
+              "text": "June"
+            }
+          ],
+          "changes": [1]
+        },
+        {
+          "id": "s2p0",
+          "new": true,
+          "pieces": [
+            {
+              "kind": "in",
+              "text": "Next steps"
+            }
+          ],
+          "changes": [3]
+        },
+        {
+          "id": "s2p1",
+          "new": true,
+          "pieces": [
+            {
+              "kind": "in",
+              "text": "Order seeds"
+            }
+          ],
+          "changes": [3]
+        },
+        {
+          "id": "s2p2",
+          "new": true,
+          "pieces": [
+            {
+              "kind": "in",
+              "text": "Call the city"
+            }
+          ],
+          "changes": [3]
+        },
+        {
+          "id": "s2p3",
+          "new": true,
+          "pieces": [
+            {
+              "kind": "in",
+              "text": "Set a date"
+            }
+          ],
+          "changes": [3]
+        }
+      ],
+      "gone": [
+        {
+          "text": "Seeds",
+          "change": 2,
+          "after": null,
+          "before": "s1p1"
+        }
+      ],
+      "cells": [],
+      "places": {
+        "1": "s0p1",
+        "2": "s1p0",
+        "3": "s2p0"
+      },
+      "effects": []
+    }
+  },
+  "text": {
+    "draft": {
+      "id": "design-edit-text",
+      "ref": "attachment:design-edit-text",
+      "filename": "Shopping.md",
+      "kind": "text",
+      "message_id": "message-design-edit-text",
+      "status": "pending",
+      "changes": [
+        {
+          "id": 1,
+          "kind": "remove",
+          "place": "Shopping",
+          "pieces": [
+            {
+              "kind": "out",
+              "text": "- Bread"
+            }
+          ],
+          "looks": [""],
+          "cells": [],
+          "applied": null
+        },
+        {
+          "id": 2,
+          "kind": "add",
+          "place": "Shopping",
+          "pieces": [
+            {
+              "kind": "in",
+              "text": "- Oat milk"
+            }
+          ],
+          "looks": [""],
+          "cells": [],
+          "applied": null
+        },
+        {
+          "id": 3,
+          "kind": "change",
+          "place": "Shopping",
+          "pieces": [
+            {
+              "kind": "same",
+              "text": "For Saturday: "
+            },
+            {
+              "kind": "out",
+              "text": "2"
+            },
+            {
+              "kind": "in",
+              "text": "3"
+            },
+            {
+              "kind": "same",
+              "text": " kg potatoes, cream"
+            }
+          ],
+          "looks": [],
+          "cells": [],
+          "applied": null
+        }
+      ],
+      "effects": [],
+      "undoable": false,
+      "created_at": "2026-12-22T19:00:00+00:00",
+      "updated_at": "2026-12-22T19:00:00+00:00"
+    },
+    "preview": {
+      "model": {
+        "kind": "text",
+        "text": "# Shopping\n\n- Eggs\n- Coffee\n- Dish soap\n- Oat milk\n\nFor Saturday: 3 kg potatoes, cream\n",
+        "version": "67ca1ed98b99d8cb",
+        "file": {
+          "ref": "attachment:design-edit-text",
+          "name": "Shopping.md",
+          "kind": "text",
+          "mime": "",
+          "bytes": 87,
+          "version": "67ca1ed98b99d8cb",
+          "edited": false,
+          "updated_at": null,
+          "editable": true,
+          "download": "Shopping.md",
+          "owned": false
+        }
+      },
+      "marks": [
+        {
+          "id": "l5",
+          "new": true,
+          "pieces": [
+            {
+              "kind": "in",
+              "text": "- Oat milk"
+            }
+          ],
+          "changes": [2]
+        },
+        {
+          "id": "l7",
+          "new": false,
+          "pieces": [
+            {
+              "kind": "same",
+              "text": "For Saturday: "
+            },
+            {
+              "kind": "out",
+              "text": "2"
+            },
+            {
+              "kind": "in",
+              "text": "3"
+            },
+            {
+              "kind": "same",
+              "text": " kg potatoes, cream"
+            }
+          ],
+          "changes": [3]
+        }
+      ],
+      "gone": [
+        {
+          "text": "- Bread",
+          "change": 1,
+          "after": "l2",
+          "before": null
+        }
+      ],
+      "cells": [],
+      "places": {
+        "1": "l2",
+        "2": "l5",
+        "3": "l7"
+      },
+      "effects": []
+    }
+  }
+}

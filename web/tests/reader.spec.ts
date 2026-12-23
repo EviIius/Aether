@@ -227,13 +227,16 @@ test("rows and columns come and go, and the totals follow", async ({
   await page.keyboard.type("Jan 2027");
   await page.keyboard.press("Tab");
   await page.keyboard.type("1400");
-  await page.keyboard.press("Enter");
+  // It shows in its cell while it's typed, and is saved without Enter first.
+  await expect(cells.locator(".sheet-cell[data-edited]").last()).toHaveText(
+    "1400",
+  );
   await page.keyboard.press("ControlOrMeta+s");
   await expect.poll(async () => (await cell("B15"))?.[2]).toBe("16460");
-  await expect(reader.locator(".sheet-where")).toHaveText("B15");
+  await expect(reader.locator(".sheet-where")).toHaveText("B14");
+  await expect(reader.locator(".reader-status")).toHaveText("In Files");
 
   // One with something in it is asked about.
-  await page.keyboard.press("ArrowUp");
   await menu.click();
   await page.getByRole("menuitem", { name: "Delete row 14" }).click();
   await expect(page.getByRole("alertdialog")).toContainText("Delete row 14?");

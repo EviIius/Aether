@@ -3,6 +3,7 @@ server's own code from invented files, so the card and the reader show what they
 Run it after a change to what drafts or previews hold."""
 
 import json
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -106,7 +107,8 @@ def main() -> None:
         )),
     }
     out = ROOT / "web/src/design/fixtures/edits.json"
-    out.write_text(json.dumps(found, ensure_ascii=False, separators=(",", ":")) + "\n")
+    out.write_text(json.dumps(found, ensure_ascii=False, indent=2) + "\n")
+    subprocess.run(["npx", "prettier", "--write", str(out)], cwd=ROOT / "web", check=True, stdout=subprocess.DEVNULL)
     print(f"{out.relative_to(ROOT)}: {out.stat().st_size:,} bytes")
 
 

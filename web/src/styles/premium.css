@@ -2480,9 +2480,10 @@
 }
 
 /* ===== Files: Aether's own documents, sheets and decks ===== */
+/* Four across, or two and two where it's narrow (a phone, or beside an open file). */
 .files-new {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: 12px;
 }
 .files-new-card {
@@ -2675,7 +2676,6 @@
 }
 @media (max-width: 639px) {
   .files-new {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
   }
   .files-new-sheet {
