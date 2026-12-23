@@ -7,6 +7,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from ..errors import AppError
+from . import ocr
 from .extract import extract
 
 
@@ -14,6 +15,7 @@ def main() -> None:
     logging.disable(logging.CRITICAL)
     source, suffix, output, *more = sys.argv[1:]
     target = Path(output)
+    ocr.asleep = "unseen" in more
     try:
         result = asdict(extract(Path(source), suffix, "fillable" in more))
     except AppError as exc:

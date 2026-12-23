@@ -25,9 +25,12 @@ GAP = 0.04  # A horizontal gap wider than this share of the page separates colum
 Box = tuple[str, float, float, float, float]  # text, x, y (from the top), width, height
 
 
+asleep = False  # It brought the worker down once: this time it's left out.
+
+
 def available() -> bool:
     """Whether Vision text recognition can run here, without importing it."""
-    if sys.platform != "darwin":
+    if sys.platform != "darwin" or asleep:
         return False
     return all(importlib.util.find_spec(name) is not None for name in ("Vision", "Quartz"))
 

@@ -7,7 +7,7 @@ const STEP = 0.02; // Seconds that one loudness stands for.
 const KEPT = 6_000; // Loudnesses: two minutes.
 const START = 0.2; // Seconds of a line that are there before it begins.
 // And how much longer it waits while the rest of it is still made. The Mac makes sound twice as
-// fast as it's heard, so this is for the way here. In his first five talks none came too late
+// fast as it's heard, so this is for the way here. In his first four talks none came too late
 // with 0.15.
 const LEAD = 0.09;
 const MORE = 0.15; // Each time some did.

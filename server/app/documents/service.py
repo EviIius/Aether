@@ -2,11 +2,18 @@
 
 import asyncio
 import json
+import logging
 import sys
 from pathlib import Path
 
 from . import ocr
 from .extract import ERRORS, OCR_SECONDS, PHOTOS, Extracted, error
+
+log = logging.getLogger(__name__)
+
+
+class Died(Exception):  # noqa: N818 - what happened, not what to tell
+    """A worker ended without a word."""
 
 
 class Extractor:
@@ -14,6 +21,7 @@ class Extractor:
         self.capacity = asyncio.Semaphore(concurrency)
         self.timeout = timeout
         self.processes: set[asyncio.subprocess.Process] = set()
+        self.closing = False
 
     def recover(self, folder: Path) -> None:
         # Only interrupted document uploads/results; completed text and audio stay intact.
@@ -29,6 +37,20 @@ class Extractor:
                 path.unlink(missing_ok=True)
 
     async def extract(self, source: Path, suffix: str, fillable: bool = False) -> Extracted:
+        """The words of a document. When the worker dies while it looks at pictures, the text
+        that's in the file is still read."""
+        try:
+            return await self.read(source, suffix, *(["fillable"] if fillable else []))
+        except Died:
+            if suffix == ".pdf" and ocr.available() and not self.closing:
+                log.warning("Text recognition ended the worker; reading the file without it")
+                try:
+                    return await self.read(source, suffix, "unseen")
+                except Died:
+                    pass
+            raise error("document_unreadable") from None
+
+    async def read(self, source: Path, suffix: str, *how: str) -> Extracted:
         output = source.with_suffix(".result")
         process = None
         async with self.capacity:
@@ -41,7 +63,7 @@ class Extractor:
                         str(source),
                         suffix,
                         str(output),
-                        *(["fillable"] if fillable else []),
+                        *how,
                         cwd=Path(__file__).resolve().parents[2],
                         stdout=asyncio.subprocess.DEVNULL,
                         stderr=asyncio.subprocess.DEVNULL,
@@ -61,7 +83,7 @@ class Extractor:
                 except TimeoutError:
                     raise error("document_timeout") from None
                 if process.returncode or not output.is_file():
-                    raise error("document_unreadable")
+                    raise Died
                 result = json.loads(output.read_text())
                 if result.get("error"):
                     raise error(
@@ -77,6 +99,7 @@ class Extractor:
                 output.unlink(missing_ok=True)
 
     async def close(self) -> None:
+        self.closing = True
         for process in list(self.processes):
             if process.returncode is None:
                 process.kill()

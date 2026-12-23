@@ -16,7 +16,7 @@ from pypdf import PdfWriter
 from app.api import attachments as upload_api
 from app.db.core import MIGRATIONS, migrate
 from app.documents import extract as extraction
-from app.documents import kinds
+from app.documents import kinds, ocr
 from app.documents.extract import ERRORS, extract
 from app.documents.service import Extractor
 from app.documents.worker import main as worker
@@ -237,6 +237,34 @@ async def test_worker_protocol(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
         )
         assert output.stat().st_mode & 0o777 == 0o600
         output.unlink()
+
+
+async def test_a_pdf_is_read_without_its_pictures_when_looking_at_them_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """macOS may bring the whole worker down while it looks at a page (forms/flat, ocr)."""
+    actual, asked = asyncio.create_subprocess_exec, []
+
+    async def fragile(*args: Any, **kwargs: Any) -> asyncio.subprocess.Process:
+        asked.append(args[6:])
+        if "unseen" not in args:
+            args = (sys.executable, "-c", "import os; os.abort()")
+        return await actual(*args, **kwargs)
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", fragile)
+    monkeypatch.setattr(ocr, "available", lambda: True)
+    source = tmp_path / "a.pdf.part"
+    source.write_bytes((FIXTURES / "two-pages.pdf").read_bytes())
+    found = await Extractor().extract(source, ".pdf", True)
+    assert found.pages == 2 and asked == [("fillable",), ("unseen",)]
+    with pytest.raises(AppError) as lost:  # Of a photo nothing is left without it.
+        await Extractor().extract(source, ".png")
+    assert lost.value.code == "document_unreadable" and len(asked) == 3
+    closing = Extractor()
+    closing.closing = True
+    with pytest.raises(AppError):
+        await closing.extract(source, ".pdf")
+    assert len(asked) == 4  # Aether is ending: not again.
 
 
 async def test_cancelled_workers_hold_capacity_until_exit(

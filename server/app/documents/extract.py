@@ -125,6 +125,15 @@ def word(path: Path) -> Extracted:
     return Extracted(text, None, len(text))
 
 
+def seen_text(path: Path, pages: list[int]) -> dict[int, str]:
+    """What text recognition reads on these pages. When it fails, the others still count."""
+    try:
+        found = ocr.pdf_text(path, pages, time.monotonic() + OCR_SECONDS)
+    except Exception:
+        return {}
+    return {n: t for n, t in found.items() if t.strip()}
+
+
 def with_fields(path: Path) -> Path:
     """Where a printed form's copy with fields is written, beside the file itself."""
     return path.with_name(path.name + ".form")
@@ -156,12 +165,7 @@ def pdf(path: Path, fillable: bool = False) -> Extracted:
         texts[number] = page.extract_text() or ""
     # Pages with no text layer are scans: read them with text recognition where it exists.
     thin = [n for n, t in texts.items() if sum(not c.isspace() for c in t) < 20]
-    found = (
-        ocr.pdf_text(path, thin[:OCR_PAGES], time.monotonic() + OCR_SECONDS)
-        if thin and ocr.available()
-        else {}
-    )
-    found = {n: t for n, t in found.items() if t.strip()}
+    found = seen_text(path, thin[:OCR_PAGES]) if thin and ocr.available() else {}
     texts.update(found)
     parts: list[str] = []
     count = 0

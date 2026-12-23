@@ -84,6 +84,17 @@ def test_scanned_pages_are_read_with_text_recognition(
     assert result.recognized_pages == 1
 
 
+def test_pages_that_cant_be_looked_at_leave_the_text_there_is(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fails(*args: object) -> dict[int, str]:
+        raise RuntimeError("no Neural Engine today")
+
+    monkeypatch.setattr(ocr, "available", lambda: True)
+    monkeypatch.setattr(ocr, "pdf_text", fails)
+    assert extract.seen_text(Path("mixed.pdf"), [2]) == {}
+
+
 def test_photos_are_read_only_where_recognition_exists(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
