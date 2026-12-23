@@ -11,6 +11,7 @@ from ..edits.reach import Editable, editable
 from ..edits.service import told as told_of_edits
 from ..errors import AppError
 from ..files.current import current
+from ..forms.service import forms_along
 from ..meetings import asked
 from ..office.spoken import Spoken, spoken
 from ..projects.along import Project, project_of
@@ -37,6 +38,7 @@ class Context:
     # The files in this chat and its project that changes can be drafted for (SPEC §F23).
     files: list[Editable] = field(default_factory=list)
     recordings: list[Spoken] = field(default_factory=list)  # The nearest first.
+    maybe_form: bool = False  # He asks to fill in a PDF or a photo that has no fields yet.
 
 
 def path(messages: list[Message], leaf: str | None) -> list[Message]:
@@ -269,11 +271,7 @@ async def assemble(
         )
     if any(m.images for m in output) and model.vision is not True:
         raise AppError("vision_required", "Images need a vision model.", 422)
-    has_form = any(
-        a.document is not None and a.document.form_fields > 0
-        for m in selected
-        for a in m.attachments
-    )
+    has_form, maybe_form = forms_along(selected, data_dir)
     kept = {id(message) for message in output}
     return Context(
         output,
@@ -293,4 +291,5 @@ async def assemble(
         project,
         await editable(store, selected, project),
         await spoken(store, selected),
+        maybe_form,
     )

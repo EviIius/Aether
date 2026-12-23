@@ -188,13 +188,15 @@ class Files:
                 raise not_found()
             path = self.library_folder / Path(str(row["path"])).name
             return str(row["filename"]), str(row["mime_type"]), await read(path)
-        row = await self.store.one("SELECT * FROM form_drafts WHERE id=?", (ident,))
+        row = await self.store.one(
+            "SELECT d.attachment_id,d.status,a.filename FROM form_drafts d "
+            "JOIN attachments a ON a.id=d.attachment_id WHERE d.id=?",
+            (ident,),
+        )
         if not row or row["status"] != "saved":
             raise not_found()
         path = forms.filled(self.data_dir, str(row["attachment_id"]), ident)
-        name = str(row["filename"])
-        stem = name[:-4] if name.lower().endswith(".pdf") else name
-        return f"{stem} (filled).pdf", "application/pdf", await read(path)
+        return forms.filled_name(str(row["filename"])), "application/pdf", await read(path)
 
     async def answer(
         self, ident: str, kind: str, text: str | None = None

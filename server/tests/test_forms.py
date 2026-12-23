@@ -3,6 +3,8 @@
 Every form here is built in code from invented fields: nothing real goes in the repo.
 """
 
+import io
+import json
 from pathlib import Path
 from typing import Any, cast
 
@@ -22,7 +24,7 @@ from pypdf.generic import (
 )
 
 from app.errors import AppError
-from app.forms import checks, fields
+from app.forms import checks, fields, service
 from app.forms.service import Forms
 from app.providers.base import ProviderMessage
 from tests.test_agent import model_calls
@@ -413,23 +415,27 @@ def test_fill_writes_a_new_copy_and_leaves_the_original(tmp_path: Path) -> None:
         fields.fill(source, target, {"name": "again"})  # Never overwrites a filled copy.
 
 
+def test_a_filled_copy_is_called_after_its_form() -> None:
+    for name in ("Clinic form.pdf", "Clinic form.PDF", "Clinic form.jpeg", "Clinic form"):
+        assert service.filled_name(name) == "Clinic form (filled).pdf"
+
+
 async def test_worker_reads_and_fills_and_sweeps_orphans(tmp_path: Path) -> None:
-    (tmp_path / "attachments").mkdir()
-    synthetic_form(tmp_path / "attachments" / "a1.pdf")
-    service = Forms(tmp_path)
-    assert [i.label for i in await service.fields("a1")][:2] == ["Full name", "Agree to terms"]
-    assert await service.fill("a1", "d1", {"name": "Avery Synthetic"}) == 1
-    assert (tmp_path / "attachments" / "a1.filled-d1.pdf").is_file()
-    (tmp_path / "attachments" / "a1.pdf").write_bytes(b"%PDF-1.7 broken")
+    folder = tmp_path / "attachments"
+    folder.mkdir()
+    form = synthetic_form(folder / "a1.pdf")
+    forms = Forms(tmp_path)
+    assert [i.label for i in await forms.fields(form)][:2] == ["Full name", "Agree to terms"]
+    copy = service.filled(tmp_path, "a1", "d1")
+    assert await forms.fill(form, copy, {"name": "Avery Synthetic"}) == 1
+    assert copy == folder / "a1.filled-d1.pdf" and copy.is_file()
+    form.write_bytes(b"%PDF-1.7 broken")
     with pytest.raises(AppError) as caught:
-        await service.fields("a1")
+        await forms.fields(form)
     assert caught.value.code == "form_unreadable"
-    synthetic_form(tmp_path / "attachments" / "gone.pdf")
-    service.sweep({"a1"})
-    assert sorted(p.name for p in (tmp_path / "attachments").iterdir()) == [
-        "a1.filled-d1.pdf",
-        "a1.pdf",
-    ]
+    synthetic_form(folder / "gone.pdf")
+    forms.sweep({"a1"})
+    assert sorted(p.name for p in folder.iterdir()) == ["a1.filled-d1.pdf", "a1.pdf"]
 
 
 async def upload(
@@ -658,3 +664,191 @@ async def test_removing_an_unsent_form_removes_its_kept_copy(
     assert not kept.exists()
     # An id that isn't an attachment never reaches the files.
     assert (await client.delete("/api/attachments/not-an-attachment")).status_code == 404
+
+
+class Chat:
+    """A chat about one form, with a scripted model."""
+
+    def __init__(self, app: FastAPI, client: httpx.AsyncClient, runtime: FastAPI) -> None:
+        self.app, self.client, self.runtime = app, client, runtime
+        self.chat = self.form = ""
+        self.last: str | None = None
+
+    async def start(self, path: Path) -> None:
+        self.form = (await upload(self.client, path))["id"]
+        conn = (await self.client.get("/api/connections")).json()[0]["id"]
+        body = {"connection_id": conn, "model_id": "fake-tools", "web_enabled": False}
+        self.chat = (await self.client.post("/api/chats", json=body)).json()["id"]
+
+    async def ask(self, *calls: dict[str, Any]) -> Any:
+        """One message that makes the model call fill_form with each of `calls`."""
+        script = "\n".join(f"#do fill_form {json.dumps(call)}" for call in calls)
+        body: dict[str, Any] = {
+            "content": f"Fill it in.\n#do form_fields {{}}\n{script}\n#say Done."
+        }
+        if self.last is None:
+            body["attachment_ids"] = [self.form]
+        else:
+            body["parent_id"] = self.last
+        response = await self.client.post(f"/api/chats/{self.chat}/messages", json=body)
+        assert response.status_code == 202, response.text
+        run = await finish(self.app, response.json())
+        self.last = run.message.id
+        return run.message
+
+    def told(self) -> list[str]:
+        calls = model_calls(self.runtime)[-1]["messages"]
+        asked = max(i for i, m in enumerate(calls) if m["role"] == "user")
+        return [str(m["content"]) for m in calls[asked:] if m["role"] == "tool"]
+
+    async def drafts(self, message: Any) -> list[dict[str, Any]]:
+        found = await self.client.get(f"/api/forms/drafts?message_id={message.id}")
+        return [dict(d) for d in found.json()]
+
+    async def save(self, draft: dict[str, Any], *without: str) -> dict[str, Any]:
+        values = [
+            {"name": f["name"], "value": f["value"]}
+            for f in draft["fields"]
+            if f["label"] not in without
+        ]
+        saved = await self.client.post(
+            f"/api/forms/drafts/{draft['id']}/save", json={"values": values}
+        )
+        assert saved.status_code == 200, saved.text
+        return dict(saved.json())
+
+    async def filled(self, draft: dict[str, Any]) -> dict[str, str]:
+        """What stands in the filled copy."""
+        copy = await self.client.get(f"/api/forms/drafts/{draft['id']}/file")
+        assert copy.status_code == 200, copy.text
+        fields = PdfReader(io.BytesIO(copy.content)).get_fields() or {}
+        return {
+            name: str(value).removeprefix("/")
+            for name, f in fields.items()
+            if (value := f.get("/V")) and value != "/Off" and name != "office"
+        }
+
+
+def value(field: int, text: str) -> dict[str, Any]:
+    return {"field": field, "value": text, "source": "the user's message"}
+
+
+async def test_a_second_round_goes_on_from_the_first(
+    chat_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    talk = Chat(*chat_app)
+    await talk.start(synthetic_form(tmp_path / "form.pdf"))
+    first = await talk.ask({"values": [value(1, "Avery Synthetic"), value(2, "yes")]})
+    assert "earlier" not in talk.told()[0]
+
+    # Not said what happens to the earlier values: nothing is drafted until it is.
+    second = await talk.ask(
+        {"values": [value(3, "Single")]}, {"values": [value(3, "Single")], "keep_earlier": True}
+    )
+    listed, asked, kept = talk.told()
+    assert "drafted 2 values for this form, which the user hasn't saved yet" in listed
+    assert "1 (Full name): Avery Synthetic; 2 (Agree to terms): Yes" in listed
+    assert "Nothing drafted yet." in asked and "keep_earlier: false" in asked
+    assert "with 1 added or changed: 3 in all (2 fields left empty)" in kept
+    (old,), (new,) = await talk.drafts(first), await talk.drafts(second)
+    assert (old["status"], old["next"]) == ("dismissed", new["id"])  # One card to review.
+    assert [f["value"] for f in new["fields"]] == ["Avery Synthetic", "Yes", "Single"]
+    assert (new["base"], new["status"]) == (None, "pending")
+
+    # Saved without one of them, then corrected: the copy goes on, the rest stays in it.
+    await talk.save(new, "Agree to terms")
+    third = await talk.ask({"values": [value(1, "Avery Q. Synthetic")], "keep_earlier": True})
+    listed, kept = talk.told()
+    assert "filled 2 values into a copy of this form, which the user saved" in listed
+    assert "Agree to terms): Yes" not in listed.split("An earlier answer")[1]
+    assert "Drafted 1 value to go into the copy filled earlier" in kept
+    (more,) = await talk.drafts(third)
+    assert (more["base"], [f["label"] for f in more["fields"]]) == (new["id"], ["Full name"])
+    assert (await talk.save(more))["filled"] == 1
+    assert await talk.filled(more) == {"name": "Avery Q. Synthetic", "status": "Single"}
+    assert await talk.filled(new) == {"name": "Avery Synthetic", "status": "Single"}
+
+    # For someone else: nothing of the first person's stays.
+    fourth = await talk.ask({"values": [value(1, "Blake Synthetic")], "keep_earlier": False})
+    (other,) = await talk.drafts(fourth)
+    await talk.save(other)
+    assert await talk.filled(other) == {"name": "Blake Synthetic"}
+
+
+async def test_another_answer_to_the_same_question_starts_where_the_first_did(
+    chat_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    talk = Chat(*chat_app)
+    await talk.start(synthetic_form(tmp_path / "form.pdf"))
+    await talk.ask({"values": [value(1, "Avery Synthetic")]})
+    here = talk.last
+    kept = {"values": [value(3, "Single")], "keep_earlier": True}
+    one = await talk.ask(kept)
+    talk.last = here
+    other = await talk.ask(kept)
+    drafts = [*await talk.drafts(one), *await talk.drafts(other)]
+    assert [[f["value"] for f in d["fields"]] for d in drafts] == [
+        ["Avery Synthetic", "Single"]
+    ] * 2
+
+
+async def test_values_given_in_two_steps_are_one_draft(
+    chat_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    talk = Chat(*chat_app)
+    await talk.start(synthetic_form(tmp_path / "form.pdf"))
+    message = await talk.ask({"values": [value(1, "Avery")]}, {"values": [value(3, "Single")]})
+    assert "Added 1 value to the draft under this answer, which now has 2" in talk.told()[2]
+    (draft,) = await talk.drafts(message)
+    assert [f["value"] for f in draft["fields"]] == ["Avery", "Single"]
+
+
+async def test_what_he_typed_himself_stays_in_the_filled_copy(
+    chat_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    app, client, _ = chat_app
+    talk = Chat(*chat_app)
+    path = synthetic_form(tmp_path / "form.pdf")
+    await talk.start(path)
+    typed = tmp_path / "typed.pdf"
+    fields.fill(path, typed, {"name": "Typed by hand"})
+    ref = f"attachment:{talk.form}"
+    info = (await client.get("/api/files/info", params={"ref": ref})).json()
+    kept = await client.put(
+        "/api/files/content",
+        params={"ref": ref, "version": info["version"]},
+        content=typed.read_bytes(),
+    )
+    assert kept.status_code == 200, kept.text
+
+    message = await talk.ask({"values": [value(3, "Single")]})
+    assert (
+        "1. [text] Full name (page 1) · at most 40 characters · already: Typed by"
+        in (talk.told()[0])
+    )
+    (draft,) = await talk.drafts(message)
+    await talk.save(draft)
+    assert await talk.filled(draft) == {"name": "Typed by hand", "status": "Single"}
+
+    # Changed by hand in the filled copy, then added to: both stay.
+    copy = tmp_path / "copy.pdf"
+    fields.fill(
+        service.filled(app.state.config.data_dir, talk.form, draft["id"]),
+        copy,
+        {"name": "By hand again"},
+    )
+    ref = f"form:{draft['id']}"
+    info = (await client.get("/api/files/info", params={"ref": ref})).json()
+    await client.put(
+        "/api/files/content",
+        params={"ref": ref, "version": info["version"]},
+        content=copy.read_bytes(),
+    )
+    message = await talk.ask({"values": [value(2, "yes")], "keep_earlier": True})
+    (more,) = await talk.drafts(message)
+    await talk.save(more)
+    assert await talk.filled(more) == {"name": "By hand again", "status": "Single", "agree": "Yes"}

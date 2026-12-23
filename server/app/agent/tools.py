@@ -32,7 +32,7 @@ from ..forms import fields as form_fields_module
 from ..forms import service as forms_service
 from ..library.retrieve import Within
 from ..projects import lookup
-from ..schemas import FormDraftField, PageDraftField, PageSensitive, Passage, Source
+from ..schemas import FormDraft, FormDraftField, PageDraftField, PageSensitive, Passage, Source
 from ..search import cache
 from ..search import weather as live_weather
 from ..search.chunk import chunk
@@ -168,6 +168,12 @@ class FillFormArgs(Arguments):
         description="The attached form's file name. Leave empty for the most recent form.",
     )
     values: list[FormValueArgs] = Field(min_length=1, max_length=500)
+    keep_earlier: bool | None = Field(
+        default=None,
+        description="Only when an earlier answer in this chat drafted or filled values for this "
+        "form. True: they stay, and these are added or corrected (an empty value clears a text "
+        "field). False: start over from the empty form, e.g. for another person.",
+    )
 
 
 class NoArgs(Arguments):
@@ -795,22 +801,57 @@ async def remember(agent: AgentRun, args: RememberArgs) -> Outcome:
 
 
 async def pick_form(agent: AgentRun, name: str) -> dict[str, Any] | None:
-    """The chat's attached form with that name, or its most recent one when no name."""
-    attached = await forms_service.forms_in_chat(agent.store, agent.run.message.chat_id)
-    if not name.strip():
-        return attached[0] if attached else None
+    """The chat's attached form with that name, or its most recent one when no name. A form
+    that is only printed, or photographed, gets its fields now."""
+    forms = agent.agent.forms
+    chat_id = agent.run.message.chat_id
+    attached = await forms_service.forms_in_chat(agent.store, chat_id, forms.data_dir)
     wanted = name.strip().lower()
-    return next((f for f in attached if f["filename"].lower() == wanted), None) or next(
-        (f for f in attached if wanted in f["filename"].lower()), None
+    known = (
+        next((f for f in attached if f["filename"].lower() == wanted), None)
+        or next((f for f in attached if wanted in f["filename"].lower()), None)
+        if wanted
+        else next(iter(attached), None)
     )
+    return known or await forms_service.look(agent.store, forms, chat_id, name)
 
 
-def not_attached(attached: list[dict[str, Any]]) -> Outcome:
-    names = ", ".join(f'"{f["filename"]}"' for f in attached) or "none"
+async def read_form(agent: AgentRun, form: dict[str, Any]) -> list[Any]:
+    """The form's fields as it is now, read once per answer."""
+    if form["id"] not in agent.form_fields:
+        forms = agent.agent.forms
+        path = await forms_service.latest(agent.store, forms.data_dir, form["id"])
+        items = await forms.fields(path)
+        kept = forms_service.original(forms.data_dir, form["id"])
+        agent.form_fields[form["id"]] = items or (await forms.fields(kept) if path != kept else [])
+    return agent.form_fields[form["id"]]
+
+
+def values_told(fields: list[FormDraftField], most: int = 40) -> str:
+    told = "; ".join(
+        f"{f.number} ({f.label}): {' '.join(f.value.split())[:80]}" for f in fields[:most]
+    )
+    return told + (f"; and {len(fields) - most} more" if len(fields) > most else "")
+
+
+async def not_attached(agent: AgentRun) -> Outcome:
+    forms = agent.agent.forms
+    attached = await forms_service.forms_in_chat(
+        agent.store, agent.run.message.chat_id, forms.data_dir
+    )
+    names = ", ".join(f'"{f["filename"]}"' for f in attached)
+    if names:
+        return Outcome(
+            f"No form by that name is attached to this chat. Attached forms: {names}.",
+            "failed",
+            "Not attached",
+        )
     return Outcome(
-        f"No fillable form by that name is attached to this chat. Attached forms: {names}.",
+        "No form to fill in was found here. If a file or photo is attached, Aether looked at it "
+        "and saw no lines, boxes or fields to write in. Say so, and suggest the form as a PDF, or "
+        "a scan or photo of the whole page, straight and evenly lit.",
         "failed",
-        "Not attached",
+        "No form found",
     )
 
 
@@ -824,18 +865,23 @@ async def form_fields(agent: AgentRun, args: FormFieldsArgs) -> Outcome:
     """A form's fields, numbered in its own tab order, with labels, types and options."""
     form = await pick_form(agent, args.file)
     if form is None:
-        return not_attached(
-            await forms_service.forms_in_chat(agent.store, agent.run.message.chat_id)
-        )
+        return await not_attached(agent)
     agent.form_read = True
     try:
-        items = await agent.agent.forms.fields(form["id"])
+        items = await read_form(agent, form)
     except AppError as exc:
         return Outcome(f"Couldn't read the form: {exc.message}", "failed", "Couldn't read")
-    agent.form_fields[form["id"]] = items
     shown = [i for i in items if args.page is None or i.page == args.page]
+    found = form.get("found_fields") or form.get("kind") == "image"
     lines = [
-        f'"{form["filename"]}" has {len(items)} fillable fields'
+        f'"{form["filename"]}" has {len(items)} '
+        + (
+            "places to fill in, which Aether found by looking at the page: it's a printed form "
+            "without fields of its own. Each is named by the words beside it. One may be "
+            "missing, and places to sign are left out on purpose: the user signs by hand"
+            if found
+            else "fillable fields"
+        )
         + (f"; these are on page {args.page}." if args.page else ".")
         + " Refer to them by number. Values are only drafted: the user reviews them before "
         "anything is filled."
@@ -853,24 +899,54 @@ async def form_fields(agent: AgentRun, args: FormFieldsArgs) -> Outcome:
         lines.append(line)
     if not shown:
         lines.append("No fields on that page.")
+    _, before = await forms_service.earlier(agent.store, form["id"], agent.run.message.id)
+    if before:
+        lines.append(
+            f"An earlier answer in this chat {drafted_earlier(before)}: "
+            f"{values_told(before.fields)}. To add to them or correct them, call fill_form with "
+            "keep_earlier: true and only the new or changed values. For another person, "
+            "keep_earlier: false starts from the form as listed above."
+        )
     return Outcome("\n".join(lines), detail=f"{len(items)} fields", label=form["filename"])
+
+
+def some(fields: list[FormDraftField]) -> str:
+    return "1 value" if len(fields) == 1 else f"{len(fields)} values"
+
+
+def drafted_earlier(before: FormDraft) -> str:
+    many = some(before.fields)
+    return (
+        f"filled {many} into a copy of this form, which the user saved"
+        if before.status == "saved"
+        else f"drafted {many} for this form, which the user hasn't saved yet"
+    )
 
 
 async def fill_form(agent: AgentRun, args: FillFormArgs) -> Outcome:
     """A write tool: drafts values for the user to review; only their Save fills a copy."""
     form = await pick_form(agent, args.file)
     if form is None:
-        return not_attached(
-            await forms_service.forms_in_chat(agent.store, agent.run.message.chat_id)
-        )
+        return await not_attached(agent)
     agent.form_read = True
-    items = agent.form_fields.get(form["id"])
-    if items is None:
-        try:
-            items = await agent.agent.forms.fields(form["id"])
-        except AppError as exc:
-            return Outcome(f"Couldn't read the form: {exc.message}", "failed", "Couldn't read")
-        agent.form_fields[form["id"]] = items
+    try:
+        items = await read_form(agent, form)
+    except AppError as exc:
+        return Outcome(f"Couldn't read the form: {exc.message}", "failed", "Couldn't read")
+    message = agent.run.message
+    same, before = await forms_service.earlier(agent.store, form["id"], message.id)
+    if before and not same and args.keep_earlier is None:
+        return Outcome(
+            f"Nothing drafted yet. An earlier answer in this chat {drafted_earlier(before)}: "
+            f"{values_told(before.fields)}. Call fill_form again and say what happens to them: "
+            "keep_earlier: true when the user adds to them or corrects them (then give only the "
+            "new or changed values), or keep_earlier: false to start over from the empty form, "
+            "such as for another person.",
+            "failed",
+            "Asked about the earlier values",
+        )
+    if not args.keep_earlier:
+        before = None
     by_number = {item.number: item for item in items}
     proposed: dict[int, FormDraftField] = {}
     problems: list[str] = []
@@ -881,7 +957,7 @@ async def fill_form(agent: AgentRun, args: FillFormArgs) -> Outcome:
         if item is None:
             problems.append(f"{given.field}: no such field")
             continue
-        if not value:
+        if not value and not (before and item.kind == "text"):
             continue
         stored = form_fields_module.wanted(item, value)
         if stored is None:
@@ -897,7 +973,7 @@ async def fill_form(agent: AgentRun, args: FillFormArgs) -> Outcome:
             number=item.number,
             name=item.name,
             label=item.label,
-            kind=item.kind,  # type: ignore[arg-type]
+            kind=item.kind,
             page=item.page,
             value=shown,
             source=given.source.strip()[:200],
@@ -912,21 +988,40 @@ async def fill_form(agent: AgentRun, args: FillFormArgs) -> Outcome:
             "failed",
             "Nothing to draft",
         )
-    message = agent.run.message
-    draft = await forms_service.create(
-        agent.store,
-        form["id"],
-        message.chat_id,
-        message.id,
-        [proposed[n] for n in sorted(proposed)],
-    )
+    given_now = [proposed[n] for n in sorted(proposed)]
+    if same:
+        draft = await forms_service.extend(agent.store, same, given_now)
+    else:
+        draft = await forms_service.create(
+            agent.store, form["id"], message.chat_id, message.id, given_now, before
+        )
     left = len(items) - len(draft.fields)
-    text = (
-        f'Drafted {len(draft.fields)} values for "{form["filename"]}" ({left} fields left '
-        "empty). Nothing is filled yet: the user reviews the values under this answer, "
-        "changes any, and taps Save filled copy. Tell them that in a sentence, and name any "
-        "field you left empty because you weren't sure."
+    review = (
+        "the user reviews the values under this answer, changes any, and taps Save filled copy. "
+        "Tell them that in a sentence"
     )
+    if same:
+        text = (
+            f"Added {some(given_now)} to the draft under this answer, which now has "
+            f"{len(draft.fields)} ({left} fields left empty). Nothing is filled yet: {review}."
+        )
+    elif draft.base:
+        text = (
+            f"Drafted {some(draft.fields)} to go into the copy filled earlier; its other "
+            f"values stay. Nothing is changed yet: {review}."
+        )
+    elif before:
+        text = (
+            f"The draft under this answer has the values from before, with {len(given_now)} "
+            f"added or changed: {len(draft.fields)} in all ({left} fields left empty). It takes "
+            f"the place of the earlier one. Nothing is filled yet: {review}."
+        )
+    else:
+        text = (
+            f'Drafted {some(draft.fields)} for "{form["filename"]}" ({left} fields left '
+            f"empty). Nothing is filled yet: {review}, and name any field you left empty because "
+            "you weren't sure."
+        )
     flagged = [f for f in draft.fields if f.check]
     if flagged:
         text += (

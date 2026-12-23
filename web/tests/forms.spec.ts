@@ -40,9 +40,7 @@ test("the model drafts form values and only Save fills a copy @smoke", async ({
   await expect(card).toContainText("nothing is submitted");
   const name = card.getByLabel("Full name", { exact: true });
   await expect(name).toHaveValue("Avery Synthetic");
-  await expect(card).toContainText(
-    "Field 1 · page 1 · from the user's message",
-  );
+  await expect(card).toContainText("from your message");
   await name.fill("Avery Q. Synthetic");
   await card
     .getByRole("checkbox", { name: "Fill Agree to terms", exact: true })
@@ -62,6 +60,12 @@ test("the model drafts form values and only Save fills a copy @smoke", async ({
   await expect(page.getByTestId("agent-activity").first()).toContainText(
     "Drafted form values",
   );
+
+  // The copy opens in the reader, with what was filled in.
+  await saved.getByRole("button", { name: "Open" }).click();
+  await expect(
+    page.locator(".pdf-stage .annotationLayer input[type=text]").first(),
+  ).toHaveValue("Avery Q. Synthetic", { timeout: 15_000 });
 });
 
 for (const width of [390, 1280])

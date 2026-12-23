@@ -25,7 +25,10 @@ async def save(identifier: str, body: FormSave, request: Request) -> FormDraft:
     values = {v.name: v.value for v in body.values if v.name in known}
     if not values:
         raise AppError("validation_error", "Keep at least one value to fill.", 422)
-    filled = await request.app.state.forms.fill(item.attachment_id, item.id, values)
+    forms = request.app.state.forms
+    source, before = await service.source(store, forms.data_dir, item)
+    target = service.filled(forms.data_dir, item.attachment_id, item.id)
+    filled = await forms.fill(source, target, {**before, **values})
     # The draft keeps the values as saved, so the card shows exactly what went in.
     for field in item.fields:
         field.value = values.get(field.name, "")
@@ -58,10 +61,9 @@ async def file(identifier: str, request: Request) -> FileResponse:
     path = service.filled(request.app.state.forms.data_dir, item.attachment_id, item.id)
     if item.status != "saved" or not path.is_file():
         raise AppError("not_found", "Save the draft to make a filled copy first.", 404)
-    stem = item.filename[:-4] if item.filename.lower().endswith(".pdf") else item.filename
     return FileResponse(
         path,
         media_type="application/pdf",
-        filename=f"{stem} (filled).pdf",
+        filename=service.filled_name(item.filename),
         headers={"Cache-Control": "no-store"},
     )

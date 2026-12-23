@@ -4560,6 +4560,10 @@ export interface components {
              * @default 0
              */
             filled: number;
+            /** Base */
+            base?: string | null;
+            /** Next */
+            next?: string | null;
             /** Created At */
             created_at: string;
             /** Updated At */

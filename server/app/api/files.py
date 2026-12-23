@@ -136,6 +136,7 @@ async def replace(
     data = b"".join(chunks)
     if opened.kind == "pdf":
         await asyncio.to_thread(check_pdf, data)
+        data = await request.app.state.forms.redrawn(data)
     else:
         await asyncio.to_thread(check_image, data, opened.name)
     saved = await store.save(opened, data)

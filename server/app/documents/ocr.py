@@ -11,6 +11,7 @@ caller says so.
 from __future__ import annotations
 
 import importlib.util
+import re
 import sys
 import time
 from collections.abc import Iterator
@@ -62,7 +63,8 @@ def lines(boxes: list[Box]) -> list[str]:
     return out
 
 
-def recognize(image: Any) -> list[Box]:  # pragma: no cover - needs macOS
+def observed(image: Any) -> list[Any]:  # pragma: no cover - needs macOS
+    """What Vision reads in a picture: its best guess for every line, with the line's frame."""
     import Vision
 
     request = Vision.VNRecognizeTextRequest.alloc().init()
@@ -72,16 +74,67 @@ def recognize(image: Any) -> list[Box]:  # pragma: no cover - needs macOS
     ok, _ = handler.performRequests_error_([request], None)
     if not ok:
         return []
-    boxes: list[Box] = []
+    found = []
     for observation in request.results() or []:
         candidates = observation.topCandidates_(1)
-        if not candidates:
-            continue
-        frame = observation.boundingBox()  # Normalized, with the origin at the bottom left.
-        x, y = float(frame.origin.x), float(frame.origin.y)
-        width, height = float(frame.size.width), float(frame.size.height)
-        boxes.append((str(candidates[0].string()), x, 1 - y - height, width, height))
-    return boxes
+        if candidates:
+            found.append((candidates[0], observation.boundingBox()))
+    return found
+
+
+def framed(text: str, frame: Any) -> Box:  # pragma: no cover - needs macOS
+    """Text with its frame, normalized, from the top: Vision counts from the bottom left."""
+    width, height = float(frame.size.width), float(frame.size.height)
+    return text, float(frame.origin.x), 1 - float(frame.origin.y) - height, width, height
+
+
+def recognize(image: Any) -> list[Box]:  # pragma: no cover - needs macOS
+    return [framed(str(text.string()), frame) for text, frame in observed(image)]
+
+
+def words(image: Any) -> list[Box]:  # pragma: no cover - needs macOS
+    """Every word on its own, for finding what stands beside a form's blanks."""
+    found: list[Box] = []
+    for candidate, frame in observed(image):
+        text = str(candidate.string())
+        line = framed(text, frame)
+        for match in re.finditer(r"\S+", text):
+            start, end = match.span()
+            try:
+                box, _ = candidate.boundingBoxForRange_error_((start, end - start), None)
+                found.append(framed(match.group(), box.boundingBox()))
+            except Exception:
+                found.append(share(line, start, end))
+    return found
+
+
+def share(line: Box, start: int, end: int) -> Box:
+    """About where some letters of a line stand, by their share of it."""
+    text, x, y, width, height = line
+    each = width / max(1, len(text))
+    return text[start:end], x + start * each, y, (end - start) * each, height
+
+
+def gray(image: Any) -> Any:  # pragma: no cover - needs macOS
+    """A picture's pixels in shades of gray, as rows of an array."""
+    import numpy as np
+    import Quartz
+
+    width, height = Quartz.CGImageGetWidth(image), Quartz.CGImageGetHeight(image)
+    context = Quartz.CGBitmapContextCreate(
+        None,
+        width,
+        height,
+        8,
+        0,
+        Quartz.CGColorSpaceCreateDeviceGray(),
+        Quartz.kCGImageAlphaNone,
+    )
+    Quartz.CGContextDrawImage(context, Quartz.CGRectMake(0, 0, width, height), image)
+    copy = Quartz.CGBitmapContextCreateImage(context)
+    data = bytes(Quartz.CGDataProviderCopyData(Quartz.CGImageGetDataProvider(copy)))
+    row = Quartz.CGImageGetBytesPerRow(copy)
+    return np.frombuffer(data, np.uint8)[: row * height].reshape(height, row)[:, :width]
 
 
 def url(path: Path) -> Any:  # pragma: no cover - needs macOS
@@ -145,6 +198,27 @@ def photo(path: Path) -> Any:  # pragma: no cover - needs macOS
         Quartz.kCGImageSourceThumbnailMaxPixelSize: MAX_SIDE,
     }
     return Quartz.CGImageSourceCreateThumbnailAtIndex(source, 0, options)
+
+
+def corners(path: Path) -> list[tuple[float, float]] | None:  # pragma: no cover - macOS
+    """The corners of the sheet of paper in a photo, from the top left, clockwise, as shares
+    of its width and height from the top; None when there's no telling."""
+    import Vision
+
+    image = photo(path)
+    if image is None:
+        return None
+    request = Vision.VNDetectDocumentSegmentationRequest.alloc().init()
+    handler = Vision.VNImageRequestHandler.alloc().initWithCGImage_options_(image, {})
+    ok, _ = handler.performRequests_error_([request], None)
+    found = list(request.results() or []) if ok else []
+    if not found or float(found[0].confidence()) < 0.5:
+        return None
+    sheet = found[0]
+    return [
+        (float(point.x), 1 - float(point.y))
+        for point in (sheet.topLeft(), sheet.topRight(), sheet.bottomRight(), sheet.bottomLeft())
+    ]
 
 
 def pdf_text(

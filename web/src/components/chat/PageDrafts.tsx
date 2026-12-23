@@ -14,6 +14,7 @@ import {
 } from "@/lib/api";
 import { useUI } from "@/stores/ui";
 import { revealBrowser } from "@/lib/browser";
+import { whose } from "@/lib/forms";
 
 /** Whether this answer drafted values for the page in Aether's browser. */
 export function draftedPage(steps: AgentStep[]) {
@@ -258,11 +259,13 @@ function FieldRow({
         <label htmlFor={id} className="form-draft-label">
           {field.label}
         </label>
-        <span className="form-draft-meta">
-          Field {field.number}
-          {field.section ? ` · ${field.section}` : ""}
-          {field.source ? ` · from ${field.source}` : ""}
-        </span>
+        {(field.section || field.source) && (
+          <span className="form-draft-meta">
+            {[field.section, field.source && `from ${whose(field.source)}`]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+        )}
         {check && (
           <span id={described} className="form-draft-check">
             <TriangleAlert aria-hidden />

@@ -17,6 +17,7 @@ import "pdfjs-dist/web/pdf_viewer.css";
 import worker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { IconButton } from "@/components/app/IconButton";
 import { files } from "@/lib/files";
+import { spaceLines } from "@/lib/pdfForm";
 import type { EditorProps } from "./views";
 
 pdfjs.GlobalWorkerOptions.workerSrc = worker;
@@ -68,6 +69,12 @@ export default function PdfView({
     });
     eventBus.on("pagechanging", (event: { pageNumber: number }) =>
       setPage((old) => ({ ...old, at: event.pageNumber })),
+    );
+    eventBus.on(
+      "annotationlayerrendered",
+      (event: { source: { div?: HTMLElement } }) => {
+        if (event.source.div) spaceLines(event.source.div);
+      },
     );
     const task = pdfjs.getDocument({
       url: files.content(ref_, info.version),

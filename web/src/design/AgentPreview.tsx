@@ -459,6 +459,44 @@ const states: {
     forms: [draft({ status: "dismissed" })],
   },
   {
+    name: "Done · more for a copy saved before; an earlier draft went on",
+    message: message(
+      [
+        formRead({ detail: "synthetic-clinic.pdf", result: "24 fields" }),
+        formDrafted({ detail: "synthetic-clinic.pdf" }),
+      ],
+      { content: "I added the allergies. Check them, then save." },
+      formTools,
+    ),
+    forms: [
+      draft({
+        id: "design-moved",
+        filename: "synthetic-clinic.pdf",
+        status: "dismissed",
+        next: "design-more",
+      }),
+      draft({
+        id: "design-more",
+        filename: "synthetic-clinic.pdf",
+        base: "design-copy",
+        fields: [
+          {
+            number: 24,
+            name: "p1_24_l3",
+            label: "Please describe any allergies",
+            kind: "text",
+            page: 1,
+            value:
+              "Bee stings, and since last spring the pollen of birch trees. Nothing in food.",
+            source: "the user's message",
+            options: [],
+            check: "",
+          },
+        ],
+      }),
+    ],
+  },
+  {
     name: "Done · suggested a memory, waiting for your Save",
     message: message(
       [remembered()],

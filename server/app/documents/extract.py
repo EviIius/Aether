@@ -41,6 +41,7 @@ class Extracted:
     chars: int
     form_fields: int = 0  # Fillable fields; a PDF with any keeps its original for filling.
     recognized_pages: int = 0  # Pages read with text recognition (scans, not text layers).
+    found_fields: bool = False  # Its fields were found by looking at its pages (forms/flat).
 
 
 def error(code: str) -> AppError:
@@ -124,7 +125,23 @@ def word(path: Path) -> Extracted:
     return Extracted(text, None, len(text))
 
 
-def pdf(path: Path) -> Extracted:
+def with_fields(path: Path) -> Path:
+    """Where a printed form's copy with fields is written, beside the file itself."""
+    return path.with_name(path.name + ".form")
+
+
+def fields_found(path: Path, texts: dict[int, str]) -> int:
+    """Look for the blanks of a PDF without fields; its copy with fields stands beside it."""
+    from ..forms import flat  # noqa: PLC0415 - loads numpy, for a printed form only
+
+    try:
+        return flat.prepare(path, with_fields(path), texts)
+    except Exception:
+        with_fields(path).unlink(missing_ok=True)
+        return 0  # It stays a document.
+
+
+def pdf(path: Path, fillable: bool = False) -> Extracted:
     reader = PdfReader(path)
     if reader.is_encrypted:
         raise error("document_encrypted")
@@ -155,6 +172,8 @@ def pdf(path: Path) -> Extracted:
         form_fields = len(forms.read(reader))
     except Exception:
         form_fields = 0  # A damaged form layer still leaves the text readable.
+    printed = 0 if form_fields or not fillable or not ocr.available() else fields_found(path, texts)
+    form_fields = form_fields or printed
     selectable = sum(sum(not c.isspace() for c in t) for t in texts.values())
     if not pages or selectable / pages < 20:
         if not form_fields:
@@ -164,7 +183,7 @@ def pdf(path: Path) -> Extracted:
             f"\n\n[A fillable form with {form_fields} fields; its printed text isn't selectable.]"
         )
     text = "".join(parts)
-    return Extracted(text, pages, len(text), form_fields, len(found))
+    return Extracted(text, pages, len(text), form_fields, len(found), printed > 0)
 
 
 def photo(path: Path) -> Extracted:
@@ -229,12 +248,13 @@ def deck(path: Path) -> Extracted:
     return Extracted(text, len(model["slides"]), len(text))
 
 
-def extract(path: Path, suffix: str) -> Extracted:
+def extract(path: Path, suffix: str, fillable: bool = False) -> Extracted:
+    """The words of a document. A PDF that may be filled in is also looked at for blanks."""
     try:
         if path.stat().st_size > UPLOAD_LIMIT:
             raise error("document_too_large")
         if suffix == ".pdf":
-            return pdf(path)
+            return pdf(path, fillable)
         if suffix == ".docx":
             return word(path)
         if suffix == ".xlsx":

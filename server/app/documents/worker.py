@@ -12,10 +12,10 @@ from .extract import extract
 
 def main() -> None:
     logging.disable(logging.CRITICAL)
-    source, suffix, output = sys.argv[1:]
+    source, suffix, output, *more = sys.argv[1:]
     target = Path(output)
     try:
-        result = asdict(extract(Path(source), suffix))
+        result = asdict(extract(Path(source), suffix, "fillable" in more))
     except AppError as exc:
         result = {"error": exc.code}
     with target.open("x", encoding="utf-8") as destination:

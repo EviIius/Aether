@@ -17,11 +17,18 @@ class Extractor:
 
     def recover(self, folder: Path) -> None:
         # Only interrupted document uploads/results; completed text and audio stay intact.
-        for pattern in ("*.pdf.part", "*.docx.part", "*.txt.part", "*.pdf.result", "*.docx.result"):
+        for pattern in (
+            "*.pdf.part",
+            "*.docx.part",
+            "*.txt.part",
+            "*.pdf.result",
+            "*.docx.result",
+            "*.pdf.part.form*",
+        ):
             for path in folder.glob(pattern):
                 path.unlink(missing_ok=True)
 
-    async def extract(self, source: Path, suffix: str) -> Extracted:
+    async def extract(self, source: Path, suffix: str, fillable: bool = False) -> Extracted:
         output = source.with_suffix(".result")
         process = None
         async with self.capacity:
@@ -34,6 +41,7 @@ class Extractor:
                         str(source),
                         suffix,
                         str(output),
+                        *(["fillable"] if fillable else []),
                         cwd=Path(__file__).resolve().parents[2],
                         stdout=asyncio.subprocess.DEVNULL,
                         stderr=asyncio.subprocess.DEVNULL,

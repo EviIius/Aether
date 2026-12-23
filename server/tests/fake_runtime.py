@@ -354,6 +354,7 @@ def hum(text: str, pace: float) -> bytes:
 def create_fake_runtime() -> FastAPI:
     app = FastAPI(title="Fake runtime")
     app.state.captures = []
+    app.state.seeing = set()  # More models that see pictures, for a test.
     app.state.disconnected = 0
     app.state.first_tokens = []
     app.state.loaded = {"fake-chat": 16384}
@@ -449,7 +450,7 @@ def create_fake_runtime() -> FastAPI:
                 else ["completion"]
             )
             + (["thinking"] if model == "fake-reasoning" else [])
-            + (["vision"] if model == "fake-vision" else [])
+            + (["vision"] if model in ("fake-vision", *app.state.seeing) else [])
             + (["tools"] if model == "fake-tools" else []),
             "model_info": {"general.architecture": "fake", "fake.context_length": context},
             "parameters": f"num_ctx {context}",

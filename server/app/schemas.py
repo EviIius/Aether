@@ -1635,6 +1635,8 @@ class FormDraft(BaseModel):
     status: Literal["pending", "saved", "dismissed"]
     fields: list[FormDraftField]
     filled: int = 0
+    base: str | None = None  # The draft whose filled copy this one adds to.
+    next: str | None = None  # The later draft that took over these values, never saved here.
     created_at: str
     updated_at: str
 

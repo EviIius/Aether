@@ -15,7 +15,7 @@ from starlette.types import Message as ASGIMessage
 from ..db import attachments as records
 from ..db.connections import now, uid
 from ..documents import ocr
-from ..documents.extract import UPLOAD_LIMIT, error
+from ..documents.extract import UPLOAD_LIMIT, error, with_fields
 from ..documents.kinds import DOCUMENT, DOCUMENT_TYPES, TEXT
 from ..errors import AppError, error_response
 from ..files.current import current
@@ -242,7 +242,7 @@ async def upload_document(
                 if size > UPLOAD_LIMIT:
                     raise error("document_too_large")
                 destination.write(chunk)
-        result = await request.app.state.documents.extract(source, suffix)
+        result = await request.app.state.documents.extract(source, suffix, True)
         text = result.text.encode("utf-8")
         with partial.open("xb") as destination:
             partial.chmod(0o600)
@@ -257,8 +257,14 @@ async def upload_document(
         if result.recognized_pages:
             meta["recognized_pages"] = result.recognized_pages
         if suffix == ".pdf" and result.form_fields:
-            # Keep a fillable form's original so the form filler can fill a copy of it.
-            source.replace(folder / f"{identifier}.pdf")
+            # Keep a fillable form's original so the form filler can fill a copy of it. Of a
+            # printed one, that's the copy with a field at every blank; it stays beside.
+            if result.found_fields:
+                with_fields(source).replace(folder / f"{identifier}.pdf")
+                source.replace(folder / f"{identifier}.original.pdf")
+                meta["found_fields"] = True
+            else:
+                source.replace(folder / f"{identifier}.pdf")
             meta["form_fields"] = result.form_fields
             meta["original"] = f"attachments/{identifier}.pdf"
         else:
@@ -287,6 +293,7 @@ async def upload_document(
         raise
     finally:
         source.unlink(missing_ok=True)
+        with_fields(source).unlink(missing_ok=True)
         partial.unlink(missing_ok=True)
         await file.close()
 

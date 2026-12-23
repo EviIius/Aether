@@ -298,13 +298,16 @@ def main() -> None:
     clean = {key: value for key, value in os.environ.items() if key != "VIRTUAL_ENV"}
     run([uv, "sync", "--frozen", "--no-dev"], cwd=app / "server", env=clean)
     # Aether's browser (Settings › Websites) uses Playwright's Chromium; a no-op once it's there.
+    # Its installer would also look through every folder that ever used it, for browsers nobody
+    # needs any more; one that macOS keeps locked (~/Documents) would hold the deployment up.
     try:
         browser = subprocess.run(
             [str(app / "server/.venv/bin/python"), "-m", "playwright", "install", "chromium"],
-            env=clean,
+            env={**clean, "PLAYWRIGHT_SKIP_BROWSER_GC": "1"},
             text=True,
+            timeout=900,
         ).returncode
-    except OSError:
+    except (OSError, subprocess.TimeoutExpired):
         browser = 1
     if browser:
         print("Aether's browser needs Chromium: run the deploy again when you're online.")

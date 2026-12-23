@@ -24,6 +24,8 @@ from typing import Any
 from pypdf import PageObject, PdfReader, PdfWriter
 from pypdf.generic import ContentStream, DictionaryObject, NameObject
 
+from . import written
+
 FIELD_LIMIT = 2000
 VALUE_LIMIT = 2000
 DEPTH_LIMIT = 64
@@ -33,6 +35,7 @@ RUN_LIMIT = 6000  # Printed text pieces read per page.
 LEFT_REACH, RIGHT_REACH, BESIDE = 460.0, 220.0, 40.0  # Points.
 LEADERS = re.compile(r"(?:\s*\.){3,}")  # Dot leaders: ". . . ." between a caption and its box.
 WORDS = re.compile(r"[a-z0-9]+")
+MARK = "/AetherFound"  # On a form whose fields Aether found in the picture (flat.py).
 
 Box = tuple[float, float, float, float]  # x0, y0, x1, y1 in PDF points, y up.
 
@@ -61,6 +64,7 @@ class Run:
     y: float
     height: float
     text: str
+    bold: bool = False
 
 
 @dataclass(frozen=True)
@@ -114,8 +118,8 @@ def options(choices: Any) -> list[tuple[str, str]]:
     return values
 
 
-def printed(page: PageObject) -> list[Run]:
-    """Every piece of text the page draws, with its position and width, lowest first.
+def pieces(page: PageObject) -> list[Any]:
+    """Every piece of text the page draws, with its place, font and spacing.
 
     Uses pypdf's layout-mode internals (pinned in uv.lock), which follow the text and
     graphics state for each text operation; anything unexpected means no printed words,
@@ -147,16 +151,21 @@ def printed(page: PageObject) -> list[Run]:
                 state.set_state_param(operator, operands)
             if len(found) > RUN_LIMIT:
                 break
-        runs = []
-        for piece in found[:RUN_LIMIT]:
-            text = " ".join(str(piece.text).split())
-            if text and not piece.rotated:
-                x, end = float(piece.tx), float(piece.displaced_tx)
-                runs.append(
-                    Run(min(x, end), max(x, end), float(piece.ty), float(piece.font_height), text)
-                )
+        return [piece for piece in found[:RUN_LIMIT] if not piece.rotated]
     except Exception:
         return []
+
+
+def printed(page: PageObject) -> list[Run]:
+    """The text the page draws, piece by piece, lowest first."""
+    runs = []
+    for piece in pieces(page):
+        text = " ".join(str(piece.text).split())
+        if text:
+            x, end = float(piece.tx), float(piece.displaced_tx)
+            runs.append(
+                Run(min(x, end), max(x, end), float(piece.ty), float(piece.font_height), text)
+            )
     return sorted(runs, key=lambda run: run.y)
 
 
@@ -246,8 +255,17 @@ def adds(caption: str, label: str) -> bool:
     return bool(words) and len(words - set(WORDS.findall(label.lower()))) * 2 > len(words)
 
 
+def aether_found(pdf: PdfReader | PdfWriter) -> DictionaryObject | None:
+    """The form, when its fields were put there by Aether: their labels are the printed
+    words."""
+    form = pdf.root_object.get("/AcroForm")
+    form = form.get_object() if form is not None else None
+    return form if isinstance(form, DictionaryObject) and MARK in form else None
+
+
 def read(reader: PdfReader, captions: bool = True) -> list[FormField]:
     found: dict[str, FormField] = {}
+    captions = captions and aether_found(reader) is None
     for page_number, page in enumerate(reader.pages, 1):
         widgets = [annotation.get_object() for annotation in page.get("/Annots") or []]
         widgets = [
@@ -340,6 +358,31 @@ def wanted(item: FormField, value: str) -> str | None:
     return named.get(value.lower())
 
 
+def redraw(source: Path, target: Path) -> int:
+    """What was typed into the fields Aether put on a printed form, on its lines and in its
+    boxes: a viewer draws them its own way."""
+    writer = PdfWriter(clone_from=PdfReader(source))
+    form = aether_found(writer)
+    if form is None:
+        return 0
+    drawn = 0
+    for page in writer.pages:
+        for annotation in page.get("/Annots") or []:
+            widget = annotation.get_object()
+            if not isinstance(widget, DictionaryObject) or widget.get("/FT") != "/Tx":
+                continue
+            value = widget.get("/V")
+            text = str(value.get_object()) if value is not None else ""
+            if text or "/AP" in widget:
+                written.draw(writer, form, widget, text)
+                drawn += 1
+    writer.set_need_appearances_writer(False)
+    with target.open("xb") as output:
+        target.chmod(0o600)
+        writer.write(output)
+    return drawn
+
+
 def fill(source: Path, target: Path, values: dict[str, str]) -> int:
     reader = PdfReader(source)
     if reader.is_encrypted:
@@ -352,6 +395,7 @@ def fill(source: Path, target: Path, values: dict[str, str]) -> int:
         if item and stored is not None:
             chosen[name] = stored
     writer = PdfWriter(clone_from=reader)
+    found = aether_found(writer)
     texts = {n: v for n, v in chosen.items() if by_name[n].kind in ("text", "choice")}
     if texts:
         writer.update_page_form_field_values(None, texts, auto_regenerate=False)
@@ -362,6 +406,9 @@ def fill(source: Path, target: Path, values: dict[str, str]) -> int:
                 continue
             chain = parents(widget)
             name = qualified(chain)
+            if name in texts and found is not None:
+                # A field Aether put on a printed form: on its line, in its boxes.
+                written.draw(writer, found, widget, chosen[name])
             if name not in chosen or by_name[name].kind not in ("checkbox", "radio"):
                 continue
             state = chosen[name]
@@ -371,11 +418,11 @@ def fill(source: Path, target: Path, values: dict[str, str]) -> int:
             owner = next(node for node in chain if "/T" in node)
             owner[NameObject("/V")] = NameObject("/" + state)
     form = writer.root_object.get("/AcroForm")
-    if form is not None:
-        form = form.get_object()
-        if "/XFA" in form:
-            del form["/XFA"]
-    writer.set_need_appearances_writer(True)
+    form = form.get_object() if form is not None else None
+    if form is not None and "/XFA" in form:
+        del form["/XFA"]
+    # Viewers draw the values; on a printed form only Aether knows where its lines are.
+    writer.set_need_appearances_writer(found is None)
     with target.open("xb") as output:
         target.chmod(0o600)
         writer.write(output)

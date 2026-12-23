@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { Tick } from "./FileDrafts";
 import { Button } from "@/components/ui/button";
 import { fileRef, openFile } from "@/lib/files";
+import { commonSource, isLong, whose } from "@/lib/forms";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -66,6 +67,9 @@ function Draft({ draft, messageId }: { draft: FormDraft; messageId: string }) {
   );
   const [busy, setBusy] = useState(false);
   const kept = draft.fields.filter((f) => rows[f.name]?.keep);
+  const paged = new Set(draft.fields.map((f) => f.page)).size > 1;
+  // Said once when it's the same for all of them.
+  const source = commonSource(draft.fields);
   // A mark is about the drafted value: once it's edited, the value is the user's own.
   const marked = draft.fields.filter(
     (f) => f.check && rows[f.name]?.value === f.value,
@@ -106,8 +110,9 @@ function Draft({ draft, messageId }: { draft: FormDraft; messageId: string }) {
               Filled copy saved
             </span>
             <span className="inset-row-hint">
-              {draft.filled} {draft.filled === 1 ? "value" : "values"} in a copy
-              of {draft.filename}. Check it before you use it; nothing was sent
+              {draft.filled} {draft.filled === 1 ? "value" : "values"}{" "}
+              {draft.base ? "added to your copy" : "in a copy"} of{" "}
+              {draft.filename}. Check it before you use it; nothing was sent
               anywhere.
             </span>
           </span>
@@ -133,7 +138,9 @@ function Draft({ draft, messageId }: { draft: FormDraft; messageId: string }) {
   if (draft.status === "dismissed")
     return (
       <p className="form-draft-note" data-state="dismissed">
-        Discarded the drafted values for {draft.filename}.
+        {draft.next
+          ? `The values for ${draft.filename} went on to the newer draft.`
+          : `Discarded the drafted values for ${draft.filename}.`}
       </p>
     );
   return (
@@ -151,8 +158,10 @@ function Draft({ draft, messageId }: { draft: FormDraft; messageId: string }) {
           <span className="inset-row-hint">
             {marked > 0 &&
               `${marked} ${marked === 1 ? "value is" : "values are"} marked to check. `}
-            Untick or edit anything. Saving fills a copy; the original stays as
-            it is and nothing is submitted.
+            {source && `All from ${whose(source)}. `}
+            {draft.base
+              ? "Untick or edit anything. Saving adds these to the copy you saved before; the rest of it stays, and nothing is submitted."
+              : "Untick or edit anything. Saving fills a copy; the original stays as it is and nothing is submitted."}
           </span>
         </span>
       </header>
@@ -161,6 +170,8 @@ function Draft({ draft, messageId }: { draft: FormDraft; messageId: string }) {
           <FieldRow
             key={field.name}
             field={field}
+            paged={paged}
+            sourced={!source}
             row={rows[field.name]!}
             onChange={(change) => set(field.name, change)}
           />
@@ -198,10 +209,16 @@ function Draft({ draft, messageId }: { draft: FormDraft; messageId: string }) {
 
 function FieldRow({
   field,
+  paged,
+  sourced,
   row,
   onChange,
 }: {
   field: FormDraftField;
+  /** The form has values on more than one page. */
+  paged: boolean;
+  /** Its source is worth saying: they don't all have the same one. */
+  sourced: boolean;
   row: Row;
   onChange: (change: Partial<Row>) => void;
 }) {
@@ -210,11 +227,17 @@ function FieldRow({
   // Shown until the value is edited: the checks were about what the model drafted.
   const check = field.check && row.value === field.value ? field.check : "";
   const described = check ? `${id}-check` : undefined;
+  const wide = field.kind === "text" && isLong(field.value);
+  const meta = [
+    paged && `page ${field.page}`,
+    sourced && field.source && `from ${whose(field.source)}`,
+  ].filter(Boolean);
   return (
     <li
       className="form-draft-field"
       data-kept={row.keep || undefined}
       data-check={check ? "" : undefined}
+      data-wide={wide || undefined}
     >
       <Tick
         checked={row.keep}
@@ -225,10 +248,9 @@ function FieldRow({
         <label htmlFor={id} className="form-draft-label">
           {field.label}
         </label>
-        <span className="form-draft-meta">
-          Field {field.number} · page {field.page}
-          {field.source ? ` · from ${field.source}` : ""}
-        </span>
+        {meta.length > 0 && (
+          <span className="form-draft-meta">{meta.join(" · ")}</span>
+        )}
         {check && (
           <span id={described} className="form-draft-check">
             <TriangleAlert aria-hidden />
@@ -245,6 +267,17 @@ function FieldRow({
           onCheckedChange={(checked) =>
             onChange({ value: checked ? "Yes" : "No" })
           }
+        />
+      ) : wide ? (
+        <textarea
+          id={id}
+          aria-describedby={described}
+          value={row.value}
+          maxLength={field.max_length ?? 2000}
+          disabled={!row.keep}
+          rows={Math.min(5, Math.ceil(field.value.length / 60) + 1)}
+          onChange={(e) => onChange({ value: e.target.value })}
+          className="form-draft-input form-draft-area"
         />
       ) : field.kind === "text" ? (
         <Input

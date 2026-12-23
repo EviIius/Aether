@@ -276,6 +276,7 @@ class Agent:
             and not transcripts
             and not memory
             and not context.has_form
+            and not context.maybe_form
             and not context.files
             and not page
             and not project
@@ -295,7 +296,7 @@ class Agent:
             names.update(TRANSCRIPT_TOOLS)
         if memory:
             names.add("remember")
-        if context.has_form:
+        if context.has_form or context.maybe_form:
             names.update(FORM_TOOLS)
         names |= editing
         if page:
