@@ -1301,11 +1301,14 @@ html
   height: 60px;
   padding: 8px;
 }
-.message-files .attachment-audio-card {
-  padding-right: 32px;
+/* Beside its name, not under it: nothing to remove here, so the button has the whole side. */
+.message-files .attachment-file-card:has(.attachment-card-menu) {
+  padding-right: 44px;
 }
-.message-files .attachment-document-card {
-  padding-right: 8px;
+.message-files .attachment-card-menu {
+  top: 0;
+  width: 44px;
+  height: 100%;
 }
 .message-files .attachment-badge {
   width: 36px;
