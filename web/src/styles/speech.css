@@ -1,0 +1,376 @@
+/* Reading aloud (SPEC §F25): the player over the message box, the Listen button's bars and
+   the mark behind the passage that's being read. Its motion is in motion.css. */
+
+.speech-bar {
+  --speech-h: 56px;
+  width: 100%;
+  max-width: 500px;
+  height: var(--speech-h);
+  margin: 0 auto 8px;
+}
+.speech-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: var(--speech-h);
+  padding: 0 6px 0 8px;
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow:
+    var(--edge),
+    0 0 0 1px var(--line),
+    var(--shadow-composer);
+  overflow: hidden;
+}
+/* Where there's no message box at the foot of the page, it floats. */
+.speech-bar[data-floating] {
+  position: absolute;
+  z-index: 20;
+  left: 16px;
+  right: 16px;
+  bottom: max(20px, var(--safe-area-bottom, env(safe-area-inset-bottom)));
+  width: auto;
+  margin: 0 auto;
+}
+.speech-bar[data-floating] .speech-card {
+  box-shadow: var(--edge), var(--elev-pop);
+}
+
+.speech-play.speech-play {
+  position: relative;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--on-brand-fill);
+  background: transparent;
+}
+.speech-play::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  background: var(--brand-fill);
+}
+@media (hover: hover) {
+  .speech-play.speech-play:hover::before {
+    background: color-mix(in srgb, var(--brand-fill) 88%, var(--text));
+  }
+}
+.speech-play > svg {
+  position: relative;
+  width: 14px;
+  height: 14px;
+  stroke-width: 2;
+}
+.speech-play > .speech-ring {
+  position: absolute;
+  inset: 0;
+  width: 40px;
+  height: 40px;
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 2;
+  transform: rotate(-90deg);
+}
+.speech-ring [data-done] {
+  stroke: var(--brand-fill);
+  stroke-linecap: round;
+}
+
+.speech-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-self: stretch;
+  padding: 0 8px;
+  text-align: left;
+  border-radius: 10px;
+}
+.speech-text > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.speech-text b {
+  font-size: 14px;
+  line-height: 19px;
+  font-weight: 550;
+  letter-spacing: -0.005em;
+  color: var(--text);
+}
+.speech-text span {
+  font-size: 12px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+.speech-text span[data-problem] {
+  color: var(--danger);
+}
+.speech-keys {
+  display: inline-flex;
+  align-items: center;
+}
+.speech-card .icon-button,
+.speech-rate.speech-rate {
+  flex: none;
+  width: 36px;
+  height: 40px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 12px;
+  color: var(--text-2);
+}
+.speech-card .icon-button svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 1.75;
+}
+.speech-keys .icon-button svg {
+  fill: currentColor;
+  width: 15px;
+  height: 15px;
+}
+.speech-rate.speech-rate {
+  width: auto;
+  min-width: 44px;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.speech-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  color: var(--brand);
+  background: var(--brand-soft);
+}
+.speech-mark svg {
+  width: 18px;
+  height: 18px;
+}
+.speech-coming {
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: var(--brand-fill);
+  transform-origin: left;
+}
+@media (max-width: 639px) {
+  .speech-bar {
+    max-width: none;
+    margin-bottom: 6px;
+  }
+  .speech-card {
+    border-radius: 24px;
+  }
+  .speech-bar[data-floating] {
+    left: 8px;
+    right: 8px;
+    bottom: max(8px, var(--safe-area-bottom, env(safe-area-inset-bottom)));
+  }
+  /* The message box has the foot of these pages. */
+  .app-main:has(.meetings) > .speech-bar[data-floating] {
+    bottom: calc(
+      116px + max(8px, var(--safe-area-bottom, env(safe-area-inset-bottom)))
+    );
+  }
+  .speech-card .icon-button {
+    width: 38px;
+    height: 44px;
+  }
+  .speech-rate.speech-rate {
+    height: 44px;
+  }
+}
+
+/* In the sheet that shows a recording it stands over its page. */
+.reader[data-layout="sheet"] {
+  position: relative;
+}
+.reader:has(> .speech-bar) .meeting-page {
+  padding-bottom: 88px;
+}
+
+/* Settings › Voice: every voice is a row; its round button is the voice's face. */
+.voice-row {
+  justify-content: flex-start;
+  min-height: 60px;
+  padding-left: 12px;
+}
+.voice-face {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  color: var(--text-2);
+  background: var(--surface-3);
+}
+.voice-face > svg {
+  width: 13px;
+  height: 13px;
+  translate: 1px 0;
+}
+.voice-row[aria-checked="true"] .voice-face,
+.voice-row:is([data-status="playing"], [data-status="waiting"]) .voice-face {
+  color: var(--on-brand-fill);
+  background: var(--brand-fill);
+}
+.voice-chosen {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-right: 6px;
+  color: var(--brand);
+}
+@media (hover: hover) {
+  .voice-row:hover {
+    background: var(--hover-fill);
+  }
+}
+.voice-fun {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  color: inherit;
+  font: inherit;
+}
+.voice-fun > svg {
+  width: 14px;
+  height: 14px;
+}
+.voice-fun[data-state="open"] > svg {
+  transform: rotate(180deg);
+}
+.voice-offer {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  overflow: clip;
+  border-radius: 16px;
+  background: var(--group-bg);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.voice-offer p {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--text-2);
+}
+.voice-offer b {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 550;
+  color: var(--text);
+}
+@media (max-width: 420px) {
+  .voice-offer {
+    flex-wrap: wrap;
+  }
+  .voice-offer > [data-slot="button"] {
+    width: 100%;
+  }
+}
+
+/* The brief: its button beside the menu, and the topic that's told just now. */
+.brief-head > .brief-listen {
+  right: 80px;
+}
+.brief-listen .voice-bars {
+  height: 14px;
+}
+.brief-listen[data-listening] {
+  color: var(--brand);
+}
+.topic-row[data-speaking] .topic-name {
+  color: var(--brand);
+}
+.topic-name .voice-bars {
+  width: 14px;
+  height: 10px;
+  margin-left: 6px;
+  vertical-align: -1px;
+}
+
+/* Four bars that move while the voice speaks. */
+.voice-bars {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 18px;
+  height: 16px;
+}
+.voice-bars i {
+  width: 2.5px;
+  height: 100%;
+  border-radius: 2px;
+  background: currentColor;
+  transform: scaleY(0.3);
+}
+.voice-bars i:nth-child(2) {
+  transform: scaleY(0.62);
+}
+.voice-bars i:nth-child(3) {
+  transform: scaleY(0.46);
+}
+.icon-button[data-listening].icon-button[data-listening] {
+  color: var(--brand);
+}
+
+/* The passage that's read: soft boxes behind its lines. What isn't text (a table's row, a
+   figure) gets a line around it instead. */
+[data-spoken] {
+  position: relative;
+  isolation: isolate;
+}
+.spoken-marks {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+.spoken-marks i {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--brand) 15%, transparent);
+}
+/* The same, drawn round a few words on /design. */
+.spoken-sample {
+  border-radius: 7px;
+  color: inherit;
+  background: color-mix(in srgb, var(--brand) 15%, transparent);
+}
+.spoken-marks[data-box] {
+  z-index: 1;
+}
+.spoken-marks[data-box] i {
+  background: color-mix(in srgb, var(--brand) 8%, transparent);
+  box-shadow: inset 0 0 0 1.5px
+    color-mix(in srgb, var(--brand) 55%, transparent);
+}
+[data-theme="dark"] .spoken-marks i {
+  background: color-mix(in srgb, var(--brand) 24%, transparent);
+}
+[data-theme="dark"] .spoken-marks[data-box] i {
+  background: color-mix(in srgb, var(--brand) 12%, transparent);
+}

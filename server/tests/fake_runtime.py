@@ -3,14 +3,16 @@
 import asyncio
 import hashlib
 import json
+import math
 import re
 import time
+from array import array
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 
 from tests.invented_pages import PLAN
 from tests.invented_shop import watch_text
@@ -23,6 +25,7 @@ MODELS = [
     "fake-embedding-alt",
     "fake-tools",
 ]
+VOICE = "phonon:latest"
 AGENT_ANSWER = "Synthetic agent answer: the Milwaukee Bucks beat the Phoenix Suns in 2021 [1]."
 
 
@@ -40,12 +43,13 @@ def agent_script(
     def call(name: str, arguments: dict[str, Any]) -> list[dict[str, Any]]:
         return [{"function": {"name": name, "arguments": arguments}}]
 
-    # A script of its own: "#do <tool> {…}" lines, one a step, then "#say <the answer>".
+    # A script of its own: "#do <tool> {…}" lines, one a step, then "#say <the answer>"
+    # (a new line in it is written \\n).
     scripted = re.findall(r"(?m)^#do (\w+) (\{.*\})$", prompt)
     if offered and done < len(scripted):
         return call(scripted[done][0], json.loads(scripted[done][1])), ""
     if answer := re.search(r"(?m)^#say (.*)$", prompt):
-        return [], answer[1]
+        return [], answer[1].replace("\\n", "\n")
     if not offered:
         return [], "Synthetic closing answer from the results so far [1]."
     if mode == "steps":  # Thinks before each step and writes between them.
@@ -339,6 +343,13 @@ CLOSELY = (
 )
 
 
+def hum(text: str, pace: float) -> bytes:
+    """A low tone for as long as the words take: 16 bits, 24,000 a second."""
+    count = int(24_000 * pace * max(1, len(text.split())))
+    tone = (int(2_400 * math.sin(n * 2 * math.pi * 180 / 24_000)) for n in range(count))
+    return array("h", tone).tobytes()
+
+
 def create_fake_runtime() -> FastAPI:
     app = FastAPI(title="Fake runtime")
     app.state.captures = []
@@ -346,6 +357,14 @@ def create_fake_runtime() -> FastAPI:
     app.state.first_tokens = []
     app.state.loaded = {"fake-chat": 16384}
     app.state.plan = PLAN  # What it answers when asked to plan research.
+    # Its voice, once it's downloaded, and how many seconds it takes to say a word.
+    app.state.voice = {
+        "installed": False,
+        "voices": ["default", "Zoey", "Easton"],
+        "pace": 0.02,
+        "said": [],
+        "fails": "",
+    }
 
     @app.get("/pages/{name}", response_model=None)
     async def pages(name: str, request: Request) -> HTMLResponse | JSONResponse:
@@ -355,6 +374,10 @@ def create_fake_runtime() -> FastAPI:
             return JSONResponse({"error": "not found"}, status_code=404)
         port = str(request.url.port or 80)
         return HTMLResponse(path.read_text().replace("PORT", port))
+
+    @app.get("/api/version")
+    async def version() -> dict[str, str]:
+        return {"version": "0.41.0"}
 
     @app.get("/api/tags")
     async def tags() -> dict[str, Any]:
@@ -366,15 +389,55 @@ def create_fake_runtime() -> FastAPI:
                     "size": 1024,
                     "details": {"parameter_size": "1B", "quantization_level": "F16"},
                 }
-                for model in MODELS
+                for model in MODELS + ([VOICE] if app.state.voice["installed"] else [])
             ]
         }
+
+    @app.post("/tests/voice")
+    async def set_voice(request: Request) -> dict[str, Any]:
+        """Whether it has a voice, how slowly that speaks, and whether it fails."""
+        app.state.voice |= {"said": [], "fails": "", **await request.json()}
+        return dict(app.state.voice)
+
+    @app.get("/tests/voice")
+    async def voice() -> dict[str, Any]:
+        return dict(app.state.voice)
+
+    @app.post("/v1/audio/speech")
+    async def speech(request: Request) -> Response:
+        body = await request.json()
+        if not app.state.voice["installed"]:
+            return JSONResponse({"error": {"message": "model not found"}}, status_code=404)
+        if app.state.voice["fails"]:
+            return JSONResponse({"error": {"message": app.state.voice["fails"]}}, status_code=500)
+        app.state.voice["said"].append([body["voice"], body["input"]])
+        return Response(hum(body["input"], app.state.voice["pace"]), media_type="audio/pcm")
+
+    @app.post("/api/pull")
+    async def pull(request: Request) -> StreamingResponse:
+        await request.json()
+
+        async def lines() -> AsyncIterator[str]:
+            yield json.dumps({"status": "pulling manifest"}) + "\n"
+            if app.state.voice["fails"]:
+                yield json.dumps({"error": app.state.voice["fails"]}) + "\n"
+                return
+            for part in range(1, 11):
+                await asyncio.sleep(app.state.voice["pace"] * 5)
+                told = {"digest": "sha256:voice", "total": 113_000_000}
+                yield json.dumps({**told, "completed": part * 11_300_000}) + "\n"
+            app.state.voice["installed"] = True
+            yield json.dumps({"status": "success"}) + "\n"
+
+        return StreamingResponse(lines(), media_type="application/x-ndjson")
 
     @app.post("/api/show")
     async def show(request: Request) -> dict[str, Any]:
         body = await request.json()
         app.state.captures.append(body)
         model = body.get("model", "fake-chat")
+        if model == VOICE:
+            return {"capabilities": ["speech"], "voices": app.state.voice["voices"]}
         context = 32768 if model == "fake-vision" else 16384
         return {
             "capabilities": (
@@ -533,7 +596,7 @@ def create_fake_runtime() -> FastAPI:
             )
             text = f"Fake runtime received an image: {has_image}"
         if said := re.search(r"(?m)^#say (.*)$", prompt):
-            text = said[1]
+            text = said[1].replace("\\n", "\n")
         tool_calls: list[dict[str, Any]] = []
         if body.get("model") == "fake-tools" and (
             body.get("tools") is not None or any(m.get("role") == "tool" for m in messages)

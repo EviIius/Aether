@@ -1,5 +1,6 @@
 import { api } from "./api";
 import { Keeper } from "./recording-store";
+import { speech } from "./speech/player";
 
 /** Speaking instead of typing, and recording meetings, from any browser.
  *
@@ -120,6 +121,8 @@ export class Recording {
 
   /** `keep` names a recording to keep in the browser while it runs (meetings). */
   async start(keep?: string) {
+    // It would hear what's read aloud.
+    speech.pause();
     this.stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         echoCancellation: true,
@@ -339,6 +342,7 @@ export function listen(
     onEnd("unsupported");
     return { stop() {} };
   }
+  speech.pause();
   let settled = "";
   let stopped = false;
   let failed: string | undefined;

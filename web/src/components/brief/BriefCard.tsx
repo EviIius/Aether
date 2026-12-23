@@ -26,6 +26,9 @@ import {
 import { useActivityClock } from "@/hooks/useActivityClock";
 import { useAskIn, useBrief } from "@/hooks/useBrief";
 import { useTaskActions } from "@/hooks/useTasks";
+import { useListen } from "@/components/speech/ListenButton";
+import { spokenBrief } from "@/lib/speech/brief";
+import { useSpeech } from "@/lib/speech/player";
 import { api, type Message } from "@/lib/api";
 import {
   briefName,
@@ -131,6 +134,28 @@ function Menu({ routine, making }: { routine: Routine; making: boolean }) {
   );
 }
 
+/** Today's brief read aloud, every story in full. */
+function Listen({ message }: { message: Message }) {
+  const { can, on, label, icon, tap } = useListen({
+    id: `brief:${message.id}`,
+    title: () => briefName(message.brief!.day),
+    path: "/",
+    what: () => spokenBrief(message.brief!, message.content),
+  });
+  if (!can) return null;
+  return (
+    <button
+      type="button"
+      className="brief-round brief-listen"
+      aria-label={on ? label : "Listen to the brief"}
+      data-listening={on || undefined}
+      onClick={(event) => tap(event.currentTarget)}
+    >
+      {icon}
+    </button>
+  );
+}
+
 /** What it's on while it's being made, with the time. */
 function Making({
   message,
@@ -206,6 +231,12 @@ function Edition({
   );
   const nothing = quiet.filter((section) => !missed.includes(section));
   const steps = message.agent?.steps ?? [];
+  // The topic that's being read aloud just now.
+  const spoken = useSpeech((state) =>
+    state.reading?.id === `brief:${message.id}` && state.status !== "off"
+      ? state.key
+      : undefined,
+  );
   // The first time an edition is seen it comes in piece by piece; later it's just there.
   const [arriving, setArriving] = useState(
     () => !preview && !making && stored(ARRIVED) !== message.id,
@@ -287,6 +318,7 @@ function Edition({
               <ChevronDown aria-hidden />
             </CollapsibleTrigger>
           </h2>
+          {open && complete && !preview?.story && <Listen message={message} />}
           {open && !preview?.story && (
             <Menu routine={routine} making={making} />
           )}
@@ -358,6 +390,7 @@ function Edition({
                         key={section.topic}
                         section={section}
                         sources={sources}
+                        spoken={spoken === section.topic}
                         initial={preview?.story === section.topic}
                         onAsk={(headline) =>
                           askIn(

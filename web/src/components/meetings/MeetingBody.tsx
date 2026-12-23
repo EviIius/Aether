@@ -51,6 +51,11 @@ import {
 } from "@/lib/meetings";
 import { recordingDownloadURL } from "@/lib/recording-download";
 import { glideTo } from "@/lib/scroll-glide";
+import { ListenButton } from "@/components/speech/ListenButton";
+import { SpeechBar } from "@/components/speech/SpeechBar";
+import { SpokenMarks } from "@/components/speech/SpokenMarks";
+import { passages } from "@/lib/speech/passages";
+import { useSpeech } from "@/lib/speech/player";
 import { useWriteNotes } from "./useWriteNotes";
 
 type Tab = "notes" | "transcript";
@@ -263,6 +268,10 @@ export function MeetingBody({
   const { write, busy } = useWriteNotes();
   const writing = busy === id || !!meeting?.writing;
   const page = useRef<HTMLDivElement>(null);
+  const notes = useRef<HTMLDivElement>(null);
+  const spoken = useSpeech(
+    (state) => state.reading?.id === `notes:${id}` && state.status !== "off",
+  );
   useEffect(() => {
     if (tab === "notes") page.current?.scrollTo({ top: 0 });
   }, [tab]);
@@ -312,6 +321,16 @@ export function MeetingBody({
           </span>
         </span>
         <span className="flex flex-none items-center gap-1">
+          {tab === "notes" && (
+            <ListenButton
+              id={`notes:${id}`}
+              title={() => meeting.title || name}
+              path={`/meetings/${id}`}
+              what={() =>
+                passages(notes.current?.querySelectorAll(".prose-answer") ?? [])
+              }
+            />
+          )}
           <Button
             size="sm"
             variant="ghost"
@@ -433,11 +452,16 @@ export function MeetingBody({
       )}
       <div ref={page} className="meeting-page" data-tab={tab}>
         {tab === "notes" ? (
-          <div className="meeting-notes answer-text">
+          <div
+            ref={notes}
+            className="meeting-notes answer-text"
+            data-spoken={spoken || undefined}
+          >
             <AnswerText
               text={meeting.written ?? ""}
               fallback={<Loading label="Laying out the notes…" />}
             />
+            {spoken && <SpokenMarks id={`notes:${id}`} root={notes} />}
           </div>
         ) : lines.length ? (
           <Talk lines={lines} moment={lit} onLeave={() => setLit(undefined)} />
@@ -451,6 +475,8 @@ export function MeetingBody({
           </p>
         )}
       </div>
+      {/* A sheet covers the page, and the player on it. */}
+      {layout === "sheet" && <SpeechBar floating />}
     </div>
   );
 }

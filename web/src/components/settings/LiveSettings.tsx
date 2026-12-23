@@ -42,6 +42,7 @@ import {
   CollapsibleContent,
 } from "@/components/ui/collapsible";
 import { DictationSettings } from "./DictationSettings";
+import { VoicePane } from "./VoicePane";
 import { TranscriptionSettings } from "./TranscriptionSettings";
 import { LiveChatSettings } from "./LiveChatSettings";
 import { OllamaSearchKey } from "./OllamaSearchKey";
@@ -167,6 +168,7 @@ export function LiveSettingsPane({
   if (pane === "Transcription")
     return <TranscriptionSettings bootstrap={bootstrap} />;
   if (pane === "Dictation") return <DictationSettings />;
+  if (pane === "Voice") return <VoicePane />;
   if (pane === "Connections")
     return (
       <>

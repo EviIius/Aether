@@ -62,6 +62,7 @@ import { Welcome } from "./Welcome";
 import { Sidebar } from "./Sidebar";
 import { IconButton } from "./IconButton";
 import { Composer } from "@/components/chat/Composer";
+import { SpeechBar } from "@/components/speech/SpeechBar";
 import { LiveThread } from "@/components/chat/LiveThread";
 import { SettingsDialog } from "@/components/settings/SettingsDialog";
 import {
@@ -94,6 +95,7 @@ import { detachTranscription, attachRun } from "@/lib/sse";
 import { latestLeaf, visiblePath } from "@/lib/tree";
 import { followupImage, modelLabel } from "@/lib/chat-presentation";
 import { sizeLabel } from "@/lib/context-sizes";
+import { speech, useSpeech } from "@/lib/speech/player";
 import { useTranscripts } from "@/stores/transcripts";
 import { usePreferenceSync } from "@/hooks/usePreferenceSync";
 import { useAppEntrance } from "@/hooks/useAppEntrance";
@@ -217,7 +219,20 @@ export function LiveAppShell() {
     queryFn: () => api<Bootstrap>("/bootstrap"),
     refetchInterval: () => (document.hidden ? false : 30000),
   });
-  usePreferenceSync(bootstrap.data?.settings);
+  const settings = bootstrap.data?.settings;
+  usePreferenceSync(settings);
+  // Reading aloud: how fast, and whether there's a voice.
+  useEffect(() => {
+    if (settings) speech.prefer(settings);
+  }, [settings]);
+  const voiceName = useSpeech(
+    ({ voices }) =>
+      voices?.voices?.find((one) => one.id === voices.voice)?.name,
+  );
+  const connected = !!bootstrap.data?.connections.length;
+  useEffect(() => {
+    if (connected) void speech.voices().catch(() => {});
+  }, [connected]);
   const libraryIndex = useLibraryIndex(!!bootstrap.data?.features.library);
   const presets = useQuery({
     queryKey: ["presets"],
@@ -988,6 +1003,15 @@ export function LiveAppShell() {
       )}
     </>
   );
+  // At the foot of a phone's screen the player stands over the message box.
+  const boxed = phone ? (
+    <>
+      <SpeechBar />
+      {composer}
+    </>
+  ) : (
+    composer
+  );
   const panel =
     chatId && !detail.data ? (
       <ChatControlsUnavailable
@@ -1387,7 +1411,7 @@ export function LiveAppShell() {
             <ProjectPage
               key={projectId}
               id={projectId}
-              composer={composer}
+              composer={boxed}
               docked={phone}
               menu={menu}
               activeChats={activeChats}
@@ -1396,7 +1420,7 @@ export function LiveAppShell() {
             />
           ) : !chatId ? (
             <EmptyState
-              composer={composer}
+              composer={boxed}
               feed={<HomeFeed />}
               docked={phone}
               settled={!patience || brief.isFetched}
@@ -1534,10 +1558,13 @@ export function LiveAppShell() {
                     onDismiss={() => dismissOffer(watchOffer.id)}
                   />
                 )}
+                <SpeechBar />
                 {composer}
               </div>
             </RoutineRuns.Provider>
           )}
+          {/* Pages without a message box at their foot: on a phone Home and a project have one. */}
+          {(workspace || (!chatId && !phone)) && <SpeechBar floating />}
         </main>
         {browserPanel && (desktop || aetherApp) && (
           <Suspense fallback={null}>
@@ -1566,6 +1593,7 @@ export function LiveAppShell() {
                 ? "Off"
                 : "On",
             Websites: browserOn ? "On" : "Off",
+            Voice: voiceName,
           }}
           renderPane={(pane) => (
             <Suspense fallback={<Loading label="Loading settings…" />}>

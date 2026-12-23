@@ -36,6 +36,9 @@ DEFAULTS: dict[str, Any] = {
     "push.badge": True,
     "notes.auto": False,
     "notes.terms": "",
+    # Answers read aloud: whose voice (none chosen: the best there is), and how fast.
+    "speech.voice": "",
+    "speech.rate": 1.0,
     "browser.enabled": False,
     "browser.sites": [],
     # Off: Aether's browser runs without a window and is seen in Aether (Show the page).
@@ -60,6 +63,7 @@ DEFAULTS: dict[str, Any] = {
 
 
 PROVIDERS = ("ollama", "searxng", "exa", "ddgs", "brave")
+RATES = (0.8, 1.0, 1.2, 1.5, 1.75, 2.0)  # How fast answers are read aloud.
 
 
 async def get(store: Store, public: bool = False) -> dict[str, Any]:
@@ -149,9 +153,14 @@ async def patch(store: Store, values: dict[str, Any]) -> None:
         "library.query_prefix",
         "library.document_prefix",
         "notes.terms",
+        "speech.voice",
     ):
         if key in values and not isinstance(values[key], str):
             raise ValueError("Expected a text setting")
+    if "speech.voice" in values and len(values["speech.voice"]) > 80:
+        raise ValueError("Choose one of the voices")
+    if "speech.rate" in values and values["speech.rate"] not in RATES:
+        raise ValueError("Choose one of the speeds")
     if "browser.sites" in values and (why := browser_sites.problem(values["browser.sites"])):
         raise ValueError(why)
     if "notes.terms" in values and len(values["notes.terms"]) > 20_000:

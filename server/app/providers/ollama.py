@@ -133,6 +133,8 @@ class Ollama:
                     vision="vision" in caps,
                     tools="tools" in caps,
                     embedding="embedding" in caps,
+                    speech="speech" in caps or None,
+                    voices=show.get("voices") or None,
                     reasoning=reasoning,
                     loaded=name in loaded,
                     loaded_bytes=loaded.get(name, {}).get("size_vram"),
@@ -300,6 +302,48 @@ class Ollama:
             elif isinstance(event, Finish) and event.reason == "error":
                 raise AppError("provider_error", event.detail or "Utility request failed", 502)
         return dict(json.loads(text.strip().removeprefix("```json").removesuffix("```")))
+
+    async def version(self) -> tuple[int, ...]:
+        found = str((await self.json("GET", "/api/version")).get("version", ""))
+        return tuple(int(part) for part in re.findall(r"\d+", found)[:3])
+
+    async def speak(self, model_id: str, text: str, voice: str) -> bytes:
+        """Text read aloud: 16-bit samples, 24,000 a second, one channel. It takes no turn: a
+        voice is small, and mustn't wait for the answer it reads along with."""
+        body = {"model": model_id, "input": text, "voice": voice, "response_format": "pcm"}
+        try:
+            response = await self.client.post(
+                self.base_url + "/v1/audio/speech",
+                json=body,
+                timeout=httpx.Timeout(60, connect=5),
+            )
+        except httpx.RequestError as exc:
+            raise AppError("runtime_unreachable", "Cannot reach Ollama.", 502) from exc
+        if response.is_error:
+            raise runtime_error(response.status_code, response.text)
+        return response.content
+
+    async def pull(self, model_id: str) -> AsyncGenerator[dict[str, Any], None]:
+        """Ollama downloads a model from its library, and tells how far it is."""
+        try:
+            async with self.client.stream(
+                "POST",
+                self.base_url + "/api/pull",
+                json={"model": model_id},
+                timeout=httpx.Timeout(300, connect=5),
+            ) as response:
+                if response.is_error:
+                    await response.aread()
+                    raise runtime_error(response.status_code, response.text)
+                async for line in response.aiter_lines():
+                    if not line:
+                        continue
+                    told = json.loads(line)
+                    if told.get("error"):
+                        raise AppError("download_failed", str(told["error"])[:300], 502)
+                    yield told
+        except httpx.RequestError as exc:
+            raise AppError("runtime_unreachable", "Cannot reach Ollama.", 502) from exc
 
     async def embed(self, model_id: str, texts: list[str]) -> list[list[float]]:
         async with self.capacity.lease() if self.capacity else nullcontext():

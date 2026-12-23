@@ -17,6 +17,7 @@ from ..db import settings
 from ..db.core import Store
 from ..errors import AppError
 from ..schemas import ImageStatus
+from ..speech.service import NAME as VOICE
 from .files import REVISION
 
 # A measured combination, identified by runtime digest/context/size, not its name.
@@ -28,6 +29,7 @@ QUALIFIED_DIGESTS = (
     "09386c7af8487c073bfb845833462d30d0d48ad69428c301b909dc159c028b0a",
 )
 EDIT_DIGEST = "09386c7af8487c073bfb845833462d30d0d48ad69428c301b909dc159c028b0a"
+SMALL = 400_000_000  # Bytes: twice what the voice takes.
 
 
 class Engine:
@@ -92,7 +94,14 @@ class Engine:
                 "Invalid loaded-model report. Retry when Ollama is reachable.",
                 409,
             )
-        return models
+        # The voice that reads answers aloud holds 0.2 GB for a few minutes: no reason to wait.
+        return [
+            row
+            for row in models
+            if str(row.get("name")).split(":")[0] != VOICE
+            or not isinstance(row.get("size_vram"), int)
+            or row["size_vram"] > SMALL
+        ]
 
     @staticmethod
     def qualified(models: list[dict[str, Any]]) -> bool:

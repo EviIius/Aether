@@ -35,9 +35,11 @@ import type { Message, Source, WebRead, Model, Bootstrap } from "@/lib/api";
 import type { ResearchChange } from "@/lib/research";
 import { openRecording } from "@/lib/files";
 import { called, meetingName } from "@/lib/meetings";
+import { useSpeech } from "@/lib/speech/player";
 import { TOOLS } from "@/lib/tools";
 import { saidAt } from "@/lib/watches";
 import { Weather } from "@/components/brief/Weather";
+import { SpokenMarks } from "@/components/speech/SpokenMarks";
 import { dayLabel } from "@/lib/brief";
 import { MessageActions } from "./MessageActions";
 import { OtherModels } from "./MoreActions";
@@ -503,6 +505,11 @@ export const MessageRow = memo(function MessageRow({
   imagePreview,
 }: MessageRowProps) {
   const fresh = useFreshRow(message.id);
+  const row = useRef<HTMLElement>(null);
+  const reading = `answer:${message.id}`;
+  const spoken = useSpeech(
+    (state) => state.reading?.id === reading && state.status !== "off",
+  );
   const routineRun = useContext(RoutineRuns).has(message.id);
   // Nobody asked just then: it says when it was.
   const told = !!message.watch && !message.watch.first;
@@ -513,6 +520,8 @@ export const MessageRow = memo(function MessageRow({
       : undefined;
   const content = (
     <article
+      ref={row}
+      data-spoken={spoken || undefined}
       aria-label={`${message.role} message`}
       className={`message-row min-w-0 ${message.role === "user" ? "message-row-user" : ""}`}
       data-fresh={fresh || undefined}
@@ -530,7 +539,7 @@ export const MessageRow = memo(function MessageRow({
               // and a reader further up is thrown to the end.
               containIntrinsicSize: "auto 180px",
               contentVisibility:
-                message.status === "streaming" ? undefined : "auto",
+                message.status === "streaming" || spoken ? undefined : "auto",
             }
           : undefined
       }
@@ -763,6 +772,7 @@ export const MessageRow = memo(function MessageRow({
             )}
           </div>
         )}
+      {spoken && <SpokenMarks id={reading} root={row} />}
     </article>
   );
   return import.meta.env.DEV ? (

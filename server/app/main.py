@@ -39,6 +39,7 @@ from .api import (
     routines,
     runs,
     search,
+    speech,
     transcription,
 )
 from .api import browser as browser_api
@@ -48,6 +49,7 @@ from .backup import Backups
 from .brief.service import Briefs
 from .browser.session import Browser
 from .capacity import Capacity
+from .changes import Changes
 from .config import APP_NAME, VERSION, Settings
 from .db.core import Store, connect
 from .documents.service import Extractor
@@ -70,6 +72,7 @@ from .routines import Routines
 from .runs.manager import RunManager
 from .search.pipeline import Pipeline
 from .security import SecurityMiddleware
+from .speech.service import Speech
 from .transcribe.cleanup import Cleanups
 from .transcribe.jobs import TranscriptionManager
 from .watch.service import Watches
@@ -151,6 +154,7 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
                 images=app.state.images if config.image_home else None,
             )
             await app.state.backups.start()
+            app.state.speech = Speech(app.state.store, app.state.registry)
             app.state.briefs = Briefs(app)
             app.state.runs.brief = app.state.briefs
             app.state.research = Research(app)
@@ -163,7 +167,7 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
             await app.state.notes.start()
             app.state.sites = Sites(app)
             await app.state.sites.start()
-            app.state.browser_changes = browser_api.Changes()
+            app.state.browser_changes = Changes()
             app.state.browser = Browser(
                 config.data_dir / "browser" / "profile",
                 lambda: browser_api.listed(app.state.store),
@@ -193,6 +197,7 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
                 await app.state.routines.close()
                 await app.state.watches.close()
                 await app.state.runs.close()
+                await app.state.speech.close()
                 await app.state.push.close()
                 await app.state.registry.close()
 
@@ -247,6 +252,7 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
         runs.router,
         settings_api.router,
         search.router,
+        speech.router,
     ):
         app.include_router(router)
 

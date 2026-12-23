@@ -242,6 +242,8 @@ class ModelInfo(BaseModel):
     chat_capable: bool = True
     hidden: bool = False
     embedding: bool = False
+    speech: bool | None = None  # Reads text aloud, in one of its voices.
+    voices: list[str] | None = None
     params_defaults: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -1970,3 +1972,42 @@ class FileDraftApply(Input):
 
 class FileDraftPreview(Input):
     keep: list[int] = Field(default_factory=list, max_length=2000)
+
+
+class SpeechOffer(BaseModel):
+    """A voice that Ollama could download."""
+
+    name: str
+    megabytes: int
+
+
+class SpeechVoice(BaseModel):
+    id: str  # "phonon/Hadley"
+    name: str
+    about: str = ""  # How it sounds, in a few words.
+    group: Literal["best", "everyday", "character"] = "everyday"
+
+
+class SpeechState(BaseModel):
+    """Whether answers can be read aloud, and in which voices (SPEC §F25)."""
+
+    ready: bool
+    voice: str = ""  # The id of the one that reads.
+    voices: list[SpeechVoice] = []
+    offer: SpeechOffer | None = None
+    downloading: float | None = None  # From 0 to 1, while a voice comes in.
+    problem: str | None = None  # Why the last download didn't work.
+
+
+class SpeechPassage(Input):
+    text: str = Field(min_length=1, max_length=1_500)
+    rest: int = Field(200, ge=0, le=2_000)  # Milliseconds of quiet after it.
+
+
+class SpeechAsk(Input):
+    passages: list[SpeechPassage] = Field(min_length=1, max_length=2_000)
+    voice: str | None = Field(None, max_length=80)
+
+
+class SpeechMade(BaseModel):
+    ids: list[str | None]  # One a passage; none where there is nothing to say.

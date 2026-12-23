@@ -2462,3 +2462,104 @@ html[data-glide] .brief > [data-slot="collapsible-content"] {
 .meeting-offer {
   animation: starter-in 280ms var(--ease-out) both;
 }
+
+/* Reading aloud: the player rises out of the message box and sinks back into it, the mark
+   glides on from passage to passage, and the bars move while the voice speaks. */
+.speech-bar {
+  animation: speech-in 360ms var(--ease-out) both;
+}
+.speech-bar[data-leaving] {
+  animation: speech-out 220ms var(--ease-in) both;
+}
+.speech-bar[data-floating] {
+  animation-name: speech-float-in;
+}
+.speech-bar[data-floating][data-leaving] {
+  animation-name: speech-float-out;
+}
+@keyframes speech-in {
+  from {
+    opacity: 0;
+    height: 0;
+    transform: translateY(14px) scale(0.96);
+  }
+  60% {
+    opacity: 1;
+  }
+}
+@keyframes speech-out {
+  to {
+    opacity: 0;
+    height: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+}
+@keyframes speech-float-in {
+  from {
+    opacity: 0;
+    transform: translateY(20px) scale(0.96);
+  }
+}
+@keyframes speech-float-out {
+  to {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+}
+.speech-play > svg:not(.speech-ring) {
+  animation: small-pop 200ms var(--ease-pop) both;
+}
+.speech-play > svg[data-activity="spin"] {
+  animation: activity-spin 900ms linear infinite;
+}
+.speech-ring [data-done] {
+  transition: stroke-dashoffset 260ms linear;
+}
+.speech-coming {
+  transition: transform 260ms var(--ease);
+}
+.spoken-marks i {
+  animation: opacity-in 220ms var(--ease-out) both;
+  transition:
+    transform 380ms var(--ease-out),
+    width 380ms var(--ease-out),
+    height 380ms var(--ease-out);
+}
+.voice-face {
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+.voice-face > svg,
+.voice-chosen {
+  animation: small-pop 200ms var(--ease-pop) both;
+}
+.voice-fun > svg {
+  transition: transform var(--dur-fast) var(--ease);
+}
+.voice-bars i {
+  transition: transform var(--dur-med) var(--ease);
+}
+.voice-bars[data-live] i {
+  animation: voice-bar 900ms ease-in-out infinite alternate;
+}
+.voice-bars[data-live] i:nth-child(2) {
+  animation-duration: 620ms;
+  animation-delay: -300ms;
+}
+.voice-bars[data-live] i:nth-child(3) {
+  animation-duration: 760ms;
+  animation-delay: -520ms;
+}
+.voice-bars[data-live] i:nth-child(4) {
+  animation-duration: 540ms;
+  animation-delay: -150ms;
+}
+@keyframes voice-bar {
+  from {
+    transform: scaleY(0.28);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}

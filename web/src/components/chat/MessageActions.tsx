@@ -5,12 +5,15 @@ import {
   ChevronRight,
   Pencil,
 } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useCopyFeedback } from "@/hooks/useCopyFeedback";
 import { CopyFeedback } from "./CopyFeedback";
 import { IconButton } from "@/components/app/IconButton";
-import type { Message, Model } from "@/lib/api";
+import type { Detail, Message, Model } from "@/lib/api";
 import { withoutMarks } from "@/lib/citations";
+import { passages } from "@/lib/speech/passages";
 import { siblings } from "@/lib/tree";
+import { ListenButton } from "@/components/speech/ListenButton";
 import { MoreActions } from "./MoreActions";
 /** It could have searched, and didn't. */
 export function skippedSearch(message: Message) {
@@ -46,6 +49,7 @@ export function MessageActions({
   onBranch: (id: string) => void;
 }) {
   const feedback = useCopyFeedback();
+  const query = useQueryClient();
   const branches = siblings(messages, message),
     index = branches.findIndex((m) => m.id === message.id);
   return (
@@ -73,6 +77,23 @@ export function MessageActions({
             <IconButton label="Regenerate answer" onClick={onRegenerate}>
               <RotateCcw />
             </IconButton>
+          )}
+          {!!message.content.trim() && (
+            <ListenButton
+              id={`answer:${message.id}`}
+              path={`/c/${message.chat_id}#m-${message.id}`}
+              title={() =>
+                query.getQueryData<Detail>(["chat", message.chat_id])?.chat
+                  .title || "This answer"
+              }
+              what={(button) =>
+                passages(
+                  button
+                    .closest("article")
+                    ?.querySelectorAll(".prose-answer") ?? [],
+                )
+              }
+            />
           )}
           <MoreActions
             message={message}

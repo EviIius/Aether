@@ -26,6 +26,7 @@ from sse_starlette import EventSourceResponse
 from ..browser import drafts, sites
 from ..browser.page import PageRead
 from ..browser.session import SOCKET_FPS, Browser
+from ..changes import Changes
 from ..db import activity, settings
 from ..db.core import Store
 from ..errors import AppError
@@ -48,27 +49,6 @@ from ..schemas import (
 )
 
 router = APIRouter(prefix="/api/browser")
-
-
-class Changes:
-    """The browser's state as it changes, to every open app (Server-Sent Events)."""
-
-    def __init__(self) -> None:
-        self.listeners: set[asyncio.Queue[dict[str, Any]]] = set()
-
-    def publish(self, event: dict[str, Any]) -> None:
-        for queue in list(self.listeners):
-            if queue.qsize() < 50:
-                queue.put_nowait(event)
-
-    async def follow(self) -> AsyncIterator[dict[str, Any]]:
-        queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
-        self.listeners.add(queue)
-        try:
-            while True:
-                yield await queue.get()
-        finally:
-            self.listeners.discard(queue)
 
 
 def browser(request: Request) -> Browser:

@@ -56,3 +56,14 @@ async def test_two_individually_qualified_profiles_are_still_rejected() -> None:
     )
     with pytest.raises(AppError, match="not qualified"):
         await Engine(None).admit()
+
+
+@respx.mock
+async def test_the_small_voice_that_reads_aloud_is_no_reason_to_wait() -> None:
+    voice = {"name": "phonon:latest", "digest": "voice", "size_vram": 177_000_000}
+    respx.get("http://127.0.0.1:11434/api/ps").respond(200, json={"models": [resident(), voice]})
+    await Engine(None).admit()
+    big = {**voice, "size_vram": 900_000_000}
+    respx.get("http://127.0.0.1:11434/api/ps").respond(200, json={"models": [resident(), big]})
+    with pytest.raises(AppError, match="not qualified"):
+        await Engine(None).admit()

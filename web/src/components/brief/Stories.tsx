@@ -6,6 +6,7 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import { AnswerText } from "@/components/chat/AnswerText";
+import { VoiceBars } from "@/components/speech/ListenButton";
 import type { AgentStep, Source } from "@/lib/api";
 import type { BriefSection } from "@/lib/brief";
 
@@ -17,6 +18,7 @@ export function Topic({
   section,
   sources,
   streaming = false,
+  spoken = false,
   initial = false,
   turn: place = 0,
   onAsk,
@@ -24,6 +26,8 @@ export function Topic({
   section: BriefSection;
   sources: Source[];
   streaming?: boolean;
+  /** It's being read aloud. */
+  spoken?: boolean;
   initial?: boolean;
   turn?: number;
   /** Ask more about one story. */
@@ -38,11 +42,15 @@ export function Topic({
       <li
         className="topic-row"
         data-open={open || undefined}
+        data-speaking={spoken || undefined}
         style={turn(place)}
       >
         <h3>
           <CollapsibleTrigger className="topic-open">
-            <span className="topic-name">{topic}</span>
+            <span className="topic-name">
+              {topic}
+              {spoken && <VoiceBars live />}
+            </span>
             {/* Open, the first story says it itself. */}
             <span className="topic-headline" aria-hidden={open}>
               <span>{items[0]?.headline}</span>

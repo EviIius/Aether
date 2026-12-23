@@ -24,6 +24,7 @@ import {
   Plug,
   NotebookText,
   SlidersHorizontal,
+  Volume2,
   X,
   ChevronLeft,
   ChevronRight,
@@ -81,6 +82,7 @@ const ICONS: Record<string, LucideIcon> = {
   Library: BookOpen,
   Transcription: AudioLines,
   Dictation: Mic,
+  Voice: Volume2,
   Memory: Brain,
   "Meeting notes": NotebookText,
   Websites: PanelsTopLeft,
@@ -96,7 +98,7 @@ const ICONS: Record<string, LucideIcon> = {
 const PHONE_GROUPS: [string, string[]][] = [
   ["Engine", ["Models", "Connections", "Presets"]],
   ["Assistant", ["Search", "Library", "Memory", "Websites", "Connected apps"]],
-  ["Voice", ["Transcription", "Dictation", "Meeting notes"]],
+  ["Voice", ["Voice", "Dictation", "Transcription", "Meeting notes"]],
   ["Look and feel", ["Appearance", "Notifications", "Shortcuts"]],
   ["System", ["Data", "Activity", "About"]],
 ];
@@ -167,6 +169,7 @@ export function SettingsDialog({
         "Library",
         "Transcription",
         "Dictation",
+        "Voice",
         "Meeting notes",
         ...basePanes.slice(3),
       ]
@@ -175,6 +178,7 @@ export function SettingsDialog({
         "Library",
         "Transcription",
         "Dictation",
+        "Voice",
         "Meeting notes",
         ...basePanes.slice(3),
       ];
