@@ -25,21 +25,22 @@ test("asking for Word and Excel gives the answer files to download @smoke", asyn
   await page.getByRole("button", { name: "Send message" }).click();
 
   const files = page.getByRole("group", { name: "Files from this answer" });
+  // Called by the words of its title and the day it was written.
   const word = files.getByRole("link", {
-    name: "Download Invented notes as a Word document",
+    name: /^Download Invented_Notes_\d{4}-\d\d-\d\d as a Word document$/,
   });
   await expect(word).toBeVisible();
   await expect(
     files.getByRole("link", {
-      name: "Download Invented notes as an Excel workbook",
+      name: /^Download Invented_Notes_\d{4}-\d\d-\d\d as an Excel workbook$/,
     }),
   ).toBeVisible();
   const href = await word.getAttribute("href");
   const docx = await request.get(href!);
   expect(docx.status()).toBe(200);
   expect(docx.headers()["content-type"]).toContain("wordprocessingml.document");
-  expect(docx.headers()["content-disposition"]).toContain(
-    "Invented%20notes.docx",
+  expect(docx.headers()["content-disposition"]).toMatch(
+    /"Invented_Notes_\d{4}-\d\d-\d\d\.docx"/,
   );
   expect((await docx.body()).subarray(0, 2).toString()).toBe("PK");
 
@@ -74,7 +75,7 @@ for (const width of [390, 1280])
       await section.scrollIntoViewIfNeeded();
       await expect(
         section.getByRole("link", {
-          name: "Download Weekly sync — detailed notes as a Word document",
+          name: /^Download Weekly_Sync\w*_Notes_2026-12-06 as a Word document$/,
         }),
       ).toBeVisible();
       await expect(section.getByRole("link")).toHaveCount(4);

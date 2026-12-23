@@ -3,9 +3,9 @@ underscores, "Notes" for notes, and the day they're about, such as
 "Garden_Co-op_Budget_2_Seed_Costs_Notes_2026-12-22".
 
 Notes are about the day of their recording, anything else about the day it was written. The
-title of notes is a sentence, so the model that wrote them says in a few words what to call them
-(`ASK`, frozen in tests/test_prompt_hashes.py). Everything else, and notes whose name didn't
-come, is called after its title by the code here.
+title of notes is "<meeting>: <its subject>": the meeting's name stays as it is, and the model
+that wrote them shortens the subject to a few words (`ASK`, frozen in
+tests/test_prompt_hashes.py). Everything else is called after its title by the code here.
 """
 
 from __future__ import annotations
@@ -19,13 +19,13 @@ from .markdown import first_heading, parse
 
 LONGEST = 64  # Characters of the title's words: with "_Notes_2026-12-22" a chat title fits too.
 ASK = (
-    "Name the file these meeting notes are saved in: the name of the meeting or series, with "
-    "its number in digits if it has one, then what it was about in one to three words. Words "
-    "only, each with a capital letter, ten at most. No date, and not the word Notes. Examples: "
-    "Storage Sync 3 Backup Rules; Garden Co-op Budget Review; Priya and Drew Hiring Plan. Reply "
-    "with the name and nothing else.\n\n"
+    "Shorten the subject of a meeting to one to three words for the name of a file, keeping its "
+    "own words where you can. Each word has a capital letter. Examples:\n"
+    "Who Restores What From the Nightly Backups -> Backup Restores\n"
+    "How Seed Orders Go Through and Who Signs Them -> Seed Order Process\n"
+    "Priya and Drew on hiring for the spring -> Spring Hiring\n"
+    "Reply with the words and nothing else. The subject:\n"
 )
-ASKED = 2_000  # Characters of the notes it's shown: their title, who was there, the summary.
 SMALL = set("a an and as at but by for from in into of on or the to via vs with".split())
 WORD = re.compile(r"[^\W_]+(?:-[^\W_]+|(?<=\d)\.(?=\d)[^\W_]+)*")
 NAMED = re.compile(r"^[\w.-]+_\d{4}-\d{2}-\d{2}$")
@@ -66,25 +66,36 @@ def stem(title: str, day: date, notes: bool = False) -> str:
     return "_".join([name, *(["Notes"] if notes else []), day.isoformat()])
 
 
+def meeting(title: str) -> tuple[str, str]:
+    """The meeting's name and its subject, from the title of notes: "Storage Sync 3" and "Who
+    Restores What" from "Storage Sync 3: Who Restores What"."""
+    title = undated(OPENING.sub("", title))
+    name, _, subject = title.partition(":")
+    if subject.strip() and len(words(name)) > 1:
+        return name.strip(), subject.strip()
+    return title, ""
+
+
 def short(title: str, notes: bool = False) -> str:
     """A title without what its name says anyway (notes, a date) and, where it's long, without
     what follows its colon."""
     if notes:
-        title = OPENING.sub("", title)
+        return meeting(title)[0]
     title = undated(title)
     head, _, rest = title.partition(":")
-    long = notes or len(joined(words(title), 1000)) > LONGEST
+    long = len(joined(words(title), 1000)) > LONGEST
     return head if rest.strip() and long and len(words(head)) > 1 else title
 
 
-def said(raw: str) -> str:
-    """The name in a model's reply, or nothing when it says something else."""
+def about(name: str, raw: str) -> str:
+    """The meeting's name and the words a model shortened its subject to, without the ones the
+    name has already. Nothing is added when it said something longer."""
     text = re.sub(r"<think>.*?</think>", "", raw, flags=re.S).strip()
-    line = text.splitlines()[0] if text else ""
-    line = re.sub(r"^\s*(?:file\s*)?name\s*:\s*", "", line, flags=re.I)
-    line = undated(re.sub(r"\.(?:docx|md|pdf)\b", "", line.replace("_", " "), flags=re.I))
+    line = undated((text.splitlines() or [""])[0].replace("_", " "))
+    had = {part.casefold() for word in words(name) for part in (word, *word.split("-"))}
     found = words(line)
-    return " ".join(found) if 1 < len(found) <= 14 else ""
+    new = [word for word in found if word.casefold() not in had]
+    return " ".join([name, *new]) if len(found) <= 6 else name
 
 
 def local(stamp: str) -> datetime:

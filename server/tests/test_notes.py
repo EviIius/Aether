@@ -12,7 +12,7 @@ from fastapi import FastAPI
 
 from app import notes
 from app.db.connections import now
-from app.office import intent, naming
+from app.office import intent
 from tests.test_chat import chat_app, finish  # noqa: F401
 
 TEXT = (
@@ -100,7 +100,7 @@ async def test_turning_notes_on_skips_the_archive_and_notes_new_recordings(
 
     # The notes, their chat and their file have one name, with the day of the recording.
     chat = (await client.get(f"/api/chats/{row['chat_id']}")).json()
-    name = "Fake_Runtime_Reply_Notes_2026-12-06"
+    name = "Meeting_Notes_2026-12-06"  # The scripted reply has no title of its own.
     assert chat["chat"]["title"] == name
     assert chat["chat"]["web_enabled"] is False
     folder = await app.state.store.one(
@@ -117,8 +117,7 @@ async def test_turning_notes_on_skips_the_archive_and_notes_new_recordings(
     assert answer["document"] == {"name": name, "notes": True} and answer["files"] == ["docx"]
 
     asked = [body["messages"] for body in runtime.state.captures if "messages" in body]
-    sent, named = asked[-2:]
-    assert named[0]["content"].startswith(naming.ASK)
+    sent = asked[-1]
     assert (
         '<transcript name="2026-12-06 15.04 meeting.m4a" duration="0:42:00">' in sent[-1]["content"]
     )

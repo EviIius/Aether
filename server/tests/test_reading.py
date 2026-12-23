@@ -11,6 +11,9 @@ import pytest
 from fastapi import FastAPI
 
 from app.office import intent, reading
+from app.providers.base import ProviderMessage
+from app.runs.context import Context
+from app.runs.generate import source_of
 from app.schemas import ModelInfo, ReasoningCaps
 
 from .test_chat import chat_app, finish  # noqa: F401
@@ -54,7 +57,8 @@ async def test_notes_come_from_a_close_reading(
     app, client, runtime = chat_app
     typed = CALL + "#say # Booking sync\n"
     run = await finish(app, await thinking(client, typed, "on"))
-    read, written = [body for body in calls(runtime) if "Avery: Can" in str(body)][:2]
+    # Two calls: who owns which action is settled in the first, so it isn't asked again.
+    read, written = calls(runtime)
     # First it reads, thinking, with what was typed: the user may say who someone is.
     system, asked = read["messages"]
     assert reading.prompt(len(typed.split())) in system["content"] and read["think"] is True
@@ -84,8 +88,6 @@ async def test_notes_come_from_a_close_reading(
     assert message.reasoning[second.start :].startswith("Kind: training")
     assert first.ms is not None and second.ms is not None
     assert "Whoever says" in message.reasoning[: second.start]
-    # Who owns which action was settled there, so that isn't asked again.
-    assert not any("owner" in str(body["messages"][0]).lower() for body in calls(runtime)[-1:])
     kinds = [event.type for event in run.events]
     assert (
         kinds.index("tool.started") < kinds.index("thought.started") < kinds.index("tool.finished")
@@ -131,6 +133,18 @@ async def test_other_notes_take_one_call(
     run = await finish(app, await thinking(client, typed, level))
     assert run.message.document.notes and not (run.message.agent and run.message.agent.steps)
     assert not any(reading.ASK in str(body["messages"][-1]["content"]) for body in calls(runtime))
+
+
+def test_what_notes_are_written_from() -> None:
+    def source(*said: str) -> tuple[str, bool]:
+        messages = [ProviderMessage("system", "s"), *[ProviderMessage("user", one) for one in said]]
+        return source_of(Context(messages, 0, 0, 0, 0.3))
+
+    recording = '<transcript name="a">\nhi\n</transcript>\nMake notes.'
+    assert source(recording) == (recording, True)
+    assert source(recording, "Again, and shorter.") == (recording, False)
+    article = "Take notes on this article. " + "The garden opened in May. " * 40
+    assert source(recording, article) == (article, True)
 
 
 def test_what_counts_as_people_talking() -> None:

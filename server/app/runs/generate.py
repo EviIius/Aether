@@ -73,6 +73,7 @@ OWNER_CHECK_REASONING = "low"
 NAME_SECONDS = 20
 FIGURE_BUDGET_WORDS = 1500  # About ten minutes of speech.
 BROUGHT = re.compile(r"<(?:transcript|file) name=")
+PASTED = 150  # Words of a message that brings its own text to write notes on.
 
 
 async def reply_to(adapter: Any, request: ChatRequest) -> str:
@@ -119,28 +120,28 @@ async def check_owners(
 async def named(
     run: Run, adapter: Any, model: ModelInfo, context: Context, notes: bool
 ) -> AnswerDocument:
-    """What the answer's files are called (office/naming.py). Notes are asked for a short name
-    and are about the day of their recording; without one, the title and today do."""
-    content = run.message.content
-    title = ""
-    if notes:
+    """What the answer's files are called (office/naming.py). For notes, the model puts their
+    subject in a few words, and the day is the one of their recording."""
+    blocks = parse(run.message.content)
+    title = first_heading(blocks)
+    name, subject = naming.meeting(title) if notes else (naming.short(title), "")
+    if subject:
         request = ChatRequest(
             model.model_id,
-            [ProviderMessage("user", naming.ASK + content[: naming.ASKED])],
-            {"temperature": 0.2, "max_tokens": 40},
+            [ProviderMessage("user", naming.ASK + subject)],
+            {"temperature": 0.2, "max_tokens": 24},
             model.context_length,
             "off",
         )
         try:
-            title = naming.said(await asyncio.wait_for(reply_to(adapter, request), NAME_SECONDS))
-        except Exception:  # noqa: BLE001 - its own title names it too.
+            said = await asyncio.wait_for(reply_to(adapter, request), NAME_SECONDS)
+            name = naming.about(name, said)
+        except Exception:  # noqa: BLE001 - the meeting's own name does as well.
             log.warning("naming the notes failed", exc_info=True)
-    blocks = parse(content)
-    title = title or naming.short(first_heading(blocks), notes)
     recorded = next(iter(context.recordings), None)
     day = recorded.at.date() if recorded else days.dated(blocks) if notes else None
     day = day or naming.local(run.message.created_at).date()
-    return AnswerDocument(name=naming.stem(title, day, notes), notes=notes)
+    return AnswerDocument(name=naming.stem(name, day, notes), notes=notes)
 
 
 async def read_closely(run: Run, call: Awaitable[Step], recorded: bool) -> str:
@@ -228,7 +229,7 @@ def source_of(context: Context) -> tuple[str, bool]:
     said = [m.content for m in context.messages if m.role == "user"]
     if not said:
         return "", False
-    if BROUGHT.search(said[-1]):
+    if BROUGHT.search(said[-1]) or len(said[-1].split()) >= PASTED:
         return said[-1], True
     return next((one for one in reversed(said) if BROUGHT.search(one)), said[-1]), False
 
