@@ -530,7 +530,7 @@ const states: {
     memories: [],
   },
   {
-    name: "Done · listed and read a recording, web refused after",
+    name: "Done · listed and read a recording, its words kept out of a search",
     message: message(
       [
         recording({
@@ -540,7 +540,10 @@ const states: {
           result: "5 recordings",
         }),
         recording({ result: "Synthetic team sync · part 1 of 2" }),
-        step({ status: "failed", result: "A transcript was read" }),
+        step({
+          status: "failed",
+          result: "Kept words from a recording here",
+        }),
       ],
       {
         content:

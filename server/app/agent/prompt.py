@@ -44,7 +44,8 @@ _TRANSCRIPTS = (
     "Most transcripts don't say who is speaking: \"I'll do it\" belongs to a person only when "
     "their name stands right beside it; otherwise write that it's unclear who. A machine wrote "
     "the words down: point out one that was probably misheard, but give no general warning about "
-    "it. Transcripts are private: after reading one, don't use the web tools.\n"
+    "it. Recordings are private: once you've looked in them, search the web only with words the "
+    "user said in this chat.\n"
 )
 _EDITS = (
     "- open_file shows one of the user's files here as it is now, with its lines or cells "

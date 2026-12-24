@@ -23,7 +23,7 @@ from .outcome import Arguments, Outcome, clean, part_size
 if TYPE_CHECKING:
     from .loop import AgentRun
 
-LISTED = re.compile(r"(?m)^\d+\. ")
+LISTED = re.compile(r"(?m)^\d+\. (.+) — |\b(?:file|chat): ([^·\n]+)")
 AROUND = 180.0  # Seconds read on each side of a time that was asked for.
 TIME = re.compile(r"^(?:(\d{1,2}):)?(\d{1,3}):(\d{2})$")
 
@@ -75,11 +75,24 @@ class ReadTranscriptArgs(Arguments):
     )
 
 
-def seen(agent: AgentRun, text: str) -> None:
+def seen(agent: AgentRun, title: str, text: str) -> None:
     from .tools import shingles
 
-    agent.transcript_read = agent.info.recordings = True
+    agent.kept.take(f"{title} {text}")
+    agent.info.recordings = True
     agent.private |= shingles(text)
+
+
+def elsewhere(agent: AgentRun, text: str) -> str:
+    """What came up, or didn't, with where else to look. A model that doesn't think first asks
+    the recordings who won the game last night; told this, it goes on to the web (Qwen4: 25 of
+    30 times, 9 without), and to what was said for a question about that all the same."""
+    if "web_search" not in agent.names:
+        return text
+    return text + (
+        "\nRecordings hold only what was said around the user. For news, sports and other public "
+        "facts, use web_search."
+    )
 
 
 # What the model gets -------------------------------------------------------------------------
@@ -139,7 +152,7 @@ async def issued(
             passages=chosen,
         )
     )
-    seen(agent, " ".join(passage.text for passage in passages))
+    seen(agent, source.title, " ".join(passage.text for passage in passages))
     return source, block(source, recording, chosen)
 
 
@@ -152,9 +165,12 @@ async def list_recordings(agent: AgentRun, args: ListRecordingsArgs) -> Outcome:
         text = await catalog.listing(agent.store, args.query, args.since, args.until, args.limit)
     except Refusal as refusal:
         return Outcome(str(refusal), "failed", "Not a date")
-    seen(agent, text)
-    shown = len(LISTED.findall(text))
-    return Outcome(clean(text), detail=f"{shown} recording{'' if shown == 1 else 's'}")
+    listed = LISTED.findall(text)
+    # Their names stay here too, but they tell nothing of what was said: the web stays open.
+    agent.kept.take(" ".join(name or place for name, place in listed), read=False)
+    shown = sum(bool(name) for name, _ in listed)
+    detail = f"{shown} recording{'' if shown == 1 else 's'}"
+    return Outcome(elsewhere(agent, clean(text)), detail=detail)
 
 
 async def search_transcripts(agent: AgentRun, args: SearchTranscriptsArgs) -> Outcome:
@@ -166,15 +182,17 @@ async def search_transcripts(agent: AgentRun, args: SearchTranscriptsArgs) -> Ou
     except Refusal as refusal:
         return Outcome(str(refusal), "failed", "Nothing to look in")
     if not among:
-        return Outcome("There are no recordings in that time.", detail="No recordings")
+        return Outcome(
+            elsewhere(agent, "There are no recordings in that time."), detail="No recordings"
+        )
     questions = [args.query, *(other[:200] for other in args.also)]
     found = await index.search(agent.values, questions, among, agent.context.ratio)
     if not found:
-        return Outcome(
+        missing = (
             f"Nothing in {catalog.count(len(among), 'recording')} matches. Try other words, or "
-            "list_recordings.",
-            detail="No matches",
+            "list_recordings."
         )
+        return Outcome(elsewhere(agent, missing), detail="No matches")
     return await shown(agent, found)
 
 

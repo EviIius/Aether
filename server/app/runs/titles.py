@@ -10,6 +10,16 @@ from ..schemas import ModelInfo
 from .manager import Run, RunManager
 from .outloud import plain
 
+# Frozen in tests/test_prompt_hashes.py. As one message with the chat behind it, as it was until
+# 23 December 2026, Qwen4 took part in a chat that was only small talk instead of naming it, or
+# made its name up ("Morning greeting", in the evening). Like this 24 of 24 names were right.
+RULE = (
+    "You name chats, so that someone finds them again in a list. Answer with the name only: "
+    "three to six words on what the chat is about, without quotes or a full stop. Name nothing "
+    "that isn't in it, such as a time of day."
+)
+CHAT = "<chat>\nThey: {said}\n\nAether: {answer}\n</chat>\n\nThe name of this chat:"
+
 
 async def unnamed(store: Store, run: Run) -> bool:
     """Whether the chat is on its first answer, and nobody named it."""
@@ -41,17 +51,12 @@ async def title(manager: RunManager, run: Run, model: ModelInfo) -> None:
     if utility:
         model = await manager.registry.resolve(utility["connection_id"], utility["model_id"])
     adapter = await manager.registry.adapter(model.connection_id)
+    said = str(parent["content"] if parent else "")[:1000]
     req = ChatRequest(
         model.model_id,
         [
-            ProviderMessage(
-                "user",
-                "Write a 3–6 word title for this conversation. Reply with the title only,"
-                " no quotes.\n\n"
-                + str(parent["content"] if parent else "")[:1000]
-                + "\n\n"
-                + run.message.content[:500],
-            )
+            ProviderMessage("system", RULE),
+            ProviderMessage("user", CHAT.format(said=said, answer=run.message.content[:500])),
         ],
         {"temperature": 0.2, "max_tokens": 24},
         model.context_length,

@@ -37,7 +37,7 @@ export function GlossaryEditor({ preview }: { preview?: GlossaryPreview }) {
   return (
     <section aria-label="Transcription glossary" className="space-y-3">
       <h3 className="text-sm font-medium">Glossary</h3>
-      <p className="text-xs text-fg-2">
+      <p className="px-4 text-xs text-fg-2">
         One term per line: CORRECT = wrong form, another wrong form. Lines
         starting with # are comments.
       </p>
@@ -52,7 +52,10 @@ export function GlossaryEditor({ preview }: { preview?: GlossaryPreview }) {
         </p>
       ) : (
         <>
-          <label htmlFor="transcription-glossary" className="block text-sm">
+          <label
+            htmlFor="transcription-glossary"
+            className="block px-4 text-sm"
+          >
             Terms for transcription
           </label>
           <Textarea
@@ -70,7 +73,7 @@ export function GlossaryEditor({ preview }: { preview?: GlossaryPreview }) {
           />
           <p
             id="glossary-validation"
-            className={`text-xs ${invalid ? "text-danger" : "text-fg-2"}`}
+            className={`px-4 text-xs ${invalid ? "text-danger" : "text-fg-2"}`}
           >
             {invalid
               ? "Glossary can be up to 64 KB and cannot contain NUL bytes."

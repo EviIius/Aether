@@ -536,7 +536,7 @@ A Sheet on desktop and a Drawer on phones, built like `SourcesSheet`.
 ### 8.4 Settings › Transcription (new pane, after Search)
 
 - **Status:** a dot and "Ready" or "Not set up", then the engine's checks as a list (name, ok or not, detail). When not configured, show the variable name `WORKBENCH_TRANSCRIBE_HOME` and one line on what to set it to.
-- **Privacy:** switch "Keep web search off in chats with a recording" (`transcription.block_web`).
+- **Privacy:** switch "Keep recordings off the web" (`transcription.block_web`): no web search in chats with a recording, and none of its words in a search from another chat that looked in it (SPEC §F24).
 - **Glossary** (T2): a textarea with the file's text, a one-line format hint, Save, and the count of terms.
 
 ### 8.5 `/design` and screenshots

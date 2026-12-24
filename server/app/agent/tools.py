@@ -40,7 +40,7 @@ from ..search.extract import Page
 from ..search.merge import canonical, merge
 from ..search.providers import Providers
 from ..search.rank import rank
-from . import calculator
+from . import calculator, kept
 from .file_tools import (
     EditCellsArgs,
     EditFileArgs,
@@ -321,19 +321,6 @@ def private_text(agent: AgentRun) -> set[tuple[str, ...]]:
     return found
 
 
-TRANSCRIPT_READ = Outcome(
-    "Refused: this answer has read the user's private recordings, so it can't use the web. "
-    "Answer from what you have.",
-    "refused",
-    "A transcript was read",
-)
-
-
-def web_closed(agent: AgentRun) -> bool:
-    """Like chats with a recording: once a transcript is in this answer, nothing goes out."""
-    return agent.transcript_read and agent.values.get("transcription.block_web", True) is not False
-
-
 FORM_READ = Outcome(
     "Refused: this answer has read the user's private form, so it can't use the web. "
     "Answer from what you have.",
@@ -342,16 +329,26 @@ FORM_READ = Outcome(
 )
 
 
-def closed(agent: AgentRun) -> Outcome | None:
-    """Why the web tools are shut for the rest of this answer, if they are."""
+async def held(agent: AgentRun, words: str) -> Outcome | None:
+    """Why something can't be asked for on the web: a form was read for this answer, or it has
+    words from the user's recordings (kept.py), unless they let those out in Settings."""
     if agent.form_read:
         return FORM_READ
-    return TRANSCRIPT_READ if web_closed(agent) else None
+    known = agent.kept
+    if not (known.heard or known.strict) or not agent.values.get("transcription.block_web", True):
+        return None
+    message = agent.run.message
+    said = await known.said(agent.store, message.chat_id, message.id)
+    remembered = (kept.roots(fact) for fact in agent.context.memory)
+    if not (back := known.back(words, said.union(*remembered))):
+        return None
+    known.strict = True  # Nor may the next try say the same in other words.
+    return kept.refused(back)
 
 
 async def weather(agent: AgentRun, args: WeatherArgs) -> Outcome:
     """Live conditions and a short forecast through SearXNG's weather engines."""
-    if refusal := closed(agent):
+    if refusal := await held(agent, args.place):
         return refusal
     if shingles(args.place) & agent.private or shingles(args.place, 5) & agent.remembered:
         return Outcome(
@@ -378,7 +375,7 @@ async def weather(agent: AgentRun, args: WeatherArgs) -> Outcome:
 
 
 async def web_search(agent: AgentRun, args: WebSearchArgs) -> Outcome:
-    if refusal := closed(agent):
+    if refusal := await held(agent, args.query):
         return refusal
     if shingles(args.query) & agent.private:
         return Outcome(
@@ -495,8 +492,8 @@ def page_budget(agent: AgentRun) -> int:
 
 
 async def read_page(agent: AgentRun, args: ReadPageArgs) -> Outcome:
-    if refusal := closed(agent):
-        return refusal
+    if agent.form_read:
+        return FORM_READ
     number = NUMBER.match(args.url)
     if number:
         issued = agent.by_number.get(int(number[1]))
@@ -756,9 +753,10 @@ async def search_chats(agent: AgentRun, args: SearchChatsArgs) -> Outcome:
     )
     if not said:
         return Outcome("Nothing in the project's other chats matches.", detail="No matches")
-    if any(one.recording for one in said):
-        agent.transcript_read = agent.info.recordings = True  # They keep to this Mac.
     text = "\n\n".join(clean(one.block) for one in said)
+    if any(one.recording for one in said):
+        agent.kept.take(text)  # They keep to this Mac.
+        agent.info.recordings = True
     agent.private |= shingles(text)
     titles = list(dict.fromkeys(one.title for one in said))
     return Outcome(

@@ -70,35 +70,6 @@ async def test_agent_lists_and_reads_a_recording(
     assert web == []
 
 
-async def test_reading_a_transcript_closes_the_web_for_the_chat(
-    chat_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],  # noqa: F811
-    web: list[str],  # noqa: F811
-) -> None:
-    app, client, _ = chat_app
-    await seed(app)
-    chat = await new_chat(client, True)
-    first = await say(app, client, chat, "#agent:recweb Storage?")
-    steps = first.message.agent.steps if first.message.agent else []
-    assert [(s.kind, s.status, s.result) for s in steps] == [
-        ("transcript", "done", "2 recordings"),
-        ("search", "failed", "A transcript was read"),
-    ]
-    # Later answers in the same chat may carry the transcript's words: still no web.
-    later = await say(app, client, chat, "Who won the 2021 NBA Finals?", first.message.id)
-    steps = later.message.agent.steps if later.message.agent else []
-    assert [(s.kind, s.result) for s in steps] == [
-        ("search", "A transcript was read"),
-        ("read", "A transcript was read"),
-    ]
-    assert web == []
-    # The user can allow web search beside recordings, as in recording chats.
-    await client.patch("/api/settings", json={"transcription.block_web": False})
-    open_ = await say(app, client, await new_chat(client, True), "#agent:recweb Storage?")
-    steps = open_.message.agent.steps if open_.message.agent else []
-    assert [s.status for s in steps] == ["done", "done"]
-    assert web == ["synthetic storage vendors"]
-
-
 async def test_long_transcripts_fit_the_model_window(
     chat_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],  # noqa: F811
     web: list[str],  # noqa: F811

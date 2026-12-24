@@ -182,9 +182,16 @@ export function host(value: string) {
   }
 }
 
+/** A search that wasn't sent: it had words from a recording (server: agent/kept.py). */
+const KEPT = "Kept words from a recording here";
+
 /** One line per tool call, in the words the person would use. */
 export function stepCopy(step: AgentStep) {
   const result = step.result ? ` · ${step.result}` : "";
+  if (step.result === KEPT)
+    return step.kind === "weather"
+      ? `Didn't check the weather in ${step.detail}: that's from a recording`
+      : `Didn't search “${step.detail}”: it has words from a recording`;
   switch (step.kind) {
     case "search":
       if (step.status === "running") return `Searching “${step.detail}”…`;
@@ -399,7 +406,8 @@ export function workSummary(items: WorkItem[]) {
       ? stepCopy(step)
       : stepCopy({
           ...step,
-          result: step.kind === "memory" ? step.result : "",
+          result:
+            step.kind === "memory" || step.result === KEPT ? step.result : "",
         });
   }
   const done = steps.filter((step) => step.status === "done");

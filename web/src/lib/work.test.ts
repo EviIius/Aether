@@ -270,6 +270,19 @@ describe("agent step copy", () => {
     expect(summary(step({ status: "failed", result: "Budget used up" }))).toBe(
       "Search didn't work: “synthetic finals”",
     );
+    const kept = {
+      status: "failed" as const,
+      result: "Kept words from a recording here",
+    };
+    const why =
+      "Didn't search “synthetic finals”: it has words from a recording";
+    expect(stepCopy(step(kept))).toBe(why);
+    expect(summary(step(kept))).toBe(why);
+    expect(
+      stepCopy(step({ ...kept, kind: "weather", detail: "Friday Harbor" })),
+    ).toBe(
+      "Didn't check the weather in Friday Harbor: that's from a recording",
+    );
     expect(
       workNow([
         { kind: "step", step: step({}) },

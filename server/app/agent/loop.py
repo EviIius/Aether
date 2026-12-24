@@ -49,8 +49,9 @@ from ..schemas import (
 from ..search import citations
 from ..search.fixtures import Fixtures
 from ..search.merge import canonical
-from . import prompt
+from . import kept, prompt
 from .outcome import Outcome
+from .remarks import small_talk
 from .tools import (
     FILE_TOOLS,
     FORM_TOOLS,
@@ -78,6 +79,7 @@ if TYPE_CHECKING:
 # A question about the page in Aether's browser: only then are its page tools offered.
 PAGE_WORDS = re.compile(r"\b(page|form|site|website|browser|fill|field|fields)\b", re.I)
 MOMENTS = 40  # Passages of a recording that stay with an answer about it.
+LOOKS_UP = {"search", "read", "library", "project", "transcript"}  # Kinds of tools.
 
 
 @dataclass(frozen=True)
@@ -198,20 +200,8 @@ class Agent:
         return row is not None
 
     async def read_transcripts_before(self, chat_id: str, message_id: str = "") -> bool:
-        """Whether an earlier answer in this chat read a transcript: its words may be in the
-        history now, so the web stays closed for the rest of the chat."""
-        rows = await self.store.rows(
-            "SELECT agent_json FROM messages WHERE chat_id=? AND id<>? AND agent_json LIKE ?",
-            (chat_id, message_id, "%transcript%"),
-        )
-        for row in rows:
-            info = json.loads(row["agent_json"] or "{}")
-            if info.get("recordings") or any(
-                s.get("kind") == "transcript" and s.get("status") == "done"
-                for s in info.get("steps") or []
-            ):
-                return True
-        return False
+        """Whether an earlier answer in this chat read what was said in a recording."""
+        return any(read for _, read in await kept.looked(self.store, chat_id, message_id))
 
     async def project_ready(self, model: ModelInfo, context: Context, chat_id: str) -> list[str]:
         """The project's tools: for its long files, and for its other chats, which only a
@@ -317,9 +307,8 @@ class Agent:
         force_web: bool = False,
     ) -> None:
         state = AgentRun(self, run, request, context, names, values, step, slot)
-        state.transcript_read = await self.read_transcripts_before(
-            run.message.chat_id, run.message.id
-        )
+        for said, _ in await kept.looked(self.store, run.message.chat_id, run.message.id):
+            state.kept.take(said, read=False)
         await state.loop(force_web)
 
     async def finalize(self, run: Run) -> None:
@@ -432,7 +421,7 @@ class AgentRun:
         self.queries: list[str] = []
         self.providers: list[str] = []
         self.sources_changed = False
-        self.transcript_read = False
+        self.kept = kept.Kept()  # Words from recordings, which no web search may hold.
         # Once a form is read, this answer's web tools close: its contents stay on the Mac.
         self.form_read = False
         self.pictures: list[bytes] = []  # From the last tool, for its result message.
@@ -827,6 +816,10 @@ class AgentRun:
             outcome = Outcome(f"Invalid arguments ({reason[:160]}).", "failed", "Invalid arguments")
             await self.end(step, outcome, tool.tier, call.arguments[:200], clock)
             return self.wrap(call.name, outcome, left)
+        if tool.kind in LOOKS_UP and not self.run.tool and small_talk(self.question):
+            # Nothing was done, so nothing is shown.
+            nothing = "Refused: the user is only making small talk. Answer them, without tools."
+            return self.wrap(call.name, Outcome(nothing, "refused"), left)
         summary = self.shown(tool.kind, tool.summary(args))[:200]
         step = await self.begin(call, tool.kind, tool.label, summary)
         limit = {

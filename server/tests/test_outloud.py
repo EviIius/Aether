@@ -116,4 +116,4 @@ async def test_an_answer_in_a_chat_is_asked_for_again(chat_app: Any) -> None:
         )
         assert run.message.content.endswith(said)  # The last is taken as it is.
         calls = [c for c in runtime.state.captures if "#say" in str(c.get("messages", [""])[-1])]
-        assert len([c for c in calls if "3–6 word title" not in str(c)]) == asked
+        assert len([c for c in calls if "The name of this chat:" not in str(c)]) == asked

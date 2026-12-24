@@ -193,7 +193,8 @@ export function TranscriptionSettings({
         note="Audio is normally removed after its transcript is saved. Text, timestamps and JSON outputs stay available, and failed recordings are kept for Retry. To transcribe again after removal, upload the original again."
       >
         <SwitchRow
-          title="Keep web search off in chats with a recording"
+          title="Keep recordings off the web"
+          hint="A chat with a recording doesn't search the web. In other chats, searches leave out words from your recordings, unless you said them too."
           checked={bootstrap?.settings["transcription.block_web"] !== false}
           onChange={(value) => {
             if (fixture) return;

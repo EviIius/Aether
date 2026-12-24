@@ -359,6 +359,9 @@ def create_fake_runtime() -> FastAPI:
     app.state.first_tokens = []
     app.state.loaded = {"fake-chat": 16384}
     app.state.plan = PLAN  # What it answers when asked to plan research.
+    # What fake-tools does next when the user's message shouldn't show it: a tool and its
+    # arguments, or what it writes. One is used up with each call.
+    app.state.steps = []
     # A model that hangs, and since when it should have been gone: the others wait for it.
     app.state.stuck = None
     # Its voice, once it's downloaded, and how many seconds it takes to say a word.
@@ -629,7 +632,13 @@ def create_fake_runtime() -> FastAPI:
         if body.get("model") == "fake-tools" and (
             body.get("tools") is not None or any(m.get("role") == "tool" for m in messages)
         ):
-            tool_calls, text = agent_script(prompt, messages, body.get("tools") is not None)
+            if app.state.steps:
+                step = app.state.steps.pop(0)
+                name, arguments = step if isinstance(step, tuple) else ("", {})
+                tool_calls = [{"function": {"name": name, "arguments": arguments}}] if name else []
+                text = "" if name else step
+            else:
+                tool_calls, text = agent_script(prompt, messages, body.get("tools") is not None)
         thinking = step_thought(prompt, messages, body.get("tools") is not None)
         if closely:
             thinking, text = CLOSELY
