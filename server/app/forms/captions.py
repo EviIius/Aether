@@ -176,11 +176,13 @@ class Captions:
         return found[::-1], x0 - found[0].x1 if found else 1e9
 
     def right(self, blank: Blank, reach: float = 14, gap: float = 24) -> list[Word]:
-        x1 = blank.box[2]
+        x0, x1 = blank.box[0], blank.box[2]
         stop = min([b.box[0] for b in self.beside(blank) if b.box[0] >= x1 - 2], default=1e9)
+        # Text recognition gives a short word the square before it as well.
+        start = x0 if blank.kind == "checkbox" else x1
         found: list[Word] = []
         edge = x1
-        for word in [w for w in self.row(blank) if w.center > x1 and w.x0 >= x1 - 4]:
+        for word in [w for w in self.row(blank) if w.center > x1 and w.x0 >= start - 4]:
             if word.x1 > stop + 4 or word.x0 - edge > (gap if found else reach):
                 break
             found.append(word)
@@ -412,7 +414,9 @@ class Captions:
         )
         before, gap = self.left(row[0], 160, 16)
         words = [self.own_words(square) for square in row]
-        if before and not words[-1] and all(words[:-1]):
+        # A question right before the first square isn't its answer, whatever wasn't read.
+        asks = bool(before) and before[-1].text.endswith("?")
+        if before and not asks and not words[-1] and all(words[:-1]):
             # Words before their squares: "Smoker? Yes [ ] No [ ]".
             if (
                 len(row) > 1
@@ -445,6 +449,12 @@ class Captions:
                 at = widest(mine)
                 mine, asked = mine[:at], said(mine[at:])
             found.append(Choice(square, mine, now))
+        if len(found) == 2 and asks:
+            # "Do you smoke? [ ] Yes [ ]": the word that wasn't read is the other one.
+            for one, other in (found, found[::-1]):
+                says = {"yes": "No", "no": "Yes"}.get(said(other.words).casefold())
+                if says and not one.words:
+                    one.words = [Word(says, *one.blank.box)]
         return found
 
     @staticmethod

@@ -3,6 +3,7 @@ GitHub's (the `mac` job, on macOS 27 like his), and his own when the tests run t
 December 2026 none of it was ever tried, and no scan or photo could be read."""
 
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -14,9 +15,9 @@ from PIL import Image, ImageDraw, ImageFont
 
 from app.documents import ocr
 from app.forms import photo
-from tests.invented_sheet import intake
+from tests.invented_sheet import Sheet, intake, membership
 from tests.test_chat import chat_app, finish  # noqa: F401
-from tests.test_printed_forms import INTAKE, new_chat, told
+from tests.test_printed_forms import INTAKE, MEMBERSHIP, new_chat, told
 
 pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="Apple's Vision and Quartz")
 App = tuple[FastAPI, httpx.AsyncClient, FastAPI]
@@ -33,9 +34,9 @@ def receipt(path: Path) -> Path:
     return path
 
 
-def lying(path: Path) -> Path:
-    """The clinic's form on a dark table, seen at an angle."""
-    sheet, size = intake().image.convert("RGB"), (1500, 1900)
+def lying(path: Path, form: Sheet) -> Path:
+    """A form on a dark table, seen at an angle."""
+    sheet, size = form.image.convert("RGB"), (1500, 1900)
     at = [(x * size[0], y * size[1]) for x, y in CORNERS]
     back = np.linalg.inv(np.array([*photo.coefficients(at, sheet.size), 1]).reshape(3, 3))
     sheet.transform(
@@ -74,7 +75,7 @@ def test_words_are_found_where_they_stand(tmp_path: Path) -> None:
 
 
 def test_a_sheet_is_found_on_a_table(tmp_path: Path) -> None:
-    found = ocr.corners(lying(tmp_path / "photo.jpg"))
+    found = ocr.corners(lying(tmp_path / "photo.jpg", intake()))
     assert found and np.abs(np.array(found) - np.array(CORNERS)).max() < 0.03, found
 
 
@@ -89,32 +90,48 @@ async def ask(client: httpx.AsyncClient, app: FastAPI, item: dict[str, Any]) -> 
     return await finish(app, sent.json())
 
 
-def named(listed: str) -> list[str]:
-    """The places that were found, out of what the model is told."""
-    return [name for name in INTAKE if f"] {name} (page 1)" in listed]
+def unnamed(listed: str, places: list[str]) -> list[str]:
+    """The places that weren't found, or are called something else, in what the model is told."""
+    return [name for name in places if f"] {name} (page 1)" not in listed]
 
 
-async def test_a_scan_goes_all_the_way(chat_app: App, tmp_path: Path) -> None:  # noqa: F811
+FORMS = [(intake, INTAKE), (membership, MEMBERSHIP)]
+
+
+@pytest.mark.parametrize(("form", "places"), FORMS)
+async def test_a_scan_goes_all_the_way(
+    chat_app: App,  # noqa: F811
+    tmp_path: Path,
+    form: Callable[[], Sheet],
+    places: list[str],
+) -> None:
     app, client, runtime = chat_app
-    page = Image.fromarray(intake().picture(tilt=0.7, noise=5))
+    page = Image.fromarray(form().picture(tilt=0.7, noise=5))
     page.save(tmp_path / "scan.pdf", resolution=144)
     file = {"file": ("Clinic form.pdf", (tmp_path / "scan.pdf").read_bytes())}
     sent = await client.post("/api/attachments", files=file)
     assert sent.status_code == 201, sent.text
     await ask(client, app, sent.json())
     listed = told(runtime, 0)
-    assert len(named(listed)) >= len(INTAKE) - 2, listed
+    assert len(unnamed(listed, places)) <= 1, listed
 
 
-async def test_a_photo_goes_all_the_way(chat_app: App, tmp_path: Path) -> None:  # noqa: F811
+@pytest.mark.parametrize(("form", "places"), FORMS)
+async def test_a_photo_goes_all_the_way(
+    chat_app: App,  # noqa: F811
+    tmp_path: Path,
+    form: Callable[[], Sheet],
+    places: list[str],
+) -> None:
     app, client, runtime = chat_app
     runtime.state.seeing.add("fake-tools")
-    file = {"file": ("IMG_0142.jpg", lying(tmp_path / "photo.jpg").read_bytes())}
+    file = {"file": ("IMG_0142.jpg", lying(tmp_path / "photo.jpg", form()).read_bytes())}
     sent = await client.post("/api/attachments", files=file)
     assert sent.status_code == 201, sent.text
     folder = app.state.config.data_dir / "attachments"
     read = (folder / f"{sent.json()['id']}.ocr.txt").read_text()
-    assert "New Patient Form" in read and "Emergency contact" in read, read
+    assert ("New Patient Form" in read) or ("New Member Form" in read), read
     await ask(client, app, sent.json())
     listed = told(runtime, 0)
-    assert len(named(listed)) >= len(INTAKE) - 3, listed
+    assert len(unnamed(listed, places)) <= 2, listed
+    assert not [name for name in unnamed(listed, places) if "before?" in name], listed

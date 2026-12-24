@@ -19,7 +19,7 @@ from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 from app.documents import extract, ocr
 from app.forms import blanks, captions, fields, flat, photo, text, worker, written
 from app.forms.service import FILL
-from tests.invented_sheet import Sheet, drawing, font, intake, letter
+from tests.invented_sheet import Sheet, drawing, font, intake, letter, membership
 from tests.test_agent import model_calls
 from tests.test_chat import chat_app, finish  # noqa: F401
 from tests.test_ocr import (
@@ -69,6 +69,7 @@ INTAKE = [
 
 
 def test_every_blank_is_named_by_the_words_around_it() -> None:
+    assert labels(membership()) == labels(membership(), tilt=0.7, noise=5) == MEMBERSHIP
     found = named(intake())
     assert [one.label for one in found] == INTAKE  # The signature is his: no field for it.
     kinds = [one.blank.kind for one in found]
@@ -140,6 +141,41 @@ def test_the_heads_of_a_table_may_be_small_words_or_hard_to_read() -> None:
     assert labels(s) == [f"{head}, row {row}" for row in (1, 2) for head in heads]
     s.words = [word for word in s.words if word[0] != "To"]  # Too faint for a scanner.
     assert labels(s)[:4] == ["Day, row 1", "From, row 1", "Table, row 1, column 3", "Hours, row 1"]
+
+
+MEMBERSHIP = [
+    "Last name",
+    "First name",
+    "Kind: Single",
+    "Kind: Family",
+    "Kind: Student",
+    "Have you borrowed tools here before? Yes",
+    "Have you borrowed tools here before? No",
+    "Tool you need, row 1",
+    "From, row 1",
+    "Until, row 1",
+    "Tool you need, row 2",
+    "From, row 2",
+    "Until, row 2",
+    "Date signed",
+]
+
+
+@pytest.mark.parametrize("lost", ["", "No", "Yes"])
+def test_a_word_may_be_read_together_with_the_square_before_it(lost: str) -> None:
+    """A photo's "[ ] Yes [ ] No" came back as "Yes - No", with one place for "- No"; and a word
+    as short as that isn't always read at all."""
+    s = membership()
+    words: list[blanks.Word] = []
+    for one in flat.recognized(s.seen(), s.wide, s.tall):
+        if one.text in ("Single", "Family", "Yes", "No"):
+            place = (one.x0 - 13, one.y0, one.x1, one.y1)
+            if one.text != lost:
+                words += [blanks.Word("-", *place), blanks.Word(one.text, *place)]
+        else:
+            words.append(one)
+    found = captions.name(blanks.look(s.picture(0.0, 5), words, False))
+    assert [one.label for one in found] == MEMBERSHIP
 
 
 def test_blanks_in_a_sentence_one_letter_boxes_dots_and_tinted_fields() -> None:

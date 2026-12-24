@@ -225,6 +225,33 @@ def intake() -> Sheet:
     return s
 
 
+def membership() -> Sheet:
+    """A tool library's form: squares before their words, and a small table."""
+    s = Sheet()
+    s.text(54, 60, "New Member Form", 16, True)
+    s.text(54, 80, "Alder Street Tool Library. Please print clearly.")
+    x = s.text(54, 110, "Last name:")
+    s.line(x + 3, 112, 300)
+    x = s.text(312, 110, "First name:")
+    s.line(x + 3, 112, 558)
+    x = s.text(54, 140, "Kind:") + 8
+    for word in ("Single", "Family", "Student"):
+        x = s.text(s.square(x, 140), 140, word) + 14
+    x = s.text(54, 168, "Have you borrowed tools here before?") + 8
+    for word in ("Yes", "No"):
+        x = s.text(s.square(x, 168), 168, word) + 14
+    s.table(
+        [54, 300, 426, 558],
+        [200, 216, 236, 256],
+        [["Tool you need", "From", "Until"], ["", "", ""], ["", "", ""]],
+    )
+    s.line(54, 320, 320)
+    s.text(54, 332, "Signature", 8)
+    s.line(380, 320, 558)
+    s.text(380, 332, "Date", 8)
+    return s
+
+
 def letter() -> Sheet:
     s = Sheet()
     s.text(54, 60, "Larch and Sons", 14, True)
