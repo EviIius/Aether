@@ -2,6 +2,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronUp, X } from "lucide-react";
 import { toast } from "sonner";
+import { Guard } from "@/components/app/Guard";
 import { IconButton } from "@/components/app/IconButton";
 import { Tick } from "@/components/chat/FileDrafts";
 import { FileName } from "@/components/chat/AttachmentTile";
@@ -19,7 +20,7 @@ import { closeReader, type FileModel, type ReaderDraft } from "@/lib/files";
 import { keepChange, leftOut, useLeftOut } from "@/stores/file-drafts";
 import { useUI } from "@/stores/ui";
 import type { Marks } from "./marks";
-import { ICONS, ModelView } from "./views";
+import { CantShow, ICONS, ModelView } from "./views";
 
 const nothing = () => {};
 
@@ -121,17 +122,19 @@ function Draft({
         ) : !model || !marks ? (
           <Loading label="Opening the file…" />
         ) : (
-          <Suspense fallback={<Loading label="Opening the file…" />}>
-            <ModelView
-              ref_={draft.ref}
-              info={model.file}
-              model={model}
-              marks={marks}
-              onDirty={nothing}
-              register={nothing}
-              change={async () => false}
-            />
-          </Suspense>
+          <Guard of={model.version} fallback={<CantShow />}>
+            <Suspense fallback={<Loading label="Opening the file…" />}>
+              <ModelView
+                ref_={draft.ref}
+                info={model.file}
+                model={model}
+                marks={marks}
+                onDirty={nothing}
+                register={nothing}
+                change={async () => false}
+              />
+            </Suspense>
+          </Guard>
         )}
       </div>
       <footer className="draft-bar" aria-label="Drafted changes">

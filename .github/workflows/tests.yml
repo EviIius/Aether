@@ -42,8 +42,7 @@ jobs:
   mac:
     runs-on: xcode-27 # Their name for macOS 27.
     timeout-minutes: 20
-    # Its first run failed. Until it's known why, it says so without failing the rest.
-    continue-on-error: true
+    # A virtual Mac: only the small one of Apple's two models for reading text works here.
     defaults:
       run:
         working-directory: server

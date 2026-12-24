@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState, type ReactNode } from "react";
+import { Guard } from "@/components/app/Guard";
 
 type Formatter = typeof import("./Markdown").default;
 let ready: Formatter | undefined;
@@ -19,8 +20,14 @@ export function AnswerText({
   // What it began with it keeps: another component would start the text over.
   const [Text] = useState(() => ready ?? Later);
   return (
-    <Suspense fallback={fallback}>
-      <Text {...text} />
-    </Suspense>
+    // An answer that can't be formatted is still there to read, and tried once more whole.
+    <Guard
+      of={text.streaming}
+      fallback={<p className="break-words whitespace-pre-wrap">{text.text}</p>}
+    >
+      <Suspense fallback={fallback}>
+        <Text {...text} />
+      </Suspense>
+    </Guard>
   );
 }

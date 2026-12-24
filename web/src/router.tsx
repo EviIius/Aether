@@ -1,10 +1,19 @@
 import config from "../../shared/config.json";
-import { createBrowserRouter } from "react-router";
+import { createBrowserRouter, type RouteObject } from "react-router";
+import { PageTrouble } from "@/components/app/Guard";
 import { LiveAppShell } from "@/components/app/LiveAppShell";
 import App from "./App";
+/** Pages beside the sidebar: when one can't be drawn, the sidebar and the chat stay. */
+const pages = (routes: RouteObject[]) =>
+  routes.map((route) => ({
+    errorElement: <PageTrouble />,
+    ...route,
+  })) as RouteObject[];
+
 export const router = createBrowserRouter([
   {
     element: <App />,
+    errorElement: <PageTrouble />,
     HydrateFallback: () => (
       <div role="status" className="app-loading">
         <span className="app-loading-mark" aria-hidden />
@@ -14,7 +23,7 @@ export const router = createBrowserRouter([
     children: [
       {
         element: <LiveAppShell />,
-        children: [
+        children: pages([
           { index: true, element: null },
           { path: "/c/:chatId", element: null },
           { path: "/p/:projectId", element: null },
@@ -50,7 +59,7 @@ export const router = createBrowserRouter([
               return { Component: () => <ScheduledPage /> };
             },
           },
-        ],
+        ]),
       },
       {
         path: "/design/chat/:chatId?",

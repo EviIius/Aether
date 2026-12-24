@@ -1,1 +1,3 @@
 src/lib/api-types.ts
+src/design/fixtures/edits.json
+src/design/fixtures/reader.json

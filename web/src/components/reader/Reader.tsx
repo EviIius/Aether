@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { Guard } from "@/components/app/Guard";
 import { SidePanel } from "@/components/app/SidePanel";
 import { MeetingBody } from "@/components/meetings/MeetingBody";
 import { IconButton } from "@/components/app/IconButton";
@@ -44,6 +45,7 @@ import {
 import { useUI } from "@/stores/ui";
 import { DraftBody } from "./DraftBody";
 import {
+  CantShow,
   ICONS,
   ImageView,
   ModelView,
@@ -330,33 +332,35 @@ export function ReaderBody({
         </span>
       </div>
       <div className="reader-page" data-kind={file.kind}>
-        <Suspense fallback={<Loading label="Opening the file…" />}>
-          {modelled ? (
-            model.isPending ? (
-              <Loading label="Laying out the file…" />
-            ) : model.isError || !model.data ? (
-              <p className="p-5 text-sm text-fg-2" role="alert">
-                {model.error instanceof Error
-                  ? model.error.message
-                  : "This file couldn't be read."}
-              </p>
+        <Guard of={model.data?.version ?? file.version} fallback={<CantShow />}>
+          <Suspense fallback={<Loading label="Opening the file…" />}>
+            {modelled ? (
+              model.isPending ? (
+                <Loading label="Laying out the file…" />
+              ) : model.isError || !model.data ? (
+                <p className="p-5 text-sm text-fg-2" role="alert">
+                  {model.error instanceof Error
+                    ? model.error.message
+                    : "This file couldn't be read."}
+                </p>
+              ) : (
+                <ModelView
+                  key={model.data.version}
+                  {...props}
+                  model={model.data}
+                />
+              )
+            ) : file.kind === "pdf" ? (
+              <PdfView key={file.version} {...props} model={null} />
+            ) : file.kind === "image" ? (
+              <ImageView key={file.version} {...props} model={null} />
             ) : (
-              <ModelView
-                key={model.data.version}
-                {...props}
-                model={model.data}
-              />
-            )
-          ) : file.kind === "pdf" ? (
-            <PdfView key={file.version} {...props} model={null} />
-          ) : file.kind === "image" ? (
-            <ImageView key={file.version} {...props} model={null} />
-          ) : (
-            <p className="p-5 text-sm text-fg-2">
-              Aether can't show this kind of file yet. Download it to open it.
-            </p>
-          )}
-        </Suspense>
+              <p className="p-5 text-sm text-fg-2">
+                Aether can't show this kind of file yet. Download it to open it.
+              </p>
+            )}
+          </Suspense>
+        </Guard>
       </div>
     </div>
   );

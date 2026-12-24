@@ -73,6 +73,19 @@ def tried(path: Path) -> str:
     return "; ".join(said)
 
 
+def only_where_the_good_model_reads(tmp_path: Path) -> None:
+    """GitHub's Macs are virtual ones, without the Neural Engine that Apple's good model needs.
+    The small one reads there: enough to try the whole way, but it takes a box for "El"."""
+    import Vision
+
+    request = Vision.VNRecognizeTextRequest.alloc().init()
+    request.setRecognitionLevel_(Vision.VNRequestTextRecognitionLevelAccurate)
+    try:
+        ocr.results(ocr.photo(receipt(tmp_path / "tried.png")), request)
+    except ocr.CantLook as exc:
+        pytest.skip(f"Only the small model reads on this Mac: {exc}")
+
+
 def test_a_photo_is_read_line_by_line(tmp_path: Path) -> None:
     path = receipt(tmp_path / "receipt.png")
     try:
@@ -142,6 +155,8 @@ async def test_a_scan_goes_all_the_way(
     assert sent.status_code == 201, sent.text
     await ask(client, app, sent.json())
     listed = told(runtime, 0)
+    assert "places to fill in" in listed
+    only_where_the_good_model_reads(tmp_path)
     assert len(unnamed(listed, places)) <= 1, listed
 
 
@@ -162,5 +177,7 @@ async def test_a_photo_goes_all_the_way(
     assert ("New Patient Form" in read) or ("New Member Form" in read), read
     await ask(client, app, sent.json())
     listed = told(runtime, 0)
+    assert "places to fill in" in listed
+    only_where_the_good_model_reads(tmp_path)
     assert len(unnamed(listed, places)) <= 2, listed
     assert not [name for name in unnamed(listed, places) if "before?" in name], listed

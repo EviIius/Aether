@@ -47,6 +47,14 @@ export const ICONS = {
   other: FileText,
 };
 
+/** For a file whose drawing went wrong. The file itself is as it was. */
+export const CantShow = () => (
+  <p className="p-5 text-sm text-fg-2" role="alert">
+    Something in this file can't be drawn here. The file is as it was: download
+    it to open it in its own app.
+  </p>
+);
+
 /** The view for a Word document, a workbook, a deck or a text file. */
 export function ModelView({ model, ...props }: EditorProps) {
   return model.kind === "word" ? (

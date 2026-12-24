@@ -280,7 +280,7 @@ test("rows and columns come and go, and the totals follow", async ({
   await page.goto("/files");
   await page.getByRole("button", { name: "Open Budget.xlsx" }).click();
   const reader = page.locator("[data-slot=reader]");
-  const cells = reader.locator(".sheet-cells");
+  const cells = reader.locator('.sheet-pane[data-part="main"] .sheet-cells');
   const cell = async (name: string) => {
     const model = await (
       await request.get(`/api/files/model?ref=${doc.ref}`)
@@ -328,6 +328,146 @@ test("rows and columns come and go, and the totals follow", async ({
   await page.getByRole("menuitem", { name: "Insert a column left" }).click();
   await expect.poll(async () => (await cell("C14"))?.[3]).toBe("=SUM(C2:C13)");
   await request.delete(`/api/docs/${doc.id}`);
+});
+
+/** A file in Files, opened in the reader. */
+async function opened(page: Page, request: APIRequestContext, name: string) {
+  const doc = await (
+    await request.post("/api/docs/upload", {
+      multipart: {
+        file: {
+          name,
+          mimeType:
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          buffer: readFileSync(`../server/tests/fixtures/files/${name}`),
+        },
+      },
+    })
+  ).json();
+  await page.goto("/files");
+  await page.getByRole("button", { name: `Open ${name}` }).click();
+  const reader = page.locator("[data-slot=reader]");
+  await expect(reader.locator(".sheet-grid")).toBeVisible();
+  return { doc, reader };
+}
+
+test("a workbook looks as it does in Excel", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { doc, reader } = await opened(page, request, "plan.xlsx");
+  const main = reader.locator('.sheet-pane[data-part="main"]');
+  const top = reader.locator('.sheet-pane[data-part="top"]');
+  const at = reader.locator(".sheet-where");
+  // The table's style, a date in its own format, a formula worked out, a bar behind it.
+  await expect(top.locator(".sheet-ground").first()).toHaveCSS(
+    "background-color",
+    "rgb(79, 129, 189)",
+  );
+  await expect(main).toContainText("Jan 11, 2027");
+  await expect(main).toContainText("$129.50");
+  await expect(main.locator(".sheet-meter").first()).toBeVisible();
+
+  // Its heading stays while the rows go by, and only those in view are there.
+  await reader.locator(".sheet-grid").evaluate((grid) => {
+    grid.scrollTop = grid.scrollHeight;
+  });
+  await expect(main).toContainText("Jul 10, 2028");
+  await expect(top).toContainText("Status");
+  await expect(main).not.toContainText("Jan 11, 2027");
+  await reader.locator(".sheet-grid").evaluate((grid) => {
+    grid.scrollTop = 0;
+  });
+
+  // A cell's note, and a cell that is filled in from a list.
+  const left = reader.locator('.sheet-pane[data-part="left"]');
+  await left
+    .locator(".sheet-cell", { hasText: "Sow in trays" })
+    .first()
+    .click();
+  await expect(reader.getByRole("note")).toContainText(
+    "Ask Avery which trays are clean.",
+  );
+  await main.locator(".sheet-cell", { hasText: "Done" }).first().click();
+  await expect(at).toHaveText("G3");
+  await reader.getByRole("button", { name: "Choose from the list" }).click();
+  await page.getByRole("menuitemradio", { name: "Not this year" }).click();
+  await expect(at).toHaveText("G3");
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect(reader.locator(".reader-status")).toHaveText("In Files");
+  await expect(main).toContainText("Not this year");
+
+  // Larger, and back.
+  const row = reader.locator(".sheet-number", { hasText: /^3$/ });
+  const before = (await row.boundingBox())!.height;
+  await reader.getByRole("button", { name: "Larger" }).click();
+  await expect
+    .poll(async () => (await row.boundingBox())!.height)
+    .toBeCloseTo(before * 1.1, 0);
+  await reader.getByRole("button", { name: /Back to full size/ }).click();
+
+  // A link inside the workbook leads to its cell, beside a chart of the numbers there.
+  await main.locator(".sheet-cell", { hasText: "Avery" }).first().click();
+  await reader.getByRole("note").getByRole("button").click();
+  await expect(reader.getByRole("tab", { name: "People" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(at).toHaveText("B2");
+  await expect(reader.locator(".sheet-thing svg").first()).toBeVisible();
+  await expect(reader.locator(".sheet-thing")).toContainText("Hours by person");
+  await request.delete(`/api/docs/${doc.id}`);
+});
+
+test("a sheet on a phone: a heading that stays, and notes at the lower end", async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { doc, reader } = await opened(page, request, "plan.xlsx");
+  const left = reader.locator('.sheet-pane[data-part="left"]');
+  await left
+    .locator(".sheet-cell", { hasText: "Sow in trays" })
+    .first()
+    .click();
+  const note = (await reader.getByRole("note").boundingBox())!;
+  const grid = (await reader.locator(".sheet-grid").boundingBox())!;
+  expect(note.y + note.height).toBeGreaterThan(grid.y + grid.height - 20);
+  // The frozen columns stay beside what's scrolled to.
+  await reader.locator(".sheet-grid").evaluate((element) => {
+    element.scrollLeft = 400;
+  });
+  await expect(reader.locator('.sheet-pane[data-part="top"]')).toContainText(
+    "Status",
+  );
+  await expect(left).toContainText("Sort the seeds");
+  await request.delete(`/api/docs/${doc.id}`);
+});
+
+test("a file that can't be drawn leaves the rest of the app as it is", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.route("**/api/files/model*", (route) =>
+    route.fulfill({
+      json: {
+        kind: "slides",
+        version: "x",
+        size: { width: 960, height: 540 },
+        // Its words aren't there: something the page doesn't expect.
+        slides: [{ index: 0, shapes: [{ type: "text", paragraphs: [{}] }] }],
+      },
+    }),
+  );
+  const reader = await attach(page, "garden.pptx");
+  await expect(reader.getByRole("alert")).toContainText(
+    "The file is as it was",
+  );
+  await expect(
+    reader.getByRole("link", { name: /^Download garden/ }),
+  ).toBeVisible();
+  const box = page.getByRole("textbox", { name: "Message" });
+  await box.fill("Still here");
+  await reader.getByRole("button", { name: "Close the file" }).click();
+  await expect(box).toHaveValue("Still here");
 });
 
 test("a long document stays where it is when it's saved", async ({

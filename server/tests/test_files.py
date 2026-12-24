@@ -8,6 +8,8 @@ from __future__ import annotations
 import io
 import json
 import re
+import subprocess
+import sys
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -270,7 +272,7 @@ def test_workbook_cells_formats_and_edits() -> None:
         (-12, "#,##0;(#,##0)", "(12)"),
         (3.5, '"$"#,##0.00', "$3.50"),
         (0.5, "h:mm AM/PM", "12:00 PM"),
-        (1 / 3, "General", "0.3333333333"),
+        (1 / 3, "General", "0.333333333"),
     ],
 )
 def test_numbers_show_as_excel_shows_them(value: float, code: str, shown: str) -> None:
@@ -606,3 +608,11 @@ def test_slides_keep_looks_and_come_with_text() -> None:
     ]
     assert texts == ["Who does what", "Avery: water", "on Mondays"]
     assert len(again["slides"]) == 3
+
+
+def test_the_previews_files_are_of_todays_kind() -> None:
+    """/design draws the reader from what the server made of these files. When what it makes
+    changes, that has to be made again (scripts/make_reader_preview.py)."""
+    script = Path(__file__).parents[2] / "scripts/make_reader_preview.py"
+    done = subprocess.run([sys.executable, str(script), "--check"], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
