@@ -24,6 +24,7 @@ from app.files.word import Word
 from app.office import docx
 from app.runs.context import Context
 from app.schemas import Chat, ModelInfo
+from tests.decks import season
 from tests.test_agent import model_calls
 from tests.test_chat import chat_app, finish  # noqa: F401
 from tests.test_files import NOTES, deck, styled
@@ -271,14 +272,14 @@ def test_a_preview_marks_what_is_different() -> None:
 
 def test_a_slide_says_what_it_holds_besides_text() -> None:
     model = Deck(deck()).model()
-    boxes = [{"type": "picture"}, {"type": "picture"}, {"type": "other", "label": "Table"}]
+    boxes = [{"type": "picture"}, {"type": "picture"}, {"type": "chart", "label": "Chart"}]
     model["slides"][0]["shapes"] += [*boxes, {"type": "other", "label": ""}]
     bare = {"index": 2, "shapes": [{"type": "other", "label": "Object"}]}
     model["slides"].append(bare)
     told = listing(model).told()
-    assert told[0] == "--- Slide 1 --- (also here, not readable: 2 pictures, a table)"
+    assert told[0] == "--- Slide 1 --- (also here, not as text: 2 pictures, a chart)"
     assert "--- Slide 2 ---" in told
-    assert told[-1] == "--- Slide 3 --- (also here, not readable: an object)"
+    assert told[-1] == "--- Slide 3 --- (also here, not as text: an object)"
 
 
 def test_a_deck_gets_slides_and_words() -> None:
@@ -318,6 +319,38 @@ def test_a_deck_gets_slides_and_words() -> None:
         "L7 Avery",
         "L8 Mondays",
         "L9 Blake",
+    ]
+
+
+def test_a_table_on_a_slide_gets_words_and_rows() -> None:
+    data = season()
+    model = Deck(data).model()
+    told = listing(model).told()
+    assert told[:5] == [
+        "--- Slide 1 ---",
+        "L1 Who waters when",
+        "[table 1, row 1] L2 Week | L3 Waters | L4 Turns the compost",
+        "[table 1, row 2] L5 1 | L6 Avery | L7 Blake",
+        "[table 1, row 3] L8 2 | L9 Casey | L10 (empty)",
+    ]
+    page, known, problems = drafted(
+        model,
+        {"line": 10, "text": "Drew"},
+        {"line": 4, "find": "Turns the", "text": "Carries"},
+        {"line": 8, "action": "add_row_after", "text": "3 | Mara | Priya"},
+        {"line": 5, "action": "delete_row"},
+    )
+    assert problems == []
+    after = Deck(Deck(data).apply(text.operations(page, known))).model()
+    [grid] = [one for one in after["slides"][0]["shapes"] if one["type"] == "table"]
+    words = [
+        ["".join(r["text"] for p in c["paragraphs"] for r in p["runs"]) for c in row["cells"]]
+        for row in grid["rows"]
+    ]
+    assert words == [
+        ["Week", "Waters", "Carries compost"],
+        ["2", "Casey", "Drew"],
+        ["3", "Mara", "Priya"],
     ]
 
 

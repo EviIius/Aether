@@ -54,16 +54,21 @@ class Listing:
         return list(found.values())
 
     def told(self) -> list[str]:
-        """The lines as a model gets them; the empty ones are left out."""
+        """The lines as a model gets them. The empty ones are left out, except a table's cells:
+        those are there to be filled."""
         out: list[str] = []
         slide, row = -1, None
+        filled = {(line.row, line.tag) for line in self.lines if line.row and line.text.strip()}
         for line in self.lines:
             if line.slide is not None and line.slide != slide:
                 out += [self.head(index) for index in range(slide + 1, line.slide + 1)]
                 slide = line.slide
-            if not line.text.strip():
-                continue
             words = line.shown.replace("\n", " / ")
+            if not line.text.strip():
+                if line.row is None or (line.row, line.tag) in filled:
+                    continue
+                filled.add((line.row, line.tag))
+                words = "(empty)"
             if line.locked:
                 words += " (can't be changed here)"
             if line.row is not None:
@@ -81,9 +86,7 @@ class Listing:
     def head(self, slide: int) -> str:
         """A slide's number, and what's on it besides its text."""
         also = ", ".join(self.others.get(slide, []))
-        return f"--- Slide {slide + 1} ---" + (
-            f" (also here, not readable: {also})" if also else ""
-        )
+        return f"--- Slide {slide + 1} ---" + (f" (also here, not as text: {also})" if also else "")
 
 
 def listing(model: dict[str, Any]) -> Listing:
@@ -145,12 +148,14 @@ def deck(model: dict[str, Any]) -> Listing:
     lines: list[Line] = []
     titles: list[str] = []
     others: dict[int, list[str]] = {}
+    tables = 0
     for slide in model["slides"]:
         index, title = int(slide["index"]), ""
+        here = [shape for shape in slide["shapes"] if not shape.get("fixed")]
         kinds = [
             "picture" if shape["type"] == "picture" else str(shape.get("label") or "").lower()
-            for shape in slide["shapes"]
-            if shape["type"] != "text"
+            for shape in here
+            if shape["type"] in ("picture", "other", "chart")
         ]
         others[index] = [
             f"{'an' if kind[0] in 'aeiou' else 'a'} {kind}"
@@ -159,8 +164,18 @@ def deck(model: dict[str, Any]) -> Listing:
             for kind in dict.fromkeys(kinds)
             if kind
         ]
-        for box, shape in enumerate(slide["shapes"]):
-            for paragraph in shape.get("paragraphs", []):
+        # Its paragraphs with the row and the cell they stand in, if they're in a table.
+        written: list[tuple[int, dict[str, Any], tuple[int, int] | None, str]] = []
+        for box, shape in enumerate(here):
+            written += [(box, one, None, "") for one in shape.get("paragraphs", [])]
+            tables += "rows" in shape
+            for at, row in enumerate(shape.get("rows", []), 1):
+                for number, cell in enumerate(row["cells"], 1):
+                    written += [
+                        (box, one, (tables, at), f"cell {number}") for one in cell["paragraphs"]
+                    ]
+        for box, paragraph, in_row, cell_name in written:
+            if paragraph["id"]:
                 runs = runs_of(paragraph)
                 text = "".join(run["text"] for run in runs)
                 if paragraph["title"] and text.strip():
@@ -172,10 +187,11 @@ def deck(model: dict[str, Any]) -> Listing:
                         paragraph["id"],
                         text,
                         runs,
-                        tag,
+                        cell_name or tag,
                         bool(paragraph["locked"]),
-                        f"Slide {index + 1}",
-                        listed=bool(paragraph["bullet"]),
+                        f"Slide {index + 1}" + (f", table row {in_row[1]}" if in_row else ""),
+                        listed=bool(paragraph["bullet"]) and not in_row,
+                        row=in_row,
                         slide=index,
                         box=box,
                     )

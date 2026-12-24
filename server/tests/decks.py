@@ -1,0 +1,336 @@
+"""Small invented decks for the tests, written as PowerPoint writes them: one master, one
+layout, and shapes, tables and charts on slides."""
+
+import io
+import zipfile
+from binascii import crc32
+from collections.abc import Sequence
+from xml.sax.saxutils import escape
+
+P = "http://schemas.openxmlformats.org/presentationml/2006/main"
+A = "http://schemas.openxmlformats.org/drawingml/2006/main"
+C = "http://schemas.openxmlformats.org/drawingml/2006/chart"
+R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+RELS = "http://schemas.openxmlformats.org/package/2006/relationships"
+NS = f'xmlns:p="{P}" xmlns:a="{A}" xmlns:r="{R}"'
+STRIPES = "{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}"  # Medium Style 2 - Accent 1.
+OFFICE = {
+    "dk1": "000000", "lt1": "FFFFFF", "dk2": "44546A", "lt2": "E7E6E6", "accent1": "4472C4",
+    "accent2": "ED7D31", "accent3": "A5A5A5", "accent4": "FFC000", "accent5": "5B9BD5",
+    "accent6": "70AD47", "hlink": "0563C1", "folHlink": "954F72",
+}  # fmt: skip
+Runs = str | list[str]
+
+
+def emu(inches: float) -> int:
+    return round(inches * 914400)
+
+
+def paragraphs(words: Runs, look: str = "", props: str = "") -> str:
+    lines = [words] if isinstance(words, str) else words
+    return "".join(
+        f"<a:p>{props}"
+        + (f'<a:r><a:rPr lang="en-US"{look}/><a:t>{escape(line)}</a:t></a:r>' if line else "")
+        + '<a:endParaRPr lang="en-US"/></a:p>'
+        for line in lines
+    )
+
+
+def shape(
+    at: tuple[float, float, float, float],
+    words: Runs = "",
+    *,
+    kind: str = "rect",
+    guides: str = "",
+    look: str = "",
+    text: str = "",
+    body: str = "",
+    seat: str = "",
+    style: str = "",
+    name: str = "Shape",
+) -> str:
+    """A shape at x, y, w, h in inches. `look`: its fill and line; `text`: ready paragraphs;
+    `seat`: the placeholder it is; `style`: the theme's looks it names."""
+    x, y, w, h = (emu(one) for one in at)
+    ident = crc32(repr((at, name)).encode()) % 9999 + 2
+    return (
+        f'<p:sp><p:nvSpPr><p:cNvPr id="{ident}" name="{name}"/><p:cNvSpPr/>'
+        f"<p:nvPr>{seat}</p:nvPr></p:nvSpPr><p:spPr>"
+        f'<a:xfrm><a:off x="{x}" y="{y}"/><a:ext cx="{w}" cy="{h}"/>'
+        f'</a:xfrm><a:prstGeom prst="{kind}"><a:avLst>{guides}</a:avLst></a:prstGeom>{look}'
+        f"</p:spPr>{style}"
+        f"<p:txBody><a:bodyPr{body}/><a:lstStyle/>{text or paragraphs(words)}</p:txBody></p:sp>"
+    )
+
+
+def solid(colour: str, change: str = "") -> str:
+    """A fill: an RGB value or one of the theme's, with what is done to it."""
+    known = colour in OFFICE or colour in ("bg1", "tx1", "bg2", "tx2")
+    tag = "schemeClr" if known else "srgbClr"
+    return f'<a:solidFill><a:{tag} val="{colour}">{change}</a:{tag}></a:solidFill>'
+
+
+def table(
+    rows: list[list[str]],
+    *,
+    at: tuple[float, float] = (1, 1),
+    wide: float = 2,
+    high: float = 0.5,
+    style: str = STRIPES,
+    flags: str = ' firstRow="1" bandRow="1"',
+    cells: dict[tuple[int, int], str] | None = None,
+    looks: dict[tuple[int, int], str] | None = None,
+) -> str:
+    """A table on a slide. `cells`: attributes of single cells (row, column); `looks`: their
+    fills and lines."""
+    body = ""
+    for r, row in enumerate(rows):
+        body += f'<a:tr h="{emu(high)}">'
+        for column, words in enumerate(row):
+            more = (cells or {}).get((r, column), "")
+            look = (looks or {}).get((r, column), "")
+            body += (
+                f"<a:tc{more}><a:txBody><a:bodyPr/><a:lstStyle/>{paragraphs(words)}</a:txBody>"
+                f"<a:tcPr>{look}</a:tcPr></a:tc>"
+            )
+        body += (
+            '<a:extLst><a:ext uri="{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}">'
+            '<a16:rowId xmlns:a16="http://schemas.microsoft.com/office/drawing/2014/main" '
+            f'val="{1000 + r}"/></a:ext></a:extLst></a:tr>'
+        )
+    columns = f'<a:gridCol w="{emu(wide)}"/>' * len(rows[0])
+    return (
+        '<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="40" name="Table"/><p:cNvGraphicFramePr/>'
+        f'<p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="{emu(at[0])}" y="{emu(at[1])}"/>'
+        f'<a:ext cx="{emu(wide * len(rows[0]))}" cy="{emu(high * len(rows))}"/></p:xfrm><a:graphic>'
+        '<a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table">'
+        f"<a:tbl><a:tblPr{flags}><a:tableStyleId>{style}</a:tableStyleId></a:tblPr>"
+        f"<a:tblGrid>{columns}</a:tblGrid>{body}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>"
+    )
+
+
+def chart_frame(rid: str, at: tuple[float, float, float, float]) -> str:
+    x, y, w, h = (emu(one) for one in at)
+    return (
+        '<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="50" name="Chart"/><p:cNvGraphicFramePr/>'
+        f'<p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="{x}" y="{y}"/><a:ext cx="{w}" cy="{h}"/>'
+        f'</p:xfrm><a:graphic><a:graphicData uri="{C}"><c:chart xmlns:c="{C}" r:id="{rid}"/>'
+        "</a:graphicData></a:graphic></p:graphicFrame>"
+    )
+
+
+def cache(tag: str, points: list[str | float | None], code: str = "") -> str:
+    kind = "num" if code else "str"
+    dots = "".join(
+        f'<c:pt idx="{n}"><c:v>{escape(str(one))}</c:v></c:pt>'
+        for n, one in enumerate(points)
+        if one is not None
+    )
+    return (
+        f"<c:{tag}><c:{kind}Ref><c:f>Sheet1!$A$1</c:f><c:{kind}Cache>"
+        + (f"<c:formatCode>{code}</c:formatCode>" if code else "")
+        + f'<c:ptCount val="{len(points)}"/>{dots}</c:{kind}Cache></c:{kind}Ref></c:{tag}>'
+    )
+
+
+def series(
+    name: str,
+    values: list[float | None],
+    names: list[str] | None = None,
+    *,
+    at: int = 0,
+    code: str = "General",
+    more: str = "",
+) -> str:
+    return (
+        f'<c:ser><c:idx val="{at}"/><c:order val="{at}"/>{cache("tx", [name])}{more}'
+        + (cache("cat", list(names)) if names else "")
+        + cache("val", list(values), code)
+        + "</c:ser>"
+    )
+
+
+def chart(
+    plot: str,
+    *,
+    title: str = "",
+    axes: bool = True,
+    legend: str = "",
+    value_axis: str = "",
+    category_axis: str = "",
+) -> str:
+    """A chart part: `plot` is its barChart (or another kind) with `series` in it."""
+    lines = (
+        f'<c:catAx><c:axId val="1"/><c:scaling><c:orientation val="minMax"/></c:scaling>'
+        f'<c:delete val="0"/><c:axPos val="b"/>{category_axis}<c:crossAx val="2"/></c:catAx>'
+        f'<c:valAx><c:axId val="2"/><c:scaling><c:orientation val="minMax"/></c:scaling>'
+        f'<c:delete val="0"/><c:axPos val="l"/><c:majorGridlines/>{value_axis}<c:crossAx val="1"/>'
+        "</c:valAx>"
+        if axes
+        else ""
+    )
+    head = (
+        f"<c:title><c:tx><c:rich><a:bodyPr/><a:p><a:r><a:t>{escape(title)}</a:t></a:r></a:p>"
+        '</c:rich></c:tx></c:title><c:autoTitleDeleted val="0"/>'
+        if title
+        else '<c:autoTitleDeleted val="1"/>'
+    )
+    key = f'<c:legend><c:legendPos val="{legend}"/></c:legend>' if legend else ""
+    return (
+        f'<c:chartSpace xmlns:c="{C}" xmlns:a="{A}" xmlns:r="{R}"><c:chart>{head}'
+        f"<c:plotArea><c:layout/>{plot}{lines}</c:plotArea>{key}</c:chart></c:chartSpace>"
+    )
+
+
+def bars(*rows: str, across: bool = False, grouping: str = "clustered", more: str = "") -> str:
+    return (
+        f'<c:barChart><c:barDir val="{"bar" if across else "col"}"/>'
+        f'<c:grouping val="{grouping}"/><c:varyColors val="0"/>{"".join(rows)}{more}'
+        '<c:gapWidth val="100"/><c:axId val="1"/><c:axId val="2"/></c:barChart>'
+    )
+
+
+def rels(*items: tuple[str, str, str]) -> str:
+    body = "".join(
+        f'<Relationship Id="{i}" Type="{t if "://" in t else f"{R}/{t}"}" Target="{target}"/>'
+        for i, t, target in items
+    )
+    head = '<?xml version="1.0" encoding="UTF-8"?>'
+    return f'{head}<Relationships xmlns="{RELS}">{body}</Relationships>'
+
+
+def made(
+    *slides: str,
+    design: str = "",
+    ground: str = "",
+    mapping: str = "",
+    charts: list[str] | None = None,
+    links: dict[str, str] | None = None,
+    layout: str = "",
+    more: Sequence[tuple[str, str, str | bytes]] = (),
+    beside: dict[str, str] | None = None,
+    slide_flags: str = "",
+) -> bytes:
+    """A deck of these slides. `design`: shapes of the master, seen on each slide, and `layout`
+    those of the layout; `ground`: the master's background; `charts` are the parts rId11, rId12, …
+    of every slide; `links` the addresses its slides may go to; `more` other parts they have, each
+    with its kind and name (rId31, rId32, …); `beside` parts of the parts."""
+    tree = (
+        '<p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>'
+        "<p:grpSpPr/>{}</p:spTree>"
+    )
+    colours = "".join(f'<a:{k}><a:srgbClr val="{v}"/></a:{k}>' for k, v in OFFICE.items())
+    names = {
+        "bg1": "lt1", "tx1": "dk1", "bg2": "lt2", "tx2": "dk2",
+        **{f"accent{n}": f"accent{n}" for n in range(1, 7)}, "hlink": "hlink",
+        "folHlink": "folHlink",
+    }  # fmt: skip
+    names |= dict(pair.split("=") for pair in mapping.split())
+    seen = "".join(f' {key}="{value}"' for key, value in names.items())
+    sizes = "".join(
+        f'<a:lvl{n}pPr marL="{342900 * n}" indent="-342900"><a:buFont typeface="Arial"/>'
+        f'<a:buChar char="•"/><a:defRPr sz="{size}"/></a:lvl{n}pPr>'
+        for n, size in ((1, 2800), (2, 2400))
+    )
+    ids = [f'<p:sldId id="{256 + n}" r:id="rId{10 + n}"/>' for n in range(len(slides))]
+    parts: dict[str, str | bytes] = {
+        "[Content_Types].xml": (
+            '<?xml version="1.0" encoding="UTF-8"?><Types '
+            'xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+            '<Default Extension="rels" '
+            'ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+            '<Default Extension="xml" ContentType="application/xml"/>'
+            '<Override PartName="/ppt/presentation.xml" ContentType="application/vnd.'
+            'openxmlformats-officedocument.presentationml.presentation.main+xml"/></Types>'
+        ),
+        "_rels/.rels": rels(("rId1", "officeDocument", "ppt/presentation.xml")),
+        "ppt/presentation.xml": (
+            f'<p:presentation {NS}><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/>'
+            f"</p:sldMasterIdLst><p:sldIdLst>{''.join(ids)}</p:sldIdLst>"
+            '<p:sldSz cx="12192000" cy="6858000"/></p:presentation>'
+        ),
+        "ppt/_rels/presentation.xml.rels": rels(
+            ("rId1", "slideMaster", "slideMasters/slideMaster1.xml"),
+            *((f"rId{10 + n}", "slide", f"slides/slide{n + 1}.xml") for n in range(len(slides))),
+        ),
+        "ppt/slideLayouts/slideLayout1.xml": (
+            f'<p:sldLayout {NS} type="blank"><p:cSld name="Blank">{tree.format(layout)}</p:cSld>'
+            "</p:sldLayout>"
+        ),
+        "ppt/slideLayouts/_rels/slideLayout1.xml.rels": rels(
+            ("rId1", "slideMaster", "../slideMasters/slideMaster1.xml")
+        ),
+        "ppt/slideMasters/slideMaster1.xml": (
+            f"<p:sldMaster {NS}><p:cSld><p:bg><p:bgPr>{ground or solid('bg1')}<a:effectLst/>"
+            f"</p:bgPr></p:bg>{tree.format(design)}</p:cSld><p:clrMap{seen}/><p:txStyles>"
+            f"<p:bodyStyle>{sizes}</p:bodyStyle></p:txStyles></p:sldMaster>"
+        ),
+        "ppt/slideMasters/_rels/slideMaster1.xml.rels": rels(
+            ("rId1", "theme", "../theme/theme1.xml")
+        ),
+        "ppt/theme/theme1.xml": (
+            f'<a:theme xmlns:a="{A}" name="T"><a:themeElements><a:clrScheme name="Office">{colours}'
+            '</a:clrScheme><a:fontScheme name="Office"><a:majorFont><a:latin '
+            'typeface="Calibri Light"/></a:majorFont><a:minorFont><a:latin typeface="Calibri"/>'
+            "</a:minorFont></a:fontScheme></a:themeElements></a:theme>"
+        ),
+    }
+    drawn = [
+        (f"rId{11 + n}", "chart", f"../charts/chart{n + 1}.xml") for n in range(len(charts or []))
+    ]
+    for n, one in enumerate(charts or [], 1):
+        parts[f"ppt/charts/chart{n}.xml"] = one
+    for n, (kind, name, data) in enumerate(more, 31):
+        drawn.append((f"rId{n}", kind, f"../{name}"))
+        parts[f"ppt/{name}"] = data
+    parts |= {f"ppt/{name}": text for name, text in (beside or {}).items()}
+    for n, one in enumerate(slides, 1):
+        parts[f"ppt/slides/slide{n}.xml"] = (
+            f"<p:sld {NS}{slide_flags}><p:cSld>{tree.format(one)}</p:cSld></p:sld>"
+        )
+        gone = "".join(
+            f'<Relationship Id="{i}" Type="{R}/hyperlink" Target="{to}" TargetMode="External"/>'
+            for i, to in (links or {}).items()
+        )
+        parts[f"ppt/slides/_rels/slide{n}.xml.rels"] = rels(
+            ("rId1", "slideLayout", "../slideLayouts/slideLayout1.xml"), *drawn
+        ).replace("</Relationships>", gone + "</Relationships>")
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, text in parts.items():
+            info = zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            archive.writestr(info, text)
+    return out.getvalue()
+
+
+ROTA = [["Week", "Waters", "Turns the compost"], ["1", "Avery", "Blake"], ["2", "Casey", ""]]
+
+
+def season() -> bytes:
+    """What the browser tests open: a rota to type into, a flow, and a harvest."""
+    months = ["June", "July", "August"]
+    flow = [
+        shape((1 + 3.9 * n, 1, 3, 1.2), words, kind="roundRect", look=solid(colour), name=words)
+        for n, (words, colour) in enumerate(
+            (("Sort the seeds", "accent1"), ("Sow in trays", "accent6"), ("Plant out", "accent2"))
+        )
+    ]
+    # A line break at the end of a paragraph leaves an empty line under it.
+    opening = '<a:p><a:r><a:rPr lang="en-US"/><a:t>Open day</a:t></a:r><a:br/></a:p>'
+    harvest = chart(
+        bars(
+            series("Tomatoes", [4, 18, 31], months),
+            series("Peppers", [2, 9, 14], months, at=1),
+        ),
+        title="Harvest in kilos",
+        legend="b",
+    )
+    return made(
+        shape((1, 0.4, 8, 0.7), "Who waters when", text="", name="Heading")
+        + table(ROTA, at=(1, 1.5), wide=3, high=0.6),
+        "".join(flow) + chart_frame("rId11", (1, 2.8, 8, 4)),
+        shape((1, 1, 8, 2), text=opening, name="Opening") + shape((1, 4, 8, 1), "On Saturday"),
+        design=shape((0, 0, 13.333, 0.25), look=solid("accent2"), name="Band"),
+        charts=[harvest],
+    )

@@ -169,6 +169,9 @@ export type Look = {
   font?: string;
   hl?: string;
   va?: "sup" | "sub" | "";
+  /** Capitals, and room between the letters in points: on slides. */
+  caps?: string;
+  spacing?: number;
 };
 
 export type WordRun = Look & {
@@ -264,45 +267,214 @@ export type SheetModel = {
   sheets: Sheet[];
 };
 
+/** Sizes on a slide are in points, spaces before and after a paragraph too. */
 export type SlideParagraph = {
+  /** Without one it belongs to the deck's design and can't be typed into. */
   id: string;
   align: string;
   level: number;
+  /** Its sign, or its number: "•", "3.". */
   bullet: string;
+  bullet_color?: string;
+  bullet_size?: number;
+  bullet_font?: string;
+  bullet_bold?: boolean;
+  bullet_italic?: boolean;
+  /** Read from right to left. */
+  rtl?: boolean;
   size: number;
   title: boolean;
   runs: (Look & { text: string })[];
   locked: boolean;
+  left: number;
+  indent: number;
+  before: number;
+  after: number;
+  /** Lines so many times as high as usual, or exactly so high (`leading`). */
+  line?: number;
+  leading?: number;
+  /** How its words look when they say nothing. */
+  color?: string;
+  font?: string;
+  bold?: boolean;
+  italic?: boolean;
+  caps?: string;
+  spacing?: number;
 };
 
-export type SlideShape = {
-  type: "text" | "picture" | "other";
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  rotate: number;
-  placeholder?: string;
-  fill?: string;
-  border?: string;
-  anchor?: "top" | "middle" | "bottom";
-  paragraphs?: SlideParagraph[];
-  image?: string;
-  label?: string;
+/** The end of a line, as wide and long as so many of the line's widths. */
+export type SlideArrow = { type: string; w: number; l: number };
+
+export type SlideLine = {
+  color: string;
+  width: number;
+  /** Drawn and not drawn, in widths of the line. */
+  dash?: number[];
+  head?: SlideArrow;
+  tail?: SlideArrow;
 };
+
+/** What's written in a shape or a cell, and how it sits there. */
+export type SlideWords = {
+  anchor: "top" | "middle" | "bottom";
+  /** Left, top, right, bottom. */
+  insets: number[];
+  paragraphs: SlideParagraph[];
+  /** Made smaller by PowerPoint to fit. */
+  scale?: number;
+  /** Degrees, for words written upwards or downwards. */
+  turned?: number;
+  wrap?: boolean;
+  columns?: number;
+};
+
+/** A picture that fills something, unless it's stretched over it: x, y, width and height in
+ * points, and whether it lies there in tiles. */
+export type SlideCover = { image?: string; put?: number[]; tiles?: boolean };
+
+export type SlideCell = SlideWords &
+  SlideCover & {
+    fill: string;
+    lines: Partial<Record<"l" | "t" | "r" | "b", SlideLine>>;
+    /** Columns and rows it goes over. */
+    span?: number;
+    down?: number;
+  };
+
+export type SlideSeries = {
+  name: string;
+  color: string;
+  values: (number | null)[];
+  /** Where they stand, when they don't stand over categories. */
+  x?: (number | null)[];
+  /** The colours of single points, by their number. */
+  colors?: Record<string, string>;
+  /** What stands beside each point, in words. */
+  labels?: string[];
+  label_look?: Partial<SlideLetters>;
+  /** The line around a bar or a slice. */
+  edge?: { color: string; width: number };
+  width?: number;
+  /** How wide the dots on a line are, from their middle. */
+  dot?: number;
+  smooth?: boolean;
+};
+
+/** Series that are drawn the same way. */
+export type SlidePlot = {
+  kind: "bar" | "line" | "area" | "pie" | "scatter" | "radar";
+  series: SlideSeries[];
+  /** Bars that lie. */
+  across?: boolean;
+  stack?: "sum" | "share";
+  gap?: number;
+  overlap?: number;
+  hole?: number;
+  /** A radar's areas. */
+  filled?: boolean;
+  /** The first and the last point stand on the edges, not in the middle of their part. */
+  edges?: boolean;
+  /** Measured on the axis at the right. */
+  second?: boolean;
+};
+
+export type SlideLetters = { size: number; bold: boolean; color: string };
+
+export type SlideAxis = {
+  hidden?: boolean;
+  title?: string;
+  grid?: boolean;
+  /** From the other end. */
+  back?: boolean;
+  /** By how many degrees somebody turned its words, and their letters. */
+  turn?: number;
+  look?: Partial<SlideLetters>;
+  /** The marks along it, in words. */
+  ticks: [at: number, text: string][];
+};
+
+export type SlideChart = {
+  title: string;
+  title_look?: SlideLetters;
+  size: number;
+  font?: string;
+  color: string;
+  legend?: "l" | "t" | "r" | "b";
+  legend_size?: number;
+  /** Where somebody put it, and what it was put over: x, y, width and height. */
+  legend_at?: number[];
+  legend_over?: boolean;
+  title_over?: boolean;
+  /** Where the plots are: without what's written along the axes, or with it. */
+  inner?: number[];
+  outer?: number[];
+  categories: string[];
+  plots: SlidePlot[];
+  value?: SlideAxis;
+  second?: SlideAxis;
+  across?: Partial<SlideAxis>;
+};
+
+export type SlideShape = Partial<SlideWords> &
+  SlideCover & {
+    type: "text" | "picture" | "line" | "table" | "chart" | "other";
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    rotate: number;
+    /** By how much its words are turned back. */
+    upright?: number;
+    flip?: string;
+    /** Drawn by the slide's layout or master. */
+    fixed?: boolean;
+    placeholder?: string;
+    fill?: string;
+    gradient?: {
+      stops: [at: number, color: string][];
+      angle?: number;
+      round?: number[];
+    };
+    line?: SlideLine;
+    shadow?: string;
+    /** Its outline: a rectangle without any of these. */
+    radius?: number;
+    paths?: { d: string; fill: boolean; stroke: boolean; shade?: number }[];
+    alt?: string;
+    opacity?: number;
+    /** Shares of the picture that are cut off: left, top, right, bottom. */
+    cut?: number[];
+    cols?: number[];
+    rows?: { h: number; cells: SlideCell[] }[];
+    head?: boolean;
+    chart?: SlideChart;
+    label?: string;
+  };
 
 export type SlidesModel = {
   kind: "slides";
   version: string;
   file: FileInfo;
   size: { width: number; height: number };
-  slides: {
+  slides: (SlideCover & {
     index: number;
     background: string;
+    hidden?: boolean;
     shapes: SlideShape[];
     notes: string;
-  }[];
+  })[];
 };
+
+/** The paragraphs of a slide that can be typed into, in text boxes and in tables. */
+export const paragraphsOf = (slide: SlidesModel["slides"][number]) =>
+  slide.shapes.flatMap((shape) =>
+    [
+      ...(shape.paragraphs ?? []),
+      ...(shape.rows ?? []).flatMap((row) =>
+        row.cells.flatMap((cell) => cell.paragraphs),
+      ),
+    ].filter((paragraph) => paragraph.id),
+  );
 
 export type TextModel = {
   kind: "text";

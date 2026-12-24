@@ -234,7 +234,8 @@ def workbook(path: Path) -> Extracted:
 
 
 def deck(path: Path) -> Extracted:
-    """A deck's text: each slide's text boxes in order, then its speaker notes."""
+    """A deck's text: what each slide says, tables included, then its speaker notes."""
+    from ..files.slide_model import told
     from ..files.slides import Deck
 
     model = Deck(path.read_bytes()).model()
@@ -242,11 +243,8 @@ def deck(path: Path) -> Extracted:
     count = 0
     for slide in model["slides"]:
         count = bounded(parts, f"--- Slide {slide['index'] + 1} ---\n", count)
-        for shape in slide["shapes"]:
-            for paragraph in shape.get("paragraphs", []):
-                line = "".join(run.get("text", "") for run in paragraph["runs"]).strip()
-                if line:
-                    count = bounded(parts, line + "\n", count)
+        for line in told(slide):
+            count = bounded(parts, line + "\n", count)
         if slide.get("notes"):
             count = bounded(parts, f"Notes: {slide['notes']}\n", count)
         count = bounded(parts, "\n", count)

@@ -142,6 +142,87 @@ test("PowerPoint opens as slides; a title edits in place", async ({ page }) => {
   ).toBeVisible();
 });
 
+test("a table on a slide is a table: a cell edits in place", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const reader = await attach(page, "season.pptx");
+  const table = reader.getByRole("table");
+  await expect(table.getByRole("row")).toHaveCount(3);
+  const cell = table.getByRole("row").nth(2).locator(".slide-cell").nth(2);
+  await expect(cell).toHaveText("");
+  await cell.click();
+  await page.keyboard.type("Drew");
+  await reader.getByRole("button", { name: "Save" }).click();
+  await expect(reader.locator(".reader-status")).toHaveText("Your edited copy");
+  await expect(table.getByRole("row").nth(2)).toContainText("Drew");
+  // The heading's own look came from the table's style, and still does.
+  await expect(table.getByRole("row").first().locator("p").first()).toHaveCSS(
+    "color",
+    "rgb(255, 255, 255)",
+  );
+});
+
+test("an empty last line stays when something else is changed", async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const reader = await attach(page, "season.pptx");
+  const third = reader.locator(".slide").nth(2);
+  await expect(third.getByText("Open day")).toBeVisible();
+  // As high as two lines of the box under it.
+  const [two, one] = await third
+    .locator(".slide-text p")
+    .evaluateAll((all) => all.map((p) => p.getBoundingClientRect().height));
+  expect(two / one).toBeCloseTo(2, 1);
+  await third.getByText("On Saturday").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" at ten");
+  const saved = page.waitForRequest((one) =>
+    one.url().endsWith("/api/files/edit"),
+  );
+  await reader.getByRole("button", { name: "Save" }).click();
+  const { ref, ops } = (await saved).postDataJSON();
+  expect(ops).toEqual([
+    { op: "set", id: "s2p1", runs: [{ text: "On Saturday at ten" }] },
+  ]);
+  await expect(reader.locator(".reader-status")).toHaveText("Your edited copy");
+  const model = await (
+    await request.get("/api/files/model", { params: { ref } })
+  ).json();
+  const [box] = model.slides[2].shapes.filter(
+    (shape: { fixed?: boolean }) => !shape.fixed,
+  );
+  expect(box.paragraphs[0].runs[0].text).toBe("Open day\n");
+});
+
+test("shapes, the deck's design and a chart are drawn", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const reader = await attach(page, "season.pptx");
+  const second = reader.locator(".slide").nth(1);
+  await expect(second.getByText("Sow in trays")).toBeVisible();
+  // The band over the slide is the deck's: seen, and nothing to type into.
+  const band = second.locator(".slide-shape[data-fixed]");
+  await expect(band).toHaveCount(1);
+  await expect(band.locator("[contenteditable]")).toHaveCount(0);
+  const chart = second.getByRole("img", { name: /^Harvest in kilos/ });
+  await expect(chart).toHaveAccessibleName(
+    "Harvest in kilos, Tomatoes, Peppers",
+  );
+  for (const words of ["June", "July", "August", "Tomatoes", "Peppers"])
+    await expect(chart.getByText(words, { exact: true })).toBeVisible();
+  // Six bars, and a square for each of the two names.
+  await expect(chart.locator("rect")).toHaveCount(8);
+  const heights = await chart
+    .locator("rect")
+    .evaluateAll((bars) =>
+      bars.map((bar) => bar.getBoundingClientRect().height).slice(2),
+    );
+  expect(heights[2]).toBeGreaterThan(heights[1]);
+  expect(heights[1]).toBeGreaterThan(heights[0]);
+});
+
 test("PDF pages draw with pdf.js, with text to select", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const errors: string[] = [];

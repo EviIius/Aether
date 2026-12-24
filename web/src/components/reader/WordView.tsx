@@ -18,6 +18,7 @@ import type { EditorProps } from "./views";
 import {
   diffParagraphs,
   drawRuns,
+  lastLine,
   fontStack,
   mark,
   normalize,
@@ -272,6 +273,6 @@ function draw(
   if (block.look.b) style.fontWeight = "700";
   if (block.look.i) style.fontStyle = "italic";
   p.append(drawRuns(block.runs, picture));
-  if (!p.childNodes.length) p.append(document.createElement("br"));
+  lastLine(p, block.runs);
   return p;
 }

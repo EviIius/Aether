@@ -1,0 +1,173 @@
+/* PowerPoint decks in the reader (SlidesView.tsx, slide.ts): slide under slide, on the desk. */
+
+.slides-frame {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px 12px 48px;
+  background: color-mix(in srgb, var(--surface-3) 70%, var(--bg));
+}
+.slide {
+  margin: 0 0 28px;
+}
+.slide-surface {
+  position: relative;
+  overflow: hidden;
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.1),
+    0 10px 30px rgb(0 0 0 / 0.1);
+  color: #1f2937;
+  font-family: Calibri, Carlito, "Like Calibri", system-ui, sans-serif;
+}
+.slide-caption {
+  margin-top: 8px;
+  font-size: 26px;
+  color: var(--text-3);
+}
+
+/* ---------- Shapes ---------- */
+
+.slide-shape {
+  position: absolute;
+}
+/* The deck's own design lies under everything and isn't in the way. */
+.slide-shape[data-fixed] {
+  pointer-events: none;
+}
+.slide-ground {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.slide-crop {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.slide-crop > img {
+  position: absolute;
+  max-width: none;
+  width: 100%;
+  height: 100%;
+}
+.slide-shape[data-kind="other"] {
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+  background: rgb(127 127 127 / 0.1);
+  outline: 1.5px dashed rgb(127 127 127 / 0.55);
+  outline-offset: -1.5px;
+  color: rgb(110 110 110);
+  font: 500 20px var(--font-ui);
+}
+.slide-shape[data-kind="other"]::after {
+  content: attr(data-label);
+}
+
+.slide-chart {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* ---------- Words ---------- */
+
+.slide-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+.slide-text[data-anchor="middle"] {
+  justify-content: center;
+}
+.slide-text[data-anchor="bottom"] {
+  justify-content: flex-end;
+}
+:is(.slide-text, .slide-cell) {
+  outline: none;
+  overflow-wrap: break-word;
+  caret-color: var(--brand);
+}
+:is(.slide-text, .slide-cell)[contenteditable="true"]:focus {
+  outline: 2px dashed color-mix(in srgb, var(--brand) 60%, transparent);
+}
+.slide-cell[contenteditable="true"]:focus {
+  outline-offset: -3px;
+}
+:is(.slide-text, .slide-cell) p {
+  position: relative;
+  margin: 0;
+  white-space: pre-wrap;
+}
+/* PowerPoint leaves no space over the first paragraph. */
+:is(.slide-text, .slide-cell) a {
+  color: inherit;
+  text-decoration: underline;
+}
+:is(.slide-text, .slide-cell) > p:first-child {
+  margin-top: 0 !important;
+}
+.slide-text[data-wrap="no"] p {
+  white-space: pre;
+}
+:is(.slide-text, .slide-cell) p[data-bullet]::before {
+  content: attr(data-bullet);
+  position: absolute;
+  inset-inline-start: var(--sign-at, 0);
+  color: var(--sign-color, inherit);
+  font-family: var(--sign-font, inherit);
+  font-size: var(--sign-size, 1em);
+  font-weight: var(--sign-weight, inherit);
+  font-style: var(--sign-style, inherit);
+  text-indent: 0;
+}
+:is(.slide-text, .slide-cell) p[data-sign="inline"]::before {
+  position: static;
+  margin-inline-end: var(--sign-gap, 0);
+}
+/* An empty paragraph shows its sign only where one is asked for words. */
+:is(.slide-text:not([data-empty]), .slide-cell) p[data-blank]::before {
+  content: none;
+}
+.slide-text :is(sup, sub),
+.slide-cell :is(sup, sub) {
+  font-size: 66%;
+  line-height: 0;
+}
+.slide-text[data-empty]::before {
+  content: attr(data-prompt);
+  position: absolute;
+  inset: 5pt 7pt;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  color: #9aa0a6;
+  pointer-events: none;
+}
+.slide-text[data-empty]::before {
+  padding-inline-start: var(--prompt-at, 0);
+}
+.slide-text[data-empty][data-anchor="middle"]::before {
+  justify-content: center;
+}
+.slide-text[data-empty][data-anchor="bottom"]::before {
+  justify-content: flex-end;
+}
+.slide-text[data-empty]:focus-within::before {
+  opacity: 0.55;
+}
+
+/* ---------- Tables ---------- */
+
+.slide-grid {
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.slide-cell {
+  font-weight: inherit;
+  text-align: left;
+}

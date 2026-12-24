@@ -16,3 +16,71 @@
   font-weight: 200 800;
   font-display: swap;
 }
+/* Office's own fonts aren't on a phone, and on a Mac only inside Office. Arial at this size is
+   as wide as each of them, so the lines of a document or a slide break where they do there. */
+@font-face {
+  font-family: "Like Calibri";
+  src: local("Arial"), local("ArialMT"), local("Liberation Sans");
+  font-weight: 400;
+  font-style: normal;
+  size-adjust: 91%;
+}
+@font-face {
+  font-family: "Like Calibri";
+  src:
+    local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold");
+  font-weight: 700;
+  font-style: normal;
+  size-adjust: 91%;
+}
+@font-face {
+  font-family: "Like Calibri";
+  src:
+    local("Arial Italic"), local("Arial-ItalicMT"),
+    local("Liberation Sans Italic");
+  font-weight: 400;
+  font-style: italic;
+  size-adjust: 91%;
+}
+@font-face {
+  font-family: "Like Calibri";
+  src:
+    local("Arial Bold Italic"), local("Arial-BoldItalicMT"),
+    local("Liberation Sans Bold Italic");
+  font-weight: 700;
+  font-style: italic;
+  size-adjust: 91%;
+}
+@font-face {
+  font-family: "Like Aptos";
+  src: local("Arial"), local("ArialMT"), local("Liberation Sans");
+  font-weight: 400;
+  font-style: normal;
+  size-adjust: 97%;
+}
+@font-face {
+  font-family: "Like Aptos";
+  src:
+    local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold");
+  font-weight: 700;
+  font-style: normal;
+  size-adjust: 97%;
+}
+@font-face {
+  font-family: "Like Aptos";
+  src:
+    local("Arial Italic"), local("Arial-ItalicMT"),
+    local("Liberation Sans Italic");
+  font-weight: 400;
+  font-style: italic;
+  size-adjust: 97%;
+}
+@font-face {
+  font-family: "Like Aptos";
+  src:
+    local("Arial Bold Italic"), local("Arial-BoldItalicMT"),
+    local("Liberation Sans Bold Italic");
+  font-weight: 700;
+  font-style: italic;
+  size-adjust: 97%;
+}

@@ -6,24 +6,53 @@ import type { Look, ParagraphOp, WordRun } from "@/lib/files";
  * what was opened, giving set, insert and delete operations by paragraph id. */
 
 const FONTS: Record<string, string> = {
-  calibri: "Calibri, Carlito, 'Segoe UI', system-ui, sans-serif",
-  "calibri light": "'Calibri Light', Calibri, Carlito, system-ui, sans-serif",
+  calibri: "Calibri, Carlito, 'Like Calibri', system-ui, sans-serif",
+  "calibri light":
+    "'Calibri Light', Calibri, Carlito, 'Like Calibri', system-ui, sans-serif",
+  candara: "Candara, Calibri, Carlito, 'Like Calibri', system-ui, sans-serif",
+  corbel: "Corbel, Calibri, Carlito, 'Like Calibri', system-ui, sans-serif",
   cambria: "Cambria, Caladea, Georgia, serif",
   arial: "Arial, Helvetica, sans-serif",
+  "arial narrow": "'Arial Narrow', 'Helvetica Neue', Arial, sans-serif",
   helvetica: "Helvetica, Arial, sans-serif",
+  "segoe ui": "'Segoe UI', 'Like Aptos', system-ui, sans-serif",
   "times new roman": "'Times New Roman', Times, serif",
   georgia: "Georgia, serif",
-  aptos: "Aptos, Calibri, Carlito, system-ui, sans-serif",
-  "aptos display": "'Aptos Display', Aptos, Calibri, system-ui, sans-serif",
+  garamond: "Garamond, 'EB Garamond', Georgia, serif",
+  aptos: "Aptos, 'Like Aptos', system-ui, sans-serif",
+  "aptos display":
+    "'Aptos Display', Aptos, 'Like Aptos', system-ui, sans-serif",
   "courier new": "'Courier New', ui-monospace, monospace",
   consolas: "Consolas, ui-monospace, monospace",
+  // What Office has and an iPhone doesn't, and what comes nearest there.
+  "century gothic": "'Century Gothic', 'Avenir Next', Futura, sans-serif",
+  "tw cen mt": "'Tw Cen MT', Futura, 'Avenir Next', sans-serif",
+  "gill sans mt": "'Gill Sans MT', 'Gill Sans', sans-serif",
+  "franklin gothic book":
+    "'Franklin Gothic Book', 'Helvetica Neue', sans-serif",
+  "franklin gothic medium":
+    "'Franklin Gothic Medium', 'Helvetica Neue', sans-serif",
+  "trebuchet ms": "'Trebuchet MS', sans-serif",
+  tahoma: "Tahoma, Verdana, sans-serif",
+  verdana: "Verdana, sans-serif",
+  "lucida sans unicode": "'Lucida Sans Unicode', 'Lucida Grande', sans-serif",
+  "palatino linotype": "'Palatino Linotype', Palatino, serif",
+  "book antiqua": "'Book Antiqua', Palatino, serif",
+  constantia: "Constantia, Georgia, serif",
+  "bookman old style": "'Bookman Old Style', Bookman, Georgia, serif",
+  "century schoolbook": "'Century Schoolbook', Georgia, serif",
+  "goudy old style": "'Goudy Old Style', 'Hoefler Text', Georgia, serif",
+  rockwell: "Rockwell, 'American Typewriter', Georgia, serif",
+  perpetua: "Perpetua, 'Hoefler Text', Georgia, serif",
 };
+
+const SERIF = /roman|serif|garamond|baskerville|bodoni|caslon|didot|palatino/i;
 
 export function fontStack(name?: string) {
   if (!name) return "";
   return (
     FONTS[name.toLowerCase()] ??
-    `'${name.replace(/'/g, "")}', system-ui, sans-serif`
+    `'${name.replace(/'/g, "")}', ${SERIF.test(name) ? "serif" : "system-ui, sans-serif"}`
   );
 }
 
@@ -34,6 +63,12 @@ function styleOf(look: Look, scale = 1) {
   if (look.size) css.push(`font-size:${(look.size * scale).toFixed(2)}pt`);
   if (look.font) css.push(`font-family:${fontStack(look.font)}`);
   if (look.hl) css.push(`background:${look.hl}`);
+  // Not bold among bold ones, as in a table's heading.
+  if (look.b === false) css.push("font-weight:400");
+  if (look.i === false) css.push("font-style:normal");
+  if (look.caps === "all") css.push("text-transform:uppercase");
+  if (look.caps === "small") css.push("font-variant-caps:small-caps");
+  if (look.spacing) css.push(`letter-spacing:${look.spacing}pt`);
   return css.join(";");
 }
 
@@ -103,6 +138,14 @@ export function drawRuns(
     out.append(node);
   }
   return out;
+}
+
+/** A page gives a paragraph without words no height, nor the empty line after a last line
+ * break: both need one more break, which `readRuns` leaves out again. */
+export function lastLine(paragraph: HTMLElement, runs: WordRun[]) {
+  const last = runs.filter((run) => run.text || run.image).pop();
+  if (!paragraph.childNodes.length || last?.text?.endsWith("\n"))
+    paragraph.append(document.createElement("br"));
 }
 
 function drawText(text: string): DocumentFragment {
