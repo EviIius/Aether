@@ -2293,10 +2293,7 @@
   flex-wrap: wrap;
   height: 18px;
   line-height: 18px;
-}
-.files-meta[data-parts] > span + span::before {
-  content: "·";
-  margin: 0 4px;
+  white-space: pre;
 }
 .files-rename {
   flex: 1;

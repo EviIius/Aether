@@ -283,8 +283,8 @@ export function FilesPage({ fixture }: { fixture?: Doc[] }) {
                       <span className="files-name">{item.name}</span>
                       <span className="files-meta" data-parts>
                         <span>{label}</span>
-                        <span>{when(item.updated_at)}</span>
-                        <span>{fileSize(item.bytes)}</span>
+                        <span>{` · ${when(item.updated_at)}`}</span>
+                        <span>{` · ${fileSize(item.bytes)}`}</span>
                       </span>
                     </button>
                   )}
