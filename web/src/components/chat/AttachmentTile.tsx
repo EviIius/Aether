@@ -21,7 +21,7 @@ export function FileName({
   const [start, end] = splitFilename(name);
   return (
     <span className={`file-name ${className}`} title={name}>
-      <span>{start}</span>
+      {start && <span>{start}</span>}
       <span>{end}</span>
     </span>
   );
