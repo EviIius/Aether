@@ -1,3 +1,5 @@
+import os
+import sys
 from collections.abc import Iterator
 
 import httpcore
@@ -69,3 +71,13 @@ def offline_web(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(httpcore.AsyncConnectionPool, "handle_async_request", handle_async_request)
     monkeypatch.setattr(httpcore.ConnectionPool, "handle_request", handle_request)
+
+
+def pytest_runtest_logreport(report: pytest.TestReport) -> None:
+    """On GitHub, says what failed on the run's own page. The full log is only for people who
+    are signed in there."""
+    if report.failed and os.environ.get("GITHUB_ACTIONS") == "true":
+        said = report.longreprtext[-3000:]
+        for sign, code in (("%", "%25"), ("\r", ""), ("\n", "%0A")):
+            said = said.replace(sign, code)
+        print(f"\n::error title={report.nodeid.replace(',', ' ')}::{said}", file=sys.__stdout__)
