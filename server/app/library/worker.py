@@ -34,7 +34,7 @@ def tables(text: str) -> str:
     out: list[str] = []
     rows: list[list[str]] = []
     for line in [*text.splitlines(), ""]:
-        if line.startswith("## Sheet: ") or not line.strip():
+        if line.startswith(("## Sheet: ", "(Note on ", "(More rows ")) or not line.strip():
             if rows:
                 out.append(table(rows))
                 rows = []

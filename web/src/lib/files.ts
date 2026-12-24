@@ -29,6 +29,8 @@ export const readerState = {
     sheet: number;
     r: number;
     c: number;
+    /** How large it's looked at. */
+    zoom?: number;
     /** The keyboard was in the grid. */
     typing?: boolean;
   } | null,
@@ -233,8 +235,82 @@ export type WordModel = {
   blocks: WordBlock[];
 };
 
-/** One cell: row, column (from 0), as shown, as typed, style index, kind. */
-export type Cell = [number, number, string, string, number, string];
+/** What more there is to a cell than its words. */
+export type CellMore = {
+  /** The text with the room its format leaves: a tab where the cell's spare width goes. */
+  t?: string;
+  /** The colour its number format gives it. */
+  c?: string;
+  /** What a formula gave, when that's no number. */
+  as?: "s" | "b" | "e";
+  /** Words with looks of their own. */
+  runs?: [string, CellLook][];
+  /** From a colour scale. */
+  fill?: string;
+  /** A data bar, in shares of the cell's width. */
+  bar?: {
+    from: number;
+    to: number;
+    color: string;
+    flat?: boolean;
+    /** The colour of the line around it. */
+    edge?: string;
+    axis?: number;
+    /** It goes to the left. */
+    back?: boolean;
+  };
+  /** One of a set of icons: "3Arrows:2". */
+  icon?: string;
+  /** Only the bar or the icon shows. */
+  bare?: boolean;
+  /** A formula nobody has worked out yet: it shows itself. */
+  open?: boolean;
+};
+
+/** One cell: row, column (from 0), as shown, as typed, style index, kind, and what more there
+ * is to it. */
+export type Cell = [number, number, string, string, number, string, CellMore?];
+
+/** A line of a border: thin, medium, thick, double, dashed…, and its colour. */
+export type CellLine = [string, string];
+
+/** How a cell looks, where that's not as the workbook's plain cells do. */
+export type CellLook = {
+  b?: boolean;
+  i?: boolean;
+  u?: boolean;
+  /** Struck through. */
+  s?: boolean;
+  double?: boolean;
+  font?: string;
+  size?: number;
+  color?: string;
+  script?: "sup" | "sub";
+  fill?: string;
+  /** Left, right, top, bottom; down and up from corner to corner. */
+  border?: Partial<Record<"l" | "r" | "t" | "b" | "dd" | "du", CellLine>>;
+  align?: "left" | "center" | "right" | "justify" | "across";
+  valign?: "top" | "center";
+  wrap?: boolean;
+  shrink?: boolean;
+  indent?: number;
+  /** Degrees upwards (down when negative); 255 is one letter under another. */
+  turn?: number;
+  /** Its numbers have a format of their own. */
+  fixed?: boolean;
+  date?: boolean;
+  percent?: boolean;
+};
+
+export type PlainLetters = { font: string; size: number; color?: string };
+
+/** A chart, a picture or shapes on a sheet: row, pixels into it, column, pixels into it. */
+export type SheetThing = {
+  at: [number, number, number, number];
+  w: number;
+  h: number;
+  shapes: SlideShape[];
+};
 
 export type Sheet = {
   index: number;
@@ -243,27 +319,45 @@ export type Sheet = {
   rows: number;
   cols: number;
   cells: Cell[];
+  /** Pixels of a row and a column that don't say. */
+  row?: number;
+  col?: number;
   widths: Record<string, number>;
   heights: Record<string, number>;
   merged: [number, number, number, number][];
   frozen: [number, number];
   truncated: boolean;
+  /** How many rows and columns it has, where that's more than what's shown. */
+  more?: { rows?: number; cols?: number };
+  /** Styles of whole rows and columns: their empty cells have a ground or lines too. */
+  row_styles?: Record<string, number>;
+  col_styles?: Record<string, number>;
+  /** Rows as high as the words that break in them need. */
+  fitted?: number[];
+  drawings?: SheetThing[];
+  /** A sheet that is one chart, its only drawing. */
+  chart?: boolean;
+  /** Row, column, and what was said there, by whom. */
+  notes?: [number, number, [string, string][]][];
+  /** Cells with a drop-down list: their corners, and what there is to choose. */
+  choices?: [[number, number, number, number][], string[]][];
+  /** Corners of the cells, and where they lead: an address, or "#Sheet2!A1". */
+  links?: [number, number, number, number, string][];
+  /** False without its grid. */
+  grid?: boolean;
+  /** The colour of its tab. */
+  tab?: string;
 };
 
 export type SheetModel = {
   kind: "sheet";
   version: string;
   file: FileInfo;
-  styles: {
-    b?: boolean;
-    i?: boolean;
-    u?: boolean;
-    color?: string;
-    fill?: string;
-    align?: "left" | "center" | "right";
-    wrap?: boolean;
-    date?: boolean;
-  }[];
+  styles: CellLook[];
+  /** The letters of cells that don't say. */
+  plain?: PlainLetters;
+  /** The sheet it was left on. */
+  active?: number;
   sheets: Sheet[];
 };
 
@@ -370,6 +464,8 @@ export type SlidePlot = {
   gap?: number;
   overlap?: number;
   hole?: number;
+  /** By how many degrees a pie's first slice is turned from the top. */
+  turn?: number;
   /** A radar's areas. */
   filled?: boolean;
   /** The first and the last point stand on the edges, not in the middle of their part. */
@@ -380,10 +476,19 @@ export type SlidePlot = {
 
 export type SlideLetters = { size: number; bold: boolean; color: string };
 
+/** The colour of a line in a chart, and its width in points. */
+export type ChartLine = { color: string; width: number };
+
 export type SlideAxis = {
   hidden?: boolean;
   title?: string;
+  title_look?: Partial<SlideLetters>;
   grid?: boolean;
+  grid_line?: ChartLine;
+  /** The axis itself; false without one. */
+  line?: ChartLine | false;
+  /** Where it crosses the other one, when that's not at zero. */
+  at?: number | "min" | "max";
   /** From the other end. */
   back?: boolean;
   /** By how many degrees somebody turned its words, and their letters. */

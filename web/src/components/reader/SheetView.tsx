@@ -1,9 +1,22 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent,
+  type ReactNode,
+} from "react";
 import {
   ArrowDownToLine,
   ArrowLeftToLine,
   ArrowRightToLine,
+  ArrowUpRight,
   ArrowUpToLine,
+  ChevronDown,
+  Minus,
+  Plus,
   Rows3,
   Trash2,
 } from "lucide-react";
@@ -12,6 +25,8 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -19,52 +34,43 @@ import { ask } from "@/lib/ask";
 import {
   files,
   readerState,
-  type Cell,
   type GridOp,
+  type Sheet,
   type SheetModel,
 } from "@/lib/files";
 import type { EditorProps } from "./views";
+import { fontStack } from "./paragraphs";
 import { useKeptPlace } from "./place";
+import {
+  SIDE,
+  TOP,
+  boxOf,
+  find,
+  forget,
+  gridOf,
+  letters,
+  planned,
+  type Box,
+  type Plan,
+} from "./sheet";
+import { SheetPart, kept, plainFont, type RowEdits } from "./SheetCells";
+import { drawThing } from "./slide";
 
-const ROW = 26; // Height of a row, px.
-const COL = 96; // Width of a column without its own, px.
-const HEAD = 44; // Width of the row numbers.
+/** A CSV has no letters of its own. */
+const PLAIN = { font: "Geist", size: 10 };
+const ZOOMS = [0.5, 0.67, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 2];
+const clamp = (value: number, low: number, high: number) =>
+  Math.min(high, Math.max(low, value));
 
-function letters(index: number) {
-  let out = "";
-  let n = index + 1;
-  while (n) {
-    const rest = (n - 1) % 26;
-    out = String.fromCharCode(65 + rest) + out;
-    n = Math.floor((n - 1) / 26);
-  }
-  return out;
-}
+type Spot = { r: number; c: number };
+/** The rows and columns drawn: those in view, and some around them. */
+type Window = { r1: number; r2: number; c1: number; c2: number };
 
-/** Offsets of each row or column, from their sizes, for finding what's on screen. */
-function offsets(count: number, size: (index: number) => number) {
-  const out = new Float64Array(count + 1);
-  for (let i = 0; i < count; i++) out[i + 1] = out[i] + size(i);
-  return out;
-}
-
-function find(edges: Float64Array, at: number) {
-  let low = 0;
-  let high = edges.length - 2;
-  while (low < high) {
-    const mid = (low + high + 1) >> 1;
-    if (edges[mid] <= at) low = mid;
-    else high = mid - 1;
-  }
-  return Math.max(0, low);
-}
-
-/** A workbook (or a CSV) as Excel draws it: sheets as tabs, the grid with its column
- * widths, merged cells, number formats, bold and fills. Click a cell and type, or use the
- * formula bar: Enter moves down, Tab right, the arrow keys move, Delete clears. A formula
- * starts with "=" and is worked out when it's saved. Rows and columns come and go at the
- * selected cell. Only what's on screen is drawn, so a sheet of thousands of rows scrolls
- * smoothly. */
+/** A workbook (or a CSV) as Excel draws it: sheets as tabs, the grid with its fonts, colours,
+ * lines, frozen panes, charts and pictures. Click a cell and type, or use the formula bar:
+ * Enter moves down, Tab right, the arrow keys move, Delete clears. A formula starts with "="
+ * and is worked out when it's saved. Rows and columns come and go at the selected cell. Only
+ * what's around the view is drawn, so a sheet of thousands of rows scrolls smoothly. */
 export default function SheetView({
   model,
   ref_,
@@ -79,64 +85,73 @@ export default function SheetView({
     readerState.cell?.ref === ref_ ? readerState.cell : null,
   );
   const [current, setCurrent] = useState(
-    sheets.find((item) => item.index === was?.sheet)?.index ??
+    sheets.find((item) => item.index === (was?.sheet ?? model.active))?.index ??
       sheets[0]?.index ??
       0,
   );
-  const sheet =
+  const sheet: Sheet | undefined =
     model.sheets.find((item) => item.index === current) ?? sheets[0];
   const [pending, setPending] = useState<Map<string, string>>(new Map());
-  const [selected, setSelected] = useState({ r: was?.r ?? 0, c: was?.c ?? 0 });
-  useEffect(() => {
-    readerState.cell = { ref: ref_, sheet: current, ...selected };
-  }, [ref_, current, selected]);
-  const [editing, setEditing] = useState<string | null>(null);
-  const [scroll, setScroll] = useState({
-    top: 0,
-    left: 0,
-    width: 800,
-    height: 600,
+  const [selected, setSelected] = useState<Spot>({
+    r: was?.r ?? 0,
+    c: was?.c ?? 0,
   });
+  const [zoom, setZoom] = useState(was?.zoom ?? 1);
+  useEffect(() => {
+    readerState.cell = { ref: ref_, sheet: current, zoom, ...selected };
+  }, [ref_, current, selected, zoom]);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [choosing, setChoosing] = useState(false);
   const grid = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLInputElement>(null);
 
-  const rows = Math.max((sheet?.rows ?? 0) + 30, 80);
-  const cols = Math.max((sheet?.cols ?? 0) + 6, 26);
-  const cells = useMemo(() => {
-    const map = new Map<string, Cell>();
-    for (const cell of sheet?.cells ?? [])
-      map.set(`${cell[0]}:${cell[1]}`, cell);
-    return map;
-  }, [sheet]);
-  const { spans, covered } = useMemo(() => {
-    const spans = new Map<string, [number, number]>();
-    const covered = new Set<string>();
-    for (const [r1, c1, r2, c2] of sheet?.merged ?? []) {
-      spans.set(`${r1}:${c1}`, [r2 - r1 + 1, c2 - c1 + 1]);
-      for (let r = r1; r <= r2; r++)
-        for (let c = c1; c <= c2; c++)
-          if (r !== r1 || c !== c1) covered.add(`${r}:${c}`);
-    }
-    return { spans, covered };
-  }, [sheet]);
   // With drafted changes the sheet is to look at: their cells are marked, not typed in.
   const looking = !!marks;
-  const marked = useMemo(
+  const fonts = useFonts(model);
+  const base = useMemo(
     () =>
-      new Map(
-        (marks?.preview.cells ?? [])
-          .filter((mark) => mark.sheet === sheet?.index)
-          .map((mark) => [`${mark.r}:${mark.c}`, mark]),
+      sheet && fonts >= 0
+        ? gridOf(sheet, model.styles, model.plain ?? PLAIN)
+        : null,
+    [sheet, model.styles, model.plain, fonts],
+  );
+  const plan = useMemo(() => base && planned(base, zoom), [base, zoom]);
+  const [size, setSize] = useState({ width: 800, height: 600 });
+  // What's frozen may not take the whole view, as on a phone.
+  const fr = held(plan?.ys, sheet?.frozen[0], size.height - TOP);
+  const fc = held(plan?.xs, sheet?.frozen[1], size.width - SIDE);
+  const [seen, setSeen] = useState<Window>({ r1: 0, r2: 40, c1: 0, c2: 20 });
+
+  const look = useCallback(() => {
+    const element = grid.current;
+    if (!element || !plan) return;
+    const { xs, ys, rows, cols } = plan;
+    const top = element.scrollTop + ys[fr];
+    const left = element.scrollLeft + xs[fc];
+    const next = {
+      r1: clamp(Math.floor(find(ys, top - 360) / 8) * 8, fr, rows - 1),
+      r2: Math.min(
+        Math.ceil((find(ys, top + element.clientHeight + 360) + 1) / 8) * 8,
+        rows - 1,
       ),
-    [marks?.preview, sheet],
-  );
-  const xs = useMemo(
-    () => offsets(cols, (c) => sheet?.widths[String(c)] ?? COL),
-    [cols, sheet],
-  );
-  const ys = useMemo(
-    () => offsets(rows, (r) => sheet?.heights[String(r)] ?? ROW),
-    [rows, sheet],
+      c1: clamp(Math.floor(find(xs, left - 240) / 3) * 3, fc, cols - 1),
+      c2: Math.min(
+        Math.ceil((find(xs, left + element.clientWidth + 240) + 1) / 3) * 3,
+        cols - 1,
+      ),
+    };
+    setSeen((old) =>
+      (Object.keys(next) as (keyof Window)[]).every((k) => old[k] === next[k])
+        ? old
+        : next,
+    );
+  }, [plan, fr, fc]);
+  useLayoutEffect(look, [look, size]);
+
+  const cells = plan?.cells;
+  const there = useCallback(
+    (r: number, c: number) => cells?.get(`${r}:${c}`)?.[3] ?? "",
+    [cells],
   );
 
   useEffect(() => {
@@ -146,8 +161,8 @@ export default function SheetView({
         // What's still being typed counts, without Enter first.
         if (editing !== null) {
           const at = `${current}:${selected.r}:${selected.c}`;
-          const there = cells.get(`${selected.r}:${selected.c}`)?.[3] ?? "";
-          if (editing !== there || pending.has(at)) all.set(at, editing);
+          if (editing !== there(selected.r, selected.c) || pending.has(at))
+            all.set(at, editing);
         }
         if (!all.size) return null;
         const edits = Array.from(all, ([key, input]) => {
@@ -164,7 +179,7 @@ export default function SheetView({
     editing,
     current,
     selected,
-    cells,
+    there,
     ref_,
     model.version,
   ]);
@@ -173,11 +188,7 @@ export default function SheetView({
     const element = grid.current;
     if (!element) return;
     const measure = () =>
-      setScroll((old) => ({
-        ...old,
-        width: element.clientWidth,
-        height: element.clientHeight,
-      }));
+      setSize({ width: element.clientWidth, height: element.clientHeight });
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     measure();
@@ -196,79 +207,162 @@ export default function SheetView({
     };
   }, [was]);
 
-  // The change being looked at is the selected cell.
+  // The change being looked at is the selected cell, and a link leads to one.
   const spot =
     marks?.at === undefined ? undefined : marks.preview.places?.[marks.at];
-  useEffect(() => {
-    if (!spot) return;
-    const [index, r, c] = spot.split(":").map(Number);
+  const centre = useRef<Spot | null>(null);
+  const goTo = useCallback((index: number, r: number, c: number) => {
     setCurrent(index);
     setSelected({ r, c });
     centre.current = { r, c };
-  }, [spot]);
-  const centre = useRef<{ r: number; c: number } | null>(null);
+  }, []);
+  useEffect(() => {
+    if (!spot) return;
+    const [index, r, c] = spot.split(":").map(Number);
+    goTo(index, r, c);
+  }, [spot, goTo]);
   useEffect(() => {
     const element = grid.current;
     const at = centre.current;
-    if (!element || !at) return;
+    if (!element || !at || !plan) return;
     centre.current = null;
+    const { xs, ys } = plan;
     element.scrollTo({
-      top: Math.max(0, ys[at.r] - element.clientHeight / 2 + ROW),
-      left: Math.max(0, xs[at.c + 1] + HEAD - element.clientWidth + 24),
+      top: Math.max(0, ys[at.r] - ys[fr] - element.clientHeight / 2 + TOP),
+      left: Math.max(0, xs[at.c + 1] + SIDE - element.clientWidth + 24),
     });
   });
 
-  if (!sheet)
+  useZoom(grid, zoom, setZoom);
+
+  const drafted = marks?.preview.cells;
+  const edits = useMemo(() => {
+    const rows = new Map<number, Parameters<typeof kept>[0]>();
+    const row = (r: number) => {
+      if (!rows.has(r)) rows.set(r, { typed: [], marks: [] });
+      return rows.get(r)!;
+    };
+    for (const [key, value] of pending) {
+      const [index, r, c] = key.split(":").map(Number);
+      const now = editing !== null && r === selected.r && c === selected.c;
+      if (index === sheet?.index && !now) row(r).typed.push([c, value]);
+    }
+    // What's being typed shows in its cell too, as it's typed.
+    if (editing !== null) row(selected.r).typed.push([selected.c, editing]);
+    for (const mark of drafted ?? [])
+      if (mark.sheet === sheet?.index)
+        row(mark.r).marks.push([mark.c, mark.kind]);
+    return new Map<number, RowEdits>(
+      Array.from(rows, ([r, one]) => [r, kept(one)]),
+    );
+  }, [pending, editing, selected, drafted, sheet?.index]);
+
+  const picture = useCallback(
+    (part: string) => files.picture(ref_, part),
+    [ref_],
+  );
+
+  if (!sheet || !plan)
     return (
       <p className="p-5 text-sm text-fg-2">
         This workbook has no sheets to show.
       </p>
     );
 
+  const foot = (
+    <div className="sheet-foot">
+      <div className="sheet-tabs" role="tablist" aria-label="Sheets">
+        {sheets.map((item) => (
+          <button
+            key={item.index}
+            type="button"
+            role="tab"
+            aria-selected={item.index === sheet.index}
+            className="sheet-tab"
+            data-tinted={!!item.tab || undefined}
+            style={
+              item.tab
+                ? ({ "--tab": item.tab } as React.CSSProperties)
+                : undefined
+            }
+            onClick={() => {
+              setCurrent(item.index);
+              setSelected({ r: 0, c: 0 });
+              grid.current?.scrollTo({ top: 0, left: 0 });
+            }}
+          >
+            {item.name}
+          </button>
+        ))}
+      </div>
+      {!sheet.chart && <Zoom zoom={zoom} setZoom={setZoom} />}
+    </div>
+  );
+  const { xs, ys, rows, cols } = plan;
   const key = (r: number, c: number) => `${sheet.index}:${r}:${c}`;
-  const typed = (r: number, c: number) =>
-    pending.get(key(r, c)) ?? cells.get(`${r}:${c}`)?.[3] ?? "";
+  const typed = (r: number, c: number) => pending.get(key(r, c)) ?? there(r, c);
   const commit = (r: number, c: number, value: string) => {
-    if (
-      value === (cells.get(`${r}:${c}`)?.[3] ?? "") &&
-      !pending.has(key(r, c))
-    ) {
+    if (value === there(r, c) && !pending.has(key(r, c))) {
       onDirty(pending.size > 0);
       return;
     }
     setPending((old) => new Map(old).set(key(r, c), value));
     onDirty(true);
   };
-  const move = (dr: number, dc: number) => {
-    setSelected((old) => {
-      const next = {
-        r: Math.min(rows - 1, Math.max(0, old.r + dr)),
-        c: Math.min(cols - 1, Math.max(0, old.c + dc)),
-      };
-      reveal(next.r, next.c);
-      return next;
-    });
-  };
   const reveal = (r: number, c: number) => {
     const element = grid.current;
     if (!element) return;
-    const top = ys[r];
-    const bottom = ys[r + 1] + ROW;
-    const left = xs[c];
-    const right = xs[c + 1] + HEAD;
-    if (top < element.scrollTop) element.scrollTop = top;
-    else if (bottom > element.scrollTop + element.clientHeight)
-      element.scrollTop = bottom - element.clientHeight;
-    if (left < element.scrollLeft) element.scrollLeft = left;
-    else if (right > element.scrollLeft + element.clientWidth)
-      element.scrollLeft = right - element.clientWidth;
+    const box = boxOf(plan, r, c);
+    const top = box.top - ys[fr];
+    const left = box.left - xs[fc];
+    const high = element.clientHeight - TOP - ys[fr];
+    const wide = element.clientWidth - SIDE - xs[fc];
+    if (r >= fr) {
+      if (top < element.scrollTop) element.scrollTop = top;
+      else if (top + box.height > element.scrollTop + high)
+        element.scrollTop = top + box.height - high;
+    }
+    if (c >= fc) {
+      if (left < element.scrollLeft) element.scrollLeft = left;
+      else if (left + box.width > element.scrollLeft + wide)
+        element.scrollLeft = left + box.width - wide;
+    }
+  };
+  /** The next cell in a direction: past the merged one it's in, and past hidden ones. */
+  const move = (dr: number, dc: number) => {
+    const [r1, c1, r2, c2] = plan.inside.get(`${selected.r}:${selected.c}`) ?? [
+      selected.r,
+      selected.c,
+      selected.r,
+      selected.c,
+    ];
+    let r = dr > 0 ? r2 + 1 : dr < 0 ? r1 - 1 : r1;
+    let c = dc > 0 ? c2 + 1 : dc < 0 ? c1 - 1 : c1;
+    while (dr && r > 0 && r < rows - 1 && ys[r + 1] === ys[r]) r += dr;
+    while (dc && c > 0 && c < cols - 1 && xs[c + 1] === xs[c]) c += dc;
+    r = clamp(r, 0, rows - 1);
+    c = clamp(c, 0, cols - 1);
+    const at = plan.inside.get(`${r}:${c}`);
+    const next = at ? { r: at[0], c: at[1] } : { r, c };
+    setSelected(next);
+    reveal(next.r, next.c);
+  };
+  const pick = (event: PointerEvent<HTMLDivElement>) => {
+    const origin = event.currentTarget.firstElementChild!;
+    const rect = origin.getBoundingClientRect();
+    const r = find(ys, event.clientY - rect.top);
+    const c = find(xs, event.clientX - rect.left);
+    if (editing !== null) commit(selected.r, selected.c, editing);
+    setEditing(null);
+    const at = plan.inside.get(`${r}:${c}`);
+    setSelected(at ? { r: at[0], c: at[1] } : { r, c });
   };
 
   /** Rows and columns come and go at the selected cell; what points at them moves along. */
   const restructure = async (op: GridOp["op"], at: number) => {
     const row = op.endsWith("rows");
     if (op.startsWith("delete")) {
-      const filled = [...cells.values()].some(
+      const filled = [...plan.cells.values()].some(
         (cell) => cell[row ? 0 : 1] === at && cell[3] !== "",
       );
       const name = row ? `row ${at + 1}` : `column ${letters(at)}`;
@@ -287,82 +381,148 @@ export default function SheetView({
       readerState.cell = {
         ref: ref_,
         sheet: sheet.index,
+        zoom,
         r: row ? at : selected.r,
         c: row ? selected.c : at,
       };
     await change({ edits: [{ sheet: sheet.index, op, at, count: 1 }] });
   };
 
-  const firstRow = find(ys, scroll.top);
-  const lastRow = Math.min(rows - 1, find(ys, scroll.top + scroll.height) + 1);
-  const firstCol = find(xs, scroll.left);
-  const lastCol = Math.min(cols - 1, find(xs, scroll.left + scroll.width) + 1);
-  const shown: React.ReactNode[] = [];
-  for (let r = firstRow; r <= lastRow; r++) {
-    for (let c = firstCol; c <= lastCol; c++) {
-      const id = `${r}:${c}`;
-      if (covered.has(id)) continue;
-      const cell = cells.get(id);
-      // What's being typed shows in its cell too, as it's typed.
-      const edit =
-        editing !== null && r === selected.r && c === selected.c
-          ? editing
-          : pending.get(key(r, c));
-      const span = spans.get(id);
-      const style = cell ? (model.styles[cell[4]] ?? {}) : {};
-      const text = edit ?? cell?.[2] ?? "";
-      const formula =
-        (edit ?? cell?.[3] ?? "").startsWith("=") &&
-        (edit !== undefined || !cell?.[2]);
-      const numeric =
-        cell && (cell[5] === "n" || cell[5] === "f") && edit === undefined;
-      const mark = marked.get(id);
-      if (!text && !style.fill && !formula && !mark) continue;
-      shown.push(
-        <div
-          key={id}
-          className="sheet-cell"
-          data-formula={formula || undefined}
-          data-edited={edit !== undefined || undefined}
-          data-mark={mark?.kind}
-          style={{
-            left: xs[c],
-            top: ys[r],
-            width: (span ? xs[c + span[1]] : xs[c + 1]) - xs[c],
-            height: (span ? ys[r + span[0]] : ys[r + 1]) - ys[r],
-            fontWeight: style.b ? 700 : undefined,
-            fontStyle: style.i || formula ? "italic" : undefined,
-            textDecoration: style.u ? "underline" : undefined,
-            color: style.color,
-            background: style.fill,
-            textAlign: style.align ?? (numeric ? "right" : "left"),
-            whiteSpace: style.wrap ? "normal" : "pre",
-          }}
-        >
-          {formula && !cell?.[2] ? (edit ?? cell?.[3]) : text}
-        </div>,
+  /** Follow a link inside the workbook: 'Sheet 2'!B5. */
+  const follow = (place: string) => {
+    const found =
+      /^#?(?:(?:'((?:[^']|'')+)'|([^!']+))!)?\$?([A-Z]{1,3})\$?(\d+)/i.exec(
+        place,
       );
-    }
-  }
-  const lines: React.ReactNode[] = [];
-  for (let c = firstCol; c <= lastCol; c++)
-    lines.push(
-      <i key={`c${c}`} style={{ left: xs[c + 1] - 1, width: 1, bottom: 0 }} />,
+    if (!found) return;
+    const name = (found[1]?.replace(/''/g, "'") ?? found[2])?.toLowerCase();
+    const to = name
+      ? model.sheets.find((one) => one.name.toLowerCase() === name)
+      : sheet;
+    if (!to || to.hidden) return;
+    let c = 0;
+    for (const char of found[3].toUpperCase())
+      c = c * 26 + char.charCodeAt(0) - 64;
+    goTo(to.index, Number(found[4]) - 1, c - 1);
+  };
+
+  const { r1, r2, c1, c2 } = {
+    r1: clamp(seen.r1, fr, rows - 1),
+    r2: Math.min(seen.r2, rows - 1),
+    c1: clamp(seen.c1, fc, cols - 1),
+    c2: Math.min(seen.c2, cols - 1),
+  };
+  const sel = boxOf(plan, selected.r, selected.c);
+  const choices = looking
+    ? undefined
+    : sheet.choices?.find(([boxes]) =>
+        boxes.some(
+          ([t, l, b, r]) =>
+            t <= selected.r &&
+            b >= selected.r &&
+            l <= selected.c &&
+            r >= selected.c,
+        ),
+      )?.[1];
+  const pane = (
+    [top, bottom]: [number, number],
+    [left, right]: [number, number],
+    name: string,
+  ) => {
+    const holds = (r: number, c: number) =>
+      (fr && r < fr ? "top" : "") + (fc && c < fc ? "left" : "") ===
+      { main: "", top: "top", left: "left", corner: "topleft" }[name];
+    return (
+      bottom >= top &&
+      right >= left && (
+        <div
+          className="sheet-pane"
+          data-part={name}
+          onPointerDown={pick}
+          onDoubleClick={() => bar.current?.focus()}
+        >
+          <div
+            className="sheet-cells"
+            style={{
+              left: name === "main" || name === "top" ? -xs[fc] : 0,
+              top: name === "main" || name === "left" ? -ys[fr] : 0,
+            }}
+          >
+            <SheetPart
+              plan={plan}
+              r1={top}
+              r2={bottom}
+              c1={left}
+              c2={right}
+              edits={edits}
+              picture={picture}
+              holds={holds}
+            />
+            <div className="sheet-selected" style={sel} aria-hidden />
+            {choices && holds(selected.r, selected.c) && (
+              <Choose
+                key={key(selected.r, selected.c)}
+                box={sel}
+                words={choices}
+                value={
+                  pending.get(key(selected.r, selected.c)) ??
+                  cells?.get(`${selected.r}:${selected.c}`)?.[2] ??
+                  ""
+                }
+                open={choosing}
+                onOpen={setChoosing}
+                onPick={(word) => commit(selected.r, selected.c, word)}
+                after={() => grid.current?.focus({ preventScroll: true })}
+              />
+            )}
+          </div>
+        </div>
+      )
     );
-  for (let r = firstRow; r <= lastRow; r++)
-    lines.push(
-      <i key={`r${r}`} style={{ top: ys[r + 1] - 1, height: 1, right: 0 }} />,
-    );
-  const sel = {
-    left: xs[selected.c],
-    top: ys[selected.r],
-    width: xs[selected.c + 1] - xs[selected.c],
-    height: ys[selected.r + 1] - ys[selected.r],
+  };
+  const heads = (from: number, to: number) => {
+    const out: ReactNode[] = [];
+    for (let c = from; c <= to; c++)
+      if (xs[c + 1] > xs[c])
+        out.push(
+          <div
+            key={c}
+            className="sheet-head"
+            data-on={c === selected.c || undefined}
+            style={{
+              left: xs[c] - (from < fc ? -SIDE : xs[fc]),
+              width: xs[c + 1] - xs[c],
+            }}
+          >
+            {xs[c + 1] - xs[c] > 9 && letters(c)}
+          </div>,
+        );
+    return out;
+  };
+  const numbers = (from: number, to: number) => {
+    const out: ReactNode[] = [];
+    for (let r = from; r <= to; r++)
+      if (ys[r + 1] > ys[r])
+        out.push(
+          <div
+            key={r}
+            className="sheet-number"
+            data-on={r === selected.r || undefined}
+            style={{
+              top: ys[r] - (from < fr ? -TOP : ys[fr]),
+              height: ys[r + 1] - ys[r],
+              width: SIDE,
+            }}
+          >
+            {ys[r + 1] - ys[r] > 9 && r + 1}
+          </div>,
+        );
+    return out;
   };
 
   return (
     <div className="sheet" data-slot="sheet-view">
-      <div className="sheet-bar">
+      <div className="sheet-bar" hidden={sheet.chart}>
         <span className="sheet-where" aria-label="Selected cell">
           {letters(selected.c)}
           {selected.r + 1}
@@ -400,209 +560,583 @@ export default function SheetView({
           }}
         />
         {!looking && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <IconButton label="Rows and columns">
-                <Rows3 />
-              </IconButton>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem
-                onSelect={() => void restructure("insert_rows", selected.r)}
-              >
-                <ArrowUpToLine aria-hidden /> Insert a row above
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onSelect={() => void restructure("insert_rows", selected.r + 1)}
-              >
-                <ArrowDownToLine aria-hidden /> Insert a row below
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onSelect={() => void restructure("insert_columns", selected.c)}
-              >
-                <ArrowLeftToLine aria-hidden /> Insert a column left
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onSelect={() =>
-                  void restructure("insert_columns", selected.c + 1)
-                }
-              >
-                <ArrowRightToLine aria-hidden /> Insert a column right
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                variant="destructive"
-                onSelect={() => void restructure("delete_rows", selected.r)}
-              >
-                <Trash2 aria-hidden /> Delete row {selected.r + 1}
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                variant="destructive"
-                onSelect={() => void restructure("delete_columns", selected.c)}
-              >
-                <Trash2 aria-hidden /> Delete column {letters(selected.c)}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <RowsAndColumns selected={selected} restructure={restructure} />
         )}
-        {looking && marked.has(`${selected.r}:${selected.c}`) && (
-          <span className="sheet-was">
-            {marked.get(`${selected.r}:${selected.c}`)!.before
-              ? `Was ${marked.get(`${selected.r}:${selected.c}`)!.before}`
-              : "New"}
-          </span>
-        )}
+        {looking && <Was marks={marks} sheet={sheet.index} at={selected} />}
       </div>
       {sheet.truncated && (
         <p className="sheet-note">
-          Showing the first {sheet.rows.toLocaleString()} rows and{" "}
-          {sheet.cols.toLocaleString()} columns. The rest stays in the file as
-          it is.
+          Showing the first {told(sheet)}. The rest stays in the file as it is.
         </p>
       )}
-      <div
-        ref={grid}
-        className="sheet-grid"
-        tabIndex={0}
-        // Cells are drawn only where they show, so this is a focusable group the arrow
-        // keys move through (a grid role would need every row in the page).
-        role="group"
-        aria-roledescription="spreadsheet"
-        aria-label={`${sheet.name}: cells`}
-        onScroll={(event) => {
-          const element = event.currentTarget;
-          setScroll({
-            top: element.scrollTop,
-            left: element.scrollLeft,
-            width: element.clientWidth,
-            height: element.clientHeight,
-          });
-        }}
-        onKeyDown={(event) => {
-          const { r, c } = selected;
-          const keys: Record<string, [number, number]> = {
-            ArrowDown: [1, 0],
-            ArrowUp: [-1, 0],
-            ArrowLeft: [0, -1],
-            ArrowRight: [0, 1],
-            Enter: [1, 0],
-            Tab: [0, event.shiftKey ? -1 : 1],
-          };
-          if (keys[event.key]) {
-            event.preventDefault();
-            move(...keys[event.key]);
-          } else if (looking) {
-            return;
-          } else if (event.key === "Delete" || event.key === "Backspace") {
-            event.preventDefault();
-            commit(r, c, "");
-          } else if (event.key === "F2") {
-            event.preventDefault();
-            bar.current?.focus();
-          } else if (
-            event.key.length === 1 &&
-            !event.metaKey &&
-            !event.ctrlKey &&
-            !event.altKey
-          ) {
-            // Typing replaces the cell, as in Excel: the formula bar takes it from here.
-            event.preventDefault();
-            setEditing(event.key);
-            onDirty(true);
-            bar.current?.focus();
-            requestAnimationFrame(() => {
-              const input = bar.current;
-              input?.setSelectionRange(input.value.length, input.value.length);
-            });
-          }
-        }}
-      >
+      <div className="sheet-stage">
         <div
-          className="sheet-space"
-          style={{ width: xs[cols] + HEAD, height: ys[rows] + ROW }}
+          ref={grid}
+          className="sheet-grid"
+          tabIndex={0}
+          // Cells are drawn only where they show, so this is a focusable group the arrow
+          // keys move through (a grid role would need every row in the page).
+          role="group"
+          inert={sheet.chart}
+          aria-roledescription="spreadsheet"
+          aria-label={`${sheet.name}: cells`}
+          onScroll={look}
+          onKeyDown={(event) => {
+            const { r, c } = selected;
+            const keys: Record<string, [number, number]> = {
+              ArrowDown: [1, 0],
+              ArrowUp: [-1, 0],
+              ArrowLeft: [0, -1],
+              ArrowRight: [0, 1],
+              Enter: [event.shiftKey ? -1 : 1, 0],
+              Tab: [0, event.shiftKey ? -1 : 1],
+            };
+            if (choices && event.altKey && event.key === "ArrowDown") {
+              event.preventDefault();
+              setChoosing(true);
+            } else if (keys[event.key]) {
+              event.preventDefault();
+              move(...keys[event.key]);
+            } else if (looking) {
+              return;
+            } else if (event.key === "Delete" || event.key === "Backspace") {
+              event.preventDefault();
+              commit(r, c, "");
+            } else if (event.key === "F2") {
+              event.preventDefault();
+              bar.current?.focus();
+            } else if (
+              event.key.length === 1 &&
+              !event.metaKey &&
+              !event.ctrlKey &&
+              !event.altKey
+            ) {
+              // Typing replaces the cell, as in Excel: the formula bar takes it from here.
+              event.preventDefault();
+              setEditing(event.key);
+              onDirty(true);
+              bar.current?.focus();
+              requestAnimationFrame(() => {
+                const input = bar.current;
+                input?.setSelectionRange(
+                  input.value.length,
+                  input.value.length,
+                );
+              });
+            }
+          }}
         >
           <div
-            className="sheet-top"
-            style={{ width: xs[cols] + HEAD, height: ROW }}
+            className="sheet-space"
+            style={{
+              width: SIDE + xs[cols],
+              height: TOP + ys[rows],
+              ...plainFont(plan),
+            }}
           >
-            <div
-              className="sheet-corner"
-              style={{ width: HEAD, height: ROW }}
-            />
-            <div className="sheet-heads" style={{ width: xs[cols] }}>
-              {Array.from(
-                { length: lastCol - firstCol + 1 },
-                (_, i) => firstCol + i,
-              ).map((c) => (
-                <div
-                  key={c}
-                  className="sheet-head"
-                  data-on={c === selected.c || undefined}
-                  style={{ left: xs[c], width: xs[c + 1] - xs[c] }}
-                >
-                  {letters(c)}
-                </div>
-              ))}
-            </div>
-          </div>
-          <div className="sheet-body" style={{ height: ys[rows] }}>
-            <div className="sheet-numbers" style={{ width: HEAD }}>
-              {Array.from(
-                { length: lastRow - firstRow + 1 },
-                (_, i) => firstRow + i,
-              ).map((r) => (
-                <div
-                  key={r}
-                  className="sheet-number"
-                  data-on={r === selected.r || undefined}
-                  style={{ top: ys[r], height: ys[r + 1] - ys[r] }}
-                >
-                  {r + 1}
-                </div>
-              ))}
-            </div>
-            <div
-              className="sheet-cells"
-              style={{ width: xs[cols], height: ys[rows] }}
-              onPointerDown={(event) => {
-                const rect = event.currentTarget.getBoundingClientRect();
-                const r = find(ys, event.clientY - rect.top);
-                const c = find(xs, event.clientX - rect.left);
-                if (editing !== null) commit(selected.r, selected.c, editing);
-                setEditing(null);
-                setSelected({ r, c });
-              }}
-              onDoubleClick={() => bar.current?.focus()}
-            >
-              <div className="sheet-lines" aria-hidden>
-                {lines}
+            <div className="sheet-top" style={{ height: TOP + ys[fr] }}>
+              <div
+                className="sheet-corner"
+                data-held={fr > 0 || fc > 0 || undefined}
+                style={{ width: SIDE + xs[fc] }}
+              >
+                {heads(0, fc - 1)}
+                {numbers(0, fr - 1)}
+                {pane([0, fr - 1], [0, fc - 1], "corner")}
               </div>
-              {shown}
-              <div className="sheet-selected" style={sel} aria-hidden />
+              <div
+                className="sheet-across"
+                style={{ width: xs[cols] - xs[fc] }}
+              >
+                {heads(c1, c2)}
+                {pane([0, fr - 1], [c1, c2], "top")}
+              </div>
+            </div>
+            <div className="sheet-body" style={{ height: ys[rows] - ys[fr] }}>
+              <div
+                className="sheet-left"
+                data-held={fc > 0 || undefined}
+                style={{ width: SIDE + xs[fc] }}
+              >
+                {numbers(r1, r2)}
+                {pane([r1, r2], [0, fc - 1], "left")}
+              </div>
+              <div className="sheet-main" style={{ width: xs[cols] - xs[fc] }}>
+                {pane([r1, r2], [c1, c2], "main")}
+              </div>
             </div>
           </div>
         </div>
+        {sheet.chart && <ChartAlone sheet={sheet} picture={picture} />}
+        {editing === null && (
+          <Beside
+            key={key(selected.r, selected.c)}
+            sheet={sheet}
+            plan={plan}
+            at={selected}
+            grid={grid}
+            frozen={{ r: fr, c: fc }}
+            follow={follow}
+          />
+        )}
       </div>
-      {sheets.length > 0 && (
-        <div className="sheet-tabs" role="tablist" aria-label="Sheets">
-          {sheets.map((item) => (
-            <button
-              key={item.index}
-              type="button"
-              role="tab"
-              aria-selected={item.index === sheet.index}
-              className="sheet-tab"
-              onClick={() => {
-                setCurrent(item.index);
-                setSelected({ r: 0, c: 0 });
-                grid.current?.scrollTo({ top: 0, left: 0 });
-              }}
-            >
-              {item.name}
-            </button>
-          ))}
-        </div>
+      {foot}
+    </div>
+  );
+}
+
+/** A sheet that is one chart: as large as there's room for, and not too small to read. */
+function ChartAlone({
+  sheet,
+  picture,
+}: {
+  sheet: Sheet;
+  picture: (part: string) => string;
+}) {
+  const stage = useRef<HTMLDivElement>(null);
+  const paper = useRef<HTMLDivElement>(null);
+  const thing = sheet.drawings?.[0];
+  useLayoutEffect(() => {
+    const room = stage.current;
+    const box = paper.current;
+    if (!room || !box || !thing) return;
+    const drawn = drawThing(thing, picture);
+    box.replaceChildren(drawn);
+    const wide = (thing.w * 4) / 3;
+    const high = (thing.h * 4) / 3;
+    const fit = () => {
+      const most = Math.min(
+        (room.clientWidth - 24) / wide,
+        (room.clientHeight - 24) / high,
+      );
+      const scale = clamp(most, 0.7, 2.5);
+      box.style.width = `${wide * scale}px`;
+      box.style.height = `${high * scale}px`;
+      drawn.style.transform = `scale(${scale})`;
+    };
+    const observer = new ResizeObserver(fit);
+    observer.observe(room);
+    fit();
+    return () => observer.disconnect();
+  }, [thing, picture]);
+  return (
+    <div
+      ref={stage}
+      className="sheet-alone"
+      tabIndex={0}
+      role="group"
+      aria-label={`${sheet.name}: a chart`}
+    >
+      {thing ? (
+        <div ref={paper} className="sheet-thing" />
+      ) : (
+        <p>Nothing on this sheet can be shown here.</p>
       )}
     </div>
+  );
+}
+
+/** How much of a very large sheet there is to see: "20,000 of 148,312 rows". */
+function told({ rows, cols, more }: Sheet) {
+  const part = (count: number, of: number | undefined, what: string) =>
+    of && `${count.toLocaleString()} of ${of.toLocaleString()} ${what}`;
+  const parts = [
+    part(rows, more?.rows, "rows"),
+    part(cols, more?.cols, "columns"),
+  ].filter(Boolean);
+  return parts.join(" and ") || `${rows.toLocaleString()} rows`;
+}
+
+/** How many rows or columns stay in view: those the sheet freezes, if they leave room. */
+function held(edges: Float64Array | undefined, wanted = 0, room: number) {
+  if (!edges || !wanted) return 0;
+  const count = Math.min(wanted, edges.length - 2);
+  return edges[count] <= room * 0.6 ? count : 0;
+}
+
+/** Counts up when the fonts of a workbook are there: words are measured with them. */
+function useFonts(model: SheetModel) {
+  const [ready, setReady] = useState(0);
+  useEffect(() => {
+    const names = new Set([
+      (model.plain ?? PLAIN).font,
+      ...model.styles.map((look) => look.font ?? ""),
+    ]);
+    names.delete("");
+    let here = true;
+    void Promise.allSettled(
+      Array.from(names, (name) =>
+        document.fonts.load(`14px ${fontStack(name)}`),
+      ),
+    ).then((loaded) => {
+      if (
+        !here ||
+        !loaded.some((one) => one.status === "fulfilled" && one.value.length)
+      )
+        return;
+      forget();
+      setReady((n) => n + 1);
+    });
+    return () => {
+      here = false;
+    };
+  }, [model]);
+  return ready;
+}
+
+/** Two fingers on a phone, or a trackpad's pinch (which comes as a wheel with Ctrl). */
+function useZoom(
+  grid: React.RefObject<HTMLDivElement | null>,
+  zoom: number,
+  setZoom: (zoom: number) => void,
+) {
+  const now = useRef(zoom);
+  /** What stays under the fingers: a place on the sheet at full size, and where it's seen. */
+  const hold = useRef<{ x: number; y: number; at: [number, number] } | null>(
+    null,
+  );
+  useLayoutEffect(() => {
+    now.current = zoom;
+    const element = grid.current;
+    const spot = hold.current;
+    if (!element || !spot) return;
+    element.scrollLeft = spot.x * zoom - (spot.at[0] - SIDE);
+    element.scrollTop = spot.y * zoom - (spot.at[1] - TOP);
+  }, [grid, zoom]);
+  useEffect(() => {
+    const element = grid.current;
+    if (!element) return;
+    let frame = 0;
+    const to = (next: number, x: number, y: number) => {
+      const rect = element.getBoundingClientRect();
+      const at: [number, number] = [x - rect.left, y - rect.top];
+      const old = now.current;
+      const zoomed = Math.round(clamp(next, 0.35, 3) * 100) / 100;
+      if (zoomed === old || frame) return;
+      hold.current ??= {
+        x: (element.scrollLeft + at[0] - SIDE) / old,
+        y: (element.scrollTop + at[1] - TOP) / old,
+        at,
+      };
+      hold.current.at = at;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        setZoom(zoomed);
+      });
+    };
+    let still: ReturnType<typeof setTimeout>;
+    const wheel = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      to(
+        now.current * Math.exp(-event.deltaY / 180),
+        event.clientX,
+        event.clientY,
+      );
+      clearTimeout(still);
+      still = setTimeout(() => (hold.current = null), 160);
+    };
+    let start: { apart: number; zoom: number } | null = null;
+    const apart = ({ touches: [a, b] }: TouchEvent) =>
+      Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    const touch = (event: TouchEvent) => {
+      if (event.touches.length !== 2) {
+        start = null;
+        hold.current = null;
+        return;
+      }
+      const [a, b] = event.touches;
+      start ??= { apart: apart(event), zoom: now.current };
+      if (event.type === "touchstart") return;
+      to(
+        (start.zoom * apart(event)) / Math.max(start.apart, 1),
+        (a.clientX + b.clientX) / 2,
+        (a.clientY + b.clientY) / 2,
+      );
+    };
+    element.addEventListener("wheel", wheel, { passive: false });
+    // The browser pans and leaves the pinch to this (touch-action in sheet.css).
+    const touches = ["touchstart", "touchmove", "touchend", "touchcancel"];
+    for (const name of touches)
+      element.addEventListener(name, touch as EventListener, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(still);
+      element.removeEventListener("wheel", wheel);
+      for (const name of touches)
+        element.removeEventListener(name, touch as EventListener);
+    };
+  }, [grid, setZoom]);
+}
+
+function Zoom({
+  zoom,
+  setZoom,
+}: {
+  zoom: number;
+  setZoom: (zoom: number) => void;
+}) {
+  const smaller = ZOOMS.filter((one) => one < zoom - 0.01).at(-1);
+  const larger = ZOOMS.find((one) => one > zoom + 0.01);
+  return (
+    <div className="sheet-zoom" data-changed={zoom !== 1 || undefined}>
+      <IconButton
+        label="Smaller"
+        disabled={!smaller}
+        onClick={() => smaller && setZoom(smaller)}
+      >
+        <Minus />
+      </IconButton>
+      <button
+        type="button"
+        aria-label={`${Math.round(zoom * 100)} %. Back to full size`}
+        onClick={() => setZoom(1)}
+      >
+        {Math.round(zoom * 100)}%
+      </button>
+      <IconButton
+        label="Larger"
+        disabled={!larger}
+        onClick={() => larger && setZoom(larger)}
+      >
+        <Plus />
+      </IconButton>
+    </div>
+  );
+}
+
+/** What's done to the arrow and its menu isn't done to the cells they lie on (React passes a
+ * menu's events on to where it was opened from). */
+const stay = (event: React.SyntheticEvent) => event.stopPropagation();
+const own = {
+  onPointerDown: stay,
+  onDoubleClick: stay,
+  // Saving goes on working.
+  onKeyDown: (event: React.KeyboardEvent) => {
+    if (!event.ctrlKey && !event.metaKey) stay(event);
+  },
+};
+
+/** The arrow beside a cell that's filled in from a list, and what there is to choose. */
+function Choose({
+  box,
+  words,
+  value,
+  open,
+  onOpen,
+  onPick,
+  after,
+}: {
+  box: Box;
+  words: string[];
+  value: string;
+  open: boolean;
+  onOpen: (open: boolean) => void;
+  onPick: (word: string) => void;
+  after: () => void;
+}) {
+  const arrow = useRef<HTMLButtonElement>(null);
+  const { left, top, width, height } = box;
+  // Outside the cell, as in Excel, or inside where the view ends.
+  useLayoutEffect(() => {
+    const element = arrow.current;
+    const view = element?.closest(".sheet-grid")?.getBoundingClientRect();
+    if (!element || !view) return;
+    element.style.left = `${left + width + 1}px`;
+    if (element.getBoundingClientRect().right > view.right - 2)
+      element.style.left = `${left + width - 23}px`;
+  }, [left, width]);
+  return (
+    <DropdownMenu open={open} onOpenChange={onOpen}>
+      <DropdownMenuTrigger asChild>
+        <button
+          ref={arrow}
+          type="button"
+          className="sheet-choose"
+          aria-label="Choose from the list"
+          style={{ top: top + height - 22 }}
+          {...own}
+        >
+          <ChevronDown aria-hidden />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="end"
+        className="sheet-choices"
+        {...own}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          after();
+        }}
+      >
+        <DropdownMenuRadioGroup value={value} onValueChange={onPick}>
+          {words.map((word) => (
+            <DropdownMenuRadioItem key={word} value={word}>
+              {word}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** What belongs to the selected cell and isn't in it: a note, or where its link leads. */
+function Beside({
+  sheet,
+  plan,
+  at,
+  grid,
+  frozen,
+  follow,
+}: {
+  sheet: Sheet;
+  plan: Plan;
+  at: Spot;
+  grid: React.RefObject<HTMLDivElement | null>;
+  frozen: Spot;
+  follow: (place: string) => void;
+}) {
+  const card = useRef<HTMLDivElement>(null);
+  const said = sheet.notes?.find(([r, c]) => r === at.r && c === at.c)?.[2];
+  const leads = sheet.links?.find(
+    ([t, l, b, r]) => t <= at.r && b >= at.r && l <= at.c && r >= at.c,
+  )?.[4];
+  const shown = !!said || !!leads;
+  useLayoutEffect(() => {
+    const element = grid.current;
+    const box = card.current;
+    if (!element || !box || !shown) return;
+    const stand = () => {
+      const cell = boxOf(plan, at.r, at.c);
+      const left =
+        SIDE + cell.left - (at.c >= frozen.c ? element.scrollLeft : 0);
+      const top = TOP + cell.top - (at.r >= frozen.r ? element.scrollTop : 0);
+      const { clientWidth: wide, clientHeight: high } = element;
+      const right = left + cell.width + 8;
+      const below = top + cell.height + 6;
+      const lowest = Math.max(TOP + 6, high - box.offsetHeight - 6);
+      const docked = wide < 560;
+      box.dataset.docked = String(docked);
+      // On a phone it's at the lower end, unless the cell is there. Else beside the cell, so
+      // that those under it can still be clicked; or where there's room.
+      if (docked) {
+        box.style.left = "8px";
+        box.style.top = `${below < lowest ? lowest : TOP + 6}px`;
+      } else if (right + box.offsetWidth <= wide - 8) {
+        box.style.left = `${Math.max(SIDE + 6, right)}px`;
+        box.style.top = `${clamp(top, TOP + 6, lowest)}px`;
+      } else {
+        box.style.left = `${clamp(left, 8, Math.max(8, wide - box.offsetWidth - 8))}px`;
+        box.style.top = `${below < lowest ? below : Math.max(TOP + 6, top - box.offsetHeight - 6)}px`;
+      }
+      box.hidden = top + cell.height < TOP || top > high - 8 || left > wide - 8;
+      // What's only to read lets a tap through, unless there's more of it to scroll to.
+      box.dataset.still = String(
+        !leads && box.scrollHeight <= box.clientHeight,
+      );
+    };
+    stand();
+    element.addEventListener("scroll", stand, { passive: true });
+    return () => element.removeEventListener("scroll", stand);
+  }, [plan, at, grid, frozen.r, frozen.c, shown, leads]);
+  if (!shown) return null;
+  const inside = leads?.startsWith("#");
+  const name = inside
+    ? leads!.slice(1).replace(/\$/g, "")
+    : leads?.replace(/^(https?:\/\/(www\.)?|mailto:)/, "").replace(/\/$/, "");
+  return (
+    <div ref={card} className="sheet-beside" role="note">
+      {said?.map(([text, who], n) => (
+        <p key={n}>
+          {who && <b>{who}</b>}
+          {text}
+        </p>
+      ))}
+      {leads &&
+        (inside ? (
+          <button type="button" onClick={() => follow(leads)}>
+            <span>{name}</span>
+          </button>
+        ) : (
+          <a href={leads} target="_blank" rel="noreferrer noopener">
+            <span>{name}</span>
+            <ArrowUpRight aria-hidden />
+          </a>
+        ))}
+    </div>
+  );
+}
+
+/** What a cell with a drafted change had before. */
+function Was({
+  marks,
+  sheet,
+  at,
+}: {
+  marks: NonNullable<EditorProps<SheetModel>["marks"]>;
+  sheet: number;
+  at: Spot;
+}) {
+  const mark = marks.preview.cells?.find(
+    (one) => one.sheet === sheet && one.r === at.r && one.c === at.c,
+  );
+  if (!mark) return null;
+  return (
+    <span className="sheet-was">
+      {mark.before ? `Was ${mark.before}` : "New"}
+    </span>
+  );
+}
+
+function RowsAndColumns({
+  selected,
+  restructure,
+}: {
+  selected: Spot;
+  restructure: (op: GridOp["op"], at: number) => Promise<void>;
+}) {
+  const { r, c } = selected;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <IconButton label="Rows and columns">
+          <Rows3 />
+        </IconButton>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem onSelect={() => void restructure("insert_rows", r)}>
+          <ArrowUpToLine aria-hidden /> Insert a row above
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onSelect={() => void restructure("insert_rows", r + 1)}
+        >
+          <ArrowDownToLine aria-hidden /> Insert a row below
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onSelect={() => void restructure("insert_columns", c)}
+        >
+          <ArrowLeftToLine aria-hidden /> Insert a column left
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onSelect={() => void restructure("insert_columns", c + 1)}
+        >
+          <ArrowRightToLine aria-hidden /> Insert a column right
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          variant="destructive"
+          onSelect={() => void restructure("delete_rows", r)}
+        >
+          <Trash2 aria-hidden /> Delete row {r + 1}
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          variant="destructive"
+          onSelect={() => void restructure("delete_columns", c)}
+        >
+          <Trash2 aria-hidden /> Delete column {letters(c)}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

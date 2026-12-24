@@ -12,7 +12,7 @@ from typing import Any
 from xml.etree import ElementTree as ET
 
 from .drawing import A, Theme, a, changed, css, fill, hexed, line, number
-from .sheet import formatted
+from .number_format import formatted
 
 C = "http://schemas.openxmlformats.org/drawingml/2006/chart"
 KINDS = {
@@ -258,6 +258,8 @@ def plotted(
         plot["stack"] = "share" if grouping == "percentStacked" else "sum"
     if node.tag == c("doughnutChart"):
         plot["hole"] = number(value(node, "holeSize"), 50) / 100
+    if turn := number(value(node, "firstSliceAng")):
+        plot["turn"] = turn
     if value(node, "radarStyle") == "filled":
         plot["filled"] = True
     shared = node.find(c("dLbls"))
@@ -407,7 +409,7 @@ def scales(
             plot["second"] = True
         lying = plot["kind"] == "bar" and plot["across"]
         if name not in found:
-            sharing = [one for one in plots if set(one["axes"]) & set(plot["axes"])]
+            sharing = [one for one in plots if set(one["axes"]) & set(plot["axes"])] or [plot]
             low, high = span(sharing)
             look = lettered(axis, theme)
             size = look.get("size", usual)
@@ -415,7 +417,7 @@ def scales(
             found[name] = {
                 "id": value(axis, "axId"),
                 "look": look,
-                **axis_of(axis, low, high, room, lying, sharing[0], epoch),
+                **axis_of(axis, low, high, room, lying, sharing[0], epoch, theme),
             }
             # Areas and some lines reach from edge to edge: their names stand under the points.
             if value(axis, "crossBetween") == "midCat" and plot["kind"] in ("line", "area"):
@@ -426,8 +428,9 @@ def scales(
             level = (w - 40) / look.get("size", usual)
             if plot["kind"] == "scatter":
                 xs = [x for s in plot["series"] for x in s.get("x", []) if x is not None]
+                least, most = min(xs, default=0), max(xs, default=1)
                 found["across"] = axis_of(
-                    along, min(xs, default=0), max(xs, default=1), level, True, plot, epoch
+                    along, min(least, 0), most, level, True, plot, epoch, theme
                 )
             else:
                 found["across"] = {
@@ -437,6 +440,7 @@ def scales(
                     "back": value(along.find(c("scaling")), "orientation") == "maxMin"
                     if along is not None
                     else False,
+                    **ruled(along, theme),
                 }
         if "look" not in found["across"]:
             found["across"]["look"] = look
@@ -491,6 +495,7 @@ def axis_of(
     level: bool,
     plot: dict[str, Any],
     epoch: bool,
+    theme: Theme,
 ) -> dict[str, Any]:
     """An axis with values on it, `room` letters long: its marks must not run into each other."""
     scaling = node.find(c("scaling")) if node is not None else None
@@ -501,7 +506,7 @@ def axis_of(
     if share and "%" not in code:
         code = "0%"
     marks: list[tuple[float, str]] = []
-    for want in range(8, 1, -1):
+    for want in range(10, 1, -1):
         marks = ticks(
             number(least) if least else low,
             number(most) if most else (1.0 if share else high),
@@ -511,16 +516,45 @@ def axis_of(
             step=number(value(node, "majorUnit")),
             fixed=(bool(least), bool(most) or share),
         )
-        wide = max(len(text) for _, text in marks) * 0.55 + 1 if level else 1.9
+        wide = max(len(text) for _, text in marks) * 0.55 + 1 if level else 1.5
         if (len(marks) - 1) * wide <= room:
             break
     return {
         "hidden": bare(node),
         "title": said(node.find(c("title")) if node is not None else None),
-        "grid": node is not None and node.find(c("majorGridlines")) is not None,
         "back": value(scaling, "orientation") == "maxMin",
         "ticks": marks,
+        **ruled(node, theme),
     }
+
+
+def ruled(axis: ET.Element | None, theme: Theme) -> dict[str, Any]:
+    """The grid that stands on an axis, and the line of the axis itself: what the file says of
+    their colour, width and place; `false` for none."""
+    if axis is None:
+        return {"grid": False}
+    grid, title = axis.find(c("majorGridlines")), axis.find(c("title"))
+    found: dict[str, Any] = {"grid": grid is not None}
+    if title is not None:  # Bold, unless it says otherwise.
+        found["title_look"] = {"bold": True, **lettered(title, theme)}
+    if grid is not None:
+        look = line(grid.find(f"{c('spPr')}/{a('ln')}"), theme)
+        if look == {}:
+            found["grid"] = False
+        elif look and look.get("color"):
+            found["grid_line"] = {"color": look["color"], "width": look.get("width", 0.75)}
+    own = line(axis.find(f"{c('spPr')}/{a('ln')}"), theme)
+    if own == {} or on(axis, "delete"):
+        found["line"] = False
+    elif own and own.get("color"):
+        found["line"] = {"color": own["color"], "width": own.get("width", 0.75)}
+    # Where it stands on the other axis, when that's not at zero.
+    spot, side = value(axis, "crossesAt"), value(axis, "crosses")
+    if spot:
+        found["at"] = number(spot)
+    elif side in ("min", "max"):
+        found["at"] = side
+    return found
 
 
 def ticks(

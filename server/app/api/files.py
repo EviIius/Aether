@@ -13,6 +13,7 @@ import asyncio
 from typing import Any
 
 from fastapi import APIRouter, Query, Request, Response, UploadFile
+from pydantic_core import to_json
 
 from ..errors import AppError
 from ..files import sheet, slides, word
@@ -89,12 +90,16 @@ async def content(request: Request, ref: str = Query(max_length=120)) -> Respons
     )
 
 
-@router.get("/model")
-async def model(request: Request, ref: str = Query(max_length=120)) -> dict[str, Any]:
+@router.get("/model", response_model=dict[str, Any])
+async def model(request: Request, ref: str = Query(max_length=120)) -> Response:
     """What the reader draws for a Word document, a workbook, a deck or a text file."""
     opened = await files(request).open(ref)
-    drawn = await asyncio.to_thread(model_of, opened)
-    return {**drawn, "version": version(opened.data), "file": opened.info()}
+
+    def drawn() -> bytes:  # A large sheet is many megabytes: written off the event loop too.
+        about = {"version": version(opened.data), "file": opened.info()}
+        return to_json({**model_of(opened), **about})
+
+    return Response(await asyncio.to_thread(drawn), media_type="application/json")
 
 
 @router.post("/edit")
@@ -156,6 +161,8 @@ async def picture(
         data = await asyncio.to_thread(lambda: word.Word(opened.data).image(name))
     elif opened.kind == "slides":
         data = await asyncio.to_thread(lambda: slides.Deck(opened.data).image(name))
+    elif opened.kind == "sheet" and suffix(opened.name) not in (".csv", ".tsv"):
+        data = await asyncio.to_thread(sheet.image, opened.data, name)
     else:
         raise AppError("not_found", "That picture isn't in this file.", 404)
     data, kind = await asyncio.to_thread(shown, name, data)

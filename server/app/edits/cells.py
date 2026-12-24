@@ -128,12 +128,12 @@ def sheets(model: dict[str, Any]) -> list[Sheet]:
         Sheet(
             sheet["index"],
             sheet["name"],
-            {(r, c): (str(shown), str(words)) for r, c, shown, words, _, _ in sheet["cells"]
+            {(r, c): (str(shown), str(words)) for r, c, shown, words, *_ in sheet["cells"]
              if shown != "" or words != ""},
             bool(sheet["truncated"]),
         )
         for sheet in model["sheets"]
-        if not sheet["hidden"]
+        if not sheet["hidden"] and not sheet.get("chart")
     ]  # fmt: skip
 
 

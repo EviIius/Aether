@@ -1894,189 +1894,6 @@
   font-style: italic;
 }
 
-/* Excel: the grid, its headings and the formula bar. */
-.sheet-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  border-bottom: 1px solid var(--line);
-  background: var(--surface);
-  flex: none;
-}
-.sheet-where {
-  min-width: 52px;
-  padding: 3px 8px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-  color: var(--text-2);
-}
-.sheet-input {
-  flex: 1;
-  min-width: 0;
-  height: 30px;
-  padding: 0 8px;
-  border: 1px solid var(--line-input);
-  border-radius: 6px;
-  background: var(--bg);
-  font:
-    13px ui-monospace,
-    "SF Mono",
-    Menlo,
-    monospace;
-  color: var(--text);
-}
-.sheet-input:focus {
-  outline: 2px solid var(--brand);
-  outline-offset: -1px;
-}
-.sheet-note {
-  flex: none;
-  padding: 6px 12px;
-  font-size: 12px;
-  color: var(--text-2);
-  background: var(--surface-2);
-}
-.sheet-grid {
-  flex: 1 1 0;
-  min-height: 0;
-  overflow: auto;
-  background: #fff;
-  color: #1f1f1f;
-  outline: none;
-  overscroll-behavior: contain;
-}
-.sheet-space {
-  position: relative;
-}
-.sheet-top {
-  position: sticky;
-  top: 0;
-  z-index: 3;
-  display: flex;
-}
-.sheet-corner {
-  position: sticky;
-  left: 0;
-  z-index: 4;
-  flex: none;
-  background: #f3f3f3;
-  border-right: 1px solid #d6d6d6;
-  border-bottom: 1px solid #d6d6d6;
-}
-.sheet-heads,
-.sheet-cells,
-.sheet-numbers {
-  position: relative;
-}
-.sheet-heads {
-  height: 100%;
-  background: #f3f3f3;
-  border-bottom: 1px solid #d6d6d6;
-}
-.sheet-head,
-.sheet-number {
-  position: absolute;
-  display: grid;
-  place-items: center;
-  font-size: 11px;
-  color: #5f6368;
-  border-right: 1px solid #e1e1e1;
-  font-variant-numeric: tabular-nums;
-}
-.sheet-head {
-  top: 0;
-  height: 100%;
-}
-.sheet-head[data-on],
-.sheet-number[data-on] {
-  background: #e1e9ff;
-  color: #1f3fa8;
-  font-weight: 600;
-}
-.sheet-body {
-  display: flex;
-}
-.sheet-numbers {
-  position: sticky;
-  left: 0;
-  z-index: 2;
-  flex: none;
-  background: #f3f3f3;
-  border-right: 1px solid #d6d6d6;
-}
-.sheet-number {
-  left: 0;
-  width: 100%;
-  border-right: 0;
-  border-bottom: 1px solid #e1e1e1;
-}
-.sheet-cells {
-  flex: none;
-  cursor: cell;
-}
-.sheet-lines,
-.sheet-lines > i {
-  position: absolute;
-  top: 0;
-  left: 0;
-}
-.sheet-lines {
-  right: 0;
-  bottom: 0;
-}
-.sheet-lines > i {
-  background: #e6e6e6;
-}
-.sheet-cell {
-  position: absolute;
-  padding: 0 6px;
-  font-size: 13px;
-  line-height: 26px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  border-right: 1px solid #e6e6e6;
-  border-bottom: 1px solid #e6e6e6;
-  background: #fff;
-}
-.sheet-cell[data-formula] {
-  color: #5f6368;
-}
-.sheet-cell[data-edited] {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 40%, transparent);
-}
-.sheet-selected {
-  position: absolute;
-  pointer-events: none;
-  outline: 2px solid var(--brand);
-  outline-offset: -1px;
-  z-index: 1;
-}
-.sheet-tabs {
-  display: flex;
-  gap: 2px;
-  padding: 4px 8px;
-  flex: none;
-  overflow-x: auto;
-  border-top: 1px solid var(--line);
-  background: var(--surface);
-}
-.sheet-tab {
-  padding: 4px 12px;
-  border-radius: 6px;
-  font-size: 12px;
-  color: var(--text-2);
-  white-space: nowrap;
-}
-.sheet-tab[aria-selected="true"] {
-  background: var(--brand-fill);
-  color: var(--on-brand-fill);
-  font-weight: 600;
-}
-
 /* PowerPoint: the slides, one under another, scaled to the space. */
 /* PDFs: pdf.js's pages on the desk. */
 .pdf-frame {
@@ -2470,6 +2287,17 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* A part that has no room in a narrow column goes, whole. */
+.files-meta[data-parts] {
+  display: flex;
+  flex-wrap: wrap;
+  height: 18px;
+  line-height: 18px;
+}
+.files-meta[data-parts] > span + span::before {
+  content: "·";
+  margin: 0 4px;
+}
 .files-rename {
   flex: 1;
   min-width: 0;
@@ -2645,7 +2473,6 @@ select:focus-visible,
 }
 @media (max-width: 639px) {
   /* Below 16px, iPhone Safari zooms into a field when it's tapped. */
-  .sheet-input,
   .files-filter input {
     font-size: 16px;
   }

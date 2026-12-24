@@ -548,7 +548,8 @@ def test_a_chart_comes_with_its_numbers() -> None:
     assert first["labels"] == ["4.0", "18.0", "31.0"] and second["labels"] == ["2.0", "", "14.0"]
     assert [text for _, text in found["value"]["ticks"]][0] == "0"
     assert found["value"]["ticks"][-1][0] >= 31 and found["value"]["grid"]
-    assert found["across"] == {"hidden": False, "turn": 0, "title": "Month", "back": False}
+    across = {key: found["across"][key] for key in ("hidden", "turn", "title", "back", "grid")}
+    assert across == {"hidden": False, "turn": 0, "title": "Month", "back": False, "grid": False}
     json.dumps(found, allow_nan=False)
 
 

@@ -10,7 +10,7 @@ import pytest
 
 from app.documents.extract import extract
 from app.errors import AppError
-from app.files import sheet
+from app.files import sheet_model
 from app.files.ooxml import Package
 from app.files.sheet import Workbook
 from app.files.word import Word
@@ -82,7 +82,7 @@ def test_files_saved_the_strict_way() -> None:
 
 
 def test_very_large_workbooks_open_with_what_fits(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(sheet, "MAX_CELLS", 3)
+    monkeypatch.setattr(sheet_model, "MAX_CELLS", 3)
     [first] = Workbook(xlsx.build(PLOTS)).model()["sheets"]
     assert first["truncated"] and (first["rows"], first["cols"]) == (2, 2)
 

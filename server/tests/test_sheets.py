@@ -24,7 +24,7 @@ NOT_THERE = Fault("#NAME?")  # A function LibreOffice doesn't know by the name i
 def cells(data: bytes, sheet: int = 0) -> dict[str, tuple[str, str]]:
     """Each cell as (shown, typed), by its name."""
     model = Workbook(data).model()["sheets"][sheet]
-    return {letters(c) + str(r + 1): (shown, typed) for r, c, shown, typed, _, _ in model["cells"]}
+    return {letters(c) + str(r + 1): (shown, typed) for r, c, shown, typed, *_ in model["cells"]}
 
 
 def part(data: bytes, name: str) -> str:
@@ -246,7 +246,7 @@ def test_dates_are_taken_as_excel_takes_them(typed: str, value: str) -> None:
     assert parse_input(typed) == ("number", value)
 
 
-@pytest.mark.parametrize("typed", ["13/45/2026", "May 2026 plan", "25:00", "1-2", "12/24/2026x"])
+@pytest.mark.parametrize("typed", ["13/45/2026", "May 2026 plan", "25:70", "1-2", "12/24/2026x"])
 def test_what_only_looks_like_a_date_stays_text(typed: str) -> None:
     assert parse_input(typed) == ("text", typed)
 

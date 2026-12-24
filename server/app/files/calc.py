@@ -19,7 +19,8 @@ from functools import lru_cache
 from time import monotonic
 from typing import Any
 
-from .formula import area, sheet_name, tokens
+from .formula import Corner, area, sheet_name, tokens
+from .number_format import formatted
 
 Key = tuple[int, int, int]  # Sheet, row, column, all from 0.
 SECONDS = 4.0  # A workbook that takes longer keeps the results it had.
@@ -369,6 +370,20 @@ class Calculator:
             low, right = self.edges.get(sheet, (0, 0))
             self.edges[sheet] = max(low, row), max(right, col)
         self.here: Key = (0, 0, 0)
+        # So far down and right from the cell a formula is written for (a rule for many cells).
+        self.shift = 0, 0
+
+    def moved(self, corner: Corner) -> Corner:
+        """A reference's corner, as it reads for the cell at hand."""
+        row, col = corner.row, corner.col
+        if row is not None and not corner.row_fixed:
+            row += self.shift[0]
+        if col is not None and not corner.col_fixed:
+            col += self.shift[1]
+        there = Corner(row, col)
+        if not there.exists:
+            raise Wrong(REF)
+        return there
 
     def work_out(self, key: Key, formula: str) -> Value:
         """A formula's result. Raises Unknown for what it doesn't know."""
@@ -401,6 +416,8 @@ class Calculator:
         if node[0] == "table":
             return self.table(node[1])
         _, named, start, end, _ = node
+        if self.shift != (0, 0):
+            start, end = self.moved(start), self.moved(end)
         sheet = self.here[0] if named is None else self.index.get(named.casefold(), -1)
         if sheet < 0:
             raise Unknown(str(named))
@@ -1056,8 +1073,6 @@ FUNCTIONS["FIND"], FUNCTIONS["SEARCH"] = finds(True), finds(False)
 
 @function("TEXT")
 def text_(calc: Calculator, args: list[Node]) -> Result:
-    from .sheet import formatted
-
     value = calc.one(args[0])
     if isinstance(value, str):
         return value

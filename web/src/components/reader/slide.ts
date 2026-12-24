@@ -50,6 +50,19 @@ export function drawSlide(
   return surface;
 }
 
+/** What lies on a sheet: a chart, a picture or shapes, in a box of their own. */
+export function drawThing(
+  { shapes, w, h }: { shapes: SlideShape[]; w: number; h: number },
+  picture: Picture,
+): HTMLElement {
+  const surface = document.createElement("div");
+  surface.className = "slide-surface";
+  surface.style.width = px(w);
+  surface.style.height = px(h);
+  for (const shape of shapes) surface.append(drawShape(shape, picture, false));
+  return surface;
+}
+
 /** A picture that fills something: stretched over it, or where it's put, once or in tiles. */
 function covered(
   url: string,

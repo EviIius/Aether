@@ -188,7 +188,7 @@ def test_typed_percentages_and_amounts_look_as_in_excel() -> None:
     data = Workbook(data).apply([{"sheet": 0, "cell": "A2", "input": "5%"}])
     cells = {
         (r, c): (shown, style)
-        for r, c, shown, _, style, _ in Workbook(data).model()["sheets"][0]["cells"]
+        for r, c, shown, _, style, *_ in Workbook(data).model()["sheets"][0]["cells"]
     }
     assert cells[(0, 0)] == ("25%", 1) and cells[(1, 0)] == ("5%", 1)
     assert cells[(0, 1)][0] == "$12.50" and cells[(0, 2)][0] == "$1,200"

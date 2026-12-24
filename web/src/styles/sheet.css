@@ -1,0 +1,486 @@
+/* Excel workbooks and CSVs in the reader (SheetView.tsx, SheetCells.tsx): the formula bar, the
+   grid with its frozen panes, and the sheets' tabs. A sheet is paper, white in every theme. */
+
+.sheet-bar:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  flex: none;
+}
+.sheet-where {
+  min-width: 52px;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--text-2);
+}
+.sheet-input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--line-input);
+  border-radius: 6px;
+  background: var(--bg);
+  font:
+    13px ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  color: var(--text);
+}
+.sheet-input:focus {
+  outline: 2px solid var(--brand);
+  outline-offset: -1px;
+}
+.sheet-note {
+  flex: none;
+  padding: 6px 12px;
+  font-size: 12px;
+  color: var(--text-2);
+  background: var(--surface-2);
+}
+
+/* ---------- The grid ---------- */
+
+.sheet-stage {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+}
+.sheet-grid {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  background: #fff;
+  color: #000;
+  outline: none;
+  overscroll-behavior: contain;
+  /* Two fingers make it larger or smaller (useZoom). */
+  touch-action: pan-x pan-y;
+}
+.sheet-space {
+  position: relative;
+}
+.sheet-top {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+}
+.sheet-corner,
+.sheet-left {
+  position: sticky;
+  left: 0;
+  flex: none;
+}
+.sheet-corner {
+  z-index: 2;
+  background:
+    linear-gradient(#f3f3f3, #f3f3f3) 0 0 / 100% 24px no-repeat,
+    linear-gradient(#f3f3f3, #f3f3f3) 0 0 / 44px 100% no-repeat,
+    #fff;
+}
+.sheet-left {
+  z-index: 2;
+  background: linear-gradient(#f3f3f3, #f3f3f3) 0 0 / 44px 100% no-repeat #fff;
+}
+.sheet-across {
+  position: relative;
+  flex: none;
+  background: linear-gradient(#f3f3f3, #f3f3f3) 0 0 / 100% 24px no-repeat #fff;
+}
+.sheet-body {
+  display: flex;
+}
+.sheet-main {
+  position: relative;
+  flex: none;
+}
+/* What stays in view ends in a line, as in Excel. */
+.sheet-corner[data-held]::after,
+.sheet-left[data-held]::after,
+.sheet-corner[data-held] + .sheet-across::after {
+  content: "";
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  pointer-events: none;
+}
+.sheet-left[data-held]::after,
+.sheet-corner[data-held]::after {
+  border-right: 1px solid #a8a8a8;
+}
+.sheet-corner[data-held]::after,
+.sheet-corner[data-held] + .sheet-across::after {
+  border-bottom: 1px solid #a8a8a8;
+}
+
+.sheet-head,
+.sheet-number {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  font: 11px var(--font-ui);
+  color: #5f6368;
+  font-variant-numeric: tabular-nums;
+}
+.sheet-head {
+  top: 0;
+  height: 24px;
+  border-right: 1px solid #dadada;
+  border-bottom: 1px solid #d0d0d0;
+}
+.sheet-number {
+  left: 0;
+  border-right: 1px solid #d0d0d0;
+  border-bottom: 1px solid #dadada;
+}
+.sheet-head[data-on],
+.sheet-number[data-on] {
+  background: #e1e9ff;
+  color: #1f3fa8;
+  font-weight: 600;
+}
+
+/* A part of the sheet: all of it that scrolls, or what's frozen above or beside that. */
+.sheet-pane {
+  position: absolute;
+  inset: 0;
+  cursor: cell;
+}
+.sheet-pane[data-part="top"],
+.sheet-pane[data-part="corner"] {
+  top: 24px;
+  overflow: hidden;
+}
+.sheet-pane[data-part="left"],
+.sheet-pane[data-part="corner"] {
+  left: 44px;
+  overflow: hidden;
+}
+.sheet-cells {
+  position: absolute;
+  isolation: isolate;
+}
+.sheet-cells > * {
+  position: absolute;
+}
+.sheet-rule {
+  background: #e2e2e2;
+}
+.sheet-over {
+  background: #fff;
+}
+.sheet-line {
+  z-index: 1;
+  overflow: visible;
+  pointer-events: none;
+}
+.sheet-cell {
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+  padding: 0 4px 0 3px;
+  white-space: pre;
+}
+.sheet-cell > span {
+  flex: none;
+  max-width: 100%;
+}
+.sheet-cell:not([data-wrap]) > span {
+  max-width: none;
+}
+.sheet-cell[data-wrap] {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sheet-cell[data-formula] {
+  color: #5f6368;
+  font-style: italic;
+}
+.sheet-cell[data-edited] {
+  background: #fff;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 40%, transparent);
+}
+.sheet-turned {
+  align-self: inherit;
+  margin: 3px 0;
+  white-space: pre;
+  writing-mode: vertical-rl;
+}
+.sheet-turned[data-stacked] {
+  text-orientation: upright;
+  letter-spacing: -0.15em;
+}
+
+.sheet-cell[data-leaning] {
+  overflow: visible;
+}
+.sheet-leaning {
+  position: absolute;
+  bottom: 2px;
+  white-space: pre;
+}
+
+/* What rules put into cells: a bar behind the number, a sign beside it. */
+.sheet-meter {
+  position: absolute;
+  z-index: -1;
+  top: 1px;
+  bottom: 2px;
+  background: linear-gradient(
+    90deg,
+    var(--meter),
+    color-mix(in srgb, var(--meter) 12%, #fff)
+  );
+}
+.sheet-meter[data-back] {
+  background: linear-gradient(
+    -90deg,
+    var(--meter),
+    color-mix(in srgb, var(--meter) 12%, #fff)
+  );
+}
+.sheet-meter[data-flat] {
+  background: var(--meter);
+}
+.sheet-axis {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px dashed #000;
+}
+.sheet-icon {
+  flex: none;
+  align-self: center;
+  width: 1.05em;
+  height: 1.05em;
+  margin-right: auto;
+}
+
+.sheet-selected {
+  z-index: 3;
+  outline: 2px solid var(--brand);
+  outline-offset: -1px;
+  pointer-events: none;
+}
+
+/* The arrow of a cell that's filled in from a list. */
+.sheet-choose {
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid #b9bdc2;
+  border-radius: 5px;
+  background: #fff;
+  color: #3c4043;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 14%);
+}
+.sheet-choose::after {
+  content: "";
+  position: absolute;
+  inset: -11px -14px -11px -4px;
+}
+.sheet-choose > svg {
+  width: 14px;
+  height: 14px;
+}
+[data-slot="dropdown-menu-content"].sheet-choices {
+  max-width: min(320px, calc(100vw - 24px));
+  max-height: min(var(--radix-dropdown-menu-content-available-height), 340px);
+}
+@media (hover: hover) {
+  .sheet-choose:hover {
+    background: #eef1f5;
+  }
+}
+
+/* Charts, pictures and shapes. They're to look at. */
+.sheet-thing {
+  z-index: 2;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+.sheet-thing > .slide-surface {
+  overflow: visible;
+  transform-origin: 0 0;
+  box-shadow: none;
+  line-height: normal;
+}
+
+/* A sheet that is one chart. */
+.sheet-alone {
+  position: absolute;
+  z-index: 6;
+  inset: 0;
+  display: grid;
+  place-items: safe center;
+  padding: 12px;
+  overflow: auto;
+  background: #fff;
+  color: #5f6368;
+  font-size: 14px;
+}
+
+/* The corner of a cell that has a note. */
+.sheet-noted {
+  z-index: 2;
+  width: 0;
+  height: 0;
+  border-top: 7px solid #d13438;
+  border-left: 7px solid transparent;
+  transform: translateX(-100%);
+  pointer-events: none;
+}
+
+/* A note, or where a link leads, beside the selected cell. */
+.sheet-beside {
+  position: absolute;
+  z-index: 5;
+  width: max-content;
+  max-width: min(300px, calc(100% - 16px));
+  max-height: 45%;
+  overflow: auto;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--elev-pop), var(--edge);
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text);
+}
+.sheet-beside[data-docked="true"] {
+  width: calc(100% - 16px);
+  max-width: none;
+}
+.sheet-beside[data-docked="true"] > :is(a, button) {
+  min-height: 36px;
+}
+.sheet-beside[data-still="true"] {
+  pointer-events: none;
+}
+.sheet-beside > p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sheet-beside > p + p {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.sheet-beside b {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.sheet-beside > :is(a, button) {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  min-height: 28px;
+  color: var(--cite-text);
+  text-align: left;
+}
+.sheet-beside > :is(a, button) > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sheet-beside svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+/* ---------- The tabs ---------- */
+
+.sheet-foot {
+  display: flex;
+  align-items: center;
+  flex: none;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+.sheet-tabs {
+  display: flex;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  padding: 4px 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.sheet-tab {
+  position: relative;
+  padding: 4px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.sheet-tab[aria-selected="true"] {
+  background: var(--brand-fill);
+  color: var(--on-brand-fill);
+  font-weight: 600;
+}
+.sheet-tab[data-tinted]::after {
+  content: "";
+  position: absolute;
+  right: 10px;
+  bottom: 1px;
+  left: 10px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--tab);
+}
+.sheet-zoom {
+  display: flex;
+  align-items: center;
+  flex: none;
+  padding: 0 6px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+.sheet-zoom > button:nth-child(2) {
+  min-width: 40px;
+  height: 28px;
+  border-radius: 6px;
+}
+@media (hover: hover) {
+  .sheet-zoom > button:nth-child(2):hover {
+    background: color-mix(in srgb, var(--text) 9%, transparent);
+  }
+}
+
+@media (max-width: 639px) {
+  /* Below 16px, iPhone Safari zooms into a field when it's tapped. */
+  .sheet-input {
+    font-size: 16px;
+  }
+}
+/* On a phone two fingers do it; the number is there to go back to full size. */
+@media (max-width: 719px) {
+  .sheet-zoom:not([data-changed]),
+  .sheet-zoom > .icon-button {
+    display: none;
+  }
+  .sheet-zoom > button:nth-child(2) {
+    min-width: 52px;
+    height: 40px;
+  }
+}

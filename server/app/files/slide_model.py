@@ -16,7 +16,7 @@ from __future__ import annotations
 import io
 import math
 import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from typing import Any
 from xml.etree import ElementTree as ET
@@ -120,9 +120,15 @@ def chosen(node: ET.Element) -> ET.Element | None:
 
 
 class Reader:
-    def __init__(self, package: Package, presentation: str) -> None:
+    """A deck's parts, or (with a `root` in the deck's stead) those that shapes on a sheet need."""
+
+    def __init__(
+        self, package: Package, presentation: str = "", root: ET.Element | None = None
+    ) -> None:
         self.package = package
-        self.presentation = package.xml(presentation)
+        self.presentation = package.xml(presentation) if root is None else root
+        # Puts the numbers a chart stands on into it, when the sheet they're on is at hand.
+        self.fresh: Callable[[ET.Element], None] | None = None
         self.layers: dict[str, Layer] = {}
         self.places: dict[str, tuple[str, ET.Element, ET.Element]] = {}
         self.marked: dict[str, tuple[bool, bool]] = {}  # Bold and italic by themselves.
@@ -426,7 +432,7 @@ class Walk:
         self.shapes: list[dict[str, Any]] = []
         self.counts = {"p": 0, "t": 0}
 
-    def tree(self, node: ET.Element | None, frame: Frame = (0.0, 0.0, 1.0, 1.0)) -> None:
+    def tree(self, node: Iterable[ET.Element] | None, frame: Frame = (0.0, 0.0, 1.0, 1.0)) -> None:
         for one in node if node is not None else ():
             name = local(one)
             if name == "grpSp":
@@ -832,6 +838,8 @@ class Walk:
             return False
         package = self.reader.package
         root, rels = package.xml(target), relationships(package, target)
+        if self.reader.fresh:
+            self.reader.fresh(root)
         swap = next((one for one in root if local(one) == "clrMapOvr"), None)
         theme = self.theme.mapped(dict(swap.attrib)) if swap is not None else self.theme
         # A chart that came from another file may have kept that one's colours.

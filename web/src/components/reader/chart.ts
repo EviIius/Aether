@@ -1,4 +1,5 @@
 import type {
+  ChartLine,
   SlideAxis,
   SlideChart,
   SlidePlot,
@@ -89,15 +90,16 @@ class Sheet {
     return made;
   }
 
-  line(from: Point, to: Point, faint = 0.5) {
+  /** In the colour the file gives it, or in the letters' and fainter. */
+  line(from: Point, to: Point, faint = 0.5, own?: ChartLine | false) {
     this.put("line", {
       x1: from[0],
       y1: from[1],
       x2: to[0],
       y2: to[1],
-      stroke: "currentColor",
-      "stroke-opacity": faint,
-      "stroke-width": 0.75,
+      stroke: own ? own.color : "currentColor",
+      "stroke-opacity": own ? 1 : faint,
+      "stroke-width": own ? own.width : 0.75,
     });
   }
 
@@ -291,13 +293,19 @@ function plots(sheet: Sheet, box: Box) {
 
   // Room for the titles of the axes, for what stands left of the axis, right of it and below.
   let area = { ...box };
-  const upright = lying ? along.title : values.title;
-  const level = lying ? values.title : along.title;
+  const [beside, below] = lying ? [along, values] : [values, along];
+  const upright = beside.title;
+  const level = below.title;
+  /** An axis' title: how large its letters are, and how they look. */
+  const titled = ({ title_look: look }: Partial<SlideAxis>) => ({
+    size: look?.size ?? chart.size,
+    look: letters({ look }),
+  });
   if (upright) {
-    area.x += chart.size * 1.6;
-    area.w -= chart.size * 1.6;
+    area.x += titled(beside).size * 1.6;
+    area.w -= titled(beside).size * 1.6;
   }
-  if (level) area.h -= chart.size * 1.6;
+  if (level) area.h -= titled(below).size * 1.6;
   const left = lying
     ? along.hidden
       ? 0
@@ -354,21 +362,26 @@ function plots(sheet: Sheet, box: Box) {
   else if (!lying && !along.hidden) deep = size * 1.5;
   if (!chart.inner) area.h -= deep;
   if (upright) {
+    const { size, look } = titled(beside);
     const x = chart.inner
-      ? Math.max(chart.size, area.x - left - 5 - chart.size * 0.6)
-      : box.x + chart.size;
+      ? Math.max(size, area.x - left - 5 - size * 0.6)
+      : box.x + size;
     const y = area.y + area.h / 2;
-    sheet.text(upright, x, y, chart.size, "middle", {
+    sheet.text(upright, x, y, size, "middle", {
+      ...look,
       transform: `rotate(-90 ${x} ${y})`,
     });
   }
   if (level) {
-    const y = chart.inner ? area.y + area.h + deep + chart.size : box.y + box.h;
+    const { size, look } = titled(below);
+    const y = chart.inner ? area.y + area.h + deep + size : box.y + box.h;
     sheet.text(
       level,
       area.x + area.w / 2,
-      Math.min(y, box.y + box.h) - chart.size * 0.2,
-      chart.size,
+      Math.min(y, box.y + box.h) - size * 0.2,
+      size,
+      "middle",
+      look,
     );
   }
 
@@ -403,6 +416,7 @@ function plots(sheet: Sheet, box: Box) {
         lying ? [place, area.y] : [area.x, place],
         lying ? [place, area.y + area.h] : [area.x + area.w, place],
         0.18,
+        values.grid_line,
       );
     if (values.hidden) continue;
     if (lying) {
@@ -434,6 +448,12 @@ function plots(sheet: Sheet, box: Box) {
     const ticks = along.ticks ?? [];
     const x = measure(reach(ticks), area.x, area.w, along.back);
     place = x;
+    if (along.grid)
+      for (const [value] of ticks) {
+        const at = x(value);
+        const line = along.grid_line;
+        sheet.line([at, area.y], [at, area.y + area.h], 0.18, line);
+      }
     if (!along.hidden)
       for (const [value, text] of ticks) {
         const y = area.y + area.h + size * 1.35;
@@ -476,20 +496,37 @@ function plots(sheet: Sheet, box: Box) {
   const drawn = [...chart.plots].sort(
     (a, b) => order.indexOf(a.kind) - order.indexOf(b.kind),
   );
+  /** Where an axis crosses the other: at zero, or at the end that's nearest to it. */
+  const crossing = ({ at = 0 }: Partial<SlideAxis>, [low, top]: Point) =>
+    at === "min" ? low : at === "max" ? top : Math.min(Math.max(at, low), top);
+  const zero = crossing(along, range);
   for (const plot of drawn) {
     const to = plot.second ? at2 : at;
-    const zero = Math.min(Math.max(0, range[0]), range[1]);
     if (plot.kind === "bar")
       bars(sheet, area, plot, count, place, to, plot.second ? 0 : zero);
     else if (plot.kind === "area") areas(sheet, plot, count, place, to, zero);
     else lines(sheet, plot, place, to);
   }
   // The line the values stand on.
-  if (!along.hidden || !lying) {
-    const base = at(Math.min(Math.max(0, range[0]), range[1]));
+  if (along.line !== false && (!along.hidden || !lying)) {
+    const base = at(zero);
     sheet.line(
       lying ? [base, area.y] : [area.x, base],
       lying ? [base, area.y + area.h] : [area.x + area.w, base],
+      0.5,
+      along.line,
+    );
+  }
+  if (values.line !== false && !values.hidden) {
+    const start = lying ? area.y + area.h : area.x;
+    const base = scattered
+      ? place(crossing(values, reach(along.ticks ?? [])))
+      : start;
+    sheet.line(
+      lying ? [area.x, base] : [base, area.y],
+      lying ? [area.x + area.w, base] : [base, area.y + area.h],
+      0.5,
+      values.line,
     );
   }
 }
@@ -696,7 +733,7 @@ function pie(sheet: Sheet, box: Box, plot: SlidePlot) {
         (sum, value) => sum + Math.abs(value ?? 0),
         0,
       ) || 1;
-    let angle = -Math.PI / 2;
+    let angle = (((plot.turn ?? 0) - 90) * Math.PI) / 180;
     const spot = (turn: number, far: number): Point => [
       cx + far * Math.cos(turn),
       cy + far * Math.sin(turn),

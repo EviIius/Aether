@@ -207,10 +207,12 @@ def photo(path: Path) -> Extracted:
 
 def workbook(path: Path) -> Extracted:
     """A workbook's cells as the model reads them: each sheet, then its rows, the cells as
-    Excel shows them, separated by tabs (formulas as they were last worked out)."""
+    Excel shows them, separated by tabs (formulas as they were last worked out), and the notes
+    on its cells."""
+    from ..files.formula import letters
     from ..files.sheet import Workbook
 
-    model = Workbook(path.read_bytes()).model()
+    model = Workbook(path.read_bytes()).model(bare=True)
     parts: list[str] = []
     count = 0
     for sheet in model["sheets"]:
@@ -218,7 +220,7 @@ def workbook(path: Path) -> Extracted:
             continue
         count = bounded(parts, f"## Sheet: {sheet['name']}\n", count)
         rows: dict[int, dict[int, str]] = {}
-        for r, c, shown, _typed, _style, _kind in sheet["cells"]:
+        for r, c, shown, *_ in sheet["cells"]:
             if shown != "":
                 rows.setdefault(r, {})[c] = str(shown)
         for r in sorted(rows):
@@ -227,6 +229,10 @@ def workbook(path: Path) -> Extracted:
             count = bounded(parts, line + "\n", count)
         if sheet["truncated"]:
             count = bounded(parts, "(More rows or columns than shown here.)\n", count)
+        for r, c, said in sheet.get("notes", ()):
+            words = " / ".join(f"{who}: {text}" if who else text for text, who in said)
+            note = f"(Note on {letters(c)}{r + 1}: {' '.join(words.split())})\n"
+            count = bounded(parts, note, count)
         count = bounded(parts, "\n", count)
     text = "".join(parts).strip()
     if not text:

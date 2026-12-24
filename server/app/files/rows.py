@@ -14,6 +14,7 @@ from ..errors import AppError
 from .calc import Key
 from .formula import REF_LOST, Grow, Shift, area, letters
 from .ooxml import relationships, serialize, unprefixed
+from .sheet_cells import position, q
 
 if TYPE_CHECKING:
     from .sheet import Workbook
@@ -22,12 +23,7 @@ KIND = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/"
 CHART = "http://schemas.openxmlformats.org/drawingml/2006/chart"
 XDR = "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"
 XM = "http://schemas.microsoft.com/office/excel/2006/main"
-S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 MOST = 1000
-
-
-def q(tag: str, ns: str = S) -> str:
-    return f"{{{ns}}}{tag}"
 
 
 def move(book: Workbook, index: int, shift: Shift) -> set[Key]:
@@ -93,8 +89,6 @@ def related(book: Workbook, part: str) -> list[tuple[str, str]]:
 
 
 def cells(root: ET.Element) -> Iterator[tuple[int, int, ET.Element]]:
-    from .sheet import position
-
     data = root.find(q("sheetData"))
     for row in data if data is not None else []:
         for cell in row.findall(q("c")):
@@ -154,8 +148,6 @@ def grid(root: ET.Element, shift: Shift) -> None:
 
 
 def place_of(cell: ET.Element) -> int:
-    from .sheet import position
-
     return position(cell.get("r") or "")[1]
 
 
