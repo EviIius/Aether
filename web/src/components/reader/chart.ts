@@ -5,7 +5,7 @@ import type {
   SlidePlot,
   SlideSeries,
 } from "@/lib/files";
-import { fontStack } from "./paragraphs";
+import { fontStack } from "./fonts";
 
 /** A chart on a slide, drawn from the numbers PowerPoint keeps beside it. The server has worked
  * out its colours, its labels and the marks along its axes (slide_charts.py); here they get

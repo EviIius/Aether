@@ -106,7 +106,12 @@ def text_line(n: int, text: str) -> Line:
 
 
 def runs_of(paragraph: dict[str, Any]) -> list[Run]:
-    return [run for run in paragraph["runs"] if run.get("text")]
+    """Its words: not those a tracked change took out, nor the signs of notes."""
+    return [
+        run
+        for run in paragraph["runs"]
+        if run.get("text") and not run.get("gone") and run.get("note") is None
+    ]
 
 
 def word(

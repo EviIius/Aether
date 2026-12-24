@@ -2666,3 +2666,23 @@ html[data-glide] .brief > [data-slot="collapsible-content"] {
     transform: translateY(10px) scale(0.97);
   }
 }
+
+/* A heading of a document that was gone to. */
+.word-page p[data-found]::after {
+  content: "";
+  position: absolute;
+  inset: -4px -8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--brand) 18%, transparent);
+  pointer-events: none;
+  animation: word-found 1.6s ease-out both;
+}
+@keyframes word-found {
+  0%,
+  35% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}

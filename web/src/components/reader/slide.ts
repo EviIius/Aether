@@ -6,9 +6,11 @@ import type {
   SlideShape,
   SlideWords,
   SlidesModel,
+  WordBlock,
 } from "@/lib/files";
 import { drawChart } from "./chart";
-import { drawRuns, fontStack, lastLine } from "./paragraphs";
+import { fontStack } from "./fonts";
+import { drawRuns, lastLine } from "./paragraphs";
 
 /** A slide as the page shows it, from what the server read of it (slide_model.py): every shape
  * where PowerPoint has it, with its outline, fill and line, its words in place to type into. */
@@ -50,18 +52,23 @@ export function drawSlide(
   return surface;
 }
 
-/** What lies on a sheet: a chart, a picture or shapes, in a box of their own. */
+/** What lies on a sheet or in a document: a chart, a picture or shapes, in a box of their own.
+ * `words` draws what's written in a document's text boxes. */
 export function drawThing(
   { shapes, w, h }: { shapes: SlideShape[]; w: number; h: number },
   picture: Picture,
+  words?: Words,
 ): HTMLElement {
   const surface = document.createElement("div");
   surface.className = "slide-surface";
   surface.style.width = px(w);
   surface.style.height = px(h);
-  for (const shape of shapes) surface.append(drawShape(shape, picture, false));
+  for (const shape of shapes)
+    surface.append(drawShape(shape, picture, false, words));
   return surface;
 }
+
+type Words = (blocks: WordBlock[]) => HTMLElement[];
 
 /** A picture that fills something: stretched over it, or where it's put, once or in tiles. */
 function covered(
@@ -78,6 +85,7 @@ function drawShape(
   shape: SlideShape,
   picture: Picture,
   editable: boolean,
+  words?: Words,
 ): HTMLElement {
   const box = document.createElement("div");
   box.className = "slide-shape";
@@ -101,12 +109,78 @@ function drawShape(
     box.append(drawTable(shape, picture, editable));
     return box;
   }
+  if (shape.type === "art") {
+    box.append(drawArt(shape));
+    return box;
+  }
+  if (shape.fits && shape.blocks && words && !shape.paths && !shape.rotate)
+    return drawFitting(box, shape, words(shape.blocks));
   if (shape.type === "picture") drawPicture(box, shape, picture);
   drawGround(box, shape, picture);
+  if (shape.blocks && words) {
+    const held = { ...shape, paragraphs: [] } as SlideShape & SlideWords;
+    const inside = drawWords(held, shape, picture, false);
+    inside.append(...words(shape.blocks));
+    // Words that don't fit aren't seen, unless the shape is as high as they are.
+    if (!shape.fits) inside.style.overflow = "hidden";
+    box.append(inside);
+    return box;
+  }
   const said = shape.paragraphs?.some((one) => one.runs.some((r) => r.text));
   if (shape.type === "text" && shape.paragraphs && (said || !shape.fixed))
     box.append(drawWords(shape as SlideWords, shape, picture, editable));
   return box;
+}
+
+/** A text box that's as high as the words in it. */
+function drawFitting(
+  box: HTMLElement,
+  shape: SlideShape,
+  words: HTMLElement[],
+) {
+  const [left, top, right, bottom] = shape.insets ?? [7.2, 3.6, 7.2, 3.6];
+  const { style } = box;
+  box.dataset.fits = "";
+  style.height = "auto";
+  style.boxSizing = "border-box";
+  style.padding = [top, right, bottom, left].map((side) => pt(side!)).join(" ");
+  if (shape.fill) style.background = shape.fill;
+  if (shape.radius) style.borderRadius = px(shape.radius);
+  if (shape.line)
+    style.border = `${px(shape.line.width)} ${shape.line.dash ? "dashed" : "solid"} ${shape.line.color}`;
+  if (shape.shadow) style.boxShadow = shape.shadow;
+  box.append(...words);
+  return box;
+}
+
+/** Words drawn as a picture, as wide and as high as their box: "DRAFT" across a page. */
+function drawArt({ w, h, text = "", font, bold, fill, opacity }: SlideShape) {
+  const svg = document.createElementNS(SVG, "svg");
+  svg.setAttribute("class", "slide-ground");
+  svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", text);
+  svg.style.width = px(w);
+  svg.style.height = px(h);
+  const words = document.createElementNS(SVG, "text");
+  // Capitals are as high as the box; what hangs below the line needs room there.
+  const low = /[a-z]/.test(text) && /[gjpqy,;]/.test(text) ? 0.24 : 0.02;
+  const size = h / (0.72 + low);
+  for (const [name, value] of [
+    ["x", 0],
+    ["y", size * 0.72],
+    ["font-size", size],
+    ["font-weight", bold ? 700 : 400],
+    ["textLength", w],
+    ["lengthAdjust", "spacingAndGlyphs"],
+    ["fill", fill || "#000"],
+    ["fill-opacity", opacity ?? 1],
+  ] as const)
+    words.setAttribute(name, String(value));
+  if (font) words.style.fontFamily = fontStack(font);
+  words.textContent = text;
+  svg.append(words);
+  return svg;
 }
 
 /* What a shape is before anything is written on it. */

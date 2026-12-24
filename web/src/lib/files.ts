@@ -2,6 +2,7 @@ import { api, ApiError, type FileInfo } from "./api";
 import type { components } from "./api-types";
 import { ask } from "./ask";
 import type { Moment } from "./meetings";
+import type { MathTree } from "@/components/reader/equations";
 import type { AskedRecording } from "@/stores/asked";
 import { useUI } from "@/stores/ui";
 
@@ -34,11 +35,19 @@ export const readerState = {
     /** The keyboard was in the grid. */
     typing?: boolean;
   } | null,
+  /** How a document is looked at: how large, and without what tracked changes show. */
+  look: null as {
+    ref: string;
+    zoom?: number;
+    letters?: number;
+    clean?: boolean;
+  } | null,
 };
 
 function forgetPlace() {
   readerState.place = null;
   readerState.cell = null;
+  readerState.look = null;
 }
 
 async function giveUpChanges() {
@@ -174,11 +183,22 @@ export type Look = {
   font?: string;
   hl?: string;
   va?: "sup" | "sub" | "";
-  /** Capitals, and room between the letters in points: on slides. */
+  /** Capitals, and room between the letters in points. */
   caps?: string;
   spacing?: number;
+  /** How far it's raised, in points. */
+  raised?: number;
+  /** How wide its letters are drawn, against how wide they are. */
+  wide?: number;
+  /** The kind of line under it, when that's not a plain one. */
+  under?: string;
+  under_color?: string;
+  /** A line around it. */
+  framed?: WordLine;
 };
 
+/** What a run says that its paragraph doesn't: the font, the size or the colour it has of its
+ * own. In text "\f" begins a new page and "\v" a new column. */
 export type WordRun = Look & {
   text?: string;
   link?: string;
@@ -187,10 +207,75 @@ export type WordRun = Look & {
   image?: string;
   width?: number;
   height?: number;
+  alt?: string;
+  /** A shape or a chart that stands among the words. */
+  thing?: WordThing;
+  /** A line across the text: how high, and how much of its width it takes. */
+  rule?: { h: number; color: string; w?: number; share?: number };
+  /** A number that's counted: of the page, of all pages, or of those in the section. */
+  field?: "page" | "pages" | "section";
+  /** The sign of a note: which one. */
+  note?: number;
+  /** Word last began a page here. */
+  turn?: boolean;
+  /** A tab to a place of its own in a header, and what fills it. */
+  stop?: "left" | "center" | "right";
+  leader?: string;
+  /** What tracked changes put in, or took out: whose they are, and when. */
+  new?: boolean;
+  gone?: boolean;
+  by?: number;
+  when?: string;
+  /** Which comment is about these words, or hangs here if there are none. */
+  remark?: number;
+  /** An equation, and the side it stands at when it's on a line of its own. */
+  math?: MathTree;
+  block?: "left" | "center" | "right";
+};
+
+/** A comment beside the words, and what others answered. */
+export type WordRemark = {
+  by?: number;
+  when?: string;
+  text: string;
+  done?: boolean;
+  answers?: WordRemark[];
+};
+
+/** A border: its width in points, and how far it is from the words. */
+export type WordLine = {
+  w: number;
+  color: string;
+  style?: string;
+  space?: number;
+};
+export type WordSide = "top" | "right" | "bottom" | "left";
+
+/** Where something that floats is put, and how the words go around it. */
+export type WordAt = {
+  x?: number;
+  y?: number;
+  side_x?: string;
+  side_y?: string;
+  from_x: string;
+  from_y: string;
+  wrap: "none" | "square" | "above";
+  beside?: string;
+  pad?: number[];
+  behind?: boolean;
+  z?: number;
+};
+
+export type WordThing = {
+  w: number;
+  h: number;
+  shapes: SlideShape[];
+  at?: WordAt;
 };
 
 export type WordParagraph = {
   type: "p";
+  /** Empty for what's only shown: in a header, a note or a text box. */
   id: string;
   heading: number;
   align: string;
@@ -204,38 +289,130 @@ export type WordParagraph = {
   look: Look;
   runs: WordRun[];
   locked: boolean;
+  /** Tracked changes took all of it out. */
+  gone?: boolean;
+  right?: number;
+  /** Lines this many points high, or at least that. */
+  leading?: number;
+  exact?: boolean;
+  /** Stays on the page of what follows, or in one piece; begins a page; and may leave a line
+   * alone on one. */
+  keep?: boolean;
+  whole?: boolean;
+  fresh?: boolean;
+  alone?: boolean;
+  /** Its lines don't keep to the pages' own. */
+  free?: boolean;
+  rtl?: boolean;
+  fill?: string;
+  lines?: Partial<Record<WordSide | "between" | "bar", WordLine>>;
+  /** In one box with the paragraph above. */
+  joined?: boolean;
+  /** Tab stops: where, which kind, and what leads there. */
+  tabs?: [number, string, string?][];
+  /** How the marker looks, and how far from its start the words begin. */
+  sign?: Look & { gap?: number; side?: string };
+  things?: WordThing[];
+  frame?: Partial<WordAt> & {
+    drop?: number;
+    margin?: boolean;
+    w?: number;
+    h?: number;
+  };
+};
+
+export type WordCell = {
+  span: number;
+  merged: boolean;
+  fill: string;
+  blocks: WordBlock[];
+  /** How many rows it's high. */
+  down?: number;
+  lines?: Partial<Record<WordSide, WordLine>>;
+  insets?: number[];
+  anchor?: "center" | "bottom";
+  turned?: number;
+};
+
+export type WordRow = {
+  header: boolean;
+  cells: WordCell[];
+  height?: number;
+  exact?: boolean;
+  /** Stays in one piece. */
+  whole?: boolean;
+  /** The column it begins in. */
+  from?: number;
 };
 
 export type WordTable = {
   type: "table";
+  /** Empty when the words say how wide the columns are. */
   widths: number[];
-  rows: {
-    header: boolean;
-    cells: {
-      span: number;
-      merged: boolean;
-      fill: string;
-      blocks: WordBlock[];
-    }[];
-  }[];
+  rows: WordRow[];
+  align?: "center" | "right";
+  left?: number;
+  /** Where on the page it's put, with the text around it. */
+  at?: WordAt;
 };
 
 export type WordBlock = WordParagraph | WordTable;
+
+export type WordPage = {
+  width: number;
+  height: number;
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+  header?: number;
+  footer?: number;
+};
+
+export type WordSection = {
+  /** The block after its last one. */
+  to: number;
+  page: WordPage;
+  /** How it begins, when not on a new page. */
+  start?: string;
+  /** Each column's width and the room after it. */
+  columns?: [number, number][];
+  ruled?: boolean;
+  /** The names of its headers and footers, by the pages they're for. */
+  head?: Record<string, string>;
+  foot?: Record<string, string>;
+  /** Its first page has headers of its own. */
+  first?: boolean;
+  count?: { from?: number; kind?: string };
+  anchor?: "center" | "bottom";
+  lines?: Partial<Record<WordSide, WordLine>> & { page?: boolean };
+  /** How far apart its lines are, as on ruled paper: in documents from East Asia. */
+  grid?: number;
+};
 
 export type WordModel = {
   kind: "word";
   version: string;
   file: FileInfo;
-  page: {
-    width: number;
-    height: number;
-    top: number;
-    right: number;
-    bottom: number;
-    left: number;
-  };
+  page: WordPage;
   base: { font: string; size: number };
   blocks: WordBlock[];
+  /** How far apart tab stops are where a paragraph has none. */
+  tab?: number;
+  sections?: WordSection[];
+  /** Headers and footers by name. */
+  parts?: Record<string, WordBlock[]>;
+  notes?: { mark: string; blocks: WordBlock[]; end?: boolean }[];
+  /** Left and right pages have headers of their own. */
+  facing?: boolean;
+  /** Between two paragraphs there's the room under the one and that over the other, not only
+   * the larger of the two. */
+  adds?: boolean;
+  /** The colour of the paper. */
+  ground?: string;
+  remarks?: WordRemark[];
+  /** Who commented or changed something, by number. */
+  people?: string[];
 };
 
 /** What more there is to a cell than its words. */
@@ -525,7 +702,7 @@ export type SlideChart = {
 
 export type SlideShape = Partial<SlideWords> &
   SlideCover & {
-    type: "text" | "picture" | "line" | "table" | "chart" | "other";
+    type: "text" | "picture" | "line" | "table" | "chart" | "art" | "other";
     x: number;
     y: number;
     w: number;
@@ -559,6 +736,14 @@ export type SlideShape = Partial<SlideWords> &
     head?: boolean;
     chart?: SlideChart;
     label?: string;
+    /** In a Word document: what's written in it, as the document has paragraphs. It may be as
+     * high as those are. */
+    blocks?: WordBlock[];
+    fits?: boolean;
+    /** Words drawn to fill their box. */
+    text?: string;
+    font?: string;
+    bold?: boolean;
   };
 
 export type SlidesModel = {
@@ -599,8 +784,11 @@ export type ParagraphOp =
   | { op: "set"; id: string; runs: WordRun[] }
   | {
       op: "insert";
+      /** None of both where a document had nothing in it. */
       after?: string;
       before?: string;
+      /** Beside the table it's in instead, when that many are one in the other. */
+      outside?: number;
       id: string;
       runs: WordRun[];
     }

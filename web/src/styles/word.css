@@ -1,0 +1,935 @@
+/* Word documents in the reader (WordView.tsx, pages.ts, word.ts): sheets on the desk, and one
+   text that runs over all of them. */
+
+/* What one paragraph or table says of itself isn't what those inside it have. */
+@property --left {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --right {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --first {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --in {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --out {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --in-left {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --in-right {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --from {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --wide {
+  syntax: "*";
+  inherits: false;
+}
+@property --least {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --rows {
+  syntax: "*";
+  inherits: false;
+}
+
+.word {
+  position: relative;
+}
+.word-frame {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+  padding: 20px 16px 80px;
+  background: color-mix(in srgb, var(--surface-3) 70%, var(--bg));
+  /* Two fingers make it larger or smaller (usePinch). */
+  touch-action: pan-x pan-y;
+}
+.word-frame[data-small] {
+  padding: 10px 8px 84px;
+}
+/* As large as the paper is shown; the paper itself is laid out at its full size. */
+.word-desk {
+  position: relative;
+  margin: 0 auto;
+}
+.word-paper {
+  --paper: #fff;
+  position: relative;
+  transform-origin: 0 0;
+  color: #000;
+  font-weight: 400;
+  text-align: left;
+}
+.word-flow {
+  position: absolute;
+  display: flow-root;
+  box-sizing: border-box;
+}
+
+/* ---------- Sheets ---------- */
+
+.word-sheets,
+.word-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+}
+.word-layer {
+  z-index: 0;
+}
+.word-layer[data-over] {
+  z-index: 2;
+}
+.word-sheet {
+  position: absolute;
+  inset-inline: 0;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--paper);
+  border-radius: 2px;
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.08),
+    0 8px 28px rgb(0 0 0 / 0.08);
+}
+.word-head,
+.word-foot,
+.word-notes,
+.word-border {
+  position: absolute;
+}
+.word-notes::before,
+.word-ends > :first-child::before {
+  content: "";
+  display: block;
+  width: 144pt;
+  margin: 6px 0;
+  border-top: 0.75pt solid currentcolor;
+}
+.word-measure {
+  position: absolute;
+  visibility: hidden;
+  pointer-events: none;
+}
+.word-measure > * {
+  position: static !important;
+  display: flow-root;
+}
+.word-thing,
+.word-again {
+  position: absolute;
+}
+
+/* ---------- Text ---------- */
+
+.word-rule {
+  display: inline-block;
+  vertical-align: middle;
+}
+/* A piece of the text, from what begins on one page to what begins on the next (runs.ts). */
+.word-run {
+  position: relative;
+  display: flow-root;
+}
+/* No height of its own: only what it holds parts the text. */
+.word-gaps {
+  height: 0;
+  user-select: none;
+  pointer-events: none;
+}
+.word-run > .word-gaps {
+  margin-inline: var(--reach-left) var(--reach-right);
+}
+.word-page {
+  position: relative;
+  z-index: 1;
+  display: flow-root;
+  /* An iPhone zooms into smaller letters when they're tapped. */
+  font-size: 16px;
+  outline: none;
+  overflow-wrap: break-word;
+  caret-color: var(--brand);
+}
+.word-page p,
+.word-par {
+  position: relative;
+  margin: 0;
+  margin-inline: calc(var(--in) + var(--start)) calc(var(--out) + var(--end));
+  padding-inline: calc(var(--left) + var(--in-left))
+    calc(var(--right) + var(--in-right));
+  text-indent: var(--first);
+  white-space: pre-wrap;
+}
+/* A line without words has room beside anything: this one hasn't, and goes under it. */
+.word-run > p[data-bare] {
+  display: flow-root;
+  min-width: 8px;
+}
+.word-run > .word-columns {
+  /* Where there's no room beside something, they go under it. */
+  min-width: 64px;
+  margin-inline: var(--in) var(--out);
+}
+:is(.word-page p, .word-par)[data-marker]::before {
+  content: attr(data-marker);
+  display: inline-block;
+  min-width: var(--mark-gap, 0);
+  text-indent: 0;
+  white-space: pre;
+  color: var(--mark-color, inherit);
+  font-family: var(--mark-font, inherit);
+  font-size: var(--mark-size, inherit);
+  font-weight: var(--mark-weight, inherit);
+  font-style: var(--mark-style, inherit);
+  text-transform: var(--mark-caps, inherit);
+}
+/* A sign that ends where others begin: it goes to the left from there. */
+:is(.word-page p, .word-par)[data-side]::before {
+  width: 0;
+  min-width: 0;
+  margin-inline-end: var(--mark-gap, 0);
+  direction: rtl;
+  white-space: nowrap;
+}
+:is(.word-page p, .word-par)[data-side="center"]::before {
+  display: inline-flex;
+  justify-content: center;
+}
+.word-page p[data-locked] {
+  cursor: default;
+  border-radius: 2px;
+}
+@media (hover: hover) {
+  .word-page[contenteditable] p[data-locked]:hover {
+    background: color-mix(in srgb, var(--brand) 6%, transparent);
+  }
+}
+:is(.word-page, .word-par) a {
+  color: inherit;
+  text-decoration: inherit;
+}
+:is(.word-page, .word-par) img {
+  display: inline-block;
+  max-width: none;
+  height: auto;
+  vertical-align: baseline;
+}
+:is(.word-page p, .word-par) :is(sup, sub) {
+  font-size: 66%;
+  line-height: 0;
+}
+.word-page .word-thing,
+.word-par .word-thing {
+  position: relative;
+  display: inline-block;
+  vertical-align: baseline;
+  text-indent: 0;
+}
+.word-anchor {
+  text-indent: 0;
+}
+.word-paper .slide-surface {
+  box-shadow: none;
+  overflow: visible;
+  color: inherit;
+}
+.word-missing {
+  color: #888;
+  font-style: italic;
+}
+/* What leads to where a tab goes: dots, or a line. */
+.word-tab {
+  position: relative;
+}
+:is(u .word-tab, .word-tab[data-leader])::before {
+  content: "";
+  position: absolute;
+  inset: 0 var(--beyond, 0) 0 0;
+  background: linear-gradient(currentcolor, currentcolor) 0 88% / 100% 1px
+    no-repeat;
+}
+u .word-tab::before {
+  background-position-y: 87%;
+  background-size: 100% 0.07em;
+}
+.word-tab:is([data-leader="dot"], [data-leader="middleDot"])::before {
+  background: radial-gradient(circle, currentcolor 0.55px, transparent 0.9px) 0
+    78% / 4px 4px repeat-x;
+}
+.word-tab[data-leader="hyphen"]::before {
+  background: linear-gradient(90deg, currentcolor 60%, transparent 60%) 0 62% /
+    5px 1px repeat-x;
+}
+
+/* What stands beyond the right edge of its paragraph, after a tab. */
+.word-rest {
+  position: relative;
+}
+
+/* Letters wider or narrower than they are, on the line of the others. */
+.word-wide {
+  display: inline-block;
+  font-size: calc(1em * var(--wide));
+  line-height: 0;
+  white-space: pre;
+  transform: scaleY(calc(1 / var(--wide)));
+  transform-origin: 0 0.335em;
+}
+
+.word-math {
+  font-family:
+    "Cambria Math", "STIX Two Math", "Latin Modern Math", math, serif;
+}
+.word-math[data-block] {
+  display: block;
+}
+
+/* What tracked changes put in or took out, in the colour of who did it. */
+.word-tracked {
+  --by: #b3261e;
+  color: var(--by);
+  text-decoration-color: var(--by);
+}
+:is(.word-tracked, .remark-who)[data-by="1"] {
+  --by: #1a5fb4;
+}
+:is(.word-tracked, .remark-who)[data-by="2"] {
+  --by: #2b7031;
+}
+:is(.word-tracked, .remark-who)[data-by="3"] {
+  --by: #7b3fa0;
+}
+:is(.word-tracked, .remark-who)[data-by="4"] {
+  --by: #9a5200;
+}
+:is(.word-tracked, .remark-who)[data-by="5"] {
+  --by: #00707a;
+}
+.word-tracked :is(span, a) {
+  color: inherit !important;
+}
+ins.word-tracked {
+  text-decoration: underline;
+  text-decoration-color: var(--by);
+}
+del.word-tracked {
+  text-decoration: line-through;
+  text-decoration-color: var(--by);
+}
+
+/* As if they had all been accepted. */
+[data-clean] ins.word-tracked,
+[data-clean] ins.word-tracked :is(span, a) {
+  color: inherit !important;
+  text-decoration: none;
+}
+[data-clean] :is(del.word-tracked, p[data-gone]) {
+  display: none;
+}
+
+/* Words a comment is about, and the sign of one that's about none in particular. */
+.word-remark {
+  border-radius: 2px;
+  background: #ffe9a8;
+  box-shadow: 0 0 0 1px #ffe9a8;
+  cursor: pointer;
+}
+.word-remark[data-open] {
+  background: #ffd45e;
+  box-shadow: 0 0 0 1px #ffd45e;
+}
+.word-remark[data-done] {
+  background: #ececec;
+  box-shadow: 0 0 0 1px #ececec;
+}
+.word-aside {
+  display: inline-block;
+  width: 0.95em;
+  height: 0.8em;
+  margin-inline: 0.15em;
+  border-radius: 0.25em 0.25em 0.25em 0;
+  background: #f2b417;
+  box-shadow: none;
+  vertical-align: -0.05em;
+}
+
+/* What's put in a box of its own beside the text or over it. */
+.word-paper:not([data-reflow])
+  :is(.word-run, .word-part, .word-head, .word-foot)
+  > [data-frame] {
+  position: absolute;
+  width: max-content;
+  max-width: 100%;
+}
+.word-run > .word-table[data-frame] {
+  width: var(--wide);
+  margin: 0;
+}
+.word-columns {
+  column-fill: balance;
+}
+.word-columns[data-full] {
+  column-fill: auto;
+}
+.word-columns:not([data-full]) > [data-turned] {
+  break-before: column;
+}
+/* A paragraph that goes on in the columns of the next page. */
+.word-columns > p[data-parted][style*="align: justify"] {
+  text-align-last: justify;
+}
+.word-columns[data-ruled] {
+  column-rule: 0.5pt solid currentcolor;
+}
+
+/* ---------- Tables ---------- */
+
+.word-table {
+  display: block;
+  margin: 0;
+  margin-left: calc(var(--in) + var(--from));
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.word-table[data-align="center"] {
+  margin-left: calc(
+    var(--in) + (100% - var(--in) - var(--out) - var(--wide, 100%)) / 2
+  );
+}
+.word-table[data-align="right"] {
+  margin-left: calc(100% - var(--out) - var(--wide, 100%));
+}
+.word-table[data-auto] {
+  display: table;
+  max-width: 100%;
+}
+.word-table:not([data-auto]) > colgroup {
+  display: none;
+}
+/* Rows that no page end comes between: a grid as wide as the page's text, so that one that
+   doesn't fit any more goes under the end as a whole. */
+.word-table:not([data-auto]) > .word-rows {
+  display: grid;
+  grid-template-columns: var(--columns);
+  grid-template-rows: var(--rows, none);
+  width: 100%;
+}
+.word-table:not([data-auto]) > .word-rows > tr {
+  display: contents;
+}
+.word-cell {
+  /* Its own lines, not those of a cell it's in. (Safari mixes them up when they're registered as
+     properties that aren't inherited, and what's drawn after the cell asks for them.) */
+  --line-top: initial;
+  --line-right: initial;
+  --line-bottom: initial;
+  --line-left: initial;
+  --out-top: 0px;
+  --out-right: 0px;
+  --out-bottom: 0px;
+  --out-left: 0px;
+  position: relative;
+  box-sizing: border-box;
+  min-width: 0;
+  font-weight: inherit;
+  text-align: inherit;
+  vertical-align: top;
+}
+.word-table:not([data-auto]) .word-cell {
+  display: block;
+}
+.word-cell[data-anchor="center"] {
+  align-content: center;
+  vertical-align: middle;
+}
+.word-cell[data-anchor="bottom"] {
+  align-content: end;
+  vertical-align: bottom;
+}
+.word-cell[data-exact] {
+  overflow: hidden;
+}
+/* Where a row goes on on the next page. */
+.word-rows[data-parted] > tr > .word-cell {
+  align-content: start;
+}
+/* As wide as a paragraph can be that stands out of its cell. */
+.word-cut {
+  --beyond: 48px;
+  height: 0;
+  margin-inline: calc(-1 * var(--beyond));
+  user-select: none;
+}
+.word-cut > div {
+  float: left;
+  clear: left;
+  width: 0;
+}
+.word-cut > :nth-child(even) {
+  position: relative;
+  width: 100%;
+}
+/* Its lines are drawn at the foot of the one page and at the top of the other. */
+.word-cut > :nth-child(even)::before {
+  content: "";
+  position: absolute;
+  inset: 0 calc(var(--beyond) - var(--behind, 0px)) 0
+    calc(var(--beyond) - var(--before, 0px));
+  border-top: var(--line-bottom, none);
+  border-bottom: var(--line-top, none);
+}
+/* The lines lie on the edges between cells, half on each side, and take no room. */
+.word-cell::after {
+  content: "";
+  position: absolute;
+  inset: var(--out-top) var(--out-right) var(--out-bottom) var(--out-left);
+  border-top: var(--line-top, none);
+  border-right: var(--line-right, none);
+  border-bottom: var(--line-bottom, none);
+  border-left: var(--line-left, none);
+  pointer-events: none;
+}
+
+/* ---------- Under the document: where it is, and how large ---------- */
+
+.word-pill {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  height: 38px;
+  padding: 0 3px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  box-shadow: var(--shadow-md);
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  backdrop-filter: blur(14px) saturate(1.4);
+}
+.word-pill > :not(:first-child, .segmented) {
+  position: relative;
+}
+.word-pill > .reader-zoom:not(:first-child)::before {
+  content: "";
+  width: 1px;
+  height: 16px;
+  margin-right: 3px;
+  background: var(--line-strong);
+}
+.word-pill > .reader-zoom {
+  padding: 0;
+  font-size: inherit;
+}
+.word-pill .icon-button {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+}
+.word-pill-page {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 11px 0 9px;
+  border-radius: 999px;
+  color: var(--text);
+  font-weight: 500;
+}
+.word-pill-page svg {
+  width: 15px;
+  height: 15px;
+  color: var(--text-2);
+}
+.word-pill-page small {
+  color: var(--text-3);
+  font-size: inherit;
+  font-weight: 400;
+}
+@media (hover: hover) {
+  button.word-pill-page:hover {
+    background: color-mix(in srgb, var(--text) 8%, transparent);
+  }
+}
+.word-pill .segmented {
+  margin: 0 2px;
+  border-radius: 999px;
+  --seg-radius: 999px;
+}
+.word-pill [data-slot="segmented-choice"] {
+  height: 32px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  font-size: 13px;
+}
+@media (max-width: 719px) {
+  .word-pill {
+    bottom: calc(12px + var(--safe-area-bottom, env(safe-area-inset-bottom)));
+    height: 50px;
+    font-size: 14px;
+  }
+  .word-pill-page {
+    height: 44px;
+    min-width: 44px;
+    padding: 0 13px;
+  }
+  .word-pill-page svg {
+    width: 18px;
+    height: 18px;
+  }
+  .word-pill [data-slot="segmented-choice"] {
+    position: relative;
+    height: 40px;
+    padding: 0 15px;
+    font-size: 14px;
+  }
+  .word-pill [data-slot="segmented-choice"]::after {
+    content: "";
+    position: absolute;
+    inset: -3px 0;
+  }
+  /* The keyboard leaves too little room for it. */
+  .word:has(.word-page:focus) .word-pill {
+    display: none;
+  }
+}
+
+/* What there is to go to. */
+.word-contents.word-contents {
+  width: min(330px, calc(100vw - 24px));
+  max-height: min(
+    420px,
+    calc(var(--viewport-h, 100dvh) - 120px),
+    var(--radix-popover-content-available-height)
+  );
+  padding: 6px;
+  overflow: hidden auto;
+  border-radius: 14px;
+}
+.word-places form {
+  padding: 5px 9px 9px;
+}
+.word-places form:not(:last-child) {
+  margin-bottom: 5px;
+  border-bottom: 1px solid var(--line);
+}
+.word-places label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--text-2);
+  font-size: 13px;
+}
+.word-places input {
+  width: 84px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.word-places ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.word-places li > button {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  width: 100%;
+  padding: 6px 9px 6px calc(9px + var(--level) * 15px);
+  border-radius: 8px;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 19px;
+  text-align: left;
+}
+.word-places li > button[style*="--level: 0"] {
+  color: var(--text);
+  font-weight: 500;
+}
+.word-places li > button[aria-current] {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+.word-places li > button > span {
+  display: -webkit-box;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.word-places small {
+  flex: none;
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+@media (hover: hover) {
+  .word-places li > button:not([aria-current]):hover {
+    background: color-mix(in srgb, var(--text) 6%, transparent);
+  }
+}
+.drawer-sheet .word-places {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 10px
+    calc(16px + var(--safe-area-bottom, env(safe-area-inset-bottom)));
+}
+.drawer-sheet .word-places input {
+  height: 44px;
+  font-size: 16px;
+}
+.drawer-sheet .word-places label {
+  font-size: 15px;
+}
+.drawer-sheet .word-places li > button {
+  padding-block: 11px;
+  font-size: 15px;
+  line-height: 22px;
+}
+
+/* A comment, and what others answered. */
+.word-comments {
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.remark-card.remark-card {
+  width: min(320px, calc(100vw - 24px));
+  max-height: min(
+    420px,
+    calc(var(--viewport-h, 100dvh) - 80px),
+    var(--radix-popover-content-available-height)
+  );
+  padding: 0;
+  overflow: hidden auto;
+  border-radius: 14px;
+}
+.remark {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px;
+}
+.remark-said {
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  column-gap: 10px;
+}
+.remark-said[data-answer] {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.remark-who {
+  --by: #b3261e;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--by);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.remark-said > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+  align-self: center;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 18px;
+}
+.remark-said > header > b {
+  font-weight: 600;
+}
+.remark-said time {
+  color: var(--text-3);
+  font-size: 12px;
+}
+.remark-said > p {
+  grid-column: 2;
+  margin: 4px 0 0;
+  color: var(--text);
+  font-size: 13.5px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.remark-done {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+.remark-done svg {
+  width: 15px;
+  height: 15px;
+  color: var(--success);
+}
+.remark-steps {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 6px;
+  border-top: 1px solid var(--line);
+  background: var(--popover);
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.drawer-sheet .remark {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 18px 18px;
+}
+.drawer-sheet .remark-said > p {
+  font-size: 16px;
+  line-height: 23px;
+}
+.drawer-sheet .remark-said > header {
+  font-size: 15px;
+}
+.drawer-sheet .remark-steps {
+  position: static;
+  padding: 6px 14px
+    calc(6px + var(--safe-area-bottom, env(safe-area-inset-bottom)));
+}
+
+/* ---------- As text, without pages: on a phone ---------- */
+
+.word-frame.word-frame[data-reflow] {
+  padding: 0;
+  background: #fff;
+}
+.word-frame[data-reflow] .word-desk {
+  min-height: 100%;
+}
+.word-paper[data-reflow] {
+  box-sizing: border-box;
+  min-height: 100%;
+  padding: 22px 18px 96px;
+  overflow-x: clip;
+  background: var(--paper);
+}
+.word-paper[data-reflow] .word-flow {
+  position: static;
+}
+.word-paper[data-reflow]
+  :is(.word-gaps, .word-sheets, .word-layer, .word-measure) {
+  display: none;
+}
+/* What stands far in or out on a page has little room here. */
+.word-paper[data-reflow] :is(p, .word-par) {
+  max-width: 100%;
+  margin-inline: 0;
+  padding-inline: min(var(--left) + var(--in-left), 96px)
+    min(var(--right) + var(--in-right), 24px);
+  text-indent: clamp(-96px, var(--first), 96px);
+}
+.word-paper[data-reflow] :is(p, .word-par)[data-marker]::before {
+  min-width: min(var(--mark-gap, 0px), 96px);
+}
+.word-paper[data-reflow] .word-columns {
+  height: auto !important;
+  column-count: 1 !important;
+}
+.word-paper[data-reflow] .word-run > [data-begin]:not(:first-child),
+.word-paper[data-reflow]
+  .word-run:not(:first-child)
+  > [data-begin]:first-child {
+  margin-top: 40px !important;
+}
+/* Tables like any on the web: as wide as the screen, or wider when their words need it. Then
+   they scroll by themselves, from edge to edge. */
+.word-scroll {
+  overflow-x: auto;
+  margin-inline: -18px;
+  padding: 1px 18px;
+}
+.word-paper[data-reflow] .word-table {
+  display: table;
+  width: 100%;
+  min-width: var(--least);
+  margin-inline: 0;
+}
+.word-paper[data-reflow] .word-rows {
+  display: table-row-group;
+}
+.word-paper[data-reflow] .word-rows > tr {
+  display: table-row;
+}
+.word-paper[data-reflow] .word-rows .word-cell {
+  display: table-cell;
+  overflow: visible;
+}
+.word-paper[data-reflow] .word-cell a {
+  overflow-wrap: anywhere;
+}
+/* So few words on a line can't be spread over it. */
+.word-paper[data-reflow] [style*="align: justify"] {
+  text-align: start !important;
+  text-align-last: start !important;
+}
+.word-paper[data-reflow] .word-math[data-block] {
+  overflow-x: auto;
+}
+.word-paper[data-reflow] .word-rest {
+  left: 0 !important;
+}

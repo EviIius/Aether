@@ -1801,100 +1801,6 @@
   flex-direction: column;
   min-height: 0;
 }
-.word-frame {
-  flex: 1 1 0;
-  min-height: 0;
-  overflow: auto;
-  padding: 20px 16px 48px;
-  background: color-mix(in srgb, var(--surface-3) 70%, var(--bg));
-}
-.word-sheet {
-  margin: 0 auto;
-  background: #fff;
-  color: #1f1f1f;
-  box-shadow:
-    0 1px 2px rgb(0 0 0 / 0.08),
-    0 8px 28px rgb(0 0 0 / 0.08);
-  border-radius: 2px;
-}
-.word-frame[data-reflow] {
-  padding: 0;
-  background: #fff;
-}
-.word-frame[data-reflow] .word-sheet {
-  box-shadow: none;
-  padding: 16px 18px 64px;
-  min-height: 100%;
-}
-.word-page {
-  outline: none;
-  overflow-wrap: anywhere;
-  caret-color: var(--brand);
-}
-.word-page p {
-  margin: 0;
-  white-space: pre-wrap;
-  position: relative;
-}
-.word-page p[data-heading="1"] {
-  font-size: 1.6em;
-}
-.word-page p[data-heading="2"] {
-  font-size: 1.3em;
-}
-.word-page p[data-heading="3"] {
-  font-size: 1.15em;
-}
-.word-page p[data-marker] {
-  padding-left: calc(18pt + var(--level, 0) * 18pt) !important;
-  text-indent: 0 !important;
-}
-.word-page p[data-marker]::before {
-  content: attr(data-marker);
-  position: absolute;
-  left: calc(var(--level, 0) * 18pt);
-  width: 16pt;
-  text-align: left;
-}
-.word-page p[data-locked] {
-  cursor: default;
-  border-radius: 2px;
-}
-@media (hover: hover) {
-  .word-page p[data-locked]:hover {
-    background: color-mix(in srgb, var(--brand) 6%, transparent);
-  }
-}
-.word-page a {
-  color: #1a56db;
-  text-decoration: underline;
-}
-.word-page img {
-  display: inline-block;
-  height: auto;
-  vertical-align: bottom;
-}
-.word-table {
-  width: 100%;
-  border-collapse: collapse;
-  margin: 6pt 0;
-}
-.word-table td,
-.word-table th {
-  border: 1px solid #c8c8c8;
-  padding: 3pt 5pt;
-  vertical-align: top;
-  text-align: left;
-  font-weight: inherit;
-  /* A column is at least as wide as its longest word. */
-  overflow-wrap: break-word;
-}
-.word-missing {
-  color: #888;
-  font-style: italic;
-}
-
-/* PowerPoint: the slides, one under another, scaled to the space. */
 /* PDFs: pdf.js's pages on the desk. */
 .pdf-frame {
   position: relative;
@@ -2120,6 +2026,38 @@
   background: var(--line);
   flex: none;
 }
+/* How large a sheet or a page is looked at (zoom.tsx). */
+.reader-zoom {
+  display: flex;
+  align-items: center;
+  flex: none;
+  padding: 0 6px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+.reader-zoom > button:nth-child(2) {
+  min-width: 40px;
+  height: 28px;
+  border-radius: 6px;
+}
+@media (hover: hover) {
+  .reader-zoom > button:nth-child(2):hover {
+    background: color-mix(in srgb, var(--text) 9%, transparent);
+  }
+}
+/* On a phone two fingers do it; the number is there to go back to the usual size. */
+@media (max-width: 719px) {
+  .reader-zoom:not([data-changed]),
+  .reader-zoom > .icon-button {
+    display: none;
+  }
+  .reader-zoom > button:nth-child(2) {
+    min-width: 52px;
+    height: 40px;
+  }
+}
+
 /* ===== Files: Aether's own documents, sheets and decks ===== */
 /* Four across, or two and two where it's narrow (a phone, or beside an open file). */
 .files-new {

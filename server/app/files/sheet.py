@@ -28,7 +28,7 @@ from .drawing import theme_of
 from .formula import Shift, area, letters, tokens
 from .number_format import formatted, is_date_format, is_percent
 from .ooxml import Package, damaged, relationships, resolve, serialize
-from .pictures import PICTURES, ending
+from .pictures import held
 from .rows import move
 from .sheet_cells import (
     LOCKED,
@@ -640,10 +640,7 @@ class Workbook:
 
 def image(data: bytes, name: str) -> bytes:
     """A picture on one of a workbook's sheets, by its part name."""
-    package = Package(data, "workbook")
-    if not name.startswith("xl/media/") or ending(name) not in PICTURES or not package.has(name):
-        raise AppError("not_found", "That picture isn't in this workbook.", 404)
-    return package.read(name)
+    return held(Package(data, "workbook"), name, "xl/media/", "workbook")
 
 
 def put_value(cell: ET.Element, value: Value) -> None:

@@ -25,8 +25,37 @@ DRAWINGS = {".emf", ".wmf", ".emz", ".wmz"}  # Windows' own: shown as SVG.
 PICTURES = {*TYPES, *DRAWINGS}
 
 
+# What some programs call any picture they paste.
+NAMELESS = {".tmp", ".bin", ".dat", ""}
+STARTS = {
+    b"\x89PNG": ".png", b"\xff\xd8\xff": ".jpg", b"GIF8": ".gif", b"BM": ".bmp",
+    PLACED: ".wmf", b"\x01\x00\x09\x00": ".wmf", b"\x02\x00\x09\x00": ".wmf",
+    b"\x1f\x8b": ".emz",
+}  # fmt: skip
+
+
 def ending(name: str) -> str:
     return name[name.rfind(".") :].lower() if "." in name else ""
+
+
+def kind_of(name: str, data: bytes) -> str:
+    """The kind of a picture, by its name or else by how it starts."""
+    if ending(name) not in NAMELESS:
+        return ending(name)
+    if data[40:44] == b" EMF":
+        return ".emf"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return ".webp"
+    return next((kind for start, kind in STARTS.items() if data.startswith(start)), "")
+
+
+def held(package: Package, name: str, folder: str, place: str) -> bytes:
+    """A picture of a file by its part's name, if a page can show it."""
+    if name.startswith(folder) and package.has(name):
+        data = package.read(name)
+        if kind_of(name, data) in PICTURES:
+            return data
+    raise AppError("not_found", f"That picture isn't in this {place}.", 404)
 
 
 @lru_cache(maxsize=16)
@@ -51,8 +80,9 @@ def played(data: bytes) -> tuple[str, tuple[str, ...]]:
 
 def shown(name: str, data: bytes) -> tuple[bytes, str]:
     """A picture and its type, for a page."""
-    if ending(name) not in DRAWINGS:
-        return data, TYPES.get(ending(name), "application/octet-stream")
+    kind = kind_of(name, data)
+    if kind not in DRAWINGS:
+        return data, TYPES.get(kind, "application/octet-stream")
     try:
         return played(data)[0].encode(), "image/svg+xml"
     except NotDrawn:
@@ -62,11 +92,14 @@ def shown(name: str, data: bytes) -> tuple[bytes, str]:
 def written(package: Package, part: str) -> list[str] | None:
     """What's written on a picture in a file, which only a Windows drawing can say; None when a
     page can't show it."""
-    if ending(part) not in PICTURES or not package.has(part):
+    if ending(part) not in PICTURES | NAMELESS or not package.has(part):
         return None
-    if ending(part) not in DRAWINGS:
+    if ending(part) not in DRAWINGS | NAMELESS:
         return []
     try:
-        return list(played(package.read(part))[1])
+        data = package.read(part)
+        if (kind := kind_of(part, data)) not in DRAWINGS:
+            return [] if kind in PICTURES else None
+        return list(played(data)[1])
     except (NotDrawn, AppError):
         return None

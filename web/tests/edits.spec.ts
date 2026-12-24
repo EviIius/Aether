@@ -191,7 +191,9 @@ test("changes are looked at in the file, one after the other, and applied there"
   await expect(page.locator("[data-slot=reader]")).toContainText(
     "Your edited copy",
   );
-  await expect(page.locator(".sheet-cells")).toContainText("Jan 2027");
+  await expect(
+    page.locator('.sheet-pane[data-part="main"] .sheet-cells'),
+  ).toContainText("Jan 2027");
   await page.getByRole("button", { name: "Undo" }).last().click();
   await expect(card).toBeVisible();
 });

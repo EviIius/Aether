@@ -50,7 +50,11 @@ def local(node: ET.Element) -> str:
 
 
 def number(value: str | None, default: float = 0) -> float:
+    """A number as drawings have it. A share is in thousandths of a percent, or, in files of the
+    strict kind, says so: "15%"."""
     try:
+        if value and value[-1] == "%":
+            return float(value[:-1]) * 1000
         return float(value) if value not in (None, "") else default
     except ValueError:
         return default

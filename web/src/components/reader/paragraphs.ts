@@ -1,60 +1,10 @@
 import type { Look, ParagraphOp, WordRun } from "@/lib/files";
+import { fontStack } from "./fonts";
 
 /** Editing paragraphs in place (Word pages and slide text boxes): the reader draws the
  * paragraphs as plain DOM inside one contenteditable, the browser does the typing, Enter,
  * Backspace, selection and undo, and on save the paragraphs are read back and compared with
  * what was opened, giving set, insert and delete operations by paragraph id. */
-
-const FONTS: Record<string, string> = {
-  calibri: "Calibri, Carlito, 'Like Calibri', system-ui, sans-serif",
-  "calibri light":
-    "'Calibri Light', Calibri, Carlito, 'Like Calibri', system-ui, sans-serif",
-  candara: "Candara, Calibri, Carlito, 'Like Calibri', system-ui, sans-serif",
-  corbel: "Corbel, Calibri, Carlito, 'Like Calibri', system-ui, sans-serif",
-  cambria: "Cambria, Caladea, Georgia, serif",
-  arial: "Arial, Helvetica, sans-serif",
-  "arial narrow": "'Arial Narrow', 'Helvetica Neue', Arial, sans-serif",
-  helvetica: "Helvetica, Arial, sans-serif",
-  "segoe ui": "'Segoe UI', 'Like Aptos', system-ui, sans-serif",
-  "times new roman": "'Times New Roman', Times, serif",
-  georgia: "Georgia, serif",
-  garamond: "Garamond, 'EB Garamond', Georgia, serif",
-  aptos: "Aptos, 'Like Aptos', system-ui, sans-serif",
-  "aptos display":
-    "'Aptos Display', Aptos, 'Like Aptos', system-ui, sans-serif",
-  "courier new": "'Courier New', ui-monospace, monospace",
-  consolas: "Consolas, ui-monospace, monospace",
-  // What Office has and an iPhone doesn't, and what comes nearest there.
-  "century gothic": "'Century Gothic', 'Avenir Next', Futura, sans-serif",
-  "tw cen mt": "'Tw Cen MT', Futura, 'Avenir Next', sans-serif",
-  "gill sans mt": "'Gill Sans MT', 'Gill Sans', sans-serif",
-  "franklin gothic book":
-    "'Franklin Gothic Book', 'Helvetica Neue', sans-serif",
-  "franklin gothic medium":
-    "'Franklin Gothic Medium', 'Helvetica Neue', sans-serif",
-  "trebuchet ms": "'Trebuchet MS', sans-serif",
-  tahoma: "Tahoma, Verdana, sans-serif",
-  verdana: "Verdana, sans-serif",
-  "lucida sans unicode": "'Lucida Sans Unicode', 'Lucida Grande', sans-serif",
-  "palatino linotype": "'Palatino Linotype', Palatino, serif",
-  "book antiqua": "'Book Antiqua', Palatino, serif",
-  constantia: "Constantia, Georgia, serif",
-  "bookman old style": "'Bookman Old Style', Bookman, Georgia, serif",
-  "century schoolbook": "'Century Schoolbook', Georgia, serif",
-  "goudy old style": "'Goudy Old Style', 'Hoefler Text', Georgia, serif",
-  rockwell: "Rockwell, 'American Typewriter', Georgia, serif",
-  perpetua: "Perpetua, 'Hoefler Text', Georgia, serif",
-};
-
-const SERIF = /roman|serif|garamond|baskerville|bodoni|caslon|didot|palatino/i;
-
-export function fontStack(name?: string) {
-  if (!name) return "";
-  return (
-    FONTS[name.toLowerCase()] ??
-    `'${name.replace(/'/g, "")}', ${SERIF.test(name) ? "serif" : "system-ui, sans-serif"}`
-  );
-}
 
 /** A run's look as CSS (bold, italic and the lines are elements of their own). */
 function styleOf(look: Look, scale = 1) {
@@ -68,9 +18,37 @@ function styleOf(look: Look, scale = 1) {
   if (look.i === false) css.push("font-style:normal");
   if (look.caps === "all") css.push("text-transform:uppercase");
   if (look.caps === "small") css.push("font-variant-caps:small-caps");
-  if (look.spacing) css.push(`letter-spacing:${look.spacing}pt`);
+  if (look.caps === "")
+    css.push("text-transform:none;font-variant-caps:normal");
+  if (look.spacing !== undefined) css.push(`letter-spacing:${look.spacing}pt`);
+  if (look.raised) css.push(`vertical-align:${look.raised}pt`);
+  if (look.framed)
+    css.push(
+      `box-shadow:0 0 0 ${Math.max(look.framed.w, 0.5)}pt ${look.framed.color}`,
+    );
   return css.join(";");
 }
+
+/** The line under a run, when it's not a plain one. */
+const lined = ({ under, under_color }: Look) =>
+  [
+    under === "hidden"
+      ? "text-decoration-line:none"
+      : under === "thick"
+        ? "text-decoration-thickness:0.14em"
+        : under && `text-decoration-style:${under}`,
+    under_color && `text-decoration-color:${under_color}`,
+  ]
+    .filter(Boolean)
+    .join(";");
+
+/** What a document's runs have and a slide's don't. */
+export type Inks = {
+  /** Draws what isn't text, or says that there's nothing of the kind here. */
+  other: (run: WordRun) => Node | null;
+  /** Adds to a run's letters what its paragraph wants of them. */
+  dress: (span: HTMLElement, run: WordRun) => void;
+};
 
 /** Runs as DOM: <b>, <i>, <u> and <s> for the marks Aether writes back, a styled span for
  * the rest, <a data-rid> for links and <img> for pictures. */
@@ -78,14 +56,20 @@ export function drawRuns(
   runs: WordRun[],
   picture: (part: string) => string,
   scale = 1,
+  inks?: Inks,
 ): DocumentFragment {
   const out = document.createDocumentFragment();
   for (const run of runs) {
+    const other = inks?.other(run);
+    if (other) {
+      out.append(other);
+      continue;
+    }
     if ("image" in run && run.image !== undefined) {
       if (run.image) {
         const img = document.createElement("img");
         img.src = picture(run.image);
-        img.alt = "";
+        img.alt = run.alt ?? "";
         img.draggable = false;
         img.style.width = `${run.width ?? 0}pt`;
         img.style.maxWidth = "100%";
@@ -103,10 +87,11 @@ export function drawRuns(
     }
     const text = run.text ?? "";
     if (!text) continue;
-    let node: Node = drawText(text);
+    let node: Node = run.wide ? drawWide(text, run.wide) : drawText(text);
     const span = document.createElement("span");
     const css = styleOf(run, scale);
     if (css) span.setAttribute("style", css);
+    inks?.dress(span, run);
     if (run.va) {
       const sup = document.createElement(run.va === "sup" ? "sup" : "sub");
       sup.append(node);
@@ -122,6 +107,8 @@ export function drawRuns(
     ] as const) {
       if (run[flag]) {
         const wrap = document.createElement(tag);
+        if (flag === "u" && (run.under || run.under_color))
+          wrap.setAttribute("style", lined(run));
         wrap.append(node);
         node = wrap;
       }
@@ -140,6 +127,26 @@ export function drawRuns(
   return out;
 }
 
+/** Letters drawn wider or narrower than they are: as large as they're wide, and made as low as
+ * they should be. A word like that is one piece; the room between them only grows. */
+function drawWide(text: string, wide: number): DocumentFragment {
+  const out = document.createDocumentFragment();
+  for (const piece of text.split(/(\s+)/)) {
+    if (!piece) continue;
+    const span = document.createElement("span");
+    if (/\s/.test(piece)) {
+      span.style.letterSpacing = `${(0.25 * (wide - 1)).toFixed(3)}em`;
+      span.append(drawText(piece));
+    } else {
+      span.className = "word-wide";
+      span.style.setProperty("--wide", String(wide));
+      span.textContent = piece;
+    }
+    out.append(span);
+  }
+  return out;
+}
+
 /** A page gives a paragraph without words no height, nor the empty line after a last line
  * break: both need one more break, which `readRuns` leaves out again. */
 export function lastLine(paragraph: HTMLElement, runs: WordRun[]) {
@@ -148,14 +155,30 @@ export function lastLine(paragraph: HTMLElement, runs: WordRun[]) {
     paragraph.append(document.createElement("br"));
 }
 
-function drawText(text: string): DocumentFragment {
+/** What isn't a letter in a text: breaks of a line, a page or a column, and tabs, which are
+ * put in an element each so that they can be made as wide as they should be. */
+const SIGNS = /([\n\f\v\t])/;
+
+export function drawText(text: string): DocumentFragment {
   const out = document.createDocumentFragment();
-  text.split("\n").forEach((line, index) => {
-    if (index) out.append(document.createElement("br"));
-    if (line) out.append(document.createTextNode(line));
-  });
+  for (const piece of text.split(SIGNS)) {
+    if (piece === "\n") out.append(document.createElement("br"));
+    else if (piece === "\f" || piece === "\v") {
+      const turn = document.createElement("span");
+      turn.dataset.break = piece === "\f" ? "page" : "column";
+      turn.append(document.createElement("br"));
+      out.append(turn);
+    } else if (piece === "\t") {
+      const tab = document.createElement("span");
+      tab.className = "word-tab";
+      tab.textContent = piece;
+      out.append(tab);
+    } else if (piece) out.append(document.createTextNode(piece));
+  }
   return out;
 }
+
+const BREAKS = { page: "\f", column: "\v" } as Record<string, string>;
 
 type Marks = { b: boolean; i: boolean; u: boolean; s: boolean };
 
@@ -189,10 +212,21 @@ function marksOf(node: Node, stop: HTMLElement): Marks {
   return marks;
 }
 
+/** A paragraph as it now stands: its element, those it goes on in, if any, and what it's in (the
+ * page, a table cell, a text box). */
+export type Standing = {
+  element: HTMLElement;
+  rest?: HTMLElement[];
+  container: Element;
+};
+
 /** A paragraph's runs as it now stands, with the marks Aether writes back. A paragraph's
  * own bold (a heading) counts as its look, not a mark: the server writes only what
  * differs from the paragraph's style. */
-export function readRuns(paragraph: HTMLElement): WordRun[] {
+export function readRuns(
+  paragraph: HTMLElement,
+  rest: HTMLElement[] = [],
+): WordRun[] {
   const runs: WordRun[] = [];
   const push = (text: string, marks: Marks, link: HTMLElement | null) => {
     if (!text) return;
@@ -207,7 +241,7 @@ export function readRuns(paragraph: HTMLElement): WordRun[] {
     if (last && same(last, run)) last.text = (last.text ?? "") + text;
     else runs.push(run);
   };
-  const walk = (node: Node) => {
+  const walk = (node: Node, paragraph: HTMLElement) => {
     for (const child of Array.from(node.childNodes)) {
       if (child.nodeType === Node.TEXT_NODE) {
         const text = (child.textContent ?? "")
@@ -223,17 +257,18 @@ export function readRuns(paragraph: HTMLElement): WordRun[] {
       } else if (child instanceof HTMLBRElement) {
         const link = (child.parentElement?.closest("a") ??
           null) as HTMLElement | null;
+        const kind = child.parentElement?.dataset.break ?? "";
         push(
-          "\n",
+          BREAKS[kind] ?? "\n",
           marksOf(child, paragraph),
           paragraph.contains(link) ? link : null,
         );
       } else if (child instanceof HTMLElement && child.tagName !== "IMG") {
-        walk(child);
+        walk(child, paragraph);
       }
     }
   };
-  walk(paragraph);
+  for (const piece of [paragraph, ...rest]) walk(piece, piece);
   // The browser keeps a line break at the end of a paragraph so it has height: not text.
   const last = runs[runs.length - 1];
   if (last?.text?.endsWith("\n")) {
@@ -280,49 +315,81 @@ function equal(a: WordRun[], b: WordRun[]) {
   );
 }
 
-/** The changes, paragraph by paragraph. `blocks` are the paragraph elements in the order
- * they now stand, each with the element it sits in (the page, a table cell, a text box);
+/** How many tables something stands in, up to a box it's somewhere in. */
+function tablesOut(box: Element, inner: Element) {
+  let count = 0;
+  for (let at: Element | null = inner; at && at !== box; at = at.parentElement)
+    if (at.classList.contains("word-table")) count++;
+  return count;
+}
+
+type Known = { id: string; container: Element };
+
+/** The changes, paragraph by paragraph. `blocks` are the paragraphs in the order they now stand;
  * `original` the runs each paragraph id opened with. A paragraph the browser split off
  * carries its neighbour's id: the first keeps the id, the rest are new. */
 export function diffParagraphs(
-  blocks: { element: HTMLElement; container: Element }[],
+  blocks: Standing[],
   original: Map<string, WordRun[]>,
   locked: Set<string>,
 ): ParagraphOp[] {
   const ops: ParagraphOp[] = [];
   const seen = new Set<string>();
-  const last = new Map<Element, string>();
-  const pending = new Map<Element, WordRun[][]>();
   let made = 0;
-  for (const { element, container } of blocks) {
-    const id = element.dataset.id;
+  const insert = (
+    runs: WordRun[],
+    where: { after?: string; before?: string },
+    outside = 0,
+  ) => {
+    const id = `n${++made}`;
+    ops.push({
+      op: "insert",
+      ...where,
+      ...(outside && { outside }),
+      id,
+      runs,
+    });
+    return id;
+  };
+  /** The one before. */
+  let last = null as Known | null;
+  /** New ones with none before them in what they're in. */
+  let early: { runs: WordRun[]; container: Element }[] = [];
+  const settle = (next?: Known) => {
+    for (const { runs, container } of early) {
+      if (next && container.contains(next.container))
+        insert(runs, { before: next.id }, tablesOut(container, next.container));
+      else if (last) {
+        // Nothing of what they're in is left: they follow what there was before it.
+        const page = last.container.closest(".word-page") ?? last.container;
+        const out = tablesOut(page, last.container);
+        last = { id: insert(runs, { after: last.id }, out), container: page };
+      } else if (next) insert(runs, { before: next.id });
+      else last = { id: insert(runs, {}), container };
+    }
+    early = [];
+  };
+  for (const { element, rest, container } of blocks) {
+    const { id } = element.dataset;
     if (id && original.has(id) && !seen.has(id)) {
       seen.add(id);
       if (!locked.has(id)) {
-        const runs = readRuns(element);
+        const runs = readRuns(element, rest);
         if (!equal(runs, original.get(id) ?? []))
           ops.push({ op: "set", id, runs });
       }
-      // New paragraphs that came before the first known one in this container.
-      const early = pending.get(container);
-      if (early) {
-        for (const runs of early)
-          ops.push({ op: "insert", before: id, id: `n${++made}`, runs });
-        pending.delete(container);
-      }
-      last.set(container, id);
+      settle({ id, container });
+      last = { id, container };
       continue;
     }
-    const runs = readRuns(element);
-    const after = last.get(container);
-    if (after) {
-      const fresh = `n${++made}`;
-      ops.push({ op: "insert", after, id: fresh, runs });
-      last.set(container, fresh);
-    } else {
-      pending.set(container, [...(pending.get(container) ?? []), runs]);
-    }
+    const runs = readRuns(element, rest);
+    if (last && container.contains(last.container)) {
+      // After a table, not in the cell it ends with.
+      const out = tablesOut(container, last.container);
+      last = { id: insert(runs, { after: last.id }, out), container };
+    } else early.push({ runs, container });
   }
+  settle();
   for (const id of original.keys())
     if (!seen.has(id)) ops.push({ op: "delete", id });
   return ops;

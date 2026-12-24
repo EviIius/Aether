@@ -138,7 +138,7 @@ const states: [string, Message, FileDraft][] = [
 ];
 
 /** Changes a model drafted to files, waiting, applied and discarded, and the reader with them
- * marked. Invented files; made by the server's own code (scripts/make_edit_fixtures.py). */
+ * marked. Invented files; made by the server's own code (scripts/make_reader_preview.py). */
 export function EditsPreview() {
   const client = useQueryClient();
   useState(() => {

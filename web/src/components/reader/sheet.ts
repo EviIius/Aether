@@ -6,7 +6,7 @@ import type {
   PlainLetters,
   Sheet,
 } from "@/lib/files";
-import { fontStack } from "./paragraphs";
+import { fontStack } from "./fonts";
 
 /* Where everything on a sheet goes, worked out from what the server read of it
    (sheet_model.py): sizes, grounds, lines and words of the cells in view. Drawing is

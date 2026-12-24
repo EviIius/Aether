@@ -1,89 +1,39 @@
-"""Word documents (.docx) in Aether's file reader: read into blocks the app draws as a page,
-and edited by paragraph, keeping the rest of the document exactly as it was.
+"""Word documents (.docx) in Aether's file reader: read into what the app draws as pages
+(word_model.py), and edited by paragraph, keeping the rest of the document exactly as it was.
 
-The model the app gets is paragraphs and tables, each paragraph with its look worked out
-from Word's styles (headings, lists, alignment, spacing) and its runs of text with their
-own (bold, italic, underline, colour, size, font, links, pictures). A paragraph holding
-anything Aether can't write back faithfully (fields like page numbers, tracked changes,
-text boxes, equations, footnote marks) is shown but locked.
+A paragraph holding anything Aether can't write back faithfully (fields like page numbers,
+tracked changes, pictures among its words, equations, footnote marks) is shown but locked.
 
 Edits are operations on paragraphs by id: set its text and runs, insert one after another (that
 looks like it, or like any other), or delete one; and on the table row a paragraph stands in:
-add one after it, or delete it. A set keeps the paragraph's properties and bookmarks, and every
-word that was there keeps its font, size and colour (a new one takes its neighbour's); bold,
-italic, underline and strikethrough are written only where they differ from the paragraph's
-style.
+add one after it, or delete it. A set keeps the paragraph's properties, its bookmarks and what
+floats beside it, and every word that was there keeps its font, size and colour (a new one takes
+its neighbour's); bold, italic, underline and strikethrough are written only where they differ
+from the paragraph's style.
 """
 
 from __future__ import annotations
 
 import copy
-import re
-from dataclasses import dataclass, field
+from collections.abc import Iterator
 from typing import Any
 from xml.etree import ElementTree as ET
 
 from ..errors import AppError
+from .drawing import R
 from .ooxml import Package, damaged, relationships, serialize
-from .pictures import PICTURES, ending, written
+from .pictures import held
+from .word_looks import NOTHING, Said, Styles, Under, on, q, val
+from .word_model import MAX_DEPTH, Model, fixed, walked
+from .word_tables import Table, cells_of, rows_of
+from .word_things import loose
 from .words import Dressed, dressed, origins
 
-W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
-R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
-A = "http://schemas.openxmlformats.org/drawingml/2006/main"
-WP = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
-VML = "urn:schemas-microsoft-com:vml"
-M = "http://schemas.openxmlformats.org/officeDocument/2006/math"
 XML_SPACE = "{http://www.w3.org/XML/1998/namespace}space"
 OFFICE_DOCUMENT = (
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument"
 )
-IMAGE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"
 MAX_PARAGRAPHS = 20_000
-MAX_DEPTH = 50  # Tables in tables.
-EMU_PER_POINT = 12_700
-
-
-def q(tag: str, ns: str = W) -> str:
-    return f"{{{ns}}}{tag}"
-
-
-def val(node: ET.Element | None, name: str = "val") -> str | None:
-    return None if node is None else node.get(q(name))
-
-
-def on(node: ET.Element | None) -> bool | None:
-    """A Word on/off property: present means on, unless its value says off."""
-    if node is None:
-        return None
-    value = node.get(q("val"))
-    return value not in ("0", "false", "off", "none")
-
-
-def number(value: str | None, default: float = 0) -> float:
-    try:
-        return float(value) if value is not None else default
-    except ValueError:
-        return default
-
-
-HIGHLIGHT = {
-    "yellow": "#fff59d",
-    "green": "#b9f6ca",
-    "cyan": "#b2ebf2",
-    "magenta": "#f8bbd0",
-    "blue": "#90caf9",
-    "red": "#ef9a9a",
-    "darkBlue": "#7986cb",
-    "darkCyan": "#4db6ac",
-    "darkGreen": "#81c784",
-    "darkMagenta": "#ba68c8",
-    "darkRed": "#e57373",
-    "darkYellow": "#dce775",
-    "darkGray": "#9e9e9e",
-    "lightGray": "#e0e0e0",
-    "black": "#000000",
-}
 
 # The order Word requires inside w:rPr (CT_RPr); new elements go in their place.
 RPR_ORDER = [
@@ -96,318 +46,18 @@ RPR_ORDER = [
 FLAGS = {"b": ("b", "bCs"), "i": ("i", "iCs"), "s": ("strike",), "u": ("u",)}
 
 
-@dataclass
-class Look:
-    """Run properties as far as the reader draws them."""
-
-    b: bool = False
-    i: bool = False
-    u: bool = False
-    s: bool = False
-    color: str = ""
-    size: float = 0
-    font: str = ""
-    hl: str = ""
-    va: str = ""
-
-    def merge(self, rpr: ET.Element | None, fonts: dict[str, str]) -> Look:
-        if rpr is None:
-            return self
-        out = copy.copy(self)
-        for key, (tag, *_) in FLAGS.items():
-            if key == "u":
-                node = rpr.find(q("u"))
-                if node is not None:
-                    out.u = val(node) not in ("none", None) or node.get(q("val")) is None
-                continue
-            flag = on(rpr.find(q(tag)))
-            if flag is not None:
-                setattr(out, key, flag)
-        color = val(rpr.find(q("color")))
-        if color:
-            out.color = "" if color == "auto" else f"#{color}"
-        size = val(rpr.find(q("sz")))
-        if size:
-            out.size = number(size) / 2
-        fonts_node = rpr.find(q("rFonts"))
-        if fonts_node is not None:
-            theme = val(fonts_node, "asciiTheme") or val(fonts_node, "hAnsiTheme")
-            name = val(fonts_node, "ascii") or val(fonts_node, "hAnsi")
-            if name:
-                out.font = name
-            elif theme:
-                out.font = fonts.get("major" if theme.startswith("major") else "minor", out.font)
-        highlight = val(rpr.find(q("highlight")))
-        if highlight:
-            out.hl = HIGHLIGHT.get(highlight, "")
-        shading = rpr.find(q("shd"))
-        if shading is not None and val(shading, "fill") not in (None, "auto", "FFFFFF"):
-            out.hl = f"#{val(shading, 'fill')}"
-        vert = val(rpr.find(q("vertAlign")))
-        if vert:
-            out.va = {"superscript": "sup", "subscript": "sub"}.get(vert, "")
-        return out
-
-
-@dataclass
-class Style:
-    name: str = ""
-    based: str = ""
-    kind: str = "paragraph"
-    ppr: ET.Element | None = None
-    rpr: ET.Element | None = None
-
-
-@dataclass
-class Paragraph:
-    """How a paragraph style looks, resolved down its chain."""
-
-    look: Look = field(default_factory=Look)
-    heading: int = 0
-    align: str = ""
-    before: float = 0
-    after: float = 8
-    line: float = 1.08
-    left: float = 0
-    first: float = 0
-    num: tuple[str, int] | None = None
-
-
-class Styles:
-    def __init__(self, package: Package) -> None:
-        self.fonts = theme_fonts(package)
-        self.by_id: dict[str, Style] = {}
-        self.default_paragraph = ""
-        self.base_look = Look(size=11, font=self.fonts.get("minor", "Calibri"))
-        self.base = Paragraph(look=self.base_look)
-        self.cache: dict[str, Paragraph] = {}
-        self.run_cache: dict[str, Look] = {}
-        if not package.has("word/styles.xml"):
-            return
-        root = package.xml("word/styles.xml")
-        defaults = root.find(q("docDefaults"))
-        if defaults is not None:
-            self.base_look = Look(size=10, font=self.fonts.get("minor", "Calibri")).merge(
-                defaults.find(f"{q('rPrDefault')}/{q('rPr')}"), self.fonts
-            )
-            self.base = paragraph_from(
-                Paragraph(look=self.base_look, after=0, line=1),
-                defaults.find(f"{q('pPrDefault')}/{q('pPr')}"),
-            )
-        for node in root.findall(q("style")):
-            ident = node.get(q("styleId")) or ""
-            style = Style(
-                name=(val(node.find(q("name"))) or "").lower(),
-                based=val(node.find(q("basedOn"))) or "",
-                kind=node.get(q("type")) or "paragraph",
-                ppr=node.find(q("pPr")),
-                rpr=node.find(q("rPr")),
-            )
-            self.by_id[ident] = style
-            if style.kind == "paragraph" and node.get(q("default")) in ("1", "true", "on"):
-                self.default_paragraph = ident
-
-    def paragraph(self, ident: str) -> Paragraph:
-        ident = ident or self.default_paragraph
-        if ident in self.cache:
-            return self.cache[ident]
-        chain: list[Style] = []
-        seen: set[str] = set()
-        current = ident
-        while current and current in self.by_id and current not in seen:
-            seen.add(current)
-            chain.append(self.by_id[current])
-            current = self.by_id[current].based
-        resolved = copy.deepcopy(self.base)
-        for style in reversed(chain):
-            resolved = paragraph_from(resolved, style.ppr)
-            resolved.look = resolved.look.merge(style.rpr, self.fonts)
-        top = chain[0] if chain else None
-        if top is not None:
-            match = re.fullmatch(r"heading (\d)", top.name)
-            if match:
-                resolved.heading = int(match.group(1))
-            elif top.name == "title":
-                resolved.heading = 1
-            elif top.name == "subtitle" and not resolved.heading:
-                resolved.heading = 0
-        self.cache[ident] = resolved
-        return resolved
-
-    def run_style(self, ident: str, base: Look) -> Look:
-        style = self.by_id.get(ident)
-        if style is None:
-            return base
-        chain: list[Style] = []
-        seen: set[str] = set()
-        current: str = ident
-        while current and current in self.by_id and current not in seen:
-            seen.add(current)
-            chain.append(self.by_id[current])
-            current = self.by_id[current].based
-        look = base
-        for item in reversed(chain):
-            look = look.merge(item.rpr, self.fonts)
-        return look
-
-
-def paragraph_from(base: Paragraph, ppr: ET.Element | None) -> Paragraph:
-    if ppr is None:
-        return base
-    out = copy.deepcopy(base)
-    align = val(ppr.find(q("jc")))
-    if align:
-        out.align = {
-            "both": "justify",
-            "start": "left",
-            "end": "right",
-            "distribute": "justify",
-        }.get(align, align)
-    spacing = ppr.find(q("spacing"))
-    if spacing is not None:
-        if val(spacing, "before") is not None:
-            out.before = number(val(spacing, "before")) / 20
-        if val(spacing, "after") is not None:
-            out.after = number(val(spacing, "after")) / 20
-        line = val(spacing, "line")
-        if line is not None and val(spacing, "lineRule") in (None, "auto"):
-            out.line = max(0.8, min(3.0, number(line) / 240))
-    indent = ppr.find(q("ind"))
-    if indent is not None:
-        left = val(indent, "left") or val(indent, "start")
-        if left is not None:
-            out.left = number(left) / 20
-        if val(indent, "firstLine") is not None:
-            out.first = number(val(indent, "firstLine")) / 20
-        if val(indent, "hanging") is not None:
-            out.first = -number(val(indent, "hanging")) / 20
-    outline = val(ppr.find(q("outlineLvl")))
-    if outline is not None and number(outline, 9) < 6:
-        out.heading = int(number(outline)) + 1
-    numbering = ppr.find(q("numPr"))
-    if numbering is not None:
-        num_id = val(numbering.find(q("numId")))
-        level = int(number(val(numbering.find(q("ilvl"))), 0))
-        out.num = None if num_id in (None, "0") else (num_id or "", level)
-    return out
-
-
-def theme_fonts(package: Package) -> dict[str, str]:
-    fonts: dict[str, str] = {}
-    for name in ("word/theme/theme1.xml",):
-        if not package.has(name):
-            continue
-        root = package.xml(name)
-        for kind in ("major", "minor"):
-            latin = root.find(f".//{q(kind + 'Font', A)}/{q('latin', A)}")
-            if latin is not None and latin.get("typeface"):
-                fonts[kind] = str(latin.get("typeface"))
-    return fonts
-
-
-class Numbering:
-    """List markers, counted as Word counts them."""
-
-    def __init__(self, package: Package) -> None:
-        self.levels: dict[str, dict[int, tuple[str, str, int]]] = {}
-        self.counts: dict[str, list[int]] = {}
-        if not package.has("word/numbering.xml"):
-            return
-        root = package.xml("word/numbering.xml")
-        abstract: dict[str, dict[int, tuple[str, str, int]]] = {}
-        for node in root.findall(q("abstractNum")):
-            levels: dict[int, tuple[str, str, int]] = {}
-            for lvl in node.findall(q("lvl")):
-                levels[int(number(lvl.get(q("ilvl"))))] = (
-                    val(lvl.find(q("numFmt"))) or "decimal",
-                    val(lvl.find(q("lvlText"))) or "",
-                    int(number(val(lvl.find(q("start"))), 1)),
-                )
-            abstract[node.get(q("abstractNumId")) or ""] = levels
-        for node in root.findall(q("num")):
-            levels = dict(abstract.get(val(node.find(q("abstractNumId"))) or "", {}))
-            for override in node.findall(q("lvlOverride")):
-                level = int(number(override.get(q("ilvl"))))
-                start = val(override.find(q("startOverride")))
-                if start is not None and level in levels:
-                    kind, text, _ = levels[level]
-                    levels[level] = (kind, text, int(number(start, 1)))
-            self.levels[node.get(q("numId")) or ""] = levels
-
-    def marker(self, num: tuple[str, int]) -> str:
-        num_id, level = num
-        levels = self.levels.get(num_id)
-        if not levels or level not in levels:
-            return "•"
-        counts = self.counts.setdefault(num_id, [0] * 9)
-        counts[level] += 1
-        for deeper in range(level + 1, 9):
-            counts[deeper] = 0
-        kind, text, _start = levels[level]
-        if kind == "bullet":
-            return bullet(text, level)
-        if kind == "none":
-            return ""
-
-        def shown(match: re.Match[str]) -> str:
-            index = int(match.group(1)) - 1
-            fmt, _, start = levels.get(index, ("decimal", "", 1))
-            return counted(max(0, counts[index] - 1) + start if index <= level else start, fmt)
-
-        return re.sub(r"%(\d)", shown, text) or counted(counts[level], kind)
-
-
-def bullet(text: str, level: int) -> str:
-    if text and text.isprintable() and not ("" <= text[0] <= ""):
-        return text
-    return ("•", "◦", "▪")[level % 3]
-
-
-def counted(value: int, fmt: str) -> str:
-    if fmt in ("lowerLetter", "upperLetter"):
-        letters = ""
-        n = max(value, 1)
-        while n:
-            n, rest = divmod(n - 1, 26)
-            letters = chr(97 + rest) + letters
-        return letters.upper() if fmt == "upperLetter" else letters
-    if fmt in ("lowerRoman", "upperRoman"):
-        numerals = roman(max(value, 1))
-        return numerals if fmt == "upperRoman" else numerals.lower()
-    return str(value)
-
-
-def roman(value: int) -> str:
-    out = ""
-    for amount, letters in (
-        (1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"),
-        (50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I"),
-    ):  # fmt: skip
-        while value >= amount:
-            out += letters
-            value -= amount
-    return out
-
-
-LOCKING = {
-    q("fldChar"), q("instrText"), q("fldSimple"), q("footnoteReference"),
-    q("endnoteReference"), q("commentReference"), q("object"), q("pict"), q("sym"),
-    q("ruby"), q("ptab"), q("del"), q("ins"), q("moveFrom"), q("moveTo"), q("smartTag"),
-    q("customXml"), q("sdt"), q("drawing"), q("oMath", M), q("oMathPara", M),
-    q("separator"), q("continuationSeparator"), q("dayShort"), q("monthShort"),
-    q("yearShort"), q("dayLong"), q("monthLong"), q("yearLong"), q("pgNum"),
-    q("contentPart"), q("subDoc"),
-}  # fmt: skip
-SKIPPED = {
-    q("pPr"), q("proofErr"), q("bookmarkStart"), q("bookmarkEnd"), q("permStart"),
-    q("permEnd"), q("commentRangeStart"), q("commentRangeEnd"), q("lastRenderedPageBreak"),
-}  # fmt: skip
-
-
 # What marks a stretch of a paragraph (bookmarks, comments, permissions) keeps marking it.
 OPENING = {q("bookmarkStart"), q("commentRangeStart"), q("permStart")}
 CLOSING = {q("bookmarkEnd"), q("commentRangeEnd"), q("permEnd")}
-SPECIAL = {q("tab"): "\t", q("br"): "\n", q("cr"): "\n", q("noBreakHyphen"): "\u2011"}
+SPECIAL = {
+    q("tab"): "\t", q("br"): "\n", q("cr"): "\n", q("noBreakHyphen"): "\u2011",
+    q("softHyphen"): "\u00ad",
+}  # fmt: skip
+BREAKS = {"page": "\f", "column": "\v"}  # Where a new page or column begins.
+SIGNS = {
+    "\t": ("tab", ""), "\n": ("br", ""), "\f": ("br", "page"), "\v": ("br", "column"),
+    "\u2011": ("noBreakHyphen", ""), "\u00ad": ("softHyphen", ""),
+}  # fmt: skip
 
 
 class Word:
@@ -426,283 +76,36 @@ class Word:
             raise damaged("Word document")
         self.body = body
         self.rels = relationships(self.package, self.part)
-        self.styles = Styles(self.package)
-        self.numbering = Numbering(self.package)
+        self.styles = Styles(self.package, self.part)
         self.paragraphs: dict[str, ET.Element] = {}
         self.names: dict[ET.Element, str] = {}  # The same, the other way round.
         self.parents: dict[ET.Element, ET.Element] = {}
+        self.tables: dict[ET.Element, dict[ET.Element, Under]] = {}
 
     # Reading
 
     def model(self) -> dict[str, Any]:
         self.index()
-        blocks = self.blocks(self.body)
-        return {
-            "kind": "word",
-            "page": self.page(),
-            "base": {"font": self.styles.base_look.font, "size": self.styles.base_look.size},
-            "blocks": blocks,
-        }
+        return Model(self.package, self.part, self.root, self.styles, self.names).read()
 
     def index(self) -> None:
         self.paragraphs.clear()
         self.parents = {child: parent for parent in self.root.iter() for child in parent}
-        count = 0
-        for node in self.walk(self.body):
-            self.paragraphs[f"p{count}"] = node
-            count += 1
-            if count > MAX_PARAGRAPHS:
+        for count, node in enumerate(walked(self.body)):
+            if count >= MAX_PARAGRAPHS:
                 raise AppError("file_too_large", "This document is too long to open here.", 413)
+            self.paragraphs[f"p{count}"] = node
         self.names = {node: ident for ident, node in self.paragraphs.items()}
 
-    def walk(self, container: ET.Element, depth: int = 0) -> list[ET.Element]:
-        """The paragraphs the reader shows, in order: the body's, and those in tables and
-        content controls."""
-        found: list[ET.Element] = []
-        if depth > MAX_DEPTH:
-            raise AppError("file_too_large", "The tables in this document go too deep.", 413)
-        for child in container:
-            if child.tag == q("p"):
-                found.append(child)
-            elif child.tag == q("tbl"):
-                for row in child.findall(q("tr")):
-                    for cell in row.findall(q("tc")):
-                        found.extend(self.walk(cell, depth + 1))
-            elif child.tag == q("sdt"):
-                content = child.find(q("sdtContent"))
-                if content is not None:
-                    found.extend(self.walk(content, depth + 1))
-        return found
-
-    def blocks(self, container: ET.Element) -> list[dict[str, Any]]:
-        out: list[dict[str, Any]] = []
-        for child in container:
-            if child.tag == q("p"):
-                out.append(self.paragraph(child, self.names[child]))
-            elif child.tag == q("tbl"):
-                out.append(self.table(child))
-            elif child.tag == q("sdt"):
-                content = child.find(q("sdtContent"))
-                if content is not None:
-                    out.extend(self.blocks(content))
-        return out
-
-    def table(self, node: ET.Element) -> dict[str, Any]:
-        rows: list[dict[str, Any]] = []
-        grid = [
-            number(val(col, "w")) / 20 for col in node.findall(f"{q('tblGrid')}/{q('gridCol')}")
-        ]
-        for row in node.findall(q("tr")):
-            cells: list[dict[str, Any]] = []
-            for cell in row.findall(q("tc")):
-                props = cell.find(q("tcPr"))
-                span = int(number(val(props.find(q("gridSpan")) if props is not None else None), 1))
-                merge = props.find(q("vMerge")) if props is not None else None
-                fill = val(props.find(q("shd")) if props is not None else None, "fill")
-                cells.append(
-                    {
-                        "span": max(1, span),
-                        "merged": merge is not None and val(merge) != "restart",
-                        "fill": f"#{fill}" if fill and fill not in ("auto",) else "",
-                        "blocks": self.blocks(cell),
-                    }
-                )
-            header = row.find(f"{q('trPr')}/{q('tblHeader')}")
-            rows.append({"cells": cells, "header": on(header) is True})
-        return {"type": "table", "widths": grid, "rows": rows}
-
-    def paragraph(self, node: ET.Element, ident: str) -> dict[str, Any]:
-        ppr = node.find(q("pPr"))
-        style_id = val(ppr.find(q("pStyle")) if ppr is not None else None) or ""
-        style = paragraph_from(self.styles.paragraph(style_id), ppr)
-        look = style.look.merge(ppr.find(q("rPr")) if ppr is not None else None, self.styles.fonts)
-        runs: list[dict[str, Any]] = []
-        locked = self.collect(node, style.look, runs, None)
-        marker = ""
-        if style.num is not None:
-            marker = self.numbering.marker(style.num)
-        return {
-            "type": "p",
-            "id": ident,
-            "heading": style.heading,
-            "align": style.align,
-            "before": round(style.before, 1),
-            "after": round(style.after, 1),
-            "line": round(style.line, 2),
-            "left": round(style.left, 1),
-            "first": round(style.first, 1),
-            "marker": marker,
-            "level": style.num[1] if style.num else 0,
-            "look": look_json(look),
-            "runs": merged(runs),
-            "locked": locked,
-        }
-
-    def collect(
-        self,
-        container: ET.Element,
-        base: Look,
-        runs: list[dict[str, Any]],
-        link: dict[str, str] | None,
-    ) -> bool:
-        """Runs of text in a paragraph (or a hyperlink in one), and whether anything there
-        can't be written back as it was."""
-        locked = False
-        for child in container:
-            tag = child.tag
-            if tag in SKIPPED:
-                continue
-            if tag == q("r"):
-                locked |= self.run(child, base, runs, link)
-            elif tag == q("hyperlink"):
-                rid = child.get(q("id", R)) or ""
-                anchor = child.get(q("anchor")) or ""
-                target = self.rels.get(rid, ("", "", False))
-                href = target[1] if target[2] else ""
-                found = {
-                    "href": href or (f"#{anchor}" if anchor else ""),
-                    "rid": rid,
-                    "anchor": anchor,
-                }
-                locked |= self.collect(child, base, runs, found)
-            elif tag in (q("ins"), q("smartTag"), q("customXml"), q("fldSimple")):
-                locked = True
-                self.collect(child, base, runs, link)
-            elif tag == q("sdt"):
-                locked = True
-                content = child.find(q("sdtContent"))
-                if content is not None:
-                    self.collect(content, base, runs, link)
-            elif tag in (q("oMath", M), q("oMathPara", M)):
-                locked = True
-                runs.append({"text": "[equation]", "i": True})
-            elif tag == q("del") or tag == q("moveFrom"):
-                locked = True
-            else:
-                locked = True
-        return locked
-
-    def run(
-        self,
-        node: ET.Element,
-        base: Look,
-        runs: list[dict[str, Any]],
-        link: dict[str, str] | None,
-    ) -> bool:
-        rpr = node.find(q("rPr"))
-        look = base
-        rstyle = val(rpr.find(q("rStyle")) if rpr is not None else None)
-        if rstyle:
-            look = self.styles.run_style(rstyle, look)
-        look = look.merge(rpr, self.styles.fonts)
-        if rpr is not None and on(rpr.find(q("vanish"))):
-            return True  # Hidden text: kept, not shown, not editable around.
-        locked = False
-        text = ""
-
-        def flush() -> None:
-            nonlocal text
-            if text:
-                item: dict[str, Any] = {"text": text, **look_json(look)}
-                if link:
-                    item["link"] = link["href"]
-                    if link["rid"]:
-                        item["rid"] = link["rid"]
-                    if link["anchor"]:
-                        item["anchor"] = link["anchor"]
-                runs.append(item)
-                text = ""
-
-        for child in node:
-            tag = child.tag
-            if tag == q("rPr") or tag == q("lastRenderedPageBreak"):
-                continue
-            if tag == q("t"):
-                text += child.text or ""
-            elif tag == q("tab"):
-                text += "\t"
-            elif tag in (q("br"), q("cr")):
-                text += "\n"
-            elif tag == q("noBreakHyphen"):
-                text += "‑"
-            elif tag == q("softHyphen"):
-                continue
-            elif tag in (q("drawing"), q("object"), q("pict")):
-                flush()
-                picture = self.picture(child) if tag == q("drawing") else self.legacy(child)
-                if picture or tag != q("pict"):
-                    runs.append(picture if picture else {"text": "[picture]", "i": True})
-                locked = True
-            elif tag in LOCKING:
-                locked = True
-            else:
-                locked = True
-        flush()
-        return locked
-
-    def picture(self, drawing: ET.Element) -> dict[str, Any] | None:
-        blip = drawing.find(f".//{q('blip', A)}")
-        extent = drawing.find(f".//{q('extent', WP)}")
-        if blip is None:
-            return None
-        width = number(extent.get("cx") if extent is not None else None) / EMU_PER_POINT
-        height = number(extent.get("cy") if extent is not None else None) / EMU_PER_POINT
-        return self.placed(blip.get(q("embed", R)) or "", width, height)
-
-    def legacy(self, node: ET.Element) -> dict[str, Any] | None:
-        """An object from another program by the picture it left, or an old kind of picture."""
-        for shape in node.iter(f"{{{VML}}}shape"):
-            held = shape.find(f"{{{VML}}}imagedata")
-            if held is not None:
-                sizes = [
-                    float(found[1]) * {"in": 72, "px": 0.75}.get(found[2], 1)
-                    if (
-                        found := re.search(
-                            rf"\b{side}:([\d.]+)(pt|in|px)", shape.get("style") or ""
-                        )
-                    )
-                    else 0.0
-                    for side in ("width", "height")
-                ]
-                return self.placed(held.get(q("id", R)) or "", *sizes)
-        return None
-
-    def placed(self, rid: str, width: float, height: float) -> dict[str, Any] | None:
-        kind, target, external = self.rels.get(rid, ("", "", True))
-        if external or kind != IMAGE:
-            return None
-        return {
-            "image": "" if written(self.package, target) is None else target,
-            "width": round(width, 1),
-            "height": round(height, 1),
-        }
-
-    def page(self) -> dict[str, float]:
-        section = self.body.find(q("sectPr"))
-        size = section.find(q("pgSz")) if section is not None else None
-        margins = section.find(q("pgMar")) if section is not None else None
-        return {
-            "width": round(number(val(size, "w"), 12240) / 20, 1),
-            "height": round(number(val(size, "h"), 15840) / 20, 1),
-            "top": round(number(val(margins, "top"), 1440) / 20, 1),
-            "right": round(number(val(margins, "right"), 1440) / 20, 1),
-            "bottom": round(number(val(margins, "bottom"), 1440) / 20, 1),
-            "left": round(number(val(margins, "left"), 1440) / 20, 1),
-        }
-
     def image(self, name: str) -> bytes:
-        """A picture of the document, by its part name, if the document shows it."""
-        if not name.startswith("word/media/") or ending(name) not in PICTURES:
-            raise AppError("not_found", "That picture isn't in this document.", 404)
-        try:
-            return self.package.read(name)
-        except KeyError:
-            raise AppError("not_found", "That picture isn't in this document.", 404) from None
+        return held(self.package, name, "word/media/", "document")
 
     # Editing
 
     def apply(self, ops: list[dict[str, Any]]) -> bytes:
         self.index()
+        self.forget_turns(ops)
+        self.emptied(ops)
         made: dict[str, ET.Element] = {}
 
         def find(ident: str) -> ET.Element:
@@ -717,20 +120,19 @@ class Word:
             kind = op.get("op")
             if kind == "set":
                 node = find(str(op.get("id")))
-                if not self.editable(node):
+                if fixed(node):
                     raise AppError("paragraph_locked", "That paragraph can't be edited here.", 422)
                 self.write(node, op.get("runs") or [])
             elif kind == "insert":
                 before = op.get("before")
-                anchor = find(str(before if before else op.get("after")))
-                parent = self.parents.get(anchor)
-                if parent is None:
-                    raise damaged("Word document")
-                model = find(str(op["like"])) if op.get("like") else anchor
+                named = before or op.get("after")
+                beside = find(str(named)) if named else None
+                out = min(int(op.get("outside") or 0), MAX_DEPTH)
+                model = find(str(op["like"])) if op.get("like") else None if out else beside
                 fresh = self.another(model, whole=bool(op.get("like")))
-                self.write(fresh, op.get("runs") or [], main_run_props(model))
-                parent.insert(list(parent).index(anchor) + (0 if before else 1), fresh)
-                self.parents[fresh] = parent
+                look = main_run_props(model) if model is not None else None
+                self.write(fresh, op.get("runs") or [], look)
+                self.put(fresh, beside, bool(before), out)
                 made[str(op.get("id"))] = fresh
             elif kind == "add_row":
                 made[str(op.get("id"))] = self.add_row(
@@ -743,10 +145,10 @@ class Word:
                 parent = self.parents.get(node)
                 if parent is None:
                     continue
-                if node.find(f"{q('pPr')}/{q('sectPr')}") is not None:
-                    raise AppError("paragraph_locked", "That paragraph can't be removed.", 422)
                 siblings = [c for c in parent if c.tag == q("p")]
-                if parent.tag == q("tc") and len(siblings) <= 1:
+                last = parent.tag == q("tc") and len(siblings) <= 1
+                # The last one of a cell stays, and one that a section ends with.
+                if last or node.find(f"{q('pPr')}/{q('sectPr')}") is not None:
                     self.write(node, [])
                 else:
                     parent.remove(node)
@@ -755,18 +157,73 @@ class Word:
         self.package.put(self.part, serialize(self.raw, self.root))
         return self.package.save()
 
-    def another(self, model: ET.Element, whole: bool) -> ET.Element:
+    def forget_turns(self, ops: list[dict[str, Any]]) -> None:
+        """Where Word last had its pages end says nothing any more of what comes after a change."""
+        order = {ident: n for n, ident in enumerate(self.paragraphs)}
+        said = (str(op.get(key)) for op in ops for key in ("id", "after", "before"))
+        first = min((order[ident] for ident in said if ident in order), default=len(order))
+        for node in list(self.paragraphs.values())[first:]:
+            for run in node.iter(q("r")):
+                for hint in run.findall(q("lastRenderedPageBreak")):
+                    run.remove(hint)
+
+    def emptied(self, ops: list[dict[str, Any]]) -> None:
+        """A row goes when all its paragraphs do, and a table with its last row."""
+        named = [self.paragraphs.get(str(o.get("id"))) for o in ops if o.get("op") == "delete"]
+        gone = {node for node in named if node is not None}
+        rows = {one: None for node in gone for one in self.over(node, "tr")}
+        whole = [row for row in rows if (shown := shown_in(row)) and shown <= gone]
+        for row in whole:
+            table, holder = next(iter(self.over(row, "tbl")), None), self.parents.get(row)
+            if table is None or holder is None:
+                continue
+            if any(merge_of(cell) is not None for cell in cells_of(row)) and any(
+                one not in whole for one in rows_of(table)
+            ):
+                continue  # Its cells go on in other rows.
+            holder.remove(row)
+            if not rows_of(table) and (around := self.parents.get(table)) is not None:
+                around.remove(table)
+
+    def over(self, node: ET.Element, name: str) -> list[ET.Element]:
+        """The rows, or the tables, that something stands in, from the inside out."""
+        found: list[ET.Element] = []
+        at: ET.Element | None = node
+        while at is not None:
+            if at.tag == q(name):
+                found.append(at)
+            at = self.parents.get(at)
+        return found
+
+    def put(self, fresh: ET.Element, beside: ET.Element | None, before: bool, out: int) -> None:
+        """Puts a new paragraph before or after another, or `out` tables further out beside the
+        one that's in. With nothing to put it beside, it's the document's first."""
+        if beside is None:
+            self.body.insert(0, fresh)
+            self.parents[fresh] = self.body
+            return
+        around = self.over(beside, "tbl")
+        at = around[min(out, len(around)) - 1] if out and around else beside
+        parent = self.parents.get(at)
+        if parent is None:
+            raise damaged("Word document")
+        parent.insert(list(parent).index(at) + (0 if before else 1), fresh)
+        if not before and at is beside:
+            hand_on(beside, fresh)
+        self.parents[fresh] = parent
+
+    def another(self, model: ET.Element | None, whole: bool) -> ET.Element:
         """A new, empty paragraph with a paragraph's properties. After a heading comes text,
         unless it's to look like the heading (`whole`)."""
         fresh = ET.Element(q("p"))
-        ppr = model.find(q("pPr"))
+        ppr = model.find(q("pPr")) if model is not None else None
         if ppr is not None:
             kept = copy.deepcopy(ppr)
             style = kept.find(q("pStyle"))
             gone = kept.findall(q("sectPr"))
             if not whole:
                 gone += kept.findall(q("outlineLvl"))
-                if style is not None and self.styles.paragraph(val(style) or "").heading:
+                if style is not None and self.styles.look(val(style) or "").heading:
                     gone.append(style)
             for child in gone:
                 kept.remove(child)
@@ -781,7 +238,7 @@ class Word:
         table = self.parents.get(at) if at is not None else None
         if at is None or table is None or table.tag != q("tbl"):
             raise AppError("bad_input", "That isn't in a table.", 422)
-        if at.find(f"{q('tc')}/{q('tcPr')}/{q('vMerge')}") is not None:
+        if any(merge_of(cell) is not None for cell in at.findall(q("tc"))):
             raise AppError(
                 "paragraph_locked", "Rows with merged cells can only be changed in Word.", 422
             )
@@ -832,18 +289,29 @@ class Word:
         if holder is not None:
             holder.remove(table)
 
-    def editable(self, node: ET.Element) -> bool:
-        runs: list[dict[str, Any]] = []
-        return not self.collect(node, Look(), runs, None)
+    def around(self, node: ET.Element) -> Under:
+        """What the style of the table a paragraph stands in says of its words."""
+        at: ET.Element | None = node
+        while at is not None and at.tag != q("tc"):
+            at = self.parents.get(at)
+        table = at
+        while table is not None and table.tag != q("tbl"):
+            table = self.parents.get(table)
+        if at is None or table is None:
+            return NOTHING
+        if table not in self.tables:
+            cells = Table(table, self.styles).cells
+            self.tables[table] = {cell.node: cell.under for line in cells for cell in line}
+        return self.tables[table].get(at, NOTHING)
 
     def write(
         self, node: ET.Element, runs: list[dict[str, Any]], base: ET.Element | None = None
     ) -> None:
-        """Replace a paragraph's runs, keeping its properties and bookmarks, and the look of
-        every word that was there."""
+        """Replace a paragraph's runs, keeping its properties, its bookmarks and comments at their
+        words, and the look of every word that was there."""
         ppr = node.find(q("pPr"))
         style_id = val(ppr.find(q("pStyle")) if ppr is not None else None) or ""
-        style_look = self.styles.paragraph(style_id).look
+        style_look = self.styles.look(style_id, self.around(node)).letters
         there = looks(node)
         if base is None:
             base = first_run_props(node)
@@ -851,19 +319,19 @@ class Word:
         for link in node.findall(q("hyperlink")):
             first = link.find(q("r"))
             link_props[link_key(link)] = first.find(q("rPr")) if first is not None else None
-        starts = [c for c in node if c.tag in OPENING]
-        ends = [c for c in node if c.tag in CLOSING]
+        wanted = [(str(item.get("text") or "")[:20_000], item) for item in runs[:2000]]
+        fresh = "".join(text for text, _ in wanted)
+        was = origins("".join(char for char, _, _ in there), fresh)
+        marks = marked(node, was, len(fresh))
         for child in list(node):
             if child.tag != q("pPr"):
                 node.remove(child)
-        for mark in starts:
-            node.append(mark)
         group: ET.Element | None = None
         group_key = ""
-        wanted = [(str(item.get("text") or "")[:20_000], item) for item in runs[:2000]]
-        was = origins("".join(char for char, _, _ in there), "".join(text for text, _ in wanted))
         at = 0
-        for text, item in wanted:
+        for text, item in parted(wanted, marks):
+            for mark in marks.pop(at, []):
+                (node if group is None else group).append(mark)
             key = str(item.get("rid") or item.get("anchor") or "")
             plain = link_props.get(key, base) if key else base
             for piece, props in dressed(text, was[at : at + len(text)], there, key, plain):
@@ -885,19 +353,19 @@ class Word:
                     group, group_key = None, ""
                     node.append(run)
             at += len(text)
-        for mark in ends:
-            node.append(mark)
+        for _, left in sorted(marks.items()):
+            node.extend(left)
 
-    def run_props(self, base: ET.Element | None, style: Look, item: dict[str, Any]) -> ET.Element:
+    def run_props(self, base: ET.Element | None, style: Said, item: dict[str, Any]) -> ET.Element:
         rpr = copy.deepcopy(base) if base is not None else ET.Element(q("rPr"))
         rstyle = val(rpr.find(q("rStyle")))
-        effective = self.styles.run_style(rstyle, style) if rstyle else style
+        effective = self.styles.letters_in(rstyle, style) if rstyle else style
         for key, tags in FLAGS.items():
             for tag in tags:
                 for found in rpr.findall(q(tag)):
                     rpr.remove(found)
             want = bool(item.get(key))
-            if want == bool(getattr(effective, key)):
+            if want == bool(effective.get(key)):
                 continue
             for tag in tags[:1]:
                 element = ET.Element(q(tag))
@@ -909,23 +377,89 @@ class Word:
         return rpr
 
 
+def hand_on(last: ET.Element, fresh: ET.Element) -> None:
+    """A section ends with its last paragraph. What's put in after that one belongs to it too, and
+    ends it now."""
+    ends = last.find(f"{q('pPr')}/{q('sectPr')}")
+    if ends is None:
+        return
+    was, props = last.find(q("pPr")), fresh.find(q("pPr"))
+    if props is None:
+        props = ET.Element(q("pPr"))
+        fresh.insert(0, props)
+    if was is not None:
+        was.remove(ends)
+    change = props.find(q("pPrChange"))  # Only this comes after it.
+    props.insert(len(props) if change is None else list(props).index(change), ends)
+
+
+def merge_of(cell: ET.Element) -> ET.Element | None:
+    """What a cell says of being one with those above and below it."""
+    return cell.find(f"{q('tcPr')}/{q('vMerge')}")
+
+
+def shown_in(row: ET.Element) -> set[ET.Element]:
+    """The paragraphs of a row that the reader shows: not those of cells that go on from above."""
+    own = [c for c in cells_of(row) if (one := merge_of(c)) is None or val(one) == "restart"]
+    return {node for cell in own for node in walked(cell)}
+
+
 def link_key(link: ET.Element) -> str:
     return link.get(q("id", R)) or link.get(q("anchor")) or ""
 
 
 def looks(paragraph: ET.Element) -> list[Dressed]:
     """Every character of a paragraph's text with the properties of the run it's in."""
+    return [one for child in paragraph for one in said(child)]
+
+
+def said(child: ET.Element) -> list[Dressed]:
+    """The same of one run, or of a link."""
     found: list[Dressed] = []
-    for child in paragraph:
-        link = child.tag == q("hyperlink")
-        for run in child if link else [child]:
-            if run.tag != q("r"):
-                continue
-            props = run.find(q("rPr"))
-            for part in run:
-                text = part.text or "" if part.tag == q("t") else SPECIAL.get(part.tag, "")
-                found.extend((char, props, link_key(child) if link else "") for char in text)
+    link = child.tag == q("hyperlink")
+    for run in child if link else [child]:
+        if run.tag != q("r"):
+            continue
+        props = run.find(q("rPr"))
+        for part in run:
+            text = part.text or "" if part.tag == q("t") else SPECIAL.get(part.tag, "")
+            if part.tag == q("br"):
+                text = BREAKS.get(val(part, "type") or "", text)
+            found.extend((char, props, link_key(child) if link else "") for char in text)
     return found
+
+
+def marked(paragraph: ET.Element, was: list[int], size: int) -> dict[int, list[ET.Element]]:
+    """What isn't text in a paragraph (where a bookmark or a comment begins and ends, what floats
+    beside it), by the place in the new text it belongs to: a comment stays with its words. `was`
+    says which character each new one comes from."""
+    found: dict[int, list[ET.Element]] = {}
+    old = 0
+    for child in paragraph:
+        sign = child.tag == q("r") and loose(child)
+        if child.tag in OPENING:
+            at = next((n for n, one in enumerate(was) if one >= old), size)
+        elif child.tag in CLOSING or (sign and child.find(q("commentReference")) is not None):
+            at = next((n + 1 for n in range(len(was) - 1, -1, -1) if was[n] < old), 0)
+        elif sign:
+            at = 0
+        else:
+            old += len(said(child))
+            continue
+        found.setdefault(at, []).append(child)
+    return found
+
+
+def parted(
+    wanted: list[tuple[str, dict[str, Any]]], marks: dict[int, list[ET.Element]]
+) -> Iterator[tuple[str, dict[str, Any]]]:
+    """Runs cut where something stands between two of their letters."""
+    at = 0
+    for text, item in wanted:
+        stops = [0, *(n - at for n in sorted(marks) if 0 < n - at < len(text)), len(text)]
+        for start, end in zip(stops, stops[1:], strict=False):
+            yield text[start:end], item
+        at += len(text)
 
 
 def first_run_props(paragraph: ET.Element) -> ET.Element | None:
@@ -986,52 +520,15 @@ def add_text(run: ET.Element, text: str) -> None:
             piece = ""
 
     for char in text:
-        if char == "\t":
+        if char in SIGNS:
             flush()
-            ET.SubElement(run, q("tab"))
-        elif char == "\n":
-            flush()
-            ET.SubElement(run, q("br"))
-        elif char.isprintable() or char == "‑":
+            tag, kind = SIGNS[char]
+            sign = ET.SubElement(run, q(tag))
+            if kind:
+                sign.set(q("type"), kind)
+        elif char.isprintable():
             piece += char
     flush()
-
-
-def look_json(look: Look) -> dict[str, Any]:
-    out: dict[str, Any] = {}
-    for key in ("b", "i", "u", "s"):
-        if getattr(look, key):
-            out[key] = True
-    if look.color:
-        out["color"] = look.color
-    if look.size:
-        out["size"] = look.size
-    if look.font:
-        out["font"] = look.font
-    if look.hl:
-        out["hl"] = look.hl
-    if look.va:
-        out["va"] = look.va
-    return out
-
-
-def merged(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Neighbouring runs that look the same, as one (Word splits text for spelling marks)."""
-    out: list[dict[str, Any]] = []
-    for run in runs:
-        if (
-            out
-            and "text" in run
-            and "text" in out[-1]
-            and "image" not in run
-            and "image" not in out[-1]
-            and {k: v for k, v in run.items() if k != "text"}
-            == {k: v for k, v in out[-1].items() if k != "text"}
-        ):
-            out[-1] = {**out[-1], "text": out[-1]["text"] + run["text"]}
-        else:
-            out.append(run)
-    return out
 
 
 def main_part(package: Package) -> str:

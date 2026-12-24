@@ -1,38 +1,74 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   Bold,
+  Diff,
   Italic,
+  MessageSquareText,
   Redo2,
   Strikethrough,
   Underline,
   Undo2,
 } from "lucide-react";
 import { IconButton } from "@/components/app/IconButton";
+import { Button } from "@/components/ui/button";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import {
   files,
+  readerState,
   type WordBlock,
   type WordModel,
   type WordRun,
 } from "@/lib/files";
 import type { EditorProps } from "./views";
-import {
-  diffParagraphs,
-  drawRuns,
-  lastLine,
-  fontStack,
-  mark,
-  normalize,
-  plainPaste,
-} from "./paragraphs";
+import { diffParagraphs, mark, normalize, plainPaste } from "./paragraphs";
 import { markParagraphs, useLookedAt } from "./marks";
+import { Pages } from "./pages";
 import { useKeptPlace } from "./place";
+import { RemarkCard, type OpenRemark } from "./Remarks";
+import { PT } from "./tabs";
+import { clear, forgetTurns, kept, standing, tidy, toCell } from "./typed";
+import { drawAgain } from "./word";
+import { WordPill, type Heading } from "./WordPill";
+import { rangeIn } from "./lines";
+import { useSteps } from "./steps";
+import { usePinch } from "./zoom";
 
-const PT = 4 / 3; // CSS pixels in a point.
+/** Narrower than this there's a choice between the pages and their text alone; narrower than
+ * that, as on a phone, it's the text unless pages were asked for. */
+const BOTH = 720;
+const NARROW = 560;
+const CHOICE = "aether-word-pages";
+const PAPER = ".word-page[contenteditable=true]";
 
-/** A Word document as a page, typed into like Word: one editable page, drawn from the
- * document's paragraphs and tables with their look worked out from its styles. Locked
- * paragraphs (fields, pictures, tracked changes) show as they are and can't be typed in. On
- * a phone the page reflows to the screen, as Word's mobile view does. */
+function wantsPages(): boolean | null {
+  try {
+    const value = localStorage.getItem(CHOICE);
+    return value === null ? null : value === "yes";
+  } catch {
+    return null;
+  }
+}
+
+function keepPages(yes: boolean) {
+  try {
+    localStorage.setItem(CHOICE, yes ? "yes" : "no");
+  } catch {
+    // Private windows can refuse storage; it holds for this file.
+  }
+}
+
+/** A Word document on its pages, typed into like Word: its text is drawn from the document's
+ * paragraphs and tables with their whole look, and laid on sheets with what's at their top and
+ * foot (pages.ts). Locked paragraphs (fields, pictures among the words, tracked changes) show as
+ * they are and can't be typed in. On a phone its text alone reflows to the screen, as in Word's
+ * mobile view, and a tap shows the pages. */
 export default function WordView({
   ref_,
   model,
@@ -41,30 +77,34 @@ export default function WordView({
   marks,
 }: EditorProps<WordModel>) {
   const frame = useRef<HTMLDivElement>(null);
-  const page = useRef<HTMLDivElement>(null);
+  const desk = useRef<HTMLDivElement>(null);
+  const paper = useRef<HTMLElement | null>(null);
+  const pages = useRef<Pages | null>(null);
+  const comments = useRef<HTMLButtonElement>(null);
+  const still = useReducedMotion();
   const [width, setWidth] = useState(0);
-  const reflow = width > 0 && width < 720;
-  const pagePx = model.page.width * PT;
-  const zoom = reflow ? 1 : Math.min(1, Math.max(0.4, (width - 32) / pagePx));
+  // Drawn anew after a save, it's looked at as before.
+  const [was] = useState(() =>
+    readerState.look?.ref === ref_ ? readerState.look : null,
+  );
+  const [paged, setPaged] = useState(wantsPages);
+  const [zoom, setZoom] = useState(was?.zoom);
+  const [letters, setLetters] = useState(was?.letters ?? 1);
+  const [clean, setClean] = useState(was?.clean ?? false);
+  const [place, setPlace] = useState({ page: 1, pages: 0 });
+  const [open, setOpen] = useState<OpenRemark | null>(null);
+  useEffect(() => {
+    readerState.look = { ref: ref_, zoom, letters, clean };
+  }, [ref_, zoom, letters, clean]);
 
-  const { original, locked, runs } = useMemo(() => {
-    const original = new Map<string, WordRun[]>();
-    const runs = new Map<string, WordRun[]>();
-    const locked = new Set<string>();
-    const visit = (blocks: WordBlock[]) => {
-      for (const block of blocks) {
-        if (block.type === "p") {
-          runs.set(block.id, block.runs);
-          original.set(block.id, normalize(block.runs));
-          if (block.locked) locked.add(block.id);
-        } else
-          for (const row of block.rows)
-            for (const cell of row.cells) visit(cell.blocks);
-      }
-    };
-    visit(model.blocks);
-    return { original, locked, runs };
-  }, [model]);
+  const both = width > 0 && width < BOTH;
+  const reflow = both && !(paged ?? width >= NARROW);
+  const { original, locked, blocks, headings, tracked, sheet } = useMemo(
+    () => read(model),
+    [model],
+  );
+  const fit = Math.min(1, Math.max(0.2, (width - (both ? 16 : 32)) / sheet));
+  const scale = reflow ? 1 : (zoom ?? fit);
 
   // Known before the page is first shown, so it doesn't open at another size.
   useLayoutEffect(() => {
@@ -77,31 +117,166 @@ export default function WordView({
   }, []);
 
   const drafted = marks?.preview;
+  const editable = !marks;
   useLayoutEffect(() => {
-    const element = page.current;
+    const element = desk.current;
     if (!element) return;
     const picture = (part: string) => files.picture(ref_, part);
-    element.replaceChildren(
-      ...model.blocks.map((block) => draw(block, picture)),
-    );
+    const made = new Pages(model, picture);
+    pages.current = made;
+    paper.current = made.paper;
+    for (const text of made.texts) {
+      text.setAttribute(
+        "aria-label",
+        `${model.file.name}${editable ? ", editable" : " with the changes"}`,
+      );
+      text.setAttribute("role", editable ? "textbox" : "document");
+      if (!editable) continue;
+      text.contentEditable = "true";
+      text.tabIndex = 0;
+      text.spellcheck = true;
+      text.setAttribute("aria-multiline", "true");
+    }
     if (drafted)
-      markParagraphs(element, drafted, (id) => runs.get(id) ?? [], picture);
-  }, [model, ref_, drafted, runs]);
-  useKeptPlace(frame, ref_, page);
-  useLookedAt(page, marks, width);
+      markParagraphs(
+        made.paper,
+        drafted,
+        (id) => blocks.get(id)?.runs ?? [],
+        (runs, id) => drawAgain(runs, blocks.get(id), made.kit),
+      );
+    element.replaceChildren(made.paper);
+    if (editable) document.execCommand("defaultParagraphSeparator", false, "p");
+    return () => {
+      pages.current = null;
+    };
+  }, [model, ref_, drafted, blocks, editable]);
+
+  /** Where what's seen is, in the document at full size. */
+  const seen = useCallback(() => {
+    const [element, made] = [frame.current, pages.current];
+    if (!element || !made?.count) return;
+    const top =
+      element.getBoundingClientRect().top + element.clientHeight * 0.4;
+    const y = (top - made.paper.getBoundingClientRect().top) / made.scale;
+    const [page, all] = [made.at(y), made.reflow ? 0 : made.count];
+    setPlace((old) =>
+      old.page === page && old.pages === all ? old : { page, pages: all },
+    );
+  }, []);
+
+  /** The paragraph at the top stays there when everything around it moves. */
+  const stay = useRef<{ p: Element; top: number } | null>(null);
+  const hold = () => {
+    const [element, text] = [frame.current, paper.current];
+    if (!element || !text || element.scrollTop < 8) return;
+    const { top } = element.getBoundingClientRect();
+    for (const p of text.querySelectorAll(".word-page p")) {
+      const rect = p.getBoundingClientRect();
+      if (rect.bottom <= top + 4) continue;
+      stay.current = { p, top: rect.top - top };
+      return;
+    }
+  };
+
+  // As large as it's looked at. Its lines stay as they are, whatever that is.
+  const sized = useCallback(() => {
+    const [made, element] = [pages.current, desk.current];
+    if (!made || !element) return;
+    made.scale = scale;
+    made.paper.style.transform = scale === 1 ? "" : `scale(${scale})`;
+    Object.assign(
+      element.style,
+      made.reflow
+        ? { width: "", height: "" }
+        : {
+            width: `${made.width * scale}px`,
+            height: `${made.height * scale}px`,
+          },
+    );
+  }, [scale]);
+  const lay = useRef((_forget?: boolean) => {});
+  useLayoutEffect(() => {
+    lay.current = (forget) => {
+      const made = pages.current;
+      if (!made) return;
+      sized();
+      if (forget) made.forget();
+      made.lay();
+      sized();
+      seen();
+    };
+    sized();
+    seen();
+  }, [sized, seen]);
+
+  /** Lays the text on its pages, or as wide as the screen. */
+  const wide = reflow ? width : +(width > 0);
+  useLayoutEffect(() => {
+    const [made, element] = [pages.current, frame.current];
+    if (!made || !element || !wide) return;
+    made.reflow = reflow;
+    made.paper.toggleAttribute("data-clean", clean);
+    made.paper.style.setProperty("--letters", reflow ? `${1.1 * letters}` : "");
+    lay.current(true);
+    const kept = stay.current;
+    stay.current = null;
+    if (kept) {
+      const { top } = element.getBoundingClientRect();
+      element.scrollTop += kept.p.getBoundingClientRect().top - top - kept.top;
+    }
+    // Letters that come later are of another width.
+    let gone = false;
+    void document.fonts?.ready.then(() => !gone && lay.current(true));
+    return () => {
+      gone = true;
+    };
+  }, [wide, reflow, clean, letters, model, drafted]);
+
+  const coming = useRef(0);
+  const composing = useRef(false);
+  const typed = () => {
+    onDirty(true);
+    if (composing.current) return;
+    cancelAnimationFrame(coming.current);
+    coming.current = requestAnimationFrame(() => {
+      const made = pages.current;
+      if (!made) return;
+      for (const text of made.texts) {
+        forgetTurns(text);
+        tidy(text);
+      }
+      lay.current();
+      if (frame.current) follow(frame.current);
+    });
+  };
+  useEffect(() => () => cancelAnimationFrame(coming.current), []);
+  useEffect(() => {
+    const element = desk.current;
+    if (!element || !editable) return;
+    const before = (event: InputEvent) => {
+      const text = (event.target as Element).closest<HTMLElement>(PAPER);
+      if (text && !event.isComposing && kept(event, text))
+        event.preventDefault();
+    };
+    element.addEventListener("beforeinput", before);
+    return () => element.removeEventListener("beforeinput", before);
+  }, [editable]);
+
+  const hands = useCallback(
+    (value: number) => (reflow ? setLetters(value) : setZoom(value)),
+    [reflow],
+  );
+  usePinch(frame, reflow ? letters : scale, hands, desk);
+  useSteps(desk);
+  useKeptPlace(frame, ref_, paper, width > 0);
+  useLookedAt(paper, marks, width);
 
   useEffect(() => {
     register({
       save: async () => {
-        const element = page.current;
-        if (!element) return null;
-        const blocks = Array.from(
-          element.querySelectorAll<HTMLElement>("p, div.word-p"),
-        ).map((paragraph) => ({
-          element: paragraph,
-          container: paragraph.closest("td") ?? element,
-        }));
-        const ops = diffParagraphs(blocks, original, locked);
+        const made = pages.current;
+        if (!made) return null;
+        const ops = diffParagraphs(standing(made.texts), original, locked);
         if (!ops.length) return null;
         return files.edit(ref_, model.version, { ops });
       },
@@ -109,9 +284,60 @@ export default function WordView({
     return () => register(null);
   }, [register, original, locked, model.version, ref_]);
 
+  /** Goes to a place: gliding if it's near, at once if it's far. */
+  const go = (y: number) => {
+    const element = frame.current;
+    if (!element) return;
+    const near = Math.abs(y - element.scrollTop) < 3 * element.clientHeight;
+    element.scrollTo({ top: y, behavior: near && !still ? "smooth" : "auto" });
+  };
+  const downTo = (element: Element) =>
+    element.getBoundingClientRect().top -
+    frame.current!.getBoundingClientRect().top +
+    frame.current!.scrollTop;
+  const find = (id: string) =>
+    paper.current?.querySelector<HTMLElement>(
+      `.word-page [data-id="${CSS.escape(id)}"]`,
+    );
+
+  /** The comments whose words are there, as they follow each other. */
+  const order = () => [
+    ...new Set(
+      [
+        ...(paper.current?.querySelectorAll<HTMLElement>(
+          ".word-page [data-remark]",
+        ) ?? []),
+      ].map((words) => Number(words.dataset.remark)),
+    ),
+  ];
+  const showRemark = (index: number, asked: boolean) => {
+    const all = paper.current?.querySelectorAll<HTMLElement>("[data-remark]");
+    let first: HTMLElement | undefined;
+    for (const words of all ?? []) {
+      const own = Number(words.dataset.remark) === index;
+      words.toggleAttribute("data-open", own);
+      if (own) first ??= words;
+    }
+    if (!first) return setOpen(null);
+    if (asked) {
+      const element = frame.current!;
+      const top = downTo(first);
+      const { scrollTop, clientHeight } = element;
+      if (top < scrollTop + 40 || top > scrollTop + clientHeight * 0.6)
+        element.scrollTop = top - clientHeight * 0.3;
+    }
+    setOpen({ index, words: first, asked });
+  };
+  const closeRemark = () => {
+    for (const words of paper.current?.querySelectorAll("[data-open]") ?? [])
+      words.removeAttribute("data-open");
+    setOpen(null);
+  };
+  const remarks = model.remarks ?? [];
+
   return (
     <div className="word" data-slot="word-view">
-      {!marks && (
+      {editable && (
         <div className="reader-tools" role="toolbar" aria-label="Formatting">
           {(
             [
@@ -127,13 +353,46 @@ export default function WordView({
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => {
                 mark(command);
-                onDirty(true);
+                typed();
               }}
             >
               <Icon />
             </IconButton>
           ))}
           <span className="reader-tools-gap" />
+          {remarks.length > 0 && (
+            <Button
+              ref={comments}
+              size="sm"
+              variant="ghost"
+              className="word-comments"
+              aria-haspopup="dialog"
+              aria-label={
+                remarks.length === 1
+                  ? "1 comment"
+                  : `${remarks.length} comments`
+              }
+              onClick={() => {
+                const [first] = order();
+                if (first !== undefined) showRemark(first, true);
+              }}
+            >
+              <MessageSquareText aria-hidden />
+              {remarks.length}
+            </Button>
+          )}
+          {tracked && (
+            <IconButton
+              label="Hide tracked changes"
+              aria-pressed={clean}
+              onClick={() => {
+                hold();
+                setClean(!clean);
+              }}
+            >
+              <Diff />
+            </IconButton>
+          )}
           <IconButton
             label="Undo"
             onMouseDown={(event) => event.preventDefault()}
@@ -154,125 +413,169 @@ export default function WordView({
         ref={frame}
         className="word-frame"
         data-reflow={reflow || undefined}
+        data-small={both || undefined}
         // With nothing to type in, the arrow keys still scroll it.
         tabIndex={marks ? 0 : undefined}
+        onScroll={seen}
       >
         <div
-          className="word-sheet"
-          style={
-            reflow
-              ? {
-                  fontFamily: fontStack(model.base.font),
-                  fontSize: `${model.base.size}pt`,
-                }
-              : {
-                  width: pagePx,
-                  minHeight: model.page.height * PT,
-                  padding: `${model.page.top * PT}px ${model.page.right * PT}px ${model.page.bottom * PT}px ${model.page.left * PT}px`,
-                  fontFamily: fontStack(model.base.font),
-                  fontSize: `${model.base.size}pt`,
-                  zoom,
-                }
-          }
-        >
-          <div
-            ref={page}
-            className="word-page"
-            contentEditable={!marks}
-            suppressContentEditableWarning
-            {...(marks
-              ? {
-                  role: "document",
-                  "aria-label": `${model.file.name} with the changes`,
-                }
-              : {
-                  role: "textbox",
-                  "aria-multiline": true,
-                  "aria-label": `${model.file.name}, editable`,
-                })}
-            spellCheck={!marks}
-            onInput={() => onDirty(true)}
-            onPaste={(event) => {
-              plainPaste(event);
-              onDirty(true);
-            }}
-            onKeyDown={(event) => {
-              const key = event.key.toLowerCase();
-              if (!(event.metaKey || event.ctrlKey)) return;
-              if (key === "b" || key === "i" || key === "u") {
-                event.preventDefault();
-                mark(
-                  key === "b" ? "bold" : key === "i" ? "italic" : "underline",
-                );
-                onDirty(true);
-              }
-            }}
-          />
-        </div>
+          ref={desk}
+          className="word-desk"
+          onInput={typed}
+          onCompositionStart={() => (composing.current = true)}
+          onCompositionEnd={() => {
+            composing.current = false;
+            typed();
+          }}
+          onClick={(event) => {
+            const words = (event.target as HTMLElement).closest<HTMLElement>(
+              "[data-remark]",
+            );
+            if (words && getSelection()?.isCollapsed !== false)
+              showRemark(Number(words.dataset.remark), false);
+          }}
+          onPaste={(event) => {
+            const text = (event.target as Element).closest<HTMLElement>(PAPER);
+            if (text) clear(text);
+            plainPaste(event);
+            typed();
+          }}
+          onKeyDown={(event) => {
+            const key = event.key.toLowerCase();
+            const text = (event.target as Element).closest<HTMLElement>(PAPER);
+            if (key === "tab" && text && !event.altKey) {
+              // From cell to cell in a table. Elsewhere Shift and Tab leave the page.
+              const moved = toCell(text, event.shiftKey ? -1 : 1);
+              if (!moved && event.shiftKey) return;
+              event.preventDefault();
+              if (!moved) document.execCommand("insertText", false, "\t");
+              return;
+            }
+            if (!(event.metaKey || event.ctrlKey)) return;
+            if (key === "b" || key === "i" || key === "u") {
+              event.preventDefault();
+              mark(key === "b" ? "bold" : key === "i" ? "italic" : "underline");
+              typed();
+            }
+          }}
+        />
       </div>
+      <WordPill
+        page={place.page}
+        pages={place.pages}
+        several={headings.length > 0}
+        paged={both ? !reflow : undefined}
+        setPaged={(yes) => {
+          hold();
+          keepPages(yes);
+          setPaged(yes);
+        }}
+        outline={() => {
+          const made = pages.current;
+          const { top } = frame.current!.getBoundingClientRect();
+          let here: string | undefined;
+          const found = headings.flatMap((one) => {
+            const element = find(one.id);
+            if (!made || !element) return [];
+            const rect = element.getBoundingClientRect();
+            if (rect.top < top + 80) here = one.id;
+            const y = rect.top - made.paper.getBoundingClientRect().top;
+            return made.reflow
+              ? [one]
+              : [{ ...one, page: made.at(y / made.scale + 8) }];
+          });
+          return { headings: found, here: here ?? found[0]?.id };
+        }}
+        toHeading={(id) => {
+          const element = find(id);
+          if (!element) return;
+          go(downTo(element) - 24);
+          element.dataset.found = "";
+          setTimeout(() => delete element.dataset.found, 1600);
+        }}
+        toPage={(page) => {
+          const made = pages.current;
+          if (made) go(downTo(made.paper) + made.top(page) * made.scale - 12);
+        }}
+        zoom={
+          reflow
+            ? { zoom: letters, setZoom: setLetters }
+            : {
+                zoom: scale,
+                setZoom,
+                usual: fit,
+                back:
+                  zoom === undefined ? "Show at full size" : "Fit the width",
+                onBack: () => setZoom(zoom === undefined ? 1 : undefined),
+              }
+        }
+      />
+      <RemarkCard
+        remarks={remarks}
+        people={model.people}
+        order={open ? order() : []}
+        open={open}
+        button={comments}
+        onClose={closeRemark}
+        onStep={(index) => showRemark(index, true)}
+      />
     </div>
   );
 }
 
-function draw(
-  block: WordBlock,
-  picture: (part: string) => string,
-): HTMLElement {
-  if (block.type === "table") {
-    const table = document.createElement("table");
-    table.className = "word-table";
-    // Its columns share the width as they do in Word, as far as their words allow.
-    const whole = block.widths.reduce((sum, width) => sum + width, 0);
-    if (whole > 0) {
-      const columns = document.createElement("colgroup");
-      for (const width of block.widths) {
-        const column = document.createElement("col");
-        column.style.width = `${(width / whole) * 100}%`;
-        columns.append(column);
-      }
-      table.append(columns);
+/** What the view needs to know of a document besides its look. */
+function read(model: WordModel) {
+  const original = new Map<string, WordRun[]>();
+  const blocks = new Map<string, Extract<WordBlock, { type: "p" }>>();
+  const locked = new Set<string>();
+  const headings: Heading[] = [];
+  let tracked = false;
+  const visit = (all: WordBlock[]) => {
+    for (const block of all) {
+      if (block.type === "p") {
+        blocks.set(block.id, block);
+        original.set(block.id, normalize(block.runs, block.look));
+        if (block.locked) locked.add(block.id);
+        tracked ||= block.runs.some((run) => run.new || run.gone);
+        const words = block.runs
+          .map((run) => (run.gone ? "" : (run.text ?? "")))
+          .join("")
+          .replace(/\s+/g, " ")
+          .trim();
+        // A whole paragraph that's called a heading isn't one to go to.
+        if (block.heading && block.heading <= 3 && words && words.length <= 120)
+          headings.push({
+            id: block.id,
+            level: block.heading,
+            words: [block.marker, words].filter(Boolean).join(" "),
+          });
+      } else
+        for (const row of block.rows)
+          // What only goes on from the cell above isn't drawn.
+          for (const cell of row.cells) if (!cell.merged) visit(cell.blocks);
     }
-    const body = document.createElement("tbody");
-    for (const row of block.rows) {
-      const tr = document.createElement("tr");
-      for (const cell of row.cells) {
-        if (cell.merged) continue;
-        const td = document.createElement(row.header ? "th" : "td");
-        if (cell.span > 1) td.colSpan = cell.span;
-        if (cell.fill) td.style.background = cell.fill;
-        td.append(...cell.blocks.map((inner) => draw(inner, picture)));
-        tr.append(td);
-      }
-      body.append(tr);
-    }
-    table.append(body);
-    return table;
-  }
-  const p = document.createElement("p");
-  p.dataset.id = block.id;
-  if (block.heading) p.dataset.heading = String(block.heading);
-  if (block.marker) {
-    p.dataset.marker = block.marker;
-    p.style.setProperty("--level", String(block.level));
-  }
-  if (block.locked) {
-    p.contentEditable = "false";
-    p.dataset.locked = "yes";
-    p.title = "Aether can't change this part: edit it in Word.";
-  }
-  const style = p.style;
-  if (block.align) style.textAlign = block.align;
-  style.marginTop = `${block.before}pt`;
-  style.marginBottom = `${block.after}pt`;
-  style.lineHeight = String(Math.max(1, block.line * 1.15));
-  if (block.left) style.paddingLeft = `${block.left}pt`;
-  if (block.first) style.textIndent = `${block.first}pt`;
-  if (block.look.size) style.fontSize = `${block.look.size}pt`;
-  if (block.look.font) style.fontFamily = fontStack(block.look.font);
-  if (block.look.color) style.color = block.look.color;
-  if (block.look.b) style.fontWeight = "700";
-  if (block.look.i) style.fontStyle = "italic";
-  p.append(drawRuns(block.runs, picture));
-  lastLine(p, block.runs);
-  return p;
+  };
+  visit(model.blocks);
+  const sections = model.sections ?? [{ page: model.page }];
+  const sheet = Math.max(...sections.map(({ page }) => page.width)) * PT;
+  return { original, blocks, locked, headings, tracked, sheet };
+}
+
+/** Keeps the caret in view: what's typed may have gone on on the next page. */
+function follow(frame: HTMLElement) {
+  const range = rangeIn(frame);
+  if (!range) return;
+  const { startContainer: at, startOffset: offset } = range;
+  // Between two things rather than in words, it's at the one after it.
+  const near = at.childNodes[offset] ?? at.lastChild ?? at;
+  const rect =
+    range.getClientRects()[0] ??
+    (near instanceof Element
+      ? near
+      : near.parentElement!
+    ).getBoundingClientRect();
+  const box = frame.getBoundingClientRect();
+  if (rect.bottom > box.bottom - 56)
+    frame.scrollTop += rect.bottom - box.bottom + 96;
+  else if (rect.top < box.top + 8) frame.scrollTop += rect.top - box.top - 48;
 }

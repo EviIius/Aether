@@ -62,7 +62,7 @@
   color: #000;
   outline: none;
   overscroll-behavior: contain;
-  /* Two fingers make it larger or smaller (useZoom). */
+  /* Two fingers make it larger or smaller (usePinch). */
   touch-action: pan-x pan-y;
 }
 .sheet-space {
@@ -447,40 +447,9 @@
   border-radius: 1px;
   background: var(--tab);
 }
-.sheet-zoom {
-  display: flex;
-  align-items: center;
-  flex: none;
-  padding: 0 6px;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-2);
-}
-.sheet-zoom > button:nth-child(2) {
-  min-width: 40px;
-  height: 28px;
-  border-radius: 6px;
-}
-@media (hover: hover) {
-  .sheet-zoom > button:nth-child(2):hover {
-    background: color-mix(in srgb, var(--text) 9%, transparent);
-  }
-}
-
 @media (max-width: 639px) {
   /* Below 16px, iPhone Safari zooms into a field when it's tapped. */
   .sheet-input {
     font-size: 16px;
-  }
-}
-/* On a phone two fingers do it; the number is there to go back to full size. */
-@media (max-width: 719px) {
-  .sheet-zoom:not([data-changed]),
-  .sheet-zoom > .icon-button {
-    display: none;
-  }
-  .sheet-zoom > button:nth-child(2) {
-    min-width: 52px;
-    height: 40px;
   }
 }

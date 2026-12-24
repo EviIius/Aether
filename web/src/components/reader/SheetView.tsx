@@ -15,8 +15,6 @@ import {
   ArrowUpRight,
   ArrowUpToLine,
   ChevronDown,
-  Minus,
-  Plus,
   Rows3,
   Trash2,
 } from "lucide-react";
@@ -39,7 +37,7 @@ import {
   type SheetModel,
 } from "@/lib/files";
 import type { EditorProps } from "./views";
-import { fontStack } from "./paragraphs";
+import { fontStack } from "./fonts";
 import { useKeptPlace } from "./place";
 import {
   SIDE,
@@ -55,10 +53,12 @@ import {
 } from "./sheet";
 import { SheetPart, kept, plainFont, type RowEdits } from "./SheetCells";
 import { drawThing } from "./slide";
+import { usePinch, Zoom } from "./zoom";
 
 /** A CSV has no letters of its own. */
 const PLAIN = { font: "Geist", size: 10 };
-const ZOOMS = [0.5, 0.67, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 2];
+/** Where the first cell is, beside the letters and the numbers. */
+const CELLS = [SIDE, TOP] as const;
 const clamp = (value: number, low: number, high: number) =>
   Math.min(high, Math.max(low, value));
 
@@ -233,7 +233,7 @@ export default function SheetView({
     });
   });
 
-  useZoom(grid, zoom, setZoom);
+  usePinch(grid, zoom, setZoom, CELLS);
 
   const drafted = marks?.preview.cells;
   const edits = useMemo(() => {
@@ -782,127 +782,6 @@ function useFonts(model: SheetModel) {
     };
   }, [model]);
   return ready;
-}
-
-/** Two fingers on a phone, or a trackpad's pinch (which comes as a wheel with Ctrl). */
-function useZoom(
-  grid: React.RefObject<HTMLDivElement | null>,
-  zoom: number,
-  setZoom: (zoom: number) => void,
-) {
-  const now = useRef(zoom);
-  /** What stays under the fingers: a place on the sheet at full size, and where it's seen. */
-  const hold = useRef<{ x: number; y: number; at: [number, number] } | null>(
-    null,
-  );
-  useLayoutEffect(() => {
-    now.current = zoom;
-    const element = grid.current;
-    const spot = hold.current;
-    if (!element || !spot) return;
-    element.scrollLeft = spot.x * zoom - (spot.at[0] - SIDE);
-    element.scrollTop = spot.y * zoom - (spot.at[1] - TOP);
-  }, [grid, zoom]);
-  useEffect(() => {
-    const element = grid.current;
-    if (!element) return;
-    let frame = 0;
-    const to = (next: number, x: number, y: number) => {
-      const rect = element.getBoundingClientRect();
-      const at: [number, number] = [x - rect.left, y - rect.top];
-      const old = now.current;
-      const zoomed = Math.round(clamp(next, 0.35, 3) * 100) / 100;
-      if (zoomed === old || frame) return;
-      hold.current ??= {
-        x: (element.scrollLeft + at[0] - SIDE) / old,
-        y: (element.scrollTop + at[1] - TOP) / old,
-        at,
-      };
-      hold.current.at = at;
-      frame = requestAnimationFrame(() => {
-        frame = 0;
-        setZoom(zoomed);
-      });
-    };
-    let still: ReturnType<typeof setTimeout>;
-    const wheel = (event: WheelEvent) => {
-      if (!event.ctrlKey && !event.metaKey) return;
-      event.preventDefault();
-      to(
-        now.current * Math.exp(-event.deltaY / 180),
-        event.clientX,
-        event.clientY,
-      );
-      clearTimeout(still);
-      still = setTimeout(() => (hold.current = null), 160);
-    };
-    let start: { apart: number; zoom: number } | null = null;
-    const apart = ({ touches: [a, b] }: TouchEvent) =>
-      Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
-    const touch = (event: TouchEvent) => {
-      if (event.touches.length !== 2) {
-        start = null;
-        hold.current = null;
-        return;
-      }
-      const [a, b] = event.touches;
-      start ??= { apart: apart(event), zoom: now.current };
-      if (event.type === "touchstart") return;
-      to(
-        (start.zoom * apart(event)) / Math.max(start.apart, 1),
-        (a.clientX + b.clientX) / 2,
-        (a.clientY + b.clientY) / 2,
-      );
-    };
-    element.addEventListener("wheel", wheel, { passive: false });
-    // The browser pans and leaves the pinch to this (touch-action in sheet.css).
-    const touches = ["touchstart", "touchmove", "touchend", "touchcancel"];
-    for (const name of touches)
-      element.addEventListener(name, touch as EventListener, { passive: true });
-    return () => {
-      cancelAnimationFrame(frame);
-      clearTimeout(still);
-      element.removeEventListener("wheel", wheel);
-      for (const name of touches)
-        element.removeEventListener(name, touch as EventListener);
-    };
-  }, [grid, setZoom]);
-}
-
-function Zoom({
-  zoom,
-  setZoom,
-}: {
-  zoom: number;
-  setZoom: (zoom: number) => void;
-}) {
-  const smaller = ZOOMS.filter((one) => one < zoom - 0.01).at(-1);
-  const larger = ZOOMS.find((one) => one > zoom + 0.01);
-  return (
-    <div className="sheet-zoom" data-changed={zoom !== 1 || undefined}>
-      <IconButton
-        label="Smaller"
-        disabled={!smaller}
-        onClick={() => smaller && setZoom(smaller)}
-      >
-        <Minus />
-      </IconButton>
-      <button
-        type="button"
-        aria-label={`${Math.round(zoom * 100)} %. Back to full size`}
-        onClick={() => setZoom(1)}
-      >
-        {Math.round(zoom * 100)}%
-      </button>
-      <IconButton
-        label="Larger"
-        disabled={!larger}
-        onClick={() => larger && setZoom(larger)}
-      >
-        <Plus />
-      </IconButton>
-    </div>
-  );
 }
 
 /** What's done to the arrow and its menu isn't done to the cells they lie on (React passes a

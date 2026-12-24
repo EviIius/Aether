@@ -580,7 +580,7 @@
   color: var(--brand);
 }
 /* Pages and cells are white in every theme, so their marks have colours of their own. */
-.word-page ins,
+.word-page ins:not(.word-tracked),
 .slides ins {
   border-radius: 3px;
   background: #cdf1da;
@@ -589,7 +589,7 @@
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
-.word-page del,
+.word-page del:not(.word-tracked),
 .slides del {
   border-radius: 3px;
   background: #fde0dc;
@@ -598,7 +598,7 @@
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
-:is(.word-page, .slides, .text-marked) del + ins {
+:is(.word-page, .slides, .text-marked) del + ins:not(.word-tracked) {
   margin-left: 2px;
 }
 /* A bar beside each paragraph that isn't as it was, as Word has it. */

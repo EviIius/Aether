@@ -1,6 +1,6 @@
 import { memo, useLayoutEffect, useRef, type CSSProperties } from "react";
 import type { CellLine, CellLook, SheetThing } from "@/lib/files";
-import { fontStack } from "./paragraphs";
+import { fontStack } from "./fonts";
 import { drawThing } from "./slide";
 import { SheetIcon } from "./SheetIcon";
 import {

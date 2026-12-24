@@ -18,10 +18,17 @@ import {
 } from "@/lib/files";
 import { ask } from "@/lib/ask";
 import type { EditorProps } from "./views";
-import { diffParagraphs, mark, normalize, plainPaste } from "./paragraphs";
+import {
+  diffParagraphs,
+  drawRuns,
+  mark,
+  normalize,
+  plainPaste,
+} from "./paragraphs";
 import { markParagraphs, useLookedAt } from "./marks";
 import { useKeptPlace } from "./place";
 import { drawSlide, PT } from "./slide";
+import { useSteps } from "./steps";
 
 /** The slide to show after the deck reloads (a slide just added or moved). */
 let showNext: number | null = null;
@@ -96,7 +103,12 @@ export default function SlidesView({
       }),
     );
     if (drafted)
-      markParagraphs(element, drafted, (id) => runs.get(id) ?? [], picture);
+      markParagraphs(
+        element,
+        drafted,
+        (id) => runs.get(id) ?? [],
+        (some) => drawRuns(some, picture),
+      );
     if (showNext !== null) {
       const target = element.querySelector(`[data-index="${showNext}"]`);
       showNext = null;
@@ -106,6 +118,7 @@ export default function SlidesView({
     }
   }, [model, ref_, drafted, runs]);
   useKeptPlace(frame, ref_, deck);
+  useSteps(deck);
   useLookedAt(deck, marks, width);
 
   // The slide being worked on: the one clicked or typed in, else the one most in view.

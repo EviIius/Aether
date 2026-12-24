@@ -2,7 +2,6 @@ import { useEffect, useRef, type RefObject } from "react";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import type { FilePiece, FilePreview } from "@/lib/file-drafts";
 import type { WordRun } from "@/lib/files";
-import { drawRuns } from "./paragraphs";
 
 /** A file as its drafted changes would leave it: what the views mark, and where to look. */
 export type Marks = {
@@ -35,7 +34,7 @@ function cut(runs: WordRun[], from: number, to: number): WordRun[] {
 export function drawMarked(
   runs: WordRun[],
   pieces: FilePiece[],
-  picture: (part: string) => string,
+  draw: (runs: WordRun[]) => DocumentFragment,
 ): DocumentFragment {
   const out = document.createDocumentFragment();
   let at = 0;
@@ -48,7 +47,7 @@ export function drawMarked(
     }
     const last = !pieces.slice(index + 1).some((next) => next.kind !== "out");
     const end = last ? Infinity : at + piece.text.length;
-    const words = drawRuns(cut(runs, at, end), picture);
+    const words = draw(cut(runs, at, end));
     at += piece.text.length;
     if (piece.kind === "same") return out.append(words);
     const fresh = document.createElement("ins");
@@ -64,7 +63,7 @@ export function markParagraphs(
   page: HTMLElement,
   { marks = [], gone = [] }: FilePreview,
   runs: (id: string) => WordRun[],
-  picture: (part: string) => string,
+  draw: (runs: WordRun[], id: string) => DocumentFragment,
 ) {
   const find = (id: string) =>
     page.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`);
@@ -75,7 +74,7 @@ export function markParagraphs(
     paragraph.dataset.change = mark.changes.join(" ");
     if (mark.pieces.length)
       paragraph.replaceChildren(
-        drawMarked(runs(mark.id), mark.pieces, picture),
+        drawMarked(runs(mark.id), mark.pieces, (some) => draw(some, mark.id)),
       );
   }
   const last = new Map<string, HTMLElement>();

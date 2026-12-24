@@ -1,5 +1,6 @@
 import { useLayoutEffect, type RefObject } from "react";
 import { readerState } from "@/lib/files";
+import { rangeIn } from "./lines";
 
 /* After a save, or once drafted changes are applied, a view is drawn anew from the file. It
    stays where it was, and whoever was typing goes on typing. */
@@ -7,9 +8,21 @@ import { readerState } from "@/lib/files";
 type Caret = { paragraph: number; from: number; to: number };
 let caret: { ref: string; at: Caret } | null = null;
 
-const paragraphs = (page: HTMLElement) => [
-  ...page.querySelectorAll<HTMLElement>("p, div.word-p"),
-];
+/** What stands around a document's words, or floats over them. */
+const ASIDE =
+  ".word-sheets, .word-layer, .word-measure, .word-thing, .word-anchor";
+
+/** The paragraphs of the words themselves, each in all its pieces: one that goes on in the
+ * columns of the next page is in two. */
+function paragraphs(page: HTMLElement) {
+  const found: HTMLElement[][] = [];
+  for (const one of page.querySelectorAll<HTMLElement>("p")) {
+    if (one.closest(ASIDE)) continue;
+    if (one.dataset.rest && found.length) found.at(-1)!.push(one);
+    else found.push([one]);
+  }
+  return found;
+}
 
 /** The paragraph the caret is in, and the characters before both of its ends there. */
 function caretIn(page: HTMLElement): Caret | null {
@@ -17,18 +30,25 @@ function caretIn(page: HTMLElement): Caret | null {
     return document.activeElement === page
       ? { paragraph: 0, from: page.selectionStart, to: page.selectionEnd }
       : null;
-  const selection = getSelection();
-  if (!page.contains(document.activeElement) || !selection?.rangeCount)
-    return null;
-  const range = selection.getRangeAt(0);
+  const range = page.contains(document.activeElement) ? rangeIn(page) : null;
+  if (!range) return null;
   const all = paragraphs(page);
-  const paragraph = all.findIndex((one) => one.contains(range.startContainer));
+  const paragraph = all.findIndex((pieces) =>
+    pieces.some((one) => one.contains(range.startContainer)),
+  );
   if (paragraph < 0) return null;
-  const before = document.createRange();
-  before.selectNodeContents(all[paragraph]!);
-  before.setEnd(range.startContainer, range.startOffset);
-  const from = before.toString().length;
-  const inside = all[paragraph]!.contains(range.endContainer);
+  let from = 0;
+  for (const piece of all[paragraph]!) {
+    const before = document.createRange();
+    before.selectNodeContents(piece);
+    const here = piece.contains(range.startContainer);
+    if (here) before.setEnd(range.startContainer, range.startOffset);
+    from += before.toString().length;
+    if (here) break;
+  }
+  const inside = all[paragraph]!.some((one) =>
+    one.contains(range.endContainer),
+  );
   return {
     paragraph,
     from,
@@ -42,26 +62,29 @@ function putCaret(page: HTMLElement, at: Caret) {
     page.setSelectionRange(at.from, at.to);
     return;
   }
-  const paragraph = paragraphs(page)[at.paragraph];
-  if (!paragraph) return;
-  paragraph
+  const pieces = paragraphs(page)[at.paragraph];
+  if (!pieces) return;
+  pieces[0]!
     .closest<HTMLElement>('[contenteditable="true"]')
     ?.focus({ preventScroll: true });
   const range = document.createRange();
   const place = (offset: number, end: boolean) => {
-    const walk = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT);
     let left = offset;
-    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
-      const length = node.textContent!.length;
-      if (left <= length) {
-        if (end) range.setEnd(node, left);
-        else range.setStart(node, left);
-        return;
+    for (const piece of pieces) {
+      const walk = document.createTreeWalker(piece, NodeFilter.SHOW_TEXT);
+      for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+        const length = node.textContent!.length;
+        if (left <= length) {
+          if (end) range.setEnd(node, left);
+          else range.setStart(node, left);
+          return;
+        }
+        left -= length;
       }
-      left -= length;
     }
-    if (end) range.setEnd(paragraph, paragraph.childNodes.length);
-    else range.setStart(paragraph, 0);
+    const last = pieces.at(-1)!;
+    if (end) range.setEnd(last, last.childNodes.length);
+    else range.setStart(pieces[0]!, 0);
   };
   place(at.from, false);
   place(at.to, true);
@@ -71,15 +94,16 @@ function putCaret(page: HTMLElement, at: Caret) {
 }
 
 /** Keeps how far `frame` is scrolled, and the caret in `page`, for the next view of the same
- * file. Used after the view has drawn it. */
+ * file. Used after the view has drawn it, and once it's as high as it will be. */
 export function useKeptPlace(
   frame: RefObject<HTMLElement | null>,
   ref: string,
   page?: RefObject<HTMLElement | null>,
+  ready = true,
 ) {
   useLayoutEffect(() => {
     const element = frame.current;
-    if (!element) return;
+    if (!element || !ready) return;
     const typed = page?.current;
     if (caret?.ref === ref && typed) putCaret(typed, caret.at);
     caret = null;
@@ -101,5 +125,5 @@ export function useKeptPlace(
       const at = typed && caretIn(typed);
       caret = at ? { ref, at } : null;
     };
-  }, [frame, ref, page]);
+  }, [frame, ref, page, ready]);
 }

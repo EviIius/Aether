@@ -43,7 +43,7 @@ from .drawing import (
     theme_of,
 )
 from .ooxml import Package, relationships
-from .pictures import PICTURES, ending, written
+from .pictures import NAMELESS, PICTURES, ending, written
 from .symbols import signed, symbols
 
 P = "http://schemas.openxmlformats.org/presentationml/2006/main"
@@ -85,7 +85,8 @@ class Layer:
     def picture(self, rid: str) -> str:
         """A picture's part, when it's one a page can show."""
         kind, target, external = self.rels.get(rid, ("", "", True))
-        return target if kind == IMAGE and not external and ending(target) in PICTURES else ""
+        known = ending(target) in PICTURES | NAMELESS
+        return target if kind == IMAGE and not external and known else ""
 
 
 def holder(shape: ET.Element) -> ET.Element | None:
@@ -900,7 +901,7 @@ class Walk:
             "fill": "rgba(127, 127, 127, 0.1)",
             "anchor": "middle",
             "insets": [14.4, 7.2, 14.4, 7.2],
-            "paragraphs": said,
+            "paragraphs": fitted(said, box["w"] - 28.8, box["h"] - 14.4),
             "fixed": True,
         }
         self.shapes.append(shape)
@@ -956,6 +957,22 @@ def point(words: str, level: int, theme: Theme) -> dict[str, Any]:
         "line": 1.0,
         "id": "",
     }
+
+
+def fitted(said: list[dict[str, Any]], width: float, height: float) -> list[dict[str, Any]]:
+    """Such a list with letters so small that it has room."""
+    share = 1.0
+    while share > 0.35:
+        high = 0.0
+        for one in said:
+            size, room = one["size"] * share, max(24.0, width - one["left"] * share)
+            lines = -(-len(one["runs"][0]["text"]) * size * 0.52 // room) or 1
+            high += lines * size * 1.2 + one["before"] * share
+        if high <= height:
+            break
+        share -= 0.05
+    keys = ("size", "left", "indent", "before")
+    return [{**one, **{key: round(one[key] * share, 1) for key in keys}} for one in said]
 
 
 def styled(ref: ET.Element | None, theme: Theme) -> dict[str, Any] | None:

@@ -19,7 +19,7 @@ from xml.sax.saxutils import escape, quoteattr
 from ..errors import AppError
 from .drawing import EMU, A, R, a, points
 from .ooxml import Package, damaged, relationships, resolve, serialize
-from .pictures import PICTURES, ending
+from .pictures import held
 from .slide_model import LAYOUT, MASTER, NOTES, P, Reader, p
 from .words import Dressed, dressed, origins
 
@@ -71,12 +71,7 @@ class Deck:
         }
 
     def image(self, name: str) -> bytes:
-        if not name.startswith("ppt/media/") or ending(name) not in PICTURES:
-            raise AppError("not_found", "That picture isn't in this deck.", 404)
-        try:
-            return self.package.read(name)
-        except KeyError:
-            raise AppError("not_found", "That picture isn't in this deck.", 404) from None
+        return held(self.package, name, "ppt/media/", "deck")
 
     # Editing
 
