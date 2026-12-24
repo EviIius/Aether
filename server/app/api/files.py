@@ -16,6 +16,7 @@ from fastapi import APIRouter, Query, Request, Response, UploadFile
 
 from ..errors import AppError
 from ..files import sheet, slides, word
+from ..files.pictures import TYPES, shown
 from ..files.service import (
     SAVE_LIMIT,
     Files,
@@ -35,14 +36,6 @@ SAFE = {
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
     "Content-Security-Policy": "sandbox; default-src 'none'",
-}
-PICTURE_TYPES = {
-    ".png": "image/png",
-    ".jpg": "image/jpeg",
-    ".jpeg": "image/jpeg",
-    ".gif": "image/gif",
-    ".webp": "image/webp",
-    ".bmp": "image/bmp",
 }
 
 
@@ -87,7 +80,7 @@ async def info(request: Request, ref: str = Query(max_length=120)) -> FileInfo:
 async def content(request: Request, ref: str = Query(max_length=120)) -> Response:
     """The file's bytes as the reader draws them (a PDF, a picture)."""
     opened = await files(request).open(ref)
-    kind = PICTURE_TYPES.get(suffix(opened.name)) if opened.kind == "image" else None
+    kind = TYPES.get(suffix(opened.name)) if opened.kind == "image" else None
     media = kind or ("application/pdf" if opened.kind == "pdf" else "application/octet-stream")
     return Response(
         opened.data,
@@ -165,10 +158,16 @@ async def picture(
         data = await asyncio.to_thread(lambda: slides.Deck(opened.data).image(name))
     else:
         raise AppError("not_found", "That picture isn't in this file.", 404)
+    data, kind = await asyncio.to_thread(shown, name, data)
     return Response(
         data,
-        media_type=PICTURE_TYPES.get(suffix(name), "application/octet-stream"),
-        headers={**SAFE, "Cache-Control": "private, max-age=600"},
+        media_type=kind,
+        headers={
+            **SAFE,
+            "Cache-Control": "private, max-age=600",
+            # A drawing turned into SVG holds its pictures itself.
+            "Content-Security-Policy": SAFE["Content-Security-Policy"] + "; img-src data:",
+        },
     )
 
 

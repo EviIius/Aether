@@ -275,7 +275,7 @@ function drawPicture(box: HTMLElement, shape: SlideShape, picture: Picture) {
   if (shape.shadow) box.style.filter = `drop-shadow(${shape.shadow})`;
   const img = document.createElement("img");
   img.src = picture(shape.image);
-  img.alt = shape.alt ?? "";
+  img.alt = shape.alt ?? shape.says?.join(" ").slice(0, 400) ?? "";
   img.draggable = false;
   if (shape.opacity !== undefined) img.style.opacity = String(shape.opacity);
   const [left, top, right, bottom] = shape.cut ?? [0, 0, 0, 0];

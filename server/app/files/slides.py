@@ -19,7 +19,8 @@ from xml.sax.saxutils import escape, quoteattr
 from ..errors import AppError
 from .drawing import EMU, A, R, a, points
 from .ooxml import Package, damaged, relationships, resolve, serialize
-from .slide_model import LAYOUT, MASTER, NOTES, PICTURES, P, Reader, p
+from .pictures import PICTURES, ending
+from .slide_model import LAYOUT, MASTER, NOTES, P, Reader, p
 from .words import Dressed, dressed, origins
 
 OFFICE_DOCUMENT = (
@@ -70,7 +71,7 @@ class Deck:
         }
 
     def image(self, name: str) -> bytes:
-        if not name.startswith("ppt/media/") or name[name.rfind(".") :].lower() not in PICTURES:
+        if not name.startswith("ppt/media/") or ending(name) not in PICTURES:
             raise AppError("not_found", "That picture isn't in this deck.", 404)
         try:
             return self.package.read(name)
@@ -235,7 +236,7 @@ class Deck:
                     raise AppError(
                         "slide_layout_missing", "This deck has no layout to add from.", 422
                     )
-                taken = {n for n in self.package.order} | set(self.package.changed)
+                taken = {*self.package.infos, *self.package.changed}
                 number = 1
                 while f"ppt/slides/slide{number}.xml" in taken:
                     number += 1

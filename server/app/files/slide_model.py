@@ -43,39 +43,20 @@ from .drawing import (
     theme_of,
 )
 from .ooxml import Package, relationships
+from .pictures import PICTURES, ending, written
+from .symbols import signed, symbols
 
 P = "http://schemas.openxmlformats.org/presentationml/2006/main"
 MC = "http://schemas.openxmlformats.org/markup-compatibility/2006"
+VML, VML_OFFICE = "urn:schemas-microsoft-com:vml", "urn:schemas-microsoft-com:office:office"
 KINDS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/"
 LAYOUT, MASTER, THEME = KINDS + "slideLayout", KINDS + "slideMaster", KINDS + "theme"
 IMAGE, NOTES, CHART = KINDS + "image", KINDS + "notesSlide", KINDS + "chart"
 DIAGRAM = "http://schemas.microsoft.com/office/2007/relationships/diagramDrawing"
-PICTURES = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp"}
 FURNITURE = {"dt", "ftr", "sldNum", "hdr"}
 TITLES = {"title", "ctrTitle"}
 ALIGN = {"ctr": "center", "r": "right", "just": "justify", "dist": "justify"}
 ANCHOR = {"ctr": "middle", "b": "bottom"}
-# The signs of bullets that stand in fonts a phone doesn't have.
-# What the letters of Office's symbol fonts look like, in signs that any font has.
-SIGNS = {
-    "wingdings": {
-        "§": "▪", "Ø": "➢", "ü": "✔", "q": "❑", "v": "❖", "à": "➔", "l": "●", "n": "■", "u": "◆",
-        "w": "⬥", "ð": "⇨", "è": "➔", "û": "✘", "ý": "☒", "þ": "☑", "o": "□", "¨": "◻", "Ä": "➔",
-        "s": "⬧", "J": "☺", "F": "☞", "Ú": "✧", "¡": "○", "¢": "○", "ú": "▫",
-    },
-    "wingdings 2": {
-        "\x97": "●", "\x98": "●", "\x99": "○", "\x9a": "○", "\x9b": "○", "\x9c": "◉", "\x9f": "▪",
-        "\xa0": "▪", "\xa1": "■", "\xa2": "■", "\xa3": "□", "\xa4": "□", "\xa5": "□",
-        "\xab": "⬩", "\xac": "⬥", "\xad": "◆", "\xae": "◆", "\xaf": "◇", "P": "✔", "O": "✘",
-    },
-    "wingdings 3": {
-        "p": "▲", "q": "▼", "r": "△", "s": "▽", "t": "◀", "u": "▶", "v": "◁", "w": "▷", "|": "◂",
-        "}": "▸", "~": "▴", "\x7f": "▾", "\xad": "▸",
-    },
-    "webdings": {"4": "▸", "3": "◂", "5": "▴", "6": "▾", "g": "■", "n": "●", "a": "✔", "r": "✘"},
-    "symbol": {"-": "–", "\xde": "⇒", "\xae": "→"},
-}  # fmt: skip
-
 Frame = tuple[float, float, float, float]  # Where a group's children land: x, y and scale.
 Place = tuple["Layer", ET.Element]  # A shape and the layer it's in.
 
@@ -104,8 +85,7 @@ class Layer:
     def picture(self, rid: str) -> str:
         """A picture's part, when it's one a page can show."""
         kind, target, external = self.rels.get(rid, ("", "", True))
-        ending = target[target.rfind(".") :].lower()
-        return target if kind == IMAGE and not external and ending in PICTURES else ""
+        return target if kind == IMAGE and not external and ending(target) in PICTURES else ""
 
 
 def holder(shape: ET.Element) -> ET.Element | None:
@@ -126,7 +106,17 @@ def child(node: ET.Element | None, name: str) -> ET.Element | None:
     for one in node if node is not None else ():
         if local(one) == name:
             return one
+        if local(one) == "AlternateContent":
+            inside = child(chosen(one), name)
+            if inside is not None:
+                return inside
     return None
+
+
+def chosen(node: ET.Element) -> ET.Element | None:
+    """Something newer than most programs, or only a Mac's: what they show in its place."""
+    other = node.find(f"{{{MC}}}Fallback")
+    return other if other is not None and len(other) else node.find(f"{{{MC}}}Choice")
 
 
 class Reader:
@@ -451,11 +441,7 @@ class Walk:
             elif name == "graphicFrame":
                 self.framed(one, frame)
             elif name == "AlternateContent":
-                # Something newer than most programs, and what they show in its place.
-                chosen = one.find(f"{{{MC}}}Fallback")
-                if chosen is None or not len(chosen):
-                    chosen = one.find(f"{{{MC}}}Choice")
-                self.tree(chosen, frame)
+                self.tree(chosen(one), frame)
 
     def add(self, shape: dict[str, Any]) -> None:
         if not self.editable:
@@ -766,10 +752,9 @@ class Walk:
         rid = (embed.get(f"{{{R}}}embed") if embed is not None else "") or ""
         shape: dict[str, Any] = {"type": "picture", **box}
         self.dress(shape, [(self.layer, node)])
-        shape["image"] = self.layer.picture(rid)
-        if not shape["image"] and self.editable:
-            # A kind no page can show, as Windows drawings are.
-            self.add({"type": "other", **box, "label": "Picture"})
+        if not self.shown(shape, self.layer.picture(rid)):
+            if self.editable:  # The deck's own design does without a box.
+                self.add({"type": "other", **box, "label": "Picture"})
             return
         cut = blip.find(a("srcRect")) if blip is not None else None
         if cut is not None and any(number(cut.get(side)) for side in "ltrb"):
@@ -781,6 +766,17 @@ class Walk:
         if described is not None and described.get("descr"):
             shape["alt"] = (described.get("descr") or "")[:400]
         self.add(shape)
+
+    def shown(self, shape: dict[str, Any], part: str) -> bool:
+        """Whether a page can show a picture. What's written on a Windows drawing, as a table
+        pasted from Excel is, comes with it."""
+        words = written(self.reader.package, part)
+        if words is None:
+            return False
+        shape["image"] = part
+        if words:
+            shape["says"] = words
+        return True
 
     def framed(self, node: ET.Element, frame: Frame) -> None:
         """A table, a chart, a diagram, or something from another program."""
@@ -804,8 +800,29 @@ class Walk:
             if local(held) == "pic":
                 self.picture(held, frame)
                 return
+            shape = {"type": "picture", **box}
+            if held.get("spid") and self.shown(shape, self.legacy(held.get("spid") or "")):
+                self.add(shape)
+                return
         labels = {"chart": "Chart", "chartex": "Chart", "diagram": "Diagram"}
         self.add({"type": "other", **box, "label": labels.get(kind, "Object")})
+
+    def legacy(self, ident: str) -> str:
+        """The picture of an object in the drawing PowerPoint 2007 kept beside the slide."""
+        package = self.reader.package
+        for kind, part, external in self.layer.rels.values():
+            if not kind.endswith("/vmlDrawing") or external or not package.has(part):
+                continue
+            for shape in package.xml(part).iter(f"{{{VML}}}shape"):
+                held = shape.find(f"{{{VML}}}imagedata")
+                if held is not None and ident in (
+                    shape.get("id"),
+                    shape.get(f"{{{VML_OFFICE}}}spid"),
+                ):
+                    rid = held.get(f"{{{VML_OFFICE}}}relid") or ""
+                    _, target, away = relationships(package, part).get(rid, ("", "", True))
+                    return "" if away else target
+        return ""
 
     def chart(self, data: ET.Element, box: dict[str, Any]) -> bool:
         ref = child(data, "chart")
@@ -997,19 +1014,6 @@ def group_frame(xfrm: ET.Element, frame: Frame) -> Frame:
     return ox, oy, frame[2] * sx, frame[3] * sy
 
 
-def signed(char: str, font: str) -> str:
-    """A bullet's sign as any font has it."""
-    if char and 0xF000 <= ord(char[0]) <= 0xF0FF:
-        char = chr(ord(char[0]) - 0xF000)
-    if not symbols(font) or (char and ord(char[0]) > 0xFF):
-        return char or "•"
-    return SIGNS.get(font.lower(), {}).get(char, "•")
-
-
-def symbols(font: str) -> bool:
-    return font.lower() in SIGNS
-
-
 def numbered(count: int, kind: str) -> str:
     """ "alphaLcPeriod" and 3: "c."."""
     if kind.startswith("alpha"):
@@ -1037,8 +1041,8 @@ def numbered(count: int, kind: str) -> str:
 
 def told(slide: dict[str, Any]) -> Iterator[str]:
     """What a slide says, line by line, as a model reads it: its shapes in order, a table's rows
-    with tabs between the cells, a chart's numbers. The deck's own design, the same on every
-    slide, is left out."""
+    with tabs between the cells, a chart's numbers, what's written on a drawing. The deck's own
+    design, the same on every slide, is left out."""
 
     def words(paragraphs: list[dict[str, Any]]) -> Iterator[str]:
         for paragraph in paragraphs:
@@ -1056,3 +1060,4 @@ def told(slide: dict[str, Any]) -> Iterator[str]:
                 yield "\t".join(cells)
         if "chart" in shape:
             yield from slide_charts.rows(shape["chart"])
+        yield from shape.get("says", ())

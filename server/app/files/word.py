@@ -25,20 +25,22 @@ from xml.etree import ElementTree as ET
 
 from ..errors import AppError
 from .ooxml import Package, damaged, relationships, serialize
+from .pictures import PICTURES, ending, written
 from .words import Dressed, dressed, origins
 
 W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 A = "http://schemas.openxmlformats.org/drawingml/2006/main"
 WP = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
+VML = "urn:schemas-microsoft-com:vml"
 M = "http://schemas.openxmlformats.org/officeDocument/2006/math"
 XML_SPACE = "{http://www.w3.org/XML/1998/namespace}space"
 OFFICE_DOCUMENT = (
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument"
 )
 IMAGE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"
-PICTURES = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp"}
 MAX_PARAGRAPHS = 20_000
+MAX_DEPTH = 50  # Tables in tables.
 EMU_PER_POINT = 12_700
 
 
@@ -427,6 +429,7 @@ class Word:
         self.styles = Styles(self.package)
         self.numbering = Numbering(self.package)
         self.paragraphs: dict[str, ET.Element] = {}
+        self.names: dict[ET.Element, str] = {}  # The same, the other way round.
         self.parents: dict[ET.Element, ET.Element] = {}
 
     # Reading
@@ -450,30 +453,32 @@ class Word:
             count += 1
             if count > MAX_PARAGRAPHS:
                 raise AppError("file_too_large", "This document is too long to open here.", 413)
+        self.names = {node: ident for ident, node in self.paragraphs.items()}
 
-    def walk(self, container: ET.Element) -> list[ET.Element]:
+    def walk(self, container: ET.Element, depth: int = 0) -> list[ET.Element]:
         """The paragraphs the reader shows, in order: the body's, and those in tables and
         content controls."""
         found: list[ET.Element] = []
+        if depth > MAX_DEPTH:
+            raise AppError("file_too_large", "The tables in this document go too deep.", 413)
         for child in container:
             if child.tag == q("p"):
                 found.append(child)
             elif child.tag == q("tbl"):
                 for row in child.findall(q("tr")):
                     for cell in row.findall(q("tc")):
-                        found.extend(self.walk(cell))
+                        found.extend(self.walk(cell, depth + 1))
             elif child.tag == q("sdt"):
                 content = child.find(q("sdtContent"))
                 if content is not None:
-                    found.extend(self.walk(content))
+                    found.extend(self.walk(content, depth + 1))
         return found
 
     def blocks(self, container: ET.Element) -> list[dict[str, Any]]:
-        ids = {id(node): key for key, node in self.paragraphs.items()}
         out: list[dict[str, Any]] = []
         for child in container:
             if child.tag == q("p"):
-                out.append(self.paragraph(child, ids[id(child)]))
+                out.append(self.paragraph(child, self.names[child]))
             elif child.tag == q("tbl"):
                 out.append(self.table(child))
             elif child.tag == q("sdt"):
@@ -622,10 +627,11 @@ class Word:
                 text += "‑"
             elif tag == q("softHyphen"):
                 continue
-            elif tag == q("drawing"):
+            elif tag in (q("drawing"), q("object"), q("pict")):
                 flush()
-                picture = self.picture(child)
-                runs.append(picture if picture else {"text": "[picture]", "i": True})
+                picture = self.picture(child) if tag == q("drawing") else self.legacy(child)
+                if picture or tag != q("pict"):
+                    runs.append(picture if picture else {"text": "[picture]", "i": True})
                 locked = True
             elif tag in LOCKING:
                 locked = True
@@ -639,15 +645,34 @@ class Word:
         extent = drawing.find(f".//{q('extent', WP)}")
         if blip is None:
             return None
-        rid = blip.get(q("embed", R)) or ""
+        width = number(extent.get("cx") if extent is not None else None) / EMU_PER_POINT
+        height = number(extent.get("cy") if extent is not None else None) / EMU_PER_POINT
+        return self.placed(blip.get(q("embed", R)) or "", width, height)
+
+    def legacy(self, node: ET.Element) -> dict[str, Any] | None:
+        """An object from another program by the picture it left, or an old kind of picture."""
+        for shape in node.iter(f"{{{VML}}}shape"):
+            held = shape.find(f"{{{VML}}}imagedata")
+            if held is not None:
+                sizes = [
+                    float(found[1]) * {"in": 72, "px": 0.75}.get(found[2], 1)
+                    if (
+                        found := re.search(
+                            rf"\b{side}:([\d.]+)(pt|in|px)", shape.get("style") or ""
+                        )
+                    )
+                    else 0.0
+                    for side in ("width", "height")
+                ]
+                return self.placed(held.get(q("id", R)) or "", *sizes)
+        return None
+
+    def placed(self, rid: str, width: float, height: float) -> dict[str, Any] | None:
         kind, target, external = self.rels.get(rid, ("", "", True))
         if external or kind != IMAGE:
             return None
-        width = number(extent.get("cx") if extent is not None else None) / EMU_PER_POINT
-        height = number(extent.get("cy") if extent is not None else None) / EMU_PER_POINT
-        suffix = target[target.rfind(".") :].lower() if "." in target else ""
         return {
-            "image": target if suffix in PICTURES else "",
+            "image": "" if written(self.package, target) is None else target,
             "width": round(width, 1),
             "height": round(height, 1),
         }
@@ -667,7 +692,7 @@ class Word:
 
     def image(self, name: str) -> bytes:
         """A picture of the document, by its part name, if the document shows it."""
-        if not name.startswith("word/media/") or name[name.rfind(".") :].lower() not in PICTURES:
+        if not name.startswith("word/media/") or ending(name) not in PICTURES:
             raise AppError("not_found", "That picture isn't in this document.", 404)
         try:
             return self.package.read(name)

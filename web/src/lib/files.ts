@@ -441,6 +441,8 @@ export type SlideShape = Partial<SlideWords> &
     radius?: number;
     paths?: { d: string; fill: boolean; stroke: boolean; shade?: number }[];
     alt?: string;
+    /** What's written on a Windows drawing, line by line. */
+    says?: string[];
     opacity?: number;
     /** Shares of the picture that are cut off: left, top, right, bottom. */
     cut?: number[];
