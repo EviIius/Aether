@@ -10,6 +10,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
+from starlette.middleware.gzip import DEFAULT_EXCLUDED_CONTENT_TYPES, GZipMiddleware
 
 from .agent.loop import Agent
 from .api import (
@@ -53,6 +54,7 @@ from .capacity import Capacity
 from .changes import Changes
 from .config import APP_NAME, VERSION, Settings
 from .db.core import Store, connect
+from .documents.kinds import DOCUMENT_TYPES
 from .documents.service import Extractor
 from .edits.service import Edits
 from .errors import AppError, register_handlers
@@ -82,6 +84,8 @@ from .watch.service import Watches
 # pdf.js's worker is a module script, which browsers load only as JavaScript; some systems'
 # MIME tables don't know `.mjs`.
 mimetypes.add_type("text/javascript", ".mjs")
+# What's packed already (recordings, pictures, documents), or comes in live.
+PACKED = (*DEFAULT_EXCLUDED_CONTENT_TYPES, "application/octet-stream", *DOCUMENT_TYPES.values())
 
 
 def create_app(settings: Settings | None = None, static_dir: Path | None = None) -> FastAPI:
@@ -225,6 +229,10 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
             allow_headers=["*"],
         )
     app.add_middleware(attachments.UploadSpaceGuard, data_dir=config.data_dir)
+    # The app itself and what it reads are a third of the size on their way to the phone.
+    app.add_middleware(
+        GZipMiddleware, minimum_size=1400, compresslevel=4, exclude_content_types=PACKED
+    )
     app.add_middleware(SecurityMiddleware, settings=config)
 
     app.include_router(health_router)
