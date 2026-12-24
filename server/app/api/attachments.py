@@ -16,7 +16,7 @@ from ..db import attachments as records
 from ..db.connections import now, uid
 from ..documents import ocr
 from ..documents.extract import UPLOAD_LIMIT, error, with_fields
-from ..documents.kinds import DOCUMENT, DOCUMENT_TYPES, TEXT
+from ..documents.kinds import DOCUMENT, DOCUMENT_TYPES, MACROS, TEXT
 from ..errors import AppError, error_response
 from ..files.current import current
 from ..forms.service import companions
@@ -250,7 +250,7 @@ async def upload_document(
         partial.replace(target)
         mime = DOCUMENT_TYPES[suffix]
         meta: dict[str, object] = {
-            "source": suffix[1:],
+            "source": MACROS.get(suffix, suffix)[1:],
             "pages": result.pages,
             "chars": result.chars,
         }

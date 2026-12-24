@@ -26,6 +26,7 @@ from typing import Any
 from ..db import chats, messages
 from ..db.connections import now, uid
 from ..db.core import Store
+from ..documents.kinds import DOCUMENT_TYPES
 from ..errors import AppError
 from ..forms import service as forms
 from ..office import export, naming
@@ -36,9 +37,9 @@ REF = re.compile(
 )
 TEXT_OF_ANSWER = re.compile(r"^answer:([A-Za-z0-9_-]{1,64}):md$")
 READABLE = {"word", "sheet", "slides", "pdf", "image", "text"}
-WORD = {".docx"}
-SHEET = {".xlsx", ".csv", ".tsv"}
-SLIDES = {".pptx"}
+WORD = {".docx", ".docm"}
+SHEET = {".xlsx", ".xlsm", ".csv", ".tsv"}
+SLIDES = {".pptx", ".pptm"}
 PDF = {".pdf"}
 IMAGE = {".png", ".jpg", ".jpeg", ".gif", ".webp"}
 TEXT = {
@@ -80,9 +81,7 @@ def mime_of(name: str) -> str:
     ext = suffix(name)
     return (
         {
-            ".docx": export.MIME["docx"],
-            ".xlsx": export.MIME["xlsx"],
-            ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            **DOCUMENT_TYPES,
             ".csv": "text/csv",
             ".tsv": "text/tab-separated-values",
             ".md": "text/markdown",
@@ -418,7 +417,7 @@ def check(kind: str, name: str, data: bytes) -> None:
         from .word import Word
 
         Word(data)
-    elif kind == "sheet" and suffix(name) == ".xlsx":
+    elif kind == "sheet" and suffix(name) not in (".csv", ".tsv"):
         from .sheet import Workbook
 
         Workbook(data)

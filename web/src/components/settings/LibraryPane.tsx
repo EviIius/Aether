@@ -49,7 +49,7 @@ export function LibraryView({
   models,
   mutate,
   upload,
-  accept = ".pdf,.docx,.xlsx,.pptx,.md,.txt,.html",
+  accept = ".pdf,.docx,.docm,.xlsx,.xlsm,.pptx,.pptm,.md,.txt,.html",
   busy = false,
   error = "",
   initialDialog = null,

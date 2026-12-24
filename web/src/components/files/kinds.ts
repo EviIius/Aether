@@ -20,11 +20,11 @@ export type Kind = keyof typeof KINDS;
 
 /** What a file is, going by its name. */
 export const kindOf = (name: string): Kind =>
-  /\.docx$/i.test(name)
+  /\.doc[xm]$/i.test(name)
     ? "word"
-    : /\.(?:xlsx|csv|tsv)$/i.test(name)
+    : /\.(?:xls[xm]|csv|tsv)$/i.test(name)
       ? "sheet"
-      : /\.pptx$/i.test(name)
+      : /\.ppt[xm]$/i.test(name)
         ? "slides"
         : /\.pdf$/i.test(name)
           ? "pdf"

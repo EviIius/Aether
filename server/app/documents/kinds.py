@@ -42,7 +42,12 @@ DOCUMENT_TYPES = {
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ".docm": "application/vnd.ms-word.document.macroEnabled.12",
+    ".xlsm": "application/vnd.ms-excel.sheet.macroEnabled.12",
+    ".pptm": "application/vnd.ms-powerpoint.presentation.macroEnabled.12",
 }
+# The same documents with macros in them. Aether never runs those, and keeps them as they are.
+MACROS = {".docm": ".docx", ".xlsm": ".xlsx", ".pptm": ".pptx"}
 DOCUMENT = set(DOCUMENT_TYPES)
 TEXT_TYPES = {
     ".md": "text/markdown",

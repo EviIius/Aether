@@ -127,10 +127,13 @@ export function onAskAboutFile(listen: (file: AskedFile) => void) {
 
 const READABLE = new Set([
   ".docx",
+  ".docm",
   ".xlsx",
+  ".xlsm",
   ".csv",
   ".tsv",
   ".pptx",
+  ".pptm",
   ".pdf",
   ".png",
   ".jpg",

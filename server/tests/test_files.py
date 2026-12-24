@@ -616,3 +616,42 @@ def test_the_previews_files_are_of_todays_kind() -> None:
     script = Path(__file__).parents[2] / "scripts/make_reader_preview.py"
     done = subprocess.run([sys.executable, str(script), "--check"], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
+
+
+@pytest.mark.parametrize(
+    ("name", "file"),
+    [("Plan.xlsm", "garden.xlsx"), ("Letter.docm", "garden.docx"), ("Talk.pptm", "garden.pptx")],
+)
+async def test_office_files_with_macros_keep_them(chat_app: Client, name: str, file: str) -> None:  # noqa: F811
+    """They open, are read and change like the others. What's in them that runs never does here,
+    and is still there afterwards."""
+    _, client, _ = chat_app
+    macros = bytes(range(256)) * 4
+    out = io.BytesIO((Path(__file__).parent / "fixtures/documents" / file).read_bytes())
+    with zipfile.ZipFile(out, "a") as package:
+        package.writestr("vbaProject.bin", macros)
+    ref = await attach(client, name, out.getvalue())
+    told = (await client.get(f"/api/attachments/{ref.split(':')[1]}/text")).text
+    assert "Garden" in told or "Plot" in told
+    model = (await client.get("/api/files/model", params={"ref": ref})).json()
+    change: dict[str, Any]
+    if name.endswith(".xlsm"):
+        change = {"edits": [{"sheet": 0, "cell": "A9", "input": "Changed"}]}
+    else:
+        found = (
+            model["blocks"]
+            if name.endswith(".docm")
+            else model["slides"][0]["shapes"][0]["paragraphs"]
+        )
+        line = next(one for one in found if one.get("runs") and not one.get("locked"))
+        change = {"ops": [{"op": "set", "id": line["id"], "runs": [{"text": "Changed"}]}]}
+    body = {"ref": ref, "version": model["version"], **change}
+    saved = await client.post("/api/files/edit", json=body)
+    assert saved.status_code == 200, saved.text
+    file_ = await client.get("/api/files/download", params={"ref": ref})
+    assert "macroEnabled" in file_.headers["content-type"]
+    with zipfile.ZipFile(io.BytesIO(file_.content)) as package:
+        assert package.read("vbaProject.bin") == macros
+        assert any(b"Changed" in package.read(part) for part in package.namelist())
+    kept = await client.post("/api/docs/upload", files={"file": (name, file_.content)})
+    assert kept.status_code == 201 and kept.json()["kind"] == model["kind"]

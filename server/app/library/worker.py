@@ -12,6 +12,7 @@ from pathlib import Path
 import trafilatura
 
 from ..documents.extract import TEXT_LIMIT, Extracted, deck, error, pdf, word, workbook
+from ..documents.kinds import MACROS
 from ..errors import AppError
 
 SLIDE = re.compile(r"(?m)^--- Slide (\d+) ---$")
@@ -56,6 +57,7 @@ def values(text: str) -> str:
 
 
 def extract(path: Path, suffix: str) -> Extracted:
+    suffix = MACROS.get(suffix, suffix)
     try:
         if suffix == ".pdf":
             return pdf(path)

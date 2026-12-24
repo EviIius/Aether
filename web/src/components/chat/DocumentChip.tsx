@@ -19,9 +19,9 @@ function summary(
   const count = (one: string, many: string) =>
     `${meta!.pages!.toLocaleString()} ${meta!.pages === 1 ? one : many}`;
   const parts = [
-    suffix === ".xlsx"
+    /^\.xls[xm]$/.test(suffix)
       ? "Excel workbook"
-      : suffix === ".pptx"
+      : /^\.ppt[xm]$/.test(suffix)
         ? meta?.pages != null
           ? count("slide", "slides")
           : "PowerPoint deck"

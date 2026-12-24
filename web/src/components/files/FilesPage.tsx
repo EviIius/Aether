@@ -216,7 +216,7 @@ export function FilesPage({ fixture }: { fixture?: Doc[] }) {
             multiple
             hidden
             aria-label="Upload files"
-            accept=".docx,.xlsx,.csv,.tsv,.pptx,.pdf,.png,.jpg,.jpeg,.gif,.webp,.txt,.md,.json"
+            accept=".docx,.docm,.xlsx,.xlsm,.csv,.tsv,.pptx,.pptm,.pdf,.png,.jpg,.jpeg,.gif,.webp,.txt,.md,.json"
             onChange={(event) => {
               void upload(Array.from(event.target.files ?? []));
               event.target.value = "";

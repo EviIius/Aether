@@ -13,6 +13,7 @@ from ..errors import AppError
 from ..files.ooxml import WHY, closed
 from ..forms import fields as forms
 from . import ocr
+from .kinds import MACROS
 
 UPLOAD_LIMIT = 50 * 1024**2
 PAGE_LIMIT = 1500
@@ -263,6 +264,7 @@ def deck(path: Path) -> Extracted:
 
 def extract(path: Path, suffix: str, fillable: bool = False) -> Extracted:
     """The words of a document. A PDF that may be filled in is also looked at for blanks."""
+    suffix = MACROS.get(suffix, suffix)
     try:
         if path.stat().st_size > UPLOAD_LIMIT:
             raise error("document_too_large")
