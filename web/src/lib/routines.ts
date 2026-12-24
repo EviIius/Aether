@@ -261,8 +261,21 @@ const TIME = String.raw`(?:at\s+)?(?:(noon|midday|midnight)|(\d{1,2})(?::(\d{2})
 const PART = String.raw`(morning|afternoon|evening|night)`;
 const RECUR = new RegExp(
   String.raw`\b(?:(?:every|each)\s+(day|weekday|weekend|${PART}|${DAY_LIST})|(daily|weekdays|weekends|nightly)|on\s+(weekdays|weekends|${DAY_LIST}))\b`,
-  "i",
+  "gi",
 );
+
+/** "The daily standup" is something there is. "Send me the scores daily", "a daily summary"
+ * and "daily AI news" say how often. */
+function isName(text: string, recur: RegExpExecArray) {
+  if (!/^(?:daily|nightly)$/i.test(recur[0])) return false;
+  const before = text.slice(0, recur.index);
+  const after = text.slice(recur.index + recur[0].length);
+  return !(
+    /^\s*(?:$|[^\s\w]|(?:at|in|on|by|about|with|from|for|until|till|starting|before|after|around|what|how|if|when|and|please|\d+)\b)/i.test(
+      after,
+    ) || /(?:^\W*|\b(?:an?|me|us|send|get|give|show|find)\s+)$/i.test(before)
+  );
+}
 
 function clock(hour: number, minute: number) {
   return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
@@ -282,12 +295,19 @@ function without(text: string, cuts: [number, number][]) {
 }
 
 type Typed = { schedule: When; prompt: string };
+/** Where in the text the repeat stood, and whether a time came with it. */
+type Repeat = Typed & { from: number; to: number; timed: boolean };
 
 /** "every weekday at 7, brief me on AI news" → weekdays at 07:00, "Brief me on AI news".
  * Deterministic, no model: it only recognises a repeat ("every…", "daily", "on Mondays")
  * with an optional time, and leaves everything else as the task's prompt. */
 export function parseSchedule(text: string): Typed | null {
-  const recur = RECUR.exec(text);
+  const found = parseRepeat(text);
+  return found && { schedule: found.schedule, prompt: found.prompt };
+}
+
+function parseRepeat(text: string): Repeat | null {
+  const recur = [...text.matchAll(RECUR)].find((one) => !isName(text, one));
   if (!recur) return null;
   const word = (recur[1] ?? recur[3] ?? recur[4] ?? "").toLowerCase();
   // "on Mondays" repeats; "What happened on Monday?" doesn't.
@@ -366,7 +386,13 @@ export function parseSchedule(text: string): Typed | null {
     ...(span.length > 2 ? ([[span[2]!, span[3]!]] as [number, number][]) : []),
   ]);
   if (!prompt) return null;
-  return { schedule: { days, time: clock(hour ?? 7, minute) }, prompt };
+  return {
+    schedule: { days, time: clock(hour ?? 7, minute) },
+    prompt,
+    from: recur.index,
+    to: recur.index + recur[0].length,
+    timed: !!timed,
+  };
 }
 
 const ONCE = new RegExp(
@@ -476,11 +502,52 @@ export function parseOnce(text: string, now = new Date()): Typed | null {
 export const parseWhen = (text: string, now = new Date()) =>
   parseSchedule(text) ?? parseOnce(text, now);
 
+const POLITE = String.raw`^\W*(?:(?:please|hey|hi|ok(?:ay)?|and|also|aether|(?:can|could|would|will) you|i(?:'d| would) like you to|i (?:want|need) you to)[\s,]+)*`;
+/** What someone says who wants something. */
+const WANTS = String.raw`(?:(?:give|tell|send|show|get|bring|find|remind|brief|update|notify|message|ping|text|ask|quiz|teach|read) (?:me|us)|let (?:me|us) know|i(?:'d like| would like| want| need)(?!\s+to\s+(?!get|see|hear|know))|check|look|search|scan|review|summari[sz]e|recap|list|track|report|translate|suggest|recommend|pick|send|find|read|update)\b`;
+const POLITELY = new RegExp(POLITE + "$", "i");
+const ASKS = new RegExp(POLITE + WANTS, "i");
+/** How the rest begins when the repeat came first: "every Sunday plan my week", or "every
+ * morning what's new in AI?". */
+const DOES = new RegExp(
+  String.raw`^(?:${WANTS}|(?:write|make|create|plan|draft|prepare|compare|explain|open|watch|keep|do|turn|what|who|which|how|where|when|is|are|any)\b)`,
+  "i",
+);
+/** "Every Monday at 9 we have a meeting." */
+const TELLS =
+  /^(?:i|we|he|she|they|it|you|my|our|his|her|their|the|an?|this|that|there|some(?:one|body)|every(?:one|body)|people)\b/i;
+
+/** A repeat that's asked for, not only mentioned: "every weekday at 7, brief me on AI news",
+ * but not "What did we say in the daily standup?" or "I run every morning. Is that good?".
+ * It's only offered, so a miss costs a tap on Scheduled. */
+function askedToRepeat(text: string): Typed | null {
+  const found = parseRepeat(text);
+  if (!found) return null;
+  const { schedule, prompt, from, to, timed } = found;
+  const before = text.slice(0, from);
+  const first = POLITELY.test(before);
+  // Its own sentence, up to the repeat.
+  const lead = before.slice(before.search(/[^.!?\n]*$/));
+  const wanted = first
+    ? DOES.test(prompt) || (timed && !TELLS.test(prompt))
+    : text.length <= 400 &&
+      ASKS.test(lead) &&
+      // "Summarize this: I run every day", "a plan for every weekday", "every day of the week".
+      !/:|\b(?:for|of|from|in|than|about|like)\s+$/i.test(lead) &&
+      !/^\s+of\b/i.test(text.slice(to)) &&
+      // "Check whether they're open on Mondays."
+      !(
+        /^on\b/i.test(text.slice(from)) &&
+        /\b(?:if|whether|what|when|which|who|how|that|why)\b/i.test(lead)
+      );
+  return wanted ? { schedule, prompt } : null;
+}
+
 /** A message that asks for something later: a repeat, or "remind me tomorrow at 9 to…".
  * Only a reminder counts as a one-time ask: "What's the weather tomorrow at 9?" is a
  * question for now. */
 export const askedForLater = (text: string, now = new Date()) =>
-  parseSchedule(text) ??
+  askedToRepeat(text) ??
   (/^\W*(?:(?:please|can you|could you|hey|and)\s+)*remind me\b/i.test(text)
     ? parseOnce(text, now)
     : null);

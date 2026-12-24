@@ -129,6 +129,16 @@ describe("parseSchedule", () => {
     it(text, () => {
       expect(parseSchedule(text)).toEqual({ schedule: { days, time }, prompt });
     });
+  it("knows a daily thing from something daily", () => {
+    expect(
+      parseSchedule("Summarize the daily standup every Friday at 4pm"),
+    ).toEqual({
+      schedule: { days: [4], time: "16:00" },
+      prompt: "Summarize the daily standup",
+    });
+    expect(parseSchedule("Daily AI news")?.prompt).toBe("AI news");
+    expect(parseSchedule("Read the daily report")).toBeNull();
+  });
   it("ignores text with no repeat", () => {
     expect(parseSchedule("What happened today at 7?")).toBeNull();
     expect(parseSchedule("Who won the 2021 NBA Finals?")).toBeNull();
@@ -220,6 +230,40 @@ describe("parseOnce", () => {
     expect(
       askedForLater("every weekday at 7 send me the scores", now)?.schedule,
     ).toEqual({ days: [0, 1, 2, 3, 4], time: "07:00" });
+  });
+  it.each([
+    "Every morning, what's new in AI?",
+    "Every Sunday plan my week",
+    "Daily at 8: weather in Denver",
+    "Please send me the scores every Monday and Thursday",
+    "Can you check Nvidia news every weekday at 8?",
+    "Give me a daily summary of AI news",
+    "Let me know every evening how the markets did",
+    "I'd like the weather every morning at 7",
+    "I want you to summarize my recordings every Friday",
+    "I missed a lot this week. Send me the headlines daily.",
+    "remind me every day at 9 to water the plants",
+  ])("offers to repeat “%s”", (text) => {
+    expect(askedForLater(text, now)).not.toBeNull();
+  });
+  it.each([
+    "What did we say in the daily standup?",
+    "Summarize the daily report from Tuesday",
+    "Tell me about the nightly build",
+    "Why is there a daily limit?",
+    "What time does the gym open on weekdays?",
+    "Check whether the pharmacy is open on weekends",
+    "I run every morning. Is that good for my knees?",
+    "Every Monday at 9 we have a meeting. Who should lead it?",
+    "Every day I take the bus. What would a bike cost?",
+    "On Mondays I'm tired. What can I do?",
+    "Do I have to water basil every day?",
+    "Write a workout plan for every day of the week",
+    "Give me a workout plan for every weekday",
+    "Summarize this: I drink coffee every morning and sleep badly.",
+    "I need to take this every morning. Is it fine with coffee?",
+  ])("doesn't offer to repeat “%s”", (text) => {
+    expect(askedForLater(text, now)).toBeNull();
   });
 });
 
