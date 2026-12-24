@@ -31,7 +31,9 @@ export function errorCopy(
     document_unseen:
       "This PDF is a scan, and the Mac's text recognition didn't work just now. Try again in a minute.",
     document_encrypted:
-      "This PDF is password-protected. Remove the password and try again.",
+      "This file is locked with a password. Take the password off, then add it again.",
+    document_old:
+      "This is an older kind of Office file. Save it as .docx, .xlsx or .pptx in Office, then add it again.",
     document_unreadable: "Couldn't read this file. It may be damaged.",
     document_too_large: "Documents can be up to 50 MB and 1,500 pages.",
     document_timeout: "This document took too long to read.",

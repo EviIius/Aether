@@ -27,10 +27,36 @@ ROOT = re.compile(r"<(?![?!])[^>]*>", re.S)
 # ElementTree's prefix registry is global: one part at a time, with its own prefixes.
 PREFIXES = threading.Lock()
 STAND_IN = "aethermain"
+CONTENT_TYPES = "[Content_Types].xml"
+# What older Office files are kept in, and today's when they're locked with a password.
+OLDER = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+LOCKED = "EncryptedPackage".encode("utf-16-le")
+WHY = {
+    "document_encrypted": "This file is locked with a password. Take the password off, then add it "
+    "again.",
+    "document_old": "This is an older kind of Office file. Save it as .docx, .xlsx or .pptx in "
+    "Office, then add it again.",
+}
+# Office's "Strict" files name everything as the standard does. The rest is the same.
+STRICT = b"http://purl.oclc.org/ooxml/"
+STRICT_NAME = re.compile(rb"http://purl\.oclc\.org/ooxml/(\w+)/")
 
 
 def damaged(kind: str = "file") -> AppError:
     return AppError("file_damaged", f"This {kind} couldn't be read. It may be damaged.", 422)
+
+
+def part_name(name: str) -> str:
+    name = name.replace("\\", "/")
+    return CONTENT_TYPES if name.lower() == CONTENT_TYPES.lower() else name
+
+
+def closed(data: bytes) -> AppError | None:
+    """Why a file that isn't a package can't be opened, when that's known."""
+    if data[:8] != OLDER:
+        return None
+    code = "document_encrypted" if LOCKED in data else "document_old"
+    return AppError(code, WHY[code], 422)
 
 
 class Package:
@@ -41,20 +67,30 @@ class Package:
         try:
             archive = zipfile.ZipFile(io.BytesIO(data))
         except (zipfile.BadZipFile, OSError, ValueError):
-            raise damaged(kind) from None
+            raise closed(data) or damaged(kind) from None
         infos = archive.infolist()
         if len(infos) > MAX_MEMBERS or sum(info.file_size for info in infos) > MAX_UNPACKED:
             raise AppError("file_too_large", f"This {kind} is too large to open here.", 413)
-        self.order = [info.filename for info in infos]
-        self.infos = {info.filename: info for info in infos}
+        # Some programs write their own kind of slashes, or other capitals than they refer to.
+        self.infos = {part_name(info.filename): info for info in infos}
+        self.spelled = {name.lower(): name for name in self.infos}
         self.archive = archive
         self.changed: dict[str, bytes] = {}
         self.removed: set[str] = set()
+        self.strict = False
+        self.strict = STRICT in self.read("_rels/.rels") if self.has("_rels/.rels") else False
+
+    def at(self, name: str) -> str:
+        """A part's name as the file spells it."""
+        known = name in self.infos or name in self.changed
+        return name if known else self.spelled.get(name.lower(), name)
 
     def has(self, name: str) -> bool:
+        name = self.at(name)
         return (name in self.infos and name not in self.removed) or name in self.changed
 
     def read(self, name: str) -> bytes:
+        name = self.at(name)
         if name in self.changed:
             return self.changed[name]
         info = self.infos.get(name)
@@ -63,9 +99,15 @@ class Package:
         if info.file_size > MAX_PART:
             raise AppError("file_too_large", f"This {self.kind} is too large to open here.", 413)
         try:
-            return self.archive.read(info)
+            data = self.archive.read(info)
         except (zipfile.BadZipFile, OSError, ValueError, RuntimeError):
             raise damaged(self.kind) from None
+        if self.strict and name.endswith((".xml", ".rels")):
+            data = STRICT_NAME.sub(rb"http://schemas.openxmlformats.org/\1/2006/", data)
+            for word in (b"extended", b"custom"):
+                data = data.replace(word + b'Properties"', word + b'-properties"')
+            data = data.replace(b' conformance="strict"', b"")
+        return data
 
     def xml(self, name: str) -> ET.Element:
         try:
@@ -74,10 +116,12 @@ class Package:
             raise damaged(self.kind) from None
 
     def put(self, name: str, data: bytes) -> None:
+        name = self.at(name)
         self.changed[name] = data
         self.removed.discard(name)
 
     def remove(self, name: str) -> None:
+        name = self.at(name)
         self.removed.add(name)
         self.changed.pop(name, None)
 
@@ -85,11 +129,12 @@ class Package:
         out = io.BytesIO()
         with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as target:
             written: set[str] = set()
-            for name in self.order:
+            for name, info in self.infos.items():
                 if name in self.removed:
                     continue
-                info = self.infos[name]
-                data = self.changed[name] if name in self.changed else self.archive.read(info)
+                data = self.read(name) if self.strict else self.changed.get(name)
+                if data is None:
+                    data = self.archive.read(info)
                 item = zipfile.ZipInfo(name, date_time=info.date_time)
                 item.compress_type = zipfile.ZIP_DEFLATED
                 item.external_attr = info.external_attr
@@ -167,12 +212,13 @@ def relationships(package: Package, part: str) -> dict[str, tuple[str, str, bool
         target = item.get("Target") or ""
         external = item.get("TargetMode") == "External"
         if not external:
-            target = resolve(folder, target)
+            target = package.at(resolve(folder, target))
         found[item.get("Id") or ""] = (item.get("Type") or "", target, external)
     return found
 
 
 def resolve(folder: str, target: str) -> str:
+    target = target.replace("\\", "/")
     if target.startswith("/"):
         return target.lstrip("/")
     parts = [p for p in folder.split("/") if p] if folder else []

@@ -175,7 +175,7 @@ test("5B scanned, encrypted and damaged errors retain usable composer", async ({
       "scanned.pdf",
       "This PDF has no selectable text, and no text could be recognized in it.",
     ],
-    ["encrypted.pdf", "This PDF is password-protected."],
+    ["encrypted.pdf", "This file is locked with a password."],
     ["damaged.pdf", "Couldn't read this file."],
   ]) {
     await page

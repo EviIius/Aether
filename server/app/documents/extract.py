@@ -5,11 +5,12 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 from xml.etree import ElementTree as ET
-from zipfile import ZipFile
+from zipfile import BadZipFile, ZipFile
 
 from pypdf import PdfReader
 
 from ..errors import AppError
+from ..files.ooxml import WHY, closed
 from ..forms import fields as forms
 from . import ocr
 
@@ -23,7 +24,7 @@ ERRORS = {
     "document_no_text": "This PDF has no selectable text, and no text could be recognized in it.",
     "document_unseen": "This PDF is a scan, and the Mac's text recognition didn't work just now. "
     "Try again in a minute.",
-    "document_encrypted": "This PDF is password-protected. Remove the password and try again.",
+    **WHY,
     "document_unreadable": "Couldn't read this file. It may be damaged.",
     "document_too_large": "Documents can be up to 50 MB and 1,500 pages.",
     "document_timeout": "This document took too long to read.",
@@ -272,6 +273,8 @@ def extract(path: Path, suffix: str, fillable: bool = False) -> Extracted:
         raise error("document_unreadable")
     except AppError:
         raise
+    except BadZipFile:
+        raise closed(path.read_bytes()) or error("document_unreadable") from None
     except Exception:
         # Parser exceptions can contain private filenames or document contents.
         raise error("document_unreadable") from None

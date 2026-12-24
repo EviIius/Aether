@@ -455,8 +455,9 @@ export default function SheetView({
       </div>
       {sheet.truncated && (
         <p className="sheet-note">
-          Showing the first 5,000 rows and 200 columns. The rest stays in the
-          file as it is.
+          Showing the first {sheet.rows.toLocaleString()} rows and{" "}
+          {sheet.cols.toLocaleString()} columns. The rest stays in the file as
+          it is.
         </p>
       )}
       <div

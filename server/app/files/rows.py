@@ -337,7 +337,7 @@ def pictures(book: Workbook, part: str, shift: Shift) -> None:
 
 def charts(book: Workbook, shift: Shift, sheet: str) -> None:
     """What charts draw, on whichever sheet they stand."""
-    for part in [*book.package.order, *book.package.changed]:
+    for part in [*book.package.infos, *book.package.changed]:
         if re.match(r"xl/charts/chart\d+\.xml$", part) and book.package.has(part):
 
             def change(root: ET.Element) -> None:

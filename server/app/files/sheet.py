@@ -19,6 +19,7 @@ import io
 import math
 import re
 from collections.abc import Iterator
+from contextlib import suppress
 from datetime import datetime, timedelta
 from typing import Any
 from xml.etree import ElementTree as ET
@@ -44,7 +45,8 @@ TABLE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/tab
 XML_SPACE = "{http://www.w3.org/XML/1998/namespace}space"
 MAX_ROWS = 5000  # Shown per sheet; the rest stays in the file, untouched.
 MAX_COLS = 200
-MAX_CELLS = 400_000  # Read from a whole workbook.
+MAX_CELLS = 400_000  # Read from a whole workbook, and
+MAX_LETTERS = 40_000_000  # so many letters in them.
 DATE_FORMATS = {14, 15, 16, 17, 18, 19, 20, 21, 22, 45, 46, 47}
 BUILTIN = {
     0: "General", 1: "0", 2: "0.00", 3: "#,##0", 4: "#,##0.00", 9: "0%", 10: "0.00%",
@@ -68,11 +70,15 @@ def q(tag: str, ns: str = S) -> str:
     return f"{{{ns}}}{tag}"
 
 
+class BadCell(AppError):
+    """What should name a cell doesn't."""
+
+
 def position(ref: str) -> tuple[int, int]:
     """'B3' -> (row 2, column 1), both from 0."""
     match = CELL.match(ref.upper().replace("$", ""))
     if not match:
-        raise AppError("bad_input", f"“{ref[:20]}” isn't a cell.", 422)
+        raise BadCell("bad_input", f"“{ref[:20]}” isn't a cell.", 422)
     column = 0
     for char in match.group(1):
         column = column * 26 + ord(char) - 64
@@ -272,6 +278,7 @@ class Workbook:
         if not self.sheets:
             raise damaged("workbook")
         self.strings = self.shared()
+        self.letters = 0  # How many the cells read so far hold.
         self.custom: dict[int, str] = {}  # The workbook's own number formats.
         self.formats, self.styles = self.read_styles()
         # While it's edited: the sheets as read, which of them changed, and the styles.
@@ -342,7 +349,7 @@ class Workbook:
 
     def model(self) -> dict[str, Any]:
         sheets = []
-        total = 0
+        total = self.letters = 0
         for index, (name, part, hidden) in enumerate(self.sheets):
             sheet = self.sheet_model(part, total)
             total += len(sheet["cells"])
@@ -367,7 +374,7 @@ class Workbook:
         data = root.find(q("sheetData"))
         for row in data if data is not None else []:
             r = int(row.get("r") or 0) - 1 if row.get("r") else rows
-            if r >= MAX_ROWS:
+            if r >= MAX_ROWS or already + len(cells) > MAX_CELLS or self.letters > MAX_LETTERS:
                 truncated = True
                 break
             if row.get("ht") and row.get("customHeight") in ("1", "true"):
@@ -377,10 +384,10 @@ class Workbook:
             column = -1
             for cell in row.findall(q("c")):
                 ref = cell.get("r")
-                if ref:
-                    r_ref, column = position(ref)
-                else:
-                    column += 1
+                try:
+                    column = position(ref)[1] if ref else column + 1
+                except BadCell:
+                    continue
                 if column >= MAX_COLS:
                     truncated = True
                     continue
@@ -390,17 +397,13 @@ class Workbook:
                 style = int(cell.get("s") or 0)
                 cells.append([r, column, shown, typed, style, kind])
                 rows, cols = max(rows, r + 1), max(cols, column + 1)
-                if already + len(cells) > MAX_CELLS:
-                    raise AppError(
-                        "file_too_large", "This workbook is too large to open here.", 413
-                    )
+                self.letters += len(shown) + len(typed)
         merged = []
         for node in root.findall(f"{q('mergeCells')}/{q('mergeCell')}"):
             ref = node.get("ref") or ""
             if ":" in ref:
-                start, end = ref.split(":", 1)
-                (r1, c1), (r2, c2) = position(start), position(end)
-                merged.append([r1, c1, r2, c2])
+                with suppress(BadCell):
+                    merged.append([n for corner in ref.split(":", 1) for n in position(corner)])
         frozen = [0, 0]
         pane = root.find(f"{q('sheetViews')}/{q('sheetView')}/{q('pane')}")
         if pane is not None and pane.get("state") in ("frozen", "frozenSplit"):
@@ -424,6 +427,9 @@ class Workbook:
         formula = cell.find(q("f"))
         value = cell.find(q("v"))
         raw = value.text if value is not None and value.text is not None else ""
+        if kind == "d":  # A date in words, as Office's "Strict" files have them.
+            with suppress(ValueError):
+                raw = str((datetime.fromisoformat(raw) - datetime(1899, 12, 30)) / timedelta(1))
         style = int(cell.get("s") or 0)
         dated = style < len(self.styles) and bool(self.styles[style].get("date"))
         typed = ""
