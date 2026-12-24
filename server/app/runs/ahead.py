@@ -8,7 +8,10 @@ recording it can be ten. So when he begins to type or to talk, a stand-in for hi
 the way of a real one, up to the moment the model is asked. There the question is left out: the
 model reads what's before it, writes one word, and that's all.
 
-A chat's own next message then begins exactly like this: test_ahead.py holds it to that.
+A chat's own next message then begins exactly like this: test_ahead.py holds it to that. How
+much the model is to think stands at the very beginning of what it reads (Qwen4), so whoever
+talks is read ahead for without thinking, like his message will be. Until 23 December 2026 that
+was left out: the first answer of every talk began 1.5 seconds after his words, not 0.25.
 """
 
 from __future__ import annotations
@@ -22,6 +25,7 @@ from typing import TYPE_CHECKING
 from ..db import settings
 from ..db.connections import now, uid
 from ..errors import AppError
+from ..office.reading import quick
 from ..providers.base import ChatRequest
 from ..providers.ollama import Ollama
 from ..schemas import Chat, Message, ModelInfo
@@ -43,6 +47,7 @@ def begins(request: ChatRequest, before: ChatRequest) -> bool:
     return (
         request.model_id == before.model_id
         and request.context_length == before.context_length
+        and request.reasoning == before.reasoning
         and request.tools == before.tools
         and request.messages[: len(before.messages)] == before.messages
     )
@@ -55,18 +60,21 @@ class Ahead:
         self.manager = manager
         self.task: asyncio.Task[None] | None = None
         self.chat: Chat | None = None
+        self.spoken = False
         self.now: ChatRequest | None = None  # What the model reads at this moment.
 
     @property
     def busy(self) -> bool:
         return self.task is not None and not self.task.done()
 
-    def start(self, chat: Chat, messages: list[Message], model: ModelInfo) -> None:
-        if self.busy and self.chat == chat:
+    def start(
+        self, chat: Chat, messages: list[Message], model: ModelInfo, spoken: bool = False
+    ) -> None:
+        if self.busy and (self.chat, self.spoken) == (chat, spoken):
             return
         self.stop()
-        self.chat = chat
-        self.task = asyncio.create_task(self.go(chat, messages, model), name="ahead")
+        self.chat, self.spoken = chat, spoken
+        self.task = asyncio.create_task(self.go(chat, messages, model, spoken), name="ahead")
 
     def stop(self) -> None:
         if self.task is not None and not self.task.done():
@@ -77,7 +85,7 @@ class Ahead:
         if self.now is None or not begins(request, self.now):
             self.stop()
 
-    async def go(self, chat: Chat, messages: list[Message], model: ModelInfo) -> None:
+    async def go(self, chat: Chat, messages: list[Message], model: ModelInfo, spoken: bool) -> None:
         from .manager import Run
 
         manager = self.manager
@@ -93,6 +101,8 @@ class Ahead:
         try:
             values = await settings.get(manager.store)
             params = await manager.registry.params(model, chat.params)
+            if spoken and (least := quick(model)):
+                params = {**params, "reasoning": least}
             said = [*messages, question]
             context = await assemble(
                 manager.store, manager.data_dir, chat, said, question.id, model, params, values

@@ -39,6 +39,7 @@ from ..schemas import (
 )
 from . import own, talk
 from .breeze import Breeze
+from .clips import Clips
 from .sound import Sound, finish
 from .voices import chosen, phonon
 from .words import sounds, spoken
@@ -75,6 +76,7 @@ class Speech:
         self.store = store
         self.registry = registry
         self.breeze = Breeze(home)
+        self.clips = Clips()
         self.own = own.Own(store)
         self.waking: asyncio.Task[None] | None = None
         self.talks: deque[TalkNumbers] = deque(maxlen=20)

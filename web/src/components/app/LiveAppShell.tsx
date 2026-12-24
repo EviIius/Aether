@@ -626,7 +626,7 @@ export function LiveAppShell() {
       },
       ahead: async () => {
         // Reading loads the model as well. Where there's nothing to read, that's done here.
-        if (!(await readAhead()) && current?.loaded === false)
+        if (!(await readAhead(true)) && current?.loaded === false)
           await api("/models/load", {
             connection_id: current.connection_id,
             model_id: current.model_id,

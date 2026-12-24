@@ -3034,9 +3034,30 @@ export interface paths {
         put?: never;
         /**
          * Hear
-         * @description What someone said: 16-bit samples, 16,000 a second. The names in the chat help.
+         * @description What someone said: 16-bit samples, 16,000 a second, or the rest of a `clip` whose first
+         *     `start` bytes came before. The names in the chat help.
          */
         post: operations["hear_api_speech_hear_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/speech/hear/{clip}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hear Part
+         * @description A part of what he's saying, while he says it, from its byte `start` on.
+         */
+        post: operations["hear_part_api_speech_hear__clip__post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5963,6 +5984,11 @@ export interface components {
             chat_id?: string | null;
             /** System Prompt */
             system_prompt?: string | null;
+            /**
+             * Spoken
+             * @default false
+             */
+            spoken: boolean;
         };
         /** ReasoningCaps */
         ReasoningCaps: {
@@ -6714,6 +6740,11 @@ export interface components {
          * @description One thing he said, in milliseconds after his last word.
          */
         TalkTurn: {
+            /**
+             * Heard
+             * @default 0
+             */
+            heard: number;
             /**
              * Written
              * @default 0
@@ -12913,6 +12944,8 @@ export interface operations {
         parameters: {
             query?: {
                 chat?: string | null;
+                clip?: string | null;
+                start?: number;
             };
             header?: never;
             path?: never;
@@ -12928,6 +12961,37 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SpeechHeard"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    hear_part_api_speech_hear__clip__post: {
+        parameters: {
+            query?: {
+                start?: number;
+            };
+            header?: never;
+            path: {
+                clip: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

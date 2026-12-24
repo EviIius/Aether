@@ -25,7 +25,7 @@ export function useReadAhead({
   draftOverridden: boolean;
   draftPrompt: string | null;
 }) {
-  return async () => {
+  return async (spoken = false) => {
     // A Library chat reads what it finds for the question, and that comes first.
     if (!current || running || library) return false;
     const { connection_id, model_id } = current;
@@ -38,10 +38,10 @@ export function useReadAhead({
         ? { preset_id: null, system_prompt: draftPrompt }
         : {}),
     };
-    const { reading } = await api<{ reading: boolean }>(
-      "/chats/ahead",
-      chatId ? { chat_id: chatId } : begun,
-    ).catch(() => ({ reading: false }));
+    const { reading } = await api<{ reading: boolean }>("/chats/ahead", {
+      ...(chatId ? { chat_id: chatId } : begun),
+      spoken,
+    }).catch(() => ({ reading: false }));
     return reading;
   };
 }

@@ -46,6 +46,7 @@ def begins(request: dict[str, Any], like: dict[str, Any]) -> bool:
     return bool(
         request["messages"][:count] == like["messages"]
         and request.get("tools") == like.get("tools")
+        and request.get("think") == like.get("think")
         and request["options"]["num_ctx"] == like["options"]["num_ctx"]
     )
 
@@ -73,6 +74,32 @@ async def test_a_new_chat_begins_as_it_was_read(chat_app: App, model: str, web: 
         # The rule for spoken answers stands behind the words, never in the system's.
         said = sent["messages"][-1]["content"]
         assert said.endswith("When are leeks ready?") and (talk.RULE in said) is spoken
+
+
+async def test_who_talks_is_read_ahead_for_without_thinking(chat_app: App) -> None:  # noqa: F811
+    """How much it's to think stands at the beginning of what the model reads: with another
+    level it reads everything again."""
+    app, client, runtime = chat_app
+    new = {"connection_id": app.state.test_connection, "model_id": "fake-reasoning"}
+    chat, parent = "", None
+    for spoken in (True, False, True):
+        body = {"chat_id": chat} if chat else new
+        before = await read(app, client, runtime, **body, spoken=spoken)
+        assert (before.get("think") is False) is spoken
+        chat = chat or (await client.post("/api/chats", json=new)).json()["id"]
+        count = len(asked(runtime))
+        more = {"parent_id": parent, "spoken": spoken}
+        parent = await ask(app, client, chat, content="When are leeks ready?", **more)
+        assert begins(asked(runtime)[count], before)
+    # Reading for a message that's typed is no use to one that's said.
+    ahead = app.state.runs.ahead
+    runtime.state.stuck = {"model": "another", "until": "2030-01-01T00:00:00+00:00"}
+    await client.post("/api/chats/ahead", json={"chat_id": chat})
+    typed = ahead.task
+    await client.post("/api/chats/ahead", json={"chat_id": chat, "spoken": True})
+    assert ahead.task is not typed and ahead.busy
+    runtime.state.stuck = None
+    ahead.stop()
 
 
 async def test_a_chat_goes_on_as_it_was_read(chat_app: App) -> None:  # noqa: F811

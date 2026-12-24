@@ -81,8 +81,9 @@ class Ears:
     def __init__(self, folder: str) -> None:
         self.home = Path(folder).parent
 
-    def warm(self) -> None:
-        pass
+    def warm(self, seconds: int) -> None:
+        with (self.home / "warmed.txt").open("a") as log:
+            log.write(json.dumps(seconds) + "\n")
 
     def hear(self, samples: Any, names: list[str]) -> str:
         with (self.home / "names.txt").open("a") as log:

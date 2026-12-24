@@ -400,6 +400,7 @@ class ReadAhead(ChatCreate):
 
     chat_id: str | None = None
     system_prompt: str | None = None  # Of a new chat, when he has changed it already.
+    spoken: bool = False  # He talks: his message will ask for no thinking.
 
 
 class ChatPatch(Input):
@@ -2056,7 +2057,8 @@ class SpeechHeard(BaseModel):
 class TalkTurn(Input):
     """One thing he said, in milliseconds after his last word."""
 
-    written: int = Field(0, ge=0, le=600_000)  # Until it was written down,
+    heard: int = Field(0, ge=0, le=600_000)  # Until his words were back from the Mac,
+    written: int = Field(0, ge=0, le=600_000)  # it was clear that he's done,
     sent: int = Field(0, ge=0, le=600_000)  # the message was with the server,
     word: int = Field(0, ge=0, le=600_000)  # the answer's first word was on the screen,
     line: int = Field(0, ge=0, le=600_000)  # its first sentence was given to the voice,

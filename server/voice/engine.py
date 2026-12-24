@@ -326,8 +326,9 @@ class Ears:
 
         self.model = load_model(str(folder))
 
-    def warm(self) -> None:
-        self.hear(np.zeros(HEARD // 2, dtype=np.float32), [])
+    def warm(self, seconds: int) -> None:
+        """Hears nothing for so long: the first clip of a length takes longer than the next."""
+        self.hear(np.zeros(HEARD * seconds, dtype=np.float32), [])
 
     def hear(self, samples: np.ndarray[Any, Any], names: list[str]) -> str:
         """What's said in a clip of 16,000 samples a second, from -1 to 1."""

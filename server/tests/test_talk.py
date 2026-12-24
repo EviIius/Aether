@@ -13,7 +13,7 @@ from fastapi import FastAPI
 
 from app.errors import AppError
 from app.providers.thinktags import ThinkSplitter
-from app.speech import talk
+from app.speech import clips, talk
 from app.speech.breeze import Breeze
 from tests.test_chat import finish
 from tests.voice_home import ENGINE, install, lines
@@ -128,6 +128,8 @@ async def test_a_conversation_over_the_api(chat_app: App, tmp_path: Path) -> Non
     assert state["ready"] and state["hears"] and state["voice"] == f"breeze/{FIRST}"
     assert state["voices"][0]["group"] == "best"
     await app.state.speech.waking
+    # A short clip first; long ones when the voice is ready as well.
+    assert lines(breeze.home, "warmed.txt") == [1, 4, 10]
 
     say = await client.post(
         "/api/speech/say", json={"text": "It's due 2026-12-24 [1].", "soon": True}
@@ -154,7 +156,8 @@ async def test_a_conversation_over_the_api(chat_app: App, tmp_path: Path) -> Non
     )
     heard = await client.post(f"/api/speech/hear?chat={chat}", content=b"\0\0" * 8_000)
     assert heard.json() == {"text": "What did Priya say about Larch and Sons?"}
-    assert lines(breeze.home, "names.txt")[-1] == [8_000, ["Priya and Larch and Sons", "Avery"]]
+    known = ["Aether", "Priya and Larch and Sons", "Avery"]
+    assert lines(breeze.home, "names.txt")[-1] == [8_000, known]
     long = await client.post("/api/speech/hear", content=b"\0" * (100 * 32_000 + 2))
     assert long.status_code == 413
     # How it went is kept in numbers, without a word of it.
@@ -167,6 +170,46 @@ async def test_a_conversation_over_the_api(chat_app: App, tmp_path: Path) -> Non
     assert not list(app.state.config.data_dir.rglob("*speech*"))
 
 
+async def test_what_he_says_comes_in_parts_while_he_talks(
+    chat_app: App, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app, client, _ = chat_app
+    breeze = app.state.speech.breeze
+    install(breeze, tmp_path / "voice", heard=["Hello.", "Hello there.", "Bye."])
+    clip, url = "a" * 32, "/api/speech/hear"
+
+    async def part(name: str, start: int, size: int) -> int:
+        sent = await client.post(f"{url}/{name}?start={start}", content=b"\1\0" * (size // 2))
+        return sent.status_code
+
+    async def rest(start: int, size: int = 200) -> httpx.Response:
+        query = f"clip={clip}&start={start}"
+        return await client.post(f"{url}?{query}", content=b"\1\0" * (size // 2))
+
+    # The second is here first, and the first while the last bit is waiting for it.
+    assert await part(clip, 16_000, 16_000) == 204
+    waiting = asyncio.create_task(rest(32_000))
+    await asyncio.sleep(0.05)
+    assert not waiting.done() and await part(clip, 0, 16_000) == 204
+    assert (await waiting).json() == {"text": "Hello."}
+    assert lines(breeze.home, "names.txt")[-1][0] == 32_200 // 2
+    # He went on talking.
+    assert await part(clip, 32_000, 16_000) == 204
+    assert (await rest(48_000, 100)).json() == {"text": "Hello there."}
+    assert lines(breeze.home, "names.txt")[-1][0] == 48_100 // 2
+    # One that got lost: the page sends all of it.
+    monkeypatch.setattr(clips, "WAIT", 0.05)
+    lost = await rest(64_000)
+    assert lost.status_code == 409 and lost.json()["error"]["code"] == "speech_parts"
+    # A few clips at a time, none too long, and with a name that can't be guessed.
+    for name in "bcd":
+        assert await part(name * 32, 0, 100) == 204
+    assert clip not in app.state.speech.clips.known and (await rest(48_000)).status_code == 409
+    assert await part("b" * 32, clips.LONGEST - 50, 100) == 413
+    assert await part("mine", 0, 100) == 422
+    assert not list(app.state.config.data_dir.rglob("*clip*"))
+
+
 def test_names_come_from_the_chat_and_his_list() -> None:
     found = talk.names(
         "# Garden\nAvery: runs the budget\nSEEDBNK = the seed sheet",
@@ -175,7 +218,8 @@ def test_names_come_from_the_chat_and_his_list() -> None:
             "It's in the HVAC notes, I'm sure. Then OK.",
         ],
     )
-    assert found == ["Larch and Sons", "Priya", "Alder Fencing", "HVAC", "Avery", "SEEDBNK"]
+    chat = ["Larch and Sons", "Priya", "Alder Fencing", "HVAC"]
+    assert found == ["Aether", *chat, "Avery", "SEEDBNK"]
 
 
 @pytest.mark.parametrize(

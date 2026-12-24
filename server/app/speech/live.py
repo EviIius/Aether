@@ -26,6 +26,9 @@ if TYPE_CHECKING:
     from .service import Speech
 
 WAIT = 20.0  # Seconds for the message to arrive; a new chat is made before it.
+# Seconds without a word after a full stop: the model is writing down what it wants to look up,
+# which nobody sees. What it said before that is heard now, and not a second later.
+STILL = 0.2
 LONGEST = 400  # Characters. A sentence that long is none, or can't be said in one go.
 MARK = re.compile(r"\s*\[\d{1,3}(?:\s*,\s*\d{1,3})*\]")
 END = re.compile(r"""[.!?…]["'”’)]*(?=\s)""")
@@ -37,6 +40,12 @@ INSIDE = re.compile(
     r"Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)\.$|^\d{1,3}\.$"
 )
 log = logging.getLogger(__name__)
+
+
+def ends(written: str) -> bool:
+    """Whether what's written so far closes with a sentence, and not in the middle of $3.50."""
+    line = written.rpartition("\n")[2]
+    return bool(re.search(r"""(?:[^\W\d]\.|\w[!?…])["'”’)]*$""", line)) and not INSIDE.search(line)
 
 
 def opening(written: str, whole: bool) -> str | None:
@@ -112,6 +121,7 @@ async def live(
 
     async def read() -> None:
         content, looking = "", True
+        still: asyncio.TimerHandle | None = None
 
         def says(whole: bool) -> dict[str, str]:
             nonlocal looking
@@ -124,14 +134,32 @@ async def live(
             begin(say(text))
             return {"says": text}
 
-        async for _, event in run.tail():
-            if event.type == "text.delta":
-                content += event.data["text"]
-                told.put_nowait(("text", {"text": event.data["text"], **says(False)}))
-            elif event.type in ("message.done", "message.error"):
-                told.put_nowait(("done", {**says(True), "ok": event.type == "message.done"}))
-                return
-        told.put_nowait(("done", {"ok": False}))
+        def write(text: str) -> None:
+            nonlocal content
+            content += text
+            told.put_nowait(("text", {"text": text, **says(False)}))
+
+        def rest(sure: bool) -> None:
+            """What it wrote before it looks something up is a line of its own."""
+            if content.strip() and not content.endswith("\n") and (sure or ends(content)):
+                write("\n")
+
+        try:
+            async for _, event in run.tail():
+                if still:
+                    still.cancel()
+                if event.type == "text.delta":
+                    write(event.data["text"])
+                    still = asyncio.get_running_loop().call_later(STILL, rest, False)
+                elif event.type == "tool.started":
+                    rest(True)
+                elif event.type in ("message.done", "message.error"):
+                    told.put_nowait(("done", {**says(True), "ok": event.type == "message.done"}))
+                    return
+            told.put_nowait(("done", {"ok": False}))
+        finally:
+            if still:
+                still.cancel()
 
     begin(read())
     try:

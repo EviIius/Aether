@@ -27,6 +27,7 @@ from app.office.reading import READ
 from app.office.terms import HEADER as TERMS_HEADER
 from app.projects import prompt as project
 from app.research import prompts as research
+from app.runs import titles
 from app.search.planner import PROMPT as PLANNER
 from app.search.prompt import PROMPT as ANSWER
 from app.speech import talk
@@ -90,22 +91,7 @@ def test_phase3_prompt_hashes() -> None:
             ]
         ),
     }
-    tree = ast.parse((ROOT / "server/app/runs/titles.py").read_text())
-    message = next(
-        n
-        for n in ast.walk(tree)
-        if isinstance(n, ast.Call)
-        and isinstance(n.func, ast.Name)
-        and n.func.id == "ProviderMessage"
-    )
-    values["runs/titles.py"] = json.dumps(
-        [
-            n.value
-            for n in ast.walk(message.args[1])
-            if isinstance(n, ast.Constant) and isinstance(n.value, str)
-        ],
-        ensure_ascii=False,
-    )
+    values["runs/titles.py"] = json.dumps([titles.RULE, titles.CHAT], ensure_ascii=False)
     # Also freeze attachment/date wrapper strings; this conservatively includes error literals.
     # (22 December 2026: no wrapper changed. Labels are taken out in search/citations.py now.)
     tree = ast.parse((ROOT / "server/app/runs/context.py").read_text())

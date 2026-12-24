@@ -213,7 +213,7 @@ async def read_ahead(body: ReadAhead, request: Request) -> dict[str, bool]:
     ):
         return {"reading": False}
     model = await state.registry.resolve(chat.connection_id, chat.model_id)
-    state.runs.ahead.start(chat, before, model)
+    state.runs.ahead.start(chat, before, model, body.spoken)
     return {"reading": True}
 
 

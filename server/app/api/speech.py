@@ -3,8 +3,9 @@ conversation (§F26): what was said in, words out, and an answer said while it's
 
 import json
 from collections.abc import AsyncIterator
+from typing import Annotated
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Path, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from sse_starlette import EventSourceResponse
 
@@ -20,10 +21,11 @@ from ..schemas import (
     SpeechWish,
     TalkNumbers,
 )
+from ..speech.clips import LONGEST
 from ..speech.live import live
 from ..speech.service import Speech
 
-LONGEST = 100 * 32_000  # Bytes of someone talking: a hundred seconds.
+Name = Annotated[str, Path(pattern="^[0-9a-f]{32}$")]
 
 router = APIRouter(prefix="/api/speech", tags=["speech"])
 
@@ -136,14 +138,28 @@ async def answer(run: str, request: Request) -> EventSourceResponse:
     )
 
 
-@router.post("/hear")
-async def hear(request: Request, chat: str | None = None) -> SpeechHeard:
-    """What someone said: 16-bit samples, 16,000 a second. The names in the chat help."""
+async def sound_of(request: Request) -> bytes:
+    """What a request brings: whole samples of 16 bits, and not more than someone says at once."""
     sound = bytearray()
     async for part in request.stream():
         sound += part
         if len(sound) > LONGEST:
             raise AppError("speech_long", "That was too long to take in at once.", 413)
+    return bytes(sound[: len(sound) // 2 * 2])
+
+
+@router.post("/hear")
+async def hear(
+    request: Request,
+    chat: str | None = None,
+    clip: Annotated[str | None, Query(pattern="^[0-9a-f]{32}$")] = None,
+    start: Annotated[int, Query(ge=0, le=LONGEST)] = 0,
+) -> SpeechHeard:
+    """What someone said: 16-bit samples, 16,000 a second, or the rest of a `clip` whose first
+    `start` bytes came before. The names in the chat help."""
+    sound = await sound_of(request)
+    if clip and start:
+        sound = await speech(request).clips.whole(clip, start, sound)
     rows = (
         await request.app.state.store.rows(
             "SELECT content FROM messages WHERE chat_id=? ORDER BY created_at DESC LIMIT 8", (chat,)
@@ -152,7 +168,15 @@ async def hear(request: Request, chat: str | None = None) -> SpeechHeard:
         else []
     )
     said = [str(row["content"]) for row in reversed(rows)]
-    return SpeechHeard(text=await speech(request).hear(bytes(sound[: len(sound) // 2 * 2]), said))
+    return SpeechHeard(text=await speech(request).hear(sound, said))
+
+
+@router.post("/hear/{clip}", status_code=204)
+async def hear_part(
+    clip: Name, request: Request, start: Annotated[int, Query(ge=0, le=LONGEST)] = 0
+) -> None:
+    """A part of what he's saying, while he says it, from its byte `start` on."""
+    speech(request).clips.add(clip, start, await sound_of(request))
 
 
 @router.post("/talks", status_code=204)

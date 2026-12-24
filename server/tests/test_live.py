@@ -13,7 +13,8 @@ import pytest
 from fastapi import FastAPI
 
 from app.speech import live as module
-from app.speech.live import live, opening
+from app.speech.live import ends, live, opening
+from tests.test_agent import web  # noqa: F401
 from tests.test_chat import finish
 from tests.voice_home import ENGINE, install, lines
 
@@ -48,6 +49,13 @@ RECIPE = json.loads((ENGINE / "voices.json").read_text())[0]["id"]
 )
 def test_the_first_sentence_is_known_when_its_complete(written: str, says: str | None) -> None:
     assert opening(written, False) == says
+
+
+def test_a_pause_after_a_full_stop_ends_a_sentence() -> None:
+    whole = ["Let me check.", "One moment!", "“Let me look that up.”", "Yes.\n\nLet me see…"]
+    assert [text for text in whole if not ends(text)] == []
+    parts = ["", "Let me", "It's $3.", "Ask Dr.", "Let me check.\n", "Let me check:"]
+    assert [text for text in parts if ends(text)] == []
 
 
 def test_an_answer_may_be_a_single_sentence() -> None:
@@ -103,6 +111,21 @@ async def test_words_and_the_sound_of_the_first_sentence(chat_app: App, tmp_path
     asked = await client.post("/api/speech/say", json={"text": "It's cheaper by the month."})
     assert sound == asked.content
     assert [data for kind, data in found if kind in ("said", "done")] == [{"ok": True}] * 2
+
+
+async def test_what_it_says_before_a_look_up_is_heard_at_once(
+    chat_app: App,
+    web: list[str],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    app, client, _ = chat_app
+    new = {**await talking(app, client, tmp_path), "web_enabled": True}
+    found = await turn(app, client, new, "#agent:preamble Who won the 2021 NBA Finals?")
+    text = [data for kind, data in found if kind == "text"]
+    # The line is closed when the search begins, not when it goes on writing after it.
+    assert "".join(one["text"] for one in text).startswith("Let me check.\n\n\n")
+    assert [one for one in text if "says" in one] == [{"text": "\n", "says": "Let me check."}]
+    assert web and found[-1][0] in ("said", "done")
 
 
 async def test_a_single_sentence_is_said_when_all_is_written(chat_app: App, tmp_path: Path) -> None:

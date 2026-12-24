@@ -8,6 +8,7 @@ import { markUnfinished } from "@/lib/pwa";
 import { speech, useSpeech } from "@/lib/speech/player";
 import { workingPhase } from "@/lib/status-words";
 import { useRuns } from "@/stores/runs";
+import { Clip } from "./clip";
 import { canHear, Mic, type Piece } from "./mic";
 import { Mouth, type Line } from "./mouth";
 import { aside, goodbye, soundsFinished, Turns } from "./turns";
@@ -113,10 +114,11 @@ let mic: Mic | null = null;
 /** Which conversation this is: what an earlier one still waits for is dropped. */
 let round = 0;
 let before: Int16Array[] = [];
-let clip: Int16Array[] | null = null;
+let clip: Clip | null = null;
 /** What he has said so far, asked for at every short silence. */
 let looked: Promise<string> | null = null;
 let looks = 0;
+let back = 0; // When the last of that came back.
 /** Words that were written down when he went on talking. */
 let pending = "";
 let answer: Answer | null = null;
@@ -163,16 +165,6 @@ const reason = (error: unknown, otherwise: string) =>
 
 // ------------------------------------------------------------------ what the Mac hears
 
-function together(pieces: Int16Array[]) {
-  const all = new Int16Array(pieces.reduce((sum, one) => sum + one.length, 0));
-  let at = 0;
-  for (const one of pieces) {
-    all.set(one, at);
-    at += one.length;
-  }
-  return all;
-}
-
 /** A clip as a file, for the Mac's transcription when there's no quicker listener. */
 function asFile(sound: Int16Array) {
   const head = new DataView(new ArrayBuffer(44));
@@ -196,26 +188,12 @@ function asFile(sound: Int16Array) {
   });
 }
 
-async function hear(pieces: Int16Array[]): Promise<string> {
-  const sound = together(pieces);
-  if (!useSpeech.getState().voices?.hears)
-    return transcribeClip(asFile(sound), ".wav");
-  const chat = get().chat;
-  const response = await fetch(
-    `/api/speech/hear${chat ? `?chat=${encodeURIComponent(chat)}` : ""}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/octet-stream" },
-      body: sound.buffer as ArrayBuffer,
-    },
-  );
-  const data = await response.json().catch(() => null);
-  if (!response.ok)
-    throw new ApiError(
-      data?.error?.code ?? "speech_failed",
-      data?.error?.message ?? "",
-    );
-  return (data as components["schemas"]["SpeechHeard"]).text.trim();
+async function hear(said: Clip): Promise<string> {
+  const text = useSpeech.getState().voices?.hears
+    ? await said.words(get().chat)
+    : await transcribeClip(asFile(said.all()), ".wav");
+  back = now();
+  return text;
 }
 
 /** Every fiftieth of a second. */
@@ -229,11 +207,11 @@ function piece({ pcm, level, voiced }: Piece) {
   if (now() < deaf) return;
   before.push(pcm);
   if (before.length > BEFORE) before.shift();
-  clip?.push(pcm);
+  clip?.add(pcm);
   const turn = turns.feed({ level, voiced, own: mouth.own() });
   switch (turn?.kind) {
     case "begin":
-      clip = [...before];
+      clip = new Clip(before, !!useSpeech.getState().voices?.hears);
       looked = null;
       if (turn.soft) {
         numbers.soft++;
@@ -280,7 +258,7 @@ function piece({ pcm, level, voiced }: Piece) {
 function look() {
   if (!clip) return;
   const mine = ++looks;
-  const asked = (looked = hear([...clip]));
+  const asked = (looked = hear(clip));
   asked.then(
     (text) => {
       if (mine === looks && turns.open) turns.finished(soundsFinished(text));
@@ -293,7 +271,7 @@ function look() {
 async function over() {
   const mine = round;
   const spoke = now() - turns.rested;
-  const asked = looked ?? hear(clip ?? []);
+  const asked = looked ?? (clip ? hear(clip) : Promise.resolve(""));
   clip = looked = null;
   looks++;
   set({ phase: "thinking", working: "" });
@@ -310,7 +288,8 @@ async function over() {
   if (turns.open) return;
   if (pending) {
     const written = Math.round(now() - spoke);
-    since = { spoke, turn: { written, broke_in: !!cutOff } };
+    const heard = Math.max(0, Math.round(back - spoke));
+    since = { spoke, turn: { heard, written, broke_in: !!cutOff } };
     return respond(pending);
   }
   mouth.hold(false);
@@ -341,9 +320,9 @@ function echoes(text: string) {
 }
 
 /** A short word over Aether's voice: "mhm" lets it go on, "stop" doesn't. */
-async function nod(pieces: Int16Array[]) {
+async function nod(short: Clip) {
   const mine = round;
-  const said = await hear(pieces).catch(() => "");
+  const said = await hear(short).catch(() => "");
   if (mine !== round || turns.open) return;
   const meant = aside(said);
   const itself = !meant && !!said && echoes(said);

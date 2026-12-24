@@ -102,10 +102,15 @@ class Worker:
                 self.learn(asked["voice"], recipe)
             if asked["do"] == "wake":
                 if "ears" in asked["parts"]:
-                    self.listening().warm()
+                    self.listening().warm(1)
                 if "voice" in asked["parts"]:
                     name = asked.get("voice") or next(iter(self.recipes))
                     self.speaking(name).warm(name)
+                if "ears" in asked["parts"]:
+                    # A long sentence took 0.4 seconds more the first time.
+                    for seconds in (4, 10):
+                        self.between(mine, 1)
+                        self.listening().warm(seconds)
             elif asked["do"] == "hear":
                 samples = np.frombuffer(asked["sound"], dtype="<i2").astype(np.float32) / 32_768
                 self.tell({"id": mine, "text": self.listening().hear(samples, asked["names"])})

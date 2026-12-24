@@ -122,10 +122,18 @@ test("he talks, it answers aloud, and all of it is in the chat", async ({
   ).toBeDisabled();
   await expect(page.getByRole("button", { name: "Dictate" })).toHaveCount(0);
 
+  const parts: string[] = [];
+  page.on("request", (one) => {
+    const { pathname, searchParams } = new URL(one.url());
+    if (pathname.startsWith("/api/speech/hear/"))
+      parts.push(searchParams.get("start")!);
+  });
   const sent = page.waitForRequest((one) => /\/messages$/.test(one.url()));
   await talks(page, 900);
   const body = (await sent).postDataJSON();
   expect(body).toMatchObject({ spoken: true, heard: null });
+  // What he said was on its way while he still talked.
+  expect(parts.slice(0, 2)).toEqual(["0", "16000"]);
   await expect(page).toHaveURL(/\/c\//);
   await expect(bar(page).getByRole("status")).toHaveText("Speaking");
   await expect(
@@ -161,6 +169,8 @@ test("he talks, it answers aloud, and all of it is in the chat", async ({
   const last = (await (await request.get("/api/speech/talks")).json()).at(-1);
   for (const turn of last.turns) {
     expect(turn.written).toBeGreaterThan(300);
+    expect(turn.heard).toBeGreaterThan(200);
+    expect(turn.heard).toBeLessThanOrEqual(turn.written);
     expect(turn.first).toBeGreaterThan(turn.written);
     expect(turn.first).toBeLessThan(8000);
   }
@@ -184,7 +194,8 @@ test("the first sentence comes by itself; without that way, the page asks", asyn
   });
   const reads = page.waitForRequest((one) => /\/chats\/ahead$/.test(one.url()));
   await begin(page);
-  await reads; // The model reads the chat while he takes a breath.
+  // The model reads the chat while he takes a breath, without thinking, as it'll answer.
+  expect((await reads).postDataJSON().spoken).toBe(true);
   const state = bar(page).getByRole("status");
   await expect(state).toHaveText("Listening");
   await talks(page, 900);
