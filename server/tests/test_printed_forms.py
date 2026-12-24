@@ -22,7 +22,14 @@ from app.forms.service import FILL
 from tests.invented_sheet import Sheet, drawing, font, intake, letter
 from tests.test_agent import model_calls
 from tests.test_chat import chat_app, finish  # noqa: F401
-from tests.test_ocr import Observation, Picture, Rect, fake_quartz, fake_vision
+from tests.test_ocr import (
+    Observation,
+    Picture,
+    Rect,
+    fake_foundation,
+    fake_quartz,
+    fake_vision,
+)
 
 
 def named(sheet: Sheet, tilt: float = 0, noise: float = 0) -> list[captions.Named]:
@@ -575,6 +582,7 @@ def test_words_and_pixels_come_from_macos(tmp_path: Path, monkeypatch: pytest.Mo
 
             return [Candidate()]
 
+    monkeypatch.setitem(sys.modules, "Foundation", fake_foundation())
     monkeypatch.setitem(sys.modules, "Vision", fake_vision())
     found = ocr.words(Picture([Line("Last name here", (0.1, 0.5, 0.28, 0.02))]))
     assert [word[0] for word in found] == ["Last", "name", "here"]
@@ -601,6 +609,7 @@ def test_the_corners_of_a_sheet_come_from_macos(
     vision = fake_vision()
     vision.VNDetectDocumentSegmentationRequest = vision.VNRecognizeTextRequest  # type: ignore[attr-defined]
     monkeypatch.setitem(sys.modules, "Quartz", quartz)
+    monkeypatch.setitem(sys.modules, "Foundation", fake_foundation())
     monkeypatch.setitem(sys.modules, "Vision", vision)
     found = ocr.corners(tmp_path / "photo.jpg")
     assert (

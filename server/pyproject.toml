@@ -43,5 +43,5 @@ strict = true
 files = ["app", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["trafilatura", "trafilatura.*", "ddgs", "ddgs.*", "pywebpush", "py_vapid", "Vision", "Quartz"]
+module = ["trafilatura", "trafilatura.*", "ddgs", "ddgs.*", "pywebpush", "py_vapid", "Foundation", "Vision", "Quartz"]
 ignore_missing_imports = true

@@ -66,6 +66,23 @@ def lines(boxes: list[Box]) -> list[str]:
     return out
 
 
+def results(image: Any, request: Any) -> list[Any]:  # pragma: no cover - needs macOS
+    """What Vision finds in a picture for one request; nothing when it can't look at it.
+
+    Vision takes the options apart that it's given. On macOS 27 a dictionary of Python's own
+    won't have that ("key does not exist": it's asked to drop an option it never had), and
+    every scan and photo failed on it, so Vision gets an empty one of the Mac's, and its list.
+    """
+    import Foundation
+    import Vision
+
+    options = Foundation.NSDictionary.dictionary()
+    handler = Vision.VNImageRequestHandler.alloc().initWithCGImage_options_(image, options)
+    wanted = Foundation.NSArray.arrayWithObject_(request)
+    ok, _ = handler.performRequests_error_(wanted, None)
+    return list(request.results() or []) if ok else []
+
+
 def observed(image: Any) -> list[Any]:  # pragma: no cover - needs macOS
     """What Vision reads in a picture: its best guess for every line, with the line's frame."""
     import Vision
@@ -73,12 +90,8 @@ def observed(image: Any) -> list[Any]:  # pragma: no cover - needs macOS
     request = Vision.VNRecognizeTextRequest.alloc().init()
     request.setRecognitionLevel_(Vision.VNRequestTextRecognitionLevelAccurate)
     request.setUsesLanguageCorrection_(True)
-    handler = Vision.VNImageRequestHandler.alloc().initWithCGImage_options_(image, {})
-    ok, _ = handler.performRequests_error_([request], None)
-    if not ok:
-        return []
     found = []
-    for observation in request.results() or []:
+    for observation in results(image, request):
         candidates = observation.topCandidates_(1)
         if candidates:
             found.append((candidates[0], observation.boundingBox()))
@@ -211,10 +224,7 @@ def corners(path: Path) -> list[tuple[float, float]] | None:  # pragma: no cover
     image = photo(path)
     if image is None:
         return None
-    request = Vision.VNDetectDocumentSegmentationRequest.alloc().init()
-    handler = Vision.VNImageRequestHandler.alloc().initWithCGImage_options_(image, {})
-    ok, _ = handler.performRequests_error_([request], None)
-    found = list(request.results() or []) if ok else []
+    found = results(image, Vision.VNDetectDocumentSegmentationRequest.alloc().init())
     if not found or float(found[0].confidence()) < 0.5:
         return None
     sheet = found[0]

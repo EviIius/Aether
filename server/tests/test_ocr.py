@@ -189,6 +189,28 @@ class Picture:
         self.observations, self.pixels = observations, pixels
 
 
+class Native:
+    """The Mac's own dictionary or list. Vision copies the one it's given and takes things out
+    of the copy, which one of Python's won't have: "key does not exist"."""
+
+    def __init__(self, items: tuple[Any, ...] = ()) -> None:
+        self.items = items
+
+    @classmethod
+    def dictionary(cls) -> "Native":
+        return cls()
+
+    @classmethod
+    def arrayWithObject_(cls, one: object) -> "Native":  # noqa: N802
+        return cls((one,))
+
+
+def fake_foundation() -> ModuleType:
+    foundation = ModuleType("Foundation")
+    foundation.NSDictionary = foundation.NSArray = Native  # type: ignore[attr-defined]
+    return foundation
+
+
 def fake_vision(failing: bool = False) -> ModuleType:
     vision = ModuleType("Vision")
 
@@ -215,16 +237,16 @@ def fake_vision(failing: bool = False) -> ModuleType:
         def alloc(cls) -> "Handler":
             return cls()
 
-        def initWithCGImage_options_(self, image: Picture, options: dict[str, object]) -> "Handler":  # noqa: N802
+        def initWithCGImage_options_(self, image: Picture, options: object) -> "Handler":  # noqa: N802
+            if not isinstance(options, Native):  # As macOS 27 does.
+                raise ValueError("NSInvalidArgumentException - key does not exist")
             self.image = image
             return self
 
-        def performRequests_error_(
-            self, requests: list[Request], error: None
-        ) -> tuple[bool, str | None]:  # noqa: N802
+        def performRequests_error_(self, requests: Native, error: None) -> tuple[bool, str | None]:  # noqa: N802
             if failing:
                 return False, "failed"
-            requests[0].found = self.image.observations
+            requests.items[0].found = self.image.observations
             return True, None
 
     vision.VNRequestTextRecognitionLevelAccurate = 1  # type: ignore[attr-defined]
@@ -309,6 +331,7 @@ def test_the_vision_glue_draws_pages_upright_and_flips_boxes(
     pages = {1: (612.0, 792.0, 0), 2: (792.0, 612.0, 90), 3: (3000.0, 4000.0, 0)}
     quartz, calls = fake_quartz(pages, text)
     monkeypatch.setitem(sys.modules, "Quartz", quartz)
+    monkeypatch.setitem(sys.modules, "Foundation", fake_foundation())
     monkeypatch.setitem(sys.modules, "Vision", fake_vision())
     scan = tmp_path / "scan.pdf"
 
@@ -336,6 +359,7 @@ def test_a_page_that_cant_be_drawn_is_skipped(
 ) -> None:
     quartz, _ = fake_quartz({1: (202.0, 300.0, 0)}, {1: []})  # 202 pt → 404 px: no context.
     monkeypatch.setitem(sys.modules, "Quartz", quartz)
+    monkeypatch.setitem(sys.modules, "Foundation", fake_foundation())
     monkeypatch.setitem(sys.modules, "Vision", fake_vision())
     assert ocr.pdf_text(tmp_path / "scan.pdf", [1]) == {}
 
