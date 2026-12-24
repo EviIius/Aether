@@ -224,8 +224,9 @@ export type WordRun = Look & {
   rule?: { h: number; color: string; w?: number; share?: number };
   /** A number that's counted: of the page, of all pages, or of those in the section. */
   field?: "page" | "pages" | "section";
-  /** The sign of a note: which one. */
+  /** The sign of a note: which one. In the note itself it's `noted`. */
   note?: number;
+  noted?: boolean;
   /** Word last began a page here. */
   turn?: boolean;
   /** A tab to a place of its own in a header, and what fills it. */
@@ -238,6 +239,9 @@ export type WordRun = Look & {
   when?: string;
   /** Which comment is about these words, or hangs here if there are none. */
   remark?: number;
+  /** In an edit: the letter of the opened document it looks like, by its paragraph and its place
+   * in there ("p5:17"). */
+  as?: string;
   /** An equation, and the side it stands at when it's on a line of its own. */
   math?: MathTree;
   block?: "left" | "center" | "right";
@@ -283,10 +287,8 @@ export type WordThing = {
   at?: WordAt;
 };
 
-export type WordParagraph = {
-  type: "p";
-  /** Empty for what's only shown: in a header, a note or a text box. */
-  id: string;
+/** How a paragraph looks, whatever its words. */
+export type WordShape = {
   heading: number;
   align: string;
   before: number;
@@ -297,10 +299,6 @@ export type WordParagraph = {
   marker: string;
   level: number;
   look: Look;
-  runs: WordRun[];
-  locked: boolean;
-  /** Tracked changes took all of it out. */
-  gone?: boolean;
   right?: number;
   /** Lines this many points high, or at least that. */
   leading?: number;
@@ -316,19 +314,71 @@ export type WordParagraph = {
   rtl?: boolean;
   fill?: string;
   lines?: Partial<Record<WordSide | "between" | "bar", WordLine>>;
-  /** In one box with the paragraph above. */
-  joined?: boolean;
   /** Tab stops: where, which kind, and what leads there. */
   tabs?: [number, string, string?][];
-  /** How the marker looks, and how far from its start the words begin. */
-  sign?: Look & { gap?: number; side?: string };
-  things?: WordThing[];
   frame?: Partial<WordAt> & {
     drop?: number;
     margin?: boolean;
     w?: number;
     h?: number;
   };
+  /** Its style, when that's not the usual one, and the list it's in. */
+  style?: string;
+  list?: string;
+  /** As much room around it as on a web page: before it (1), after it (2). */
+  auto?: number;
+  /** No room between it and others of its style. */
+  contextual?: boolean;
+};
+
+export type WordParagraph = WordShape & {
+  type: "p";
+  /** Empty for what's only shown: in a header, a note or a text box. */
+  id: string;
+  runs: WordRun[];
+  locked: boolean;
+  /** Tracked changes took all of it out. */
+  gone?: boolean;
+  /** How the marker looks, and how far from its start the words begin. */
+  sign?: Look & { gap?: number; side?: string };
+  /** How the mark at its end looks, where that's unlike its letters: a list's sign takes it. */
+  end?: Look;
+  things?: WordThing[];
+};
+
+/** A style to choose from: what follows a paragraph of it, if that's another, and how one looks
+ * that says nothing else. `says` are the parts of that look (of its letters with a dot before)
+ * that the style has itself, and not from the table it's used in. */
+export type WordStyle = {
+  id: string;
+  name: string;
+  next?: string;
+  look: WordShape;
+  says?: string[];
+};
+
+/** One level of a list: how it's counted ("%1.%2" are the numbers in its sign), and how far in
+ * its paragraphs are. */
+export type WordLevel = {
+  kind: string;
+  text: string;
+  start?: number;
+  legal?: boolean;
+  restart?: number;
+  /** What's between the sign and the words, if not a tab. */
+  then?: string;
+  side?: string;
+  left?: number;
+  first?: number;
+  tabs?: [number, string, string?][];
+  look?: Look;
+};
+
+/** A list: the pattern it counts with, which levels it has, and where some of them start. */
+export type WordList = {
+  of: string;
+  is: number;
+  from?: Record<string, number>;
 };
 
 export type WordCell = {
@@ -342,6 +392,8 @@ export type WordCell = {
   insets?: number[];
   anchor?: "center" | "bottom";
   turned?: number;
+  /** Which of the document's `unders` it has: what its table's style says of the words in it. */
+  under?: number;
 };
 
 export type WordRow = {
@@ -413,6 +465,8 @@ export type WordModel = {
   /** Headers and footers by name. */
   parts?: Record<string, WordBlock[]>;
   notes?: { mark: string; blocks: WordBlock[]; end?: boolean }[];
+  /** How those are counted: at the foot of a page, and at the end. */
+  counting?: { foot: string; end: string };
   /** Left and right pages have headers of their own. */
   facing?: boolean;
   /** Between two paragraphs there's the room under the one and that over the other, not only
@@ -423,6 +477,12 @@ export type WordModel = {
   remarks?: WordRemark[];
   /** Who commented or changed something, by number. */
   people?: string[];
+  /** What its paragraphs can look like: the first is the usual style. */
+  styles?: WordStyle[];
+  lists?: Record<string, WordList>;
+  levels?: (WordLevel | null)[][];
+  /** What the styles of its tables say of the words in their cells. */
+  unders?: Partial<WordShape>[];
 };
 
 /** What more there is to a cell than its words. */
@@ -557,8 +617,9 @@ export type SlideParagraph = {
   id: string;
   align: string;
   level: number;
-  /** Its sign, or its number: "•", "3.". */
+  /** Its sign, or its number: "•", "3.". How it's counted, and from where. */
   bullet: string;
+  count?: [string, number];
   bullet_color?: string;
   bullet_size?: number;
   bullet_font?: string;
@@ -790,8 +851,20 @@ export type TextModel = {
 
 export type FileModel = WordModel | SheetModel | SlidesModel | TextModel;
 
+/** What's said of a paragraph's look in an edit: another style (which leaves only its side of
+ * what it said itself), a side, a list with its level or none, and how far in it begins. */
+export type Dress = {
+  style?: string;
+  align?: string;
+  list?: [string, number] | null;
+  left?: number;
+  first?: number;
+};
+
 export type ParagraphOp =
-  | { op: "set"; id: string; runs: WordRun[] }
+  /** `holds` are paragraphs that were joined to this one: what floats beside them hangs from it. */
+  | { op: "set"; id: string; runs: WordRun[]; holds?: string[] }
+  | { op: "look"; id: string; look: Dress }
   | {
       op: "insert";
       /** None of both where a document had nothing in it. */
@@ -801,6 +874,8 @@ export type ParagraphOp =
       outside?: number;
       /** It looks as this one does in everything, even if that's a heading. */
       like?: string;
+      look?: Dress;
+      holds?: string[];
       id: string;
       runs: WordRun[];
     }

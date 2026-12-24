@@ -1,5 +1,5 @@
-"""Word documents for the tests, made by hand of only the parts they're about; and an invented
-handbook that has a little of everything a page can have."""
+"""Word documents for the tests, made by hand of only the parts they're about; an invented handbook
+that has a little of everything a page can have; and a planting plan with lists, to be typed in."""
 
 # ruff: noqa: E501 - a document's XML reads best a paragraph to a line.
 from __future__ import annotations
@@ -134,6 +134,20 @@ def head(text: str, level: int = 1) -> str:
     return p(text, f'<w:pStyle w:val="Heading{level}"/>')
 
 
+def box(words: str) -> str:
+    """A text box at the right of its paragraph, which goes around it."""
+    return (
+        '<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="114300" distR="0" relativeHeight="7" behindDoc="0">'
+        '<wp:positionH relativeFrom="margin"><wp:align>right</wp:align></wp:positionH>'
+        '<wp:positionV relativeFrom="paragraph"><wp:posOffset>25400</wp:posOffset></wp:positionV>'
+        '<wp:extent cx="1828800" cy="685800"/><wp:wrapSquare wrapText="left"/><wp:docPr id="1" name="Box"/>'
+        '<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:spPr>'
+        '<a:prstGeom prst="rect"/><a:solidFill><a:srgbClr val="FFF2CC"/></a:solidFill></wps:spPr>'
+        f"<wps:txbx><w:txbxContent>{p(words)}</w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic>"
+        "</wp:anchor></w:drawing></w:r>"
+    )
+
+
 def handbook() -> bytes:
     """Six pages: a title, chapters that each begin a page, a rota, notes, comments, changes, and
     a list of seeds in two columns."""
@@ -142,16 +156,6 @@ def handbook() -> bytes:
     rota = [("Week", "Water", "Compost"), ("May 3", "Avery", "Blake"), ("May 10", "Casey", "Drew"),
             ("May 17", "Blake", "Avery"), ("May 24", "Drew", "Casey")]  # fmt: skip
     look = '<w:tblStyle w:val="Rota"/><w:tblLook w:firstRow="1" w:lastRow="0" w:firstColumn="0" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/>'
-    box = (
-        '<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="114300" distR="0" relativeHeight="7" behindDoc="0">'
-        '<wp:positionH relativeFrom="margin"><wp:align>right</wp:align></wp:positionH>'
-        '<wp:positionV relativeFrom="paragraph"><wp:posOffset>25400</wp:posOffset></wp:positionV>'
-        '<wp:extent cx="1828800" cy="685800"/><wp:wrapSquare wrapText="left"/><wp:docPr id="1" name="Box"/>'
-        '<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:spPr>'
-        '<a:prstGeom prst="rect"/><a:solidFill><a:srgbClr val="FFF2CC"/></a:solidFill></wps:spPr>'
-        f"<wps:txbx><w:txbxContent>{p('Bring gloves')}</w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic>"
-        "</wp:anchor></w:drawing></w:r>"
-    )
     # An answer is about the same words as what it answers.
     deep = START.format(0) + START.format(1) + r("two feet deep") + END.format(0) + END.format(1)
     changed = (
@@ -170,7 +174,7 @@ def handbook() -> bytes:
             p(ABOUT),
             p(ABOUT.replace("four beds", "a dozen beds")),
             head("Beds and plots"),
-            p(runs=box + r("Each bed is ") + deep + r(" and filled in April, after the last frost.") + note),
+            p(runs=box("Bring gloves") + r("Each bed is ") + deep + r(" and filled in April, after the last frost.") + note),
             head("Paths", 2),
             p(runs=r("Keep them ") + about(2, "clear of hoses") + r(" at all times.")),
             head("Water rota"),
@@ -196,3 +200,64 @@ def handbook() -> bytes:
         + comment(2, "Casey", "Hoses hang on the wall now."),
         commentsExtended=thread(0) + thread(1, 0) + thread(2, done=True),
     )
+
+
+# The planting plan
+
+
+def level(at: int, kind: str, sign: str) -> str:
+    """One level of a list, half an inch further in than the one before."""
+    return (
+        f'<w:lvl w:ilvl="{at}"><w:start w:val="1"/><w:numFmt w:val="{kind}"/><w:lvlText w:val="{sign}"/>'
+        f'<w:pPr><w:ind w:left="{720 * (at + 1)}" w:hanging="360"/></w:pPr></w:lvl>'
+    )
+
+
+LISTS = (
+    f'<w:abstractNum w:abstractNumId="0">{level(0, "decimal", "%1.")}{level(1, "lowerLetter", "%2.")}{level(2, "lowerRoman", "%3.")}</w:abstractNum>'
+    f'<w:abstractNum w:abstractNumId="1">{level(0, "bullet", "•")}{level(1, "bullet", "◦")}</w:abstractNum>'
+    f'<w:abstractNum w:abstractNumId="2">{level(0, "decimal", "%1)")}</w:abstractNum>'
+    + "".join(
+        f'<w:num w:numId="{at + 1}"><w:abstractNumId w:val="{at}"/></w:num>' for at in range(3)
+    )
+)
+
+
+def plan() -> bytes:
+    """One page: headings that ordinary text follows, a list in a list, one in a table, words
+    that begin further in, and a text box."""
+    styles = STYLES.replace("<w:pageBreakBefore/>", "")
+    for name in ("heading 1", "heading 2"):
+        based = f'<w:name w:val="{name}"/><w:basedOn w:val="Normal"/>'
+        styles = styles.replace(based, f'{based}<w:next w:val="Normal"/>')
+    styles += (
+        '<w:style w:type="paragraph" w:styleId="ListParagraph"><w:name w:val="List Paragraph"/><w:basedOn w:val="Normal"/>'
+        '<w:pPr><w:ind w:left="720"/><w:contextualSpacing/></w:pPr></w:style>'
+    )
+
+    def item(words: str, num: int = 1, level: int = 0) -> str:
+        numbered = f'<w:numPr><w:ilvl w:val="{level}"/><w:numId w:val="{num}"/></w:numPr>'
+        return p(words, f'<w:pStyle w:val="ListParagraph"/>{numbered}')
+
+    beds = "".join(item(words, 3) for words in ("Beans", "Peas"))
+    rows = [cell("Bed") + cell("What"), cell("North") + f"<w:tc><w:tcPr/>{beds}</w:tc>"]
+    body = [
+        p("Planting plan", '<w:pStyle w:val="Title"/><w:spacing w:before="0"/>'),
+        head("Before the last frost"),
+        p("Sow indoors, by a window that has sun."),
+        item("Fill the trays"),
+        item("Sow the tomatoes"),
+        item("Two seeds to a cell", level=1),
+        item("Water from below", level=1),
+        item("Turn the trays daily"),
+        p("Then wait two weeks."),
+        head("After it"),
+        item("Harden off for ten days", 2),
+        item("Plant out in the evening", 2),
+        p("An old sheet keeps off a late frost.", '<w:ind w:left="720"/>'),
+        p(runs=box("Bring gloves") + r("It's quicker with two.")),
+        table(rows, '<w:tblStyle w:val="Rota"/>', (3000, 3000)),
+        p("Ask Priya for the key to the shed."),
+        f"<w:sectPr>{PAGE}</w:sectPr>",
+    ]
+    return paper("".join(body), styles=styles, numbering=LISTS)

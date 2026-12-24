@@ -3,7 +3,7 @@
 export type Lines = { tops: number[]; heights: number[] };
 
 /** The place of the last one that passes, or -1. */
-export function lastOf<T>(list: T[], test: (one: T) => boolean) {
+function lastOf<T>(list: T[], test: (one: T) => boolean) {
   let at = list.length - 1;
   while (at >= 0 && !test(list[at]!)) at--;
   return at;
@@ -93,13 +93,23 @@ export function linesOf(
       return { tops, heights: known.heights };
   }
   const pitch = number(css.lineHeight) || 18;
-  const heights = rows.map((row, at) => {
+  const steps = rows.map((row, at) => {
     const next = rows[at + 1];
     const jump =
       next &&
       between.some((one) => one.top < next.top && one.end > row.bottom - 1);
-    if (next && !jump) return next.top - row.top;
-    return Math.max(pitch, row.bottom - row.top);
+    return next && !jump ? next.top - row.top : null;
+  });
+  const heights = rows.map((row, at) => {
+    const step = steps[at];
+    if (step) return step;
+    // A line that something parts from the next is as high as others with letters as large.
+    const high = row.bottom - row.top;
+    const like = rows.findIndex(
+      (one, other) =>
+        steps[other] && Math.abs(one.bottom - one.top - high) < 0.5,
+    );
+    return Math.max(pitch, high, steps[like] ?? 0);
   });
   if (!between.length) {
     // What's left over belongs to the last one.

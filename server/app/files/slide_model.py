@@ -724,6 +724,7 @@ class Walk:
             if words:
                 counted[level] = counted.get(level, sign["from"] - 1) + 1
             found["bullet"] = numbered(counted.get(level, sign["from"]), sign["count"])
+            found["count"] = [sign["count"], sign["from"]]  # The page counts on from there.
         else:
             found["bullet"] = signed(sign["char"], said.get("bullet_font") or "")
         # It looks like the first words after it, except in what's said of it.

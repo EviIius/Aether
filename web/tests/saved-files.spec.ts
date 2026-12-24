@@ -218,7 +218,7 @@ test("spaces and signs that aren't on a keyboard stay as they are", async ({
   ]);
   // Nothing else has changed.
   expect(sent.postDataJSON().ops).toEqual([
-    { op: "set", id: "p3", runs: [{ text: `${wide}  now` }] },
+    { op: "set", id: "p3", runs: [{ text: `${wide}  now`, as: "p3:0" }] },
   ]);
   await saved(reader);
   expect((await said(request, ref))[3]).toBe(`${wide}  now`);

@@ -1,4 +1,4 @@
-import type { Look, ParagraphOp, WordRun } from "@/lib/files";
+import type { Dress, Look, ParagraphOp, WordRun } from "@/lib/files";
 import { fontStack } from "./fonts";
 
 /** Editing paragraphs in place (Word pages and slide text boxes): the reader draws the
@@ -151,7 +151,12 @@ function drawWide(text: string, wide: number): DocumentFragment {
  * break: both need one more break, which `readRuns` leaves out again. */
 export function lastLine(paragraph: HTMLElement, runs: WordRun[]) {
   const last = runs.filter((run) => run.text || run.image).pop();
-  if (!paragraph.childNodes.length || last?.text?.endsWith("\n"))
+  // Where Word last began a page, or a comment hangs, there's nothing on the line.
+  const bare = !runs.some(
+    ({ text, image, thing, rule, math, field, note }) =>
+      text || image !== undefined || thing || rule || math || field || note,
+  );
+  if (bare || last?.text?.endsWith("\n"))
     paragraph.append(document.createElement("br"));
 }
 
@@ -179,6 +184,10 @@ export function drawText(text: string): DocumentFragment {
 }
 
 const BREAKS = { page: "\f", column: "\v" } as Record<string, string>;
+
+/** What stands in a paragraph without being its words: a picture, or a drawing that floats and is
+ * put here on a phone and in a cell. It may have words of its own. */
+const ASIDE = "img, .word-anchor, .word-thing, .word-math";
 
 type Marks = { b: boolean; i: boolean; u: boolean; s: boolean };
 
@@ -212,6 +221,24 @@ function marksOf(node: Node, stop: HTMLElement): Marks {
   return marks;
 }
 
+/** How long a text is in letters, as the server counts them. */
+export const lengthOf = (text: string) =>
+  /[\ud800-\udbff]/.test(text) ? [...text].length : text.length;
+
+/** The words of a paragraph, piece by piece, and the breaks among them. */
+export function* piecesOf(
+  root: Node,
+): Generator<{ node: Text | HTMLBRElement; text: string }> {
+  for (const node of Array.from(root.childNodes)) {
+    if (node instanceof Text) yield { node, text: node.data };
+    else if (node instanceof HTMLBRElement) {
+      const kind = node.parentElement?.dataset.break ?? "";
+      yield { node, text: BREAKS[kind] ?? "\n" };
+    } else if (node instanceof Element && !node.matches(ASIDE))
+      yield* piecesOf(node);
+  }
+}
+
 /** A paragraph as it now stands: its element, those it goes on in, if any, and what it's in (the
  * page, a table cell, a text box). */
 export type Standing = {
@@ -220,57 +247,56 @@ export type Standing = {
   container: Element;
 };
 
-/** A paragraph's runs as it now stands, with the marks Aether writes back. A paragraph's
- * own bold (a heading) counts as its look, not a mark: the server writes only what
- * differs from the paragraph's style. */
+/** What a run says that looks just as its paragraph does. */
+export const PLAIN = "-";
+
+/** Whether letters look as those of their paragraph, but for their marks. */
+function isPlain(around: Element, paragraph: Element) {
+  if (around === paragraph) return true;
+  const [own, whole] = [getComputedStyle(around), getComputedStyle(paragraph)];
+  return (
+    own.color === whole.color &&
+    own.fontSize === whole.fontSize &&
+    own.fontFamily === whole.fontFamily
+  );
+}
+
+/** A paragraph's runs as it now stands, with the marks Aether writes back, and which letter of
+ * the opened document each looks like. A paragraph's own bold (a heading) counts as its look, not
+ * a mark: the server writes only what differs from the paragraph's style. */
 export function readRuns(
   paragraph: HTMLElement,
   rest: HTMLElement[] = [],
 ): WordRun[] {
   const runs: WordRun[] = [];
-  const push = (text: string, marks: Marks, link: HTMLElement | null) => {
-    if (!text) return;
-    const run: WordRun = { text };
-    if (marks.b) run.b = true;
-    if (marks.i) run.i = true;
-    if (marks.u) run.u = true;
-    if (marks.s) run.s = true;
-    if (link?.dataset.rid) run.rid = link.dataset.rid;
-    if (link?.dataset.anchor) run.anchor = link.dataset.anchor;
-    const last = runs[runs.length - 1];
-    if (last && same(last, run)) last.text = (last.text ?? "") + text;
-    else runs.push(run);
-  };
-  const walk = (node: Node, paragraph: HTMLElement) => {
-    for (const child of Array.from(node.childNodes)) {
-      if (child.nodeType === Node.TEXT_NODE) {
-        const link = (child.parentElement?.closest("a") ??
-          null) as HTMLElement | null;
-        push(
-          child.textContent ?? "",
-          marksOf(child, paragraph),
-          paragraph.contains(link) ? link : null,
-        );
-      } else if (child instanceof HTMLBRElement) {
-        const link = (child.parentElement?.closest("a") ??
-          null) as HTMLElement | null;
-        const kind = child.parentElement?.dataset.break ?? "";
-        push(
-          BREAKS[kind] ?? "\n",
-          marksOf(child, paragraph),
-          paragraph.contains(link) ? link : null,
-        );
-      } else if (child instanceof HTMLElement && child.tagName !== "IMG") {
-        walk(child, paragraph);
+  for (const piece of [paragraph, ...rest])
+    for (const { node, text } of piecesOf(piece)) {
+      if (!text) continue;
+      const marks = marksOf(node, piece);
+      const run: WordRun = { text };
+      for (const key of ["b", "i", "u", "s"] as const)
+        if (marks[key]) run[key] = true;
+      const around = node.parentElement!;
+      const link = around.closest("a");
+      if (link && piece.contains(link)) {
+        if (link.dataset.rid) run.rid = link.dataset.rid;
+        if (link.dataset.anchor) run.anchor = link.dataset.anchor;
       }
+      const named = around.closest<HTMLElement>("[data-run]");
+      if (named && piece.contains(named)) run.as = named.dataset.run;
+      else if (piece.closest(".word-page") && isPlain(around, piece))
+        run.as = PLAIN;
+      const last = runs.at(-1);
+      if (last && last.as === run.as && same(last, run)) last.text += text;
+      else runs.push(run);
     }
-  };
-  for (const piece of [paragraph, ...rest]) walk(piece, piece);
-  // The browser keeps a line break at the end of a paragraph so it has height: not text.
-  const last = runs[runs.length - 1];
+  // The browser keeps a line break at the end of a paragraph so it has height: not text. One
+  // without words may still say what those will look like.
+  const last = runs.at(-1);
   if (last?.text?.endsWith("\n")) {
     last.text = last.text.slice(0, -1);
-    if (!last.text) runs.pop();
+    if (!last.text && (runs.length > 1 || !last.as || last.as === PLAIN))
+      runs.pop();
   }
   return runs;
 }
@@ -286,9 +312,15 @@ function same(a: WordRun, b: WordRun) {
   );
 }
 
-/** Runs as opened, reduced to what readRuns gives back, to tell what changed. */
-export function normalize(runs: WordRun[], base: Look = {}): WordRun[] {
+/** Runs as opened, reduced to what readRuns gives back, to tell what changed. Those of a
+ * paragraph with an `id` have the names they were drawn with. */
+export function normalize(
+  runs: WordRun[],
+  base: Look = {},
+  id?: string,
+): WordRun[] {
   const out: WordRun[] = [];
+  let at = 0;
   for (const run of runs) {
     if (run.image !== undefined || !run.text) continue;
     const item: WordRun = { text: run.text };
@@ -298,18 +330,34 @@ export function normalize(runs: WordRun[], base: Look = {}): WordRun[] {
     if (run.s) item.s = true;
     if (run.rid) item.rid = run.rid;
     if (run.anchor) item.anchor = run.anchor;
-    const last = out[out.length - 1];
-    if (last && same(last, item)) last.text = (last.text ?? "") + item.text;
-    else out.push(item);
+    if (id) item.as = `${id}:${at}`;
+    at += lengthOf(run.text);
+    out.push(item);
   }
   return out;
 }
 
+/** Whether two paragraphs say the same and look the same, however their runs are cut. A run that
+ * doesn't say what it looks like is taken to look as it did. */
 function equal(a: WordRun[], b: WordRun[]) {
-  return (
-    a.length === b.length &&
-    a.every((run, index) => run.text === b[index].text && same(run, b[index]))
-  );
+  const [left, right] = [[...a], [...b]];
+  let [one, other] = [left.shift(), right.shift()];
+  while (one && other) {
+    if (!same(one, other)) return false;
+    if (one.as && other.as && one.as !== other.as) return false;
+    const [mine, theirs] = [one.text ?? "", other.text ?? ""];
+    const length = Math.min(mine.length, theirs.length);
+    if (mine.slice(0, length) !== theirs.slice(0, length)) return false;
+    one =
+      mine.length > length
+        ? { ...one, text: mine.slice(length) }
+        : left.shift();
+    other =
+      theirs.length > length
+        ? { ...other, text: theirs.slice(length) }
+        : right.shift();
+  }
+  return !one && !other;
 }
 
 /** How many tables something stands in, up to a box it's somewhere in. */
@@ -349,9 +397,19 @@ function there(blocks: Standing[], original: Map<string, WordRun[]>) {
     if (id && places.has(id) && !first.has(id)) first.set(id, element);
   }
   const known = inOrder([...first.keys()].map((id) => places.get(id)!));
-  const some = (yes: boolean) =>
-    new Set([...first.values()].filter((_, at) => known[at] === yes));
-  return { kept: some(true), moved: some(false) };
+  return new Set([...first.values()].filter((_, at) => known[at]));
+}
+
+/** What has been said of a paragraph's look since the document was opened. */
+export const saidOf = ({ dataset }: HTMLElement): Dress | undefined =>
+  dataset.look ? JSON.parse(dataset.look) : undefined;
+
+/** The paragraphs whose floating things hang from this one now, that did from others. */
+function heldBy(paragraph: HTMLElement, id?: string) {
+  const all = paragraph.querySelectorAll<HTMLElement>(".word-anchor[data-of]");
+  const from = new Set([...all].map((mark) => mark.dataset.of!));
+  from.delete(id ?? "");
+  return from.size ? [...from] : undefined;
 }
 
 /** The changes, paragraph by paragraph. `blocks` are the paragraphs in the order they now stand;
@@ -362,12 +420,18 @@ export function diffParagraphs(
   locked: Set<string>,
 ): ParagraphOp[] {
   const ops: ParagraphOp[] = [];
-  const { kept, moved } = there(blocks, original);
+  const kept = there(blocks, original);
   const seen = new Set<string>();
   let made = 0;
-  type Fresh = { runs: WordRun[]; container: Element; like?: string };
+  type Fresh = {
+    runs: WordRun[];
+    container: Element;
+    like?: string;
+    look?: Dress;
+    holds?: string[];
+  };
   const insert = (
-    { runs, like }: Fresh,
+    { runs, like, look, holds }: Fresh,
     where: { after?: string; before?: string },
     outside = 0,
   ) => {
@@ -377,6 +441,8 @@ export function diffParagraphs(
       ...where,
       ...(outside && { outside }),
       ...(like && { like }),
+      ...(look && { look }),
+      ...(holds && { holds }),
       id,
       runs,
     });
@@ -386,10 +452,15 @@ export function diffParagraphs(
   let last = null as Known | null;
   /** New ones with none before them in what they're in. */
   let early: Fresh[] = [];
+  const standing = new Set(blocks.map(({ element }) => element.dataset.id));
   const settle = (next?: Known) => {
     for (const fresh of early) {
       const { container } = fresh;
-      if (next && container.contains(next.container))
+      const { first } = (container as HTMLElement).dataset;
+      if (first && original.has(first) && !standing.has(first))
+        // All of a cell's own have gone: it's there where they were.
+        insert(fresh, { before: first });
+      else if (next && container.contains(next.container))
         insert(
           fresh,
           { before: next.id },
@@ -409,17 +480,26 @@ export function diffParagraphs(
     const { id } = element.dataset;
     if (id && kept.has(element)) {
       seen.add(id);
+      const look = saidOf(element);
+      if (look) ops.push({ op: "look", id, look });
       if (!locked.has(id)) {
         const runs = readRuns(element, rest);
-        if (!equal(runs, original.get(id) ?? []))
-          ops.push({ op: "set", id, runs });
+        const holds = heldBy(element, id);
+        if (holds || !equal(runs, original.get(id) ?? []))
+          ops.push({ op: "set", id, runs, ...(holds && { holds }) });
       }
       settle({ id, container });
       last = { id, container };
       continue;
     }
-    const fresh: Fresh = { runs: readRuns(element, rest), container };
-    if (moved.has(element)) fresh.like = id;
+    // What was split off looks like what it was split from, or as it says itself.
+    const fresh: Fresh = {
+      runs: readRuns(element, rest),
+      container,
+      like: element.dataset.like ?? id,
+      look: saidOf(element),
+      holds: heldBy(element),
+    };
     if (last && container.contains(last.container)) {
       // After a table, not in the cell it ends with.
       const out = tablesOut(container, last.container);

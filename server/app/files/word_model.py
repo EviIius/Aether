@@ -20,6 +20,7 @@ from .symbols import symbols
 from .word_looks import (
     KINDS,
     NOTHING,
+    Look,
     Said,
     Styles,
     Under,
@@ -45,6 +46,11 @@ MAX_DEPTH = 50  # Tables in tables.
 AUTO = 14.0  # The room around a paragraph from a web page.
 # Around paragraphs, tables, rows or cells, without being one.
 AROUND = {q("customXml"), q("ins"), q("moveTo")}
+# What a table's style can say of the paragraphs in it, by its name here.
+SHAPED = {
+    "align", "before", "after", "line", "leading", "exact", "left", "right", "first", "keep",
+    "whole", "contextual",
+}  # fmt: skip
 Block = dict[str, Any]
 
 
@@ -81,7 +87,6 @@ class Place:
     room: float
     ground: str = ""
     under: Under = NOTHING
-    cell: bool = False
 
 
 @dataclass
@@ -155,6 +160,11 @@ class Model:
         self.notes: list[dict[str, Any]] = []
         self.numbered = {"foot": 0, "end": 0}
         self.kept: dict[str, dict[str, ET.Element]] = {}
+        # What the page needs to go on from here by itself: the styles of the paragraphs, the lists
+        # they're in, and what tables say of the words in their cells.
+        self.used: set[str] = set()
+        self.enlisted: dict[str, None] = {}
+        self.unders: dict[tuple[Any, ...], Under] = {}
         self.remarks = Remarks(package, part, root)
         tab = styles.setting("defaultTabStop")
         self.tab = twips(val(tab), 36) or 36.0
@@ -180,11 +190,16 @@ class Model:
             "tab": self.tab,
             "blocks": blocks,
             "sections": self.sections(),
+            "styles": self.choices(),
         }
+        found |= self.styles.lists.told(self.enlisted)
+        if self.unders:
+            found["unders"] = [self.partly(one) for one in self.unders.values()]
         if self.parts:
             found["parts"] = self.parts
         if self.notes:
             found["notes"] = self.notes
+            found["counting"] = {kind: self.counting(kind) for kind in ("foot", "end")}
         if self.remarks.threads:
             found["remarks"] = self.remarks.threads
         if self.remarks.people:
@@ -198,6 +213,29 @@ class Model:
             found["ground"] = ground
         return found
 
+    def choices(self) -> list[dict[str, Any]]:
+        """The styles a paragraph can have here, each with how one looks that says nothing else."""
+        styles, found = self.styles, []
+        for ident in styles.offered(self.used):
+            style, look, base, _ = self.dressed(ident, None, Place(self.pages[0].room))
+            named = styles.by_id.get(ident)
+            name = val(named.node.find(q("name"))) if named else None
+            one: dict[str, Any] = {"id": ident, "name": name or ident or "Normal"}
+            if (after := styles.follows(ident)) != ident:
+                one["next"] = after
+            if look.get("list"):
+                self.enlisted[look["list"]] = None
+            one |= {"look": self.shape(ident, style, look, base), "says": styles.says(ident)}
+            found.append(one)
+        return found
+
+    def partly(self, under: Under) -> Block:
+        """What a table's style says of the words in a cell, as one of a paragraph's look."""
+        whole = self.shape(self.styles.usual, Look({}, {}), under.paragraph, under.letters)
+        own = {key: whole.get(key, 0) for key in under.paragraph if key in SHAPED}
+        look = {key: whole["look"].get(key, False) for key in under.letters if key != "vanish"}
+        return {**own, **({"look": look} if look else {})}
+
     def ground(self) -> str:
         """The colour of the paper, when Word shows it."""
         if not on(self.styles.setting("displayBackgroundShape")):
@@ -210,7 +248,7 @@ class Model:
         story = Story(part, rels, None)  # type: ignore[arg-type]
         story.things = Things(
             self.package, part, rels, theme, self.reader,
-            lambda content: self.blocks(content, story_in(story), Place(144.0, cell=True)),
+            lambda content: self.blocks(content, story_in(story), Place(144.0)),
         )  # fmt: skip
         return story
 
@@ -285,22 +323,17 @@ class Model:
         self, container: ET.Element, story: Story, place: Place, body: bool = False
     ) -> list[Block]:
         out: list[Block] = []
-        looks: list[Said] = []
         if body:
             story.things.page = self.pages[0].size
         for one in held_in(container):
             if one.tag == q("p"):
-                block, look = self.paragraph(one, story, place)
-                out.append(block)
-                looks.append(look)
+                out.append(self.paragraph(one, story, place))
                 if body and one.find(f"{q('pPr')}/{q('sectPr')}") is not None:
                     self.ends.append(len(out))
                     place = Place(self.pages[len(self.ends)].room)
                     story.things.page = self.pages[len(self.ends)].size
             else:
                 out.append(self.table(one, story, place))
-                looks.append({})
-        settle(out, looks, place.cell)
         return out
 
     def table(self, node: ET.Element, story: Story, place: Place) -> Block:
@@ -321,7 +354,10 @@ class Model:
         }
         room = sum(widths[cell.column : cell.column + cell.span]) or place.room / 2
         left, right = cell.insets["left"], cell.insets["right"]
-        inside = Place(max(12.0, room - left - right), cell.fill or place.ground, cell.under, True)
+        inside = Place(max(12.0, room - left - right), cell.fill or place.ground, cell.under)
+        if cell.under.paragraph or cell.under.letters:
+            self.unders.setdefault(cell.under.key, cell.under)
+            found["under"] = list(self.unders).index(cell.under.key)
         # The words of a cell that only goes on from above aren't shown, but keep their ids.
         found["blocks"] = self.blocks(cell.node, story, inside)
         if cell.merge == "continue":
@@ -341,26 +377,65 @@ class Model:
             found["turned"] = -90 if turned == "btLr" else 90
         return found
 
-    def paragraph(self, node: ET.Element, story: Story, place: Place) -> tuple[Block, Said]:
+    def paragraph(self, node: ET.Element, story: Story, place: Place) -> Block:
         styles, ppr = self.styles, node.find(q("pPr"))
-        ident = val(ppr.find(q("pStyle")) if ppr is not None else None) or ""
-        style = styles.look(ident, place.under)
-        look = styles.lists.under(style.paragraph, paragraph_look(ppr, styles.theme))
-        ground = look.get("fill") or place.ground
-        base = dict(style.letters)
-        plain = "#FFFFFF" if dark(ground) else ""
-        base["color"] = base.get("color") or plain
+        ident = styles.known(val(ppr.find(q("pStyle")) if ppr is not None else None))
+        style, look, base, plain = self.dressed(ident, ppr, place)
         runs: list[dict[str, Any]] = []
         things: list[dict[str, Any]] = []
         Runs(self, story, base, plain, runs, things).read(node)
         if not styles.wants("ulTrailSpace"):
             bare(runs)
-        mark = letters(ppr.find(q("rPr")) if ppr is not None else None, styles.theme)
+        mark = self.ending(ppr.find(q("rPr")) if ppr is not None else None, base)
+        if node in self.names:
+            self.used.add(ident)
+            if look.get("list"):
+                self.enlisted[look["list"]] = None
         sign = styles.lists.sign(look) if look.get("list") else None
-        outline = look.get("outline", 9)
+        # An empty paragraph is as high as the letters of its mark.
+        own = base if any(run.get("text") for run in runs) else {**base, **mark}
         found: Block = {
             "type": "p",
             "id": self.names.get(node, ""),
+            **self.shape(ident, style, look, own),
+            "runs": merged(runs),
+            "locked": node not in self.names or fixed(node),
+        }
+        ended = ppr.find(f"{q('rPr')}/{q('del')}") if ppr is not None else None
+        if ended is not None and all(run.get("gone") for run in found["runs"] if run.get("text")):
+            found["gone"] = True  # Its end was taken out with all its words.
+        if sign is not None:
+            self.signed(found, sign, look, {**base, **mark}, base)
+        if own is base and (end := unlike(look_json({**base, **mark}), look_json(base))):
+            found["end"] = end
+        if things:
+            found["things"] = things
+        return found
+
+    def ending(self, rpr: ET.Element | None, base: Said) -> Said:
+        """How the mark at a paragraph's end looks, as far as it says so."""
+        ident = val(rpr.find(q("rStyle"))) if rpr is not None else None
+        style = self.styles.letters_in(ident, base) if ident in self.styles.by_id else {}
+        return {**style, **letters(rpr, self.styles.theme)}
+
+    def dressed(
+        self, ident: str, ppr: ET.Element | None, place: Place
+    ) -> tuple[Look, Said, Said, str]:
+        """What a paragraph's style and it itself say: the style, how the paragraph looks, how its
+        letters do, and the colour of those that have none."""
+        styles = self.styles
+        style = styles.look(ident, place.under)
+        look = styles.lists.under(style.paragraph, paragraph_look(ppr, styles.theme))
+        plain = "#FFFFFF" if dark(look.get("fill") or place.ground) else ""
+        base = {**style.letters, "color": style.letters.get("color") or plain}
+        return style, look, base, plain
+
+    def shape(self, ident: str, style: Look, look: Said, base: Said) -> Block:
+        """How a paragraph looks, whatever its words and those around it. What it has to do with
+        its neighbours (the room between two of a kind, a box around several) is the page's to
+        work out, as they change while it's typed into."""
+        outline = look.get("outline", 9)
+        found: Block = {
             "heading": outline + 1 if outline < 6 and not style.heading else style.heading,
             "align": aligned(look),
             "before": round(look.get("before", 0), 1),
@@ -370,20 +445,20 @@ class Model:
             "first": round(look.get("first", 0), 1),
             "marker": "",
             "level": int(look.get("level", 0)) if look.get("list") else 0,
-            # An empty paragraph is as high as the letters of its mark.
-            "look": look_json(base if any(run.get("text") for run in runs) else {**base, **mark}),
-            "runs": merged(runs),
-            "locked": node not in self.names or fixed(node),
+            "look": look_json(base),
         }
-        ended = ppr.find(f"{q('rPr')}/{q('del')}") if ppr is not None else None
-        if ended is not None and all(run.get("gone") for run in found["runs"] if run.get("text")):
-            found["gone"] = True  # Its end was taken out with all its words.
-        if sign is not None:
-            self.signed(found, sign, look, {**base, **mark}, base)
+        if ident != self.styles.usual:
+            found["style"] = ident
+        if look.get("list"):
+            found["list"] = look["list"]
+        # As a web page has it around a paragraph.
+        for bit, side in enumerate(("before", "after"), 1):
+            if look.get(side + "_auto"):
+                found[side], found["auto"] = AUTO, found.get("auto", 0) + bit
         for key in ("right", "leading"):
             if look.get(key):
                 found[key] = round(look[key], 1)
-        for key in ("exact", "keep", "whole", "fresh", "rtl"):
+        for key in ("exact", "keep", "whole", "fresh", "rtl", "contextual"):
             if look.get(key) and (key != "exact" or "leading" in found):
                 found[key] = True
         if look.get("widow") is False:
@@ -398,12 +473,9 @@ class Model:
         tabs = [[at, *((kind, leader) if leader else (kind,))] for at, kind, leader in listed(look)]
         if tabs:
             found["tabs"] = tabs
-        if things:
-            found["things"] = things
         if (frame := look.get("frame")) is not None and (said := framed(frame)):
             found["frame"] = said
-        look = {**look, "style": ident, "shown": found}
-        return found, look
+        return found
 
     def signed(self, found: Block, sign: tuple[str, Any], look: Said, mark: Said,
                base: Said) -> None:  # fmt: skip
@@ -416,10 +488,7 @@ class Model:
         if level.kind == "bullet" and symbols(own.get("font", "")):
             own["font"] = ""  # It's a sign any font has now.
         own = {key: value for key, value in look_json(own).items() if key != "u"}
-        said = {key: value for key, value in own.items() if value != look_json(base).get(key)}
-        for key in ("b", "i"):
-            if base.get(key) and not own.get(key):
-                said[key] = False
+        said = unlike(own, look_json(base))
         if level.then == "tab":
             left, first = look.get("left", 0), look.get("first", 0)
             start = left + first
@@ -482,6 +551,12 @@ class Model:
         return "decimal" if kind == "foot" else "lowerRoman"
 
 
+def unlike(own: Said, other: Said) -> Said:
+    """What some letters are that others aren't."""
+    said = {key: value for key, value in own.items() if value != other.get(key)}
+    return said | {key: False for key in ("b", "i") if other.get(key) and not own.get(key)}
+
+
 def breadth(sign: str) -> float:
     """About how wide a list's sign is, for its size."""
     return sum(0.28 if char in ".,:;()[] ijl" else 0.7 if char.isupper() else 0.5 for char in sign)
@@ -527,44 +602,6 @@ def framed(node: ET.Element) -> dict[str, Any] | None:
     wrap = val(node, "wrap") or "auto"
     found["wrap"] = {"none": "above", "notBeside": "above"}.get(wrap, "square")
     return found
-
-
-def settle(blocks: list[Block], looks: list[Said], cell: bool) -> None:
-    """What paragraphs are to each other: the room between two of one kind, the box around several
-    that have the same."""
-    for at, (block, look) in enumerate(zip(blocks, looks, strict=True)):
-        if not look:
-            continue
-        after = looks[at + 1] if at + 1 < len(looks) else {}
-        before = looks[at - 1] if at else {}
-        for side, other, key in (("before", before, "after"), ("after", after, "before")):
-            auto = look.get(side + "_auto")
-            if auto:
-                block[side] = AUTO
-                if look.get("list") and other.get("list"):
-                    block[side] = 0.0
-                elif side == "before" and (not at or other.get(key + "_auto")):
-                    block[side] = 0.0  # As on a web page, the larger of the two is enough.
-                elif side == "after" and cell and at + 1 == len(blocks):
-                    block[side] = 0.0
-            if look.get("contextual") and other and other["style"] == look["style"]:
-                block[side] = 0.0
-        if before and block.get("lines") and block["lines"] == raw(before):
-            if (before.get("left"), before.get("right")) == (look.get("left"), look.get("right")):
-                block["joined"] = True
-    for at, block in enumerate(blocks):
-        if not block.get("joined"):
-            continue
-        lines, above = dict(block["lines"]), blocks[at - 1]
-        above["lines"] = {side: line for side, line in above["lines"].items() if side != "bottom"}
-        lines.pop("top", None)
-        if between := lines.get("between"):
-            lines["top"] = between
-        block["lines"] = lines
-
-
-def raw(look: Said) -> Said:
-    return {side: line for side, line in look.get("lines", {}).items() if line}
 
 
 # What an edit can write back

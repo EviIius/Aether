@@ -6,12 +6,14 @@ import type {
   WordParagraph,
   WordRow,
   WordRun,
+  WordShape,
   WordTable,
   WordThing,
 } from "@/lib/files";
 import { fontStack, lineOf } from "./fonts";
 import { drawMath } from "./equations";
-import { drawRuns, lastLine, type Inks } from "./paragraphs";
+import { among, type Among } from "./neighbours";
+import { drawRuns, lastLine, lengthOf, PLAIN, type Inks } from "./paragraphs";
 import { drawThing } from "./slide";
 import { setApart } from "./tabs";
 
@@ -38,9 +40,13 @@ const NARROW = 80;
 /** Rows joined by cells over several of them stay together, up to so many. */
 const JOINED = 14;
 
+/** A paragraph's look, whatever its words. */
+export type Block = WordShape & Pick<WordParagraph, "sign">;
+
 const pt = (value: number) => `${+value.toFixed(2)}pt`;
 /** The same for the size of letters, which can be made larger where there are no pages. */
-const letters = (size: number) => `calc(var(--letters, 1) * ${pt(size)})`;
+export const letters = (size: number) =>
+  `calc(var(--letters, 1) * ${pt(size)})`;
 
 const create = (tag: string, name = "") => {
   const element = document.createElement(tag);
@@ -48,39 +54,38 @@ const create = (tag: string, name = "") => {
   return element;
 };
 
-/** What stands one under another. The room between two paragraphs is the larger of what the one
- * wants under it and the other over it, or both, in documents of an older kind. */
-export function drawBlocks(blocks: WordBlock[], kit: Kit): HTMLElement[] {
-  let after = 0;
-  return blocks.map((block) => {
-    if (block.type === "table") {
-      const table = drawTable(block, block.at ? 0 : after, kit);
-      if (!block.at) after = 0;
-      return table;
-    }
-    const { before } = block;
-    const above = kit.adds ? after + before : Math.max(after, before);
-    if (!block.frame) after = block.after;
-    const p = drawParagraph(block, above, kit);
-    if (above !== before) p.dataset.over = String(before);
+/** What stands one under another. In a box of their own (`inside`), the room under the last one
+ * counts too. */
+export function drawBlocks(
+  blocks: WordBlock[],
+  kit: Kit,
+  { inside, cell }: { inside?: boolean; cell?: boolean } = {},
+): HTMLElement[] {
+  const settled = among(
+    blocks.map((block) =>
+      block.type === "table" ? { type: "table", apart: !!block.at } : block,
+    ),
+    { adds: kit.adds, cell },
+  );
+  return blocks.map((block, at) => {
+    const own = settled[at]!;
+    if (block.type === "table") return drawTable(block, own.above, kit);
+    const p = drawParagraph(block, own, kit);
+    if (inside && at === blocks.length - 1) p.style.marginBottom = under(own);
     return p;
   });
 }
 
-/** In a box of their own the room under the last one counts too. */
-export function drawInside(blocks: WordBlock[], kit: Kit): HTMLElement[] {
-  const drawn = drawBlocks(blocks, kit);
-  const last = blocks.at(-1);
-  if (last?.type === "p" && last.after)
-    drawn.at(-1)!.style.marginBottom = pt(last.after);
-  return drawn;
-}
+export const under = ({ after }: Among) => (after ? pt(after) : "");
+
+export const drawInside = (blocks: WordBlock[], kit: Kit, cell = false) =>
+  drawBlocks(blocks, kit, { inside: true, cell });
 
 /* Paragraphs. */
 
-function drawParagraph(
+export function drawParagraph(
   block: WordParagraph,
-  above: number,
+  own: Among,
   kit: Kit,
 ): HTMLElement {
   // Only those of the document itself are `p`: they're what is read back.
@@ -107,16 +112,21 @@ function drawParagraph(
   if (block.tabs)
     dataset.tabs = block.tabs.map((tab) => tab.join(" ")).join("|");
   const inks = write(p, block, kit);
-  indent(p, block, above);
+  indent(p, block, own, words.length);
   if (block.marker) sign(p, block);
   p.append(drawRuns(block.runs, kit.picture, 1, inks));
-  lastLine(p, block.runs);
+  const above = lifted(block.look);
+  if (words || block.locked || !Object.keys(above).length)
+    lastLine(p, block.runs);
+  else p.append(emptyLine({ ...above, as: PLAIN }, inks, kit));
   // As the page numbers in a list of contents, beyond where its words end.
   if (block.tabs?.at(-1)?.[1] === "right") setApart(p);
   if (turns) p.querySelector<HTMLElement>("[data-break]")!.hidden = true;
   for (const thing of block.things ?? []) {
     const mark = create("span", "word-anchor");
     mark.contentEditable = "false";
+    // Whichever paragraph it's in later, it's known where it was.
+    if (block.id) mark.dataset.of = block.id;
     kit.things.set(mark, thing);
     p.prepend(mark);
   }
@@ -127,45 +137,85 @@ function drawParagraph(
   return p;
 }
 
+/** Of how a paragraph's letters look, what a page can only say of the letters themselves. */
+export const lifted = ({ va, hl, raised, u, s }: Look): Look =>
+  Object.fromEntries(
+    Object.entries({ va, hl, raised, u, s }).filter(([, value]) => value),
+  );
+
+/** A line that has no words yet: what's typed there will look like this. */
+export function emptyLine(run: WordRun, inks: Inks, kit: Kit) {
+  const line = drawRuns([{ ...run, text: "x" }], kit.picture, 1, inks);
+  const walk = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+  (walk.nextNode() as Text).replaceWith(document.createElement("br"));
+  return line;
+}
+
+/** How small the letters of a paragraph are for the height of its lines, among all sizes there are
+ * in it. */
+export const sizeOf = (sizes: number[], own: number) => Math.min(...sizes, own);
+
+/** The font of a paragraph's lines, among those there are in it: its own only counts where some
+ * of its letters have it. */
+export const fontOf = (fonts: (string | undefined)[], own?: string) =>
+  fonts.every((font) => font === fonts[0]) ? (fonts[0] ?? own) : own;
+
 /** The letters of a paragraph and the height of its lines, and what a run does that's unlike
- * them. A line is as high as the largest letters on it: where all are smaller than the
- * paragraph's own, those don't count. */
+ * them. A line is as high as the letters on it: where all are smaller than the paragraph's own,
+ * or of another font, those don't count. */
 function write(p: HTMLElement, block: WordParagraph, kit: Kit): Inks {
   const { style } = p;
   const { look } = block;
   const own = look.size ?? 11;
-  const sizes = block.runs
-    .filter((run) => run.text && run.text.trim())
-    .map((run) => run.size ?? own);
-  const size = sizes.length ? Math.min(...sizes, own) : own;
+  const words = block.runs.filter((run) => run.text && run.text.trim());
+  const size = sizeOf(
+    words.map((run) => run.size ?? own),
+    own,
+  );
+  const font = fontOf(
+    words.map((run) => run.font ?? look.font),
+    look.font,
+  );
   style.fontSize = letters(size);
-  if (look.font) style.fontFamily = fontStack(look.font);
+  if (font) style.fontFamily = fontStack(font);
   if (look.color) style.color = look.color;
   if (look.b) style.fontWeight = "700";
   if (look.i) style.fontStyle = "italic";
   if (look.caps === "all") style.textTransform = "uppercase";
   if (look.caps === "small") style.fontVariantCaps = "small-caps";
   if (look.spacing) style.letterSpacing = pt(look.spacing);
+  const grid = block.free || block.exact ? 0 : kit.grid;
   const high = (run: Look) => {
     let natural = lineOf(run.font ?? look.font);
     const least = block.leading ?? 0;
     const points = run.size ?? own;
-    if (kit.grid && !block.free && !block.exact)
-      natural =
-        (Math.ceil((points * natural) / kit.grid - 0.01) * kit.grid) / points;
+    if (grid)
+      natural = (Math.ceil((points * natural) / grid - 0.01) * grid) / points;
     natural *= block.line;
     return block.exact || points * natural < least
       ? letters(least)
       : String(+natural.toFixed(4));
   };
-  style.lineHeight = high({ size });
+  style.lineHeight = high({ size, font });
+  let at = 0;
   const inks: Inks = {
     other: (run) => other(run, kit, inks),
     dress: (span, run) => {
+      // Which letters of the opened document it looks like, wherever its words go.
+      const name = run.as ?? (block.id && !block.locked && `${block.id}:${at}`);
+      if (name) span.dataset.run = name;
+      at += lengthOf(run.text ?? "");
       if (size !== own || run.size !== undefined)
         span.style.fontSize = letters(run.size ?? own);
-      const plain = run.font === undefined && !block.leading;
-      if (!plain && !block.exact) span.style.lineHeight = high(run);
+      if (font !== look.font && run.font === undefined)
+        span.style.fontFamily = fontStack(look.font);
+      const plain =
+        run.font === undefined &&
+        !block.leading &&
+        !(grid && (run.size ?? own) !== size);
+      // Lines of a height that's said are never higher, whatever is on them.
+      if (block.exact) span.style.lineHeight = "0";
+      else if (!plain) span.style.lineHeight = high(run);
       if (run.remark === undefined) return;
       span.classList.add("word-remark");
       span.dataset.remark = String(run.remark);
@@ -174,13 +224,17 @@ function write(p: HTMLElement, block: WordParagraph, kit: Kit): Inks {
   return inks;
 }
 
+/** What a paragraph has to say to each of its runs. */
+export const inksOf = (block: WordParagraph, kit: Kit) =>
+  write(create("p"), block, kit);
+
 /** Some of a paragraph's runs, as it has them. */
 export function drawAgain(
   runs: WordRun[],
   block: WordParagraph | undefined,
   kit: Kit,
 ): DocumentFragment {
-  const inks = block && write(create("p"), block, kit);
+  const inks = block && inksOf(block, kit);
   return drawRuns(runs, kit.picture, 1, inks);
 }
 
@@ -227,10 +281,11 @@ function other(run: WordRun, kit: Kit, inks: Inks): Node | null {
     mark.dataset.remark = String(run.remark);
     return mark;
   }
-  if (run.field || run.note !== undefined || run.stop) {
+  if (run.field || run.note !== undefined || run.noted || run.stop) {
     // As its letters look, with a name to find it by.
-    const { field, note, stop, leader, ...plain } = run;
+    const { field, note, noted, stop, leader, ...plain } = run;
     const box = create("span");
+    if (noted) box.dataset.noted = "";
     if (field) box.dataset.field = field;
     if (note !== undefined) box.dataset.note = String(note);
     if (stop) {
@@ -269,17 +324,28 @@ export function day(when?: string) {
 
 /** The shapes of something floating or standing in the text. */
 export const drawn = (thing: WordThing, kit: Kit) =>
-  drawThing(thing, kit.picture, (blocks) => drawInside(blocks, kit));
+  drawThing(thing, kit.picture, (blocks) => drawInside(blocks, kit, true));
 
-/** Where a paragraph stands between the margins. One with a ground or a border is a box: its
- * lines are outside the words, by the room it asks for. */
-function indent(p: HTMLElement, block: WordParagraph, above: number) {
+const SIDES = ["top", "right", "bottom", "left"] as const;
+
+/** Whether a paragraph has a ground or a border. */
+export const isBox = ({ fill }: Block, { lines }: Among) =>
+  !!fill || SIDES.some((side) => lines[side]);
+
+/** Where a paragraph stands between the margins, and how far from what's above it. One with a
+ * ground or a border is a box: its lines are outside the words, by the room it asks for. */
+export function indent(
+  p: HTMLElement,
+  block: Block,
+  own: Among,
+  length: number,
+) {
   const { style } = p;
-  const { lines = {}, fill, left, first, right = 0 } = block;
-  const sides = ["top", "right", "bottom", "left"] as const;
-  const boxed = fill || sides.some((side) => lines[side]);
+  const { above, before, joined, lines } = own;
+  const { fill, left, first, right = 0 } = block;
+  if (above !== before) p.dataset.over = String(before);
   if (first) style.setProperty("--first", pt(first));
-  if (!boxed) {
+  if (!isBox(block, own)) {
     // Words may begin and end beyond the margins too.
     if (left) style.setProperty(left > 0 ? "--left" : "--start", pt(left));
     if (right) style.setProperty(right > 0 ? "--right" : "--end", pt(right));
@@ -287,11 +353,7 @@ function indent(p: HTMLElement, block: WordParagraph, above: number) {
     return;
   }
   p.dataset.box = "";
-  const words = block.runs.reduce(
-    (sum, run) => sum + (run.text ?? "").length,
-    0,
-  );
-  if (words <= LONG && !block.alone) p.dataset.whole = "";
+  if (length <= LONG && !block.alone) p.dataset.whole = "";
   const inward = Math.min(0, first);
   const reach = (line?: WordLine) => (line ? line.w + (line.space ?? 0) : 0);
   if (inward) style.setProperty("--left", pt(-inward));
@@ -299,7 +361,7 @@ function indent(p: HTMLElement, block: WordParagraph, above: number) {
   const end = right - reach(lines.right);
   if (start) style.setProperty("--start", pt(start));
   if (end) style.setProperty("--end", pt(end));
-  for (const side of sides) {
+  for (const side of SIDES) {
     const line = lines[side];
     if (!line) continue;
     style.setProperty(`border-${side}`, stroke(line));
@@ -313,7 +375,7 @@ function indent(p: HTMLElement, block: WordParagraph, above: number) {
   if (fill) style.background = fill;
   if (!above) return;
   // The box goes on over the room between two that are one.
-  if (block.joined) style.paddingTop = pt(above + (lines.top?.space ?? 0));
+  if (joined) style.paddingTop = pt(above + (lines.top?.space ?? 0));
   else style.marginTop = pt(above);
 }
 
@@ -324,30 +386,42 @@ export function stroke({ w, color, style = "solid" }: WordLine) {
   return `${pt(wide)} ${style} ${color}`;
 }
 
-/** The sign of a list, in front of its words. */
-function sign(
-  p: HTMLElement,
-  { marker, sign: look = {}, first }: WordParagraph,
-) {
-  const { style, dataset } = p;
-  dataset.marker = marker;
+/** The sign of a list, in front of its words: what it says, the side it ends at, and its look. The
+ * words may all have another font or size than their paragraph says, and it has that. */
+export function signed({
+  marker,
+  sign: look = {},
+  first,
+  look: { size, font },
+}: Pick<Block, "marker" | "sign" | "first" | "look">) {
   const gap = look.gap ?? Math.max(0, -first);
-  for (const [name, value] of [
-    ["gap", gap && pt(gap)],
-    ["color", look.color],
-    ["size", look.size && letters(look.size)],
-    ["font", look.font && fontStack(look.font)],
-    ["weight", look.b !== undefined && (look.b ? "700" : "400")],
-    ["style", look.i !== undefined && (look.i ? "italic" : "normal")],
-    ["caps", look.caps === "all" && "uppercase"],
-  ] as const)
-    // Said each time: a text box in this paragraph may hold one with a sign of its own.
-    style.setProperty(`--mark-${name}`, value || "initial");
-  if (look.gap === 0) dataset.marker = `${marker} `;
-  if (!look.side) return;
-  // It ends where others begin, or stands around that.
-  dataset.side = look.side;
-  dataset.marker = `\u200e${marker}\u200e`;
+  const { side } = look;
+  const text = look.gap === 0 ? `${marker} ` : marker;
+  return {
+    // It ends where others begin, or stands around that.
+    marker: side ? `\u200e${marker}\u200e` : text,
+    side,
+    look: [
+      ["--mark-gap", gap && pt(gap)],
+      ["--mark-color", look.color],
+      ["--mark-size", letters(look.size ?? size ?? 11)],
+      ["--mark-font", fontStack(look.font ?? font)],
+      ["--mark-weight", look.b !== undefined && (look.b ? "700" : "400")],
+      ["--mark-style", look.i !== undefined && (look.i ? "italic" : "normal")],
+      ["--mark-caps", look.caps === "all" && "uppercase"],
+    ].map(
+      // Said each time: a text box in this paragraph may hold one with a sign of its own.
+      ([name, value]) => [name as string, value || "initial"] as const,
+    ),
+  };
+}
+
+export function sign(p: HTMLElement, block: Parameters<typeof signed>[0]) {
+  const { marker, side, look } = signed(block);
+  p.dataset.marker = marker;
+  if (side) p.dataset.side = side;
+  else delete p.dataset.side;
+  for (const [name, value] of look) p.style.setProperty(name, value);
 }
 
 /* Tables. */
@@ -473,11 +547,12 @@ function drawCell(
     style.setProperty(`--out-${side}`, pt(-Math.max(line.w, 0.5) / 2));
   }
   if (cell.anchor) dataset.anchor = cell.anchor;
+  if (cell.under !== undefined) dataset.under = String(cell.under);
   if (cell.turned)
     style.writingMode = cell.turned < 0 ? "sideways-lr" : "vertical-rl";
   if (row.exact) dataset.exact = "";
   const first = cell.blocks.find((block) => block.type === "p");
   if (first?.id) dataset.first = first.id;
-  box.append(...drawInside(cell.blocks, kit));
+  box.append(...drawInside(cell.blocks, kit, true));
   return box;
 }

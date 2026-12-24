@@ -10,6 +10,7 @@ import type {
 } from "@/lib/files";
 import { drawChart } from "./chart";
 import { fontStack } from "./fonts";
+import { counted } from "./lists";
 import { drawRuns, lastLine } from "./paragraphs";
 
 /** A slide as the page shows it, from what the server read of it (slide_model.py): every shape
@@ -487,6 +488,8 @@ function drawParagraph(
   if (paragraph.after) style.marginBottom = pt(paragraph.after * scale);
   if (paragraph.rtl) p.dir = "rtl";
   if (paragraph.left) style.paddingInlineStart = pt(paragraph.left);
+  if (paragraph.level) p.dataset.level = String(paragraph.level);
+  if (paragraph.count) p.dataset.count = paragraph.count.join(" ");
   if (paragraph.bullet) {
     p.dataset.bullet = paragraph.bullet;
     const at = Math.max(0, paragraph.left + paragraph.indent);
@@ -516,6 +519,37 @@ function drawParagraph(
   lastLine(p, paragraph.runs);
   p.toggleAttribute("data-blank", !p.textContent);
   return p;
+}
+
+/** Counts the numbers of the paragraphs in a box, as they follow each other now. Those without
+ * words aren't counted. */
+export function recount(box: Element) {
+  const counts = new Map<number, number>();
+  for (const { dataset, textContent } of box.querySelectorAll("p")) {
+    const level = Number(dataset.level ?? 0);
+    const [kind, from] = dataset.count?.split(" ") ?? [];
+    for (const known of [...counts.keys()])
+      if (known > level || (known === level && !kind)) counts.delete(known);
+    if (!kind) continue;
+    const before = counts.get(level);
+    if (textContent) counts.set(level, (before ?? Number(from) - 1) + 1);
+    const sign = numbered(counts.get(level) ?? Number(from), kind);
+    if (dataset.bullet !== sign) dataset.bullet = sign;
+  }
+}
+
+/** "alphaLcPeriod" and 3: "c.". */
+export function numbered(count: number, kind: string) {
+  let text = String(count);
+  if (kind.startsWith("alpha")) {
+    text = "";
+    for (let left = Math.max(count, 1); left; left = Math.floor(--left / 26))
+      text = String.fromCharCode(97 + ((left - 1) % 26)) + text;
+  } else if (kind.startsWith("roman")) text = counted(count, "lowerRoman");
+  if (kind.includes("Uc")) text = text.toUpperCase();
+  if (kind.endsWith("ParenBoth")) return `(${text})`;
+  if (kind.endsWith("ParenR")) return `${text})`;
+  return kind.endsWith("Plain") ? text : `${text}.`;
 }
 
 /* Tables. */

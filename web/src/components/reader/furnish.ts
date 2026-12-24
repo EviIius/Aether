@@ -1,5 +1,6 @@
 import { besideWords, place } from "./beside";
 import type { Leaf } from "./flow";
+import { counted, says } from "./lists";
 import type { Pages } from "./pages";
 import { PT } from "./tabs";
 import { drawn, stroke } from "./word";
@@ -26,10 +27,9 @@ export function furnish(
   const parts = border(pages, leaf);
   const number = (box: HTMLElement) => {
     for (const field of box.querySelectorAll<HTMLElement>("[data-field]")) {
-      const last = field.querySelector("span") ?? field;
       const kind = field.dataset.field;
-      if (kind === "page") last.textContent = counted(leaf.number, count?.kind);
-      else last.textContent = String(kind === "pages" ? total : inside);
+      if (kind === "page") says(field, counted(leaf.number, count?.kind));
+      else says(field, String(kind === "pages" ? total : inside));
     }
   };
   for (const part of [head, foot]) {
@@ -95,40 +95,3 @@ function border({ sections }: Pages, leaf: Leaf): HTMLElement[] {
   box.style.inset = insets.map((inset) => `${inset.toFixed(2)}pt`).join(" ");
   return [box];
 }
-
-/** A page's number as its section writes it. */
-export function counted(value: number, kind = "decimal") {
-  if (kind === "lowerRoman" || kind === "upperRoman") {
-    let left = value;
-    let out = "";
-    for (const [amount, letters] of ROMAN)
-      while (left >= amount) {
-        out += letters;
-        left -= amount;
-      }
-    return kind === "upperRoman" ? out : out.toLowerCase();
-  }
-  if (kind === "lowerLetter" || kind === "upperLetter") {
-    const letter = String.fromCharCode(97 + ((value - 1) % 26));
-    const all = letter.repeat(Math.floor((value - 1) / 26) + 1);
-    return kind === "upperLetter" ? all.toUpperCase() : all;
-  }
-  if (kind === "numberInDash") return `- ${value} -`;
-  return String(value);
-}
-
-const ROMAN: [number, string][] = [
-  [1000, "M"],
-  [900, "CM"],
-  [500, "D"],
-  [400, "CD"],
-  [100, "C"],
-  [90, "XC"],
-  [50, "L"],
-  [40, "XL"],
-  [10, "X"],
-  [9, "IX"],
-  [5, "V"],
-  [4, "IV"],
-  [1, "I"],
-];

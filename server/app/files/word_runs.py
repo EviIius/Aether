@@ -227,7 +227,9 @@ class Runs:
                 flush()
                 self.remark(val(one, "id") or "")
             elif name in ("footnoteRef", "endnoteRef"):
-                text += self.story.note
+                flush()
+                if self.story.note:
+                    self.say(self.story.note, drawn, link, mark, noted=True)
             elif name in ("pgNum",):
                 self.say("1", drawn, link, mark, field="page")
         flush()
@@ -342,7 +344,7 @@ def merged(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if (
             "text" in run
             and "text" in last
-            and not ({"note", "field", "stop", "math"} & {*run, *last})
+            and not ({"note", "noted", "field", "stop", "math"} & {*run, *last})
             and {**run, "text": ""} == {**last, "text": ""}
         ):
             out[-1] = {**last, "text": last["text"] + run["text"]}

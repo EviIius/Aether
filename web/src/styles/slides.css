@@ -126,6 +126,9 @@
   margin: 0;
   white-space: pre-wrap;
 }
+.slide-surface b {
+  font-weight: 700;
+}
 /* PowerPoint leaves no space over the first paragraph. */
 :is(.slide-text, .slide-cell) a {
   color: inherit;

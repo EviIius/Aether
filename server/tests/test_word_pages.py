@@ -78,19 +78,23 @@ def test_a_paragraph_looks_as_its_styles_say() -> None:
     assert heading["look"] == {"b": True, "font": "Georgia", "size": 16.0, "color": "#2F5496"}
     # What a style is based on goes on in it, unless it says otherwise.
     assert water["look"] == {"i": True, "font": "Georgia", "size": 16.0, "color": "#2F5496"}
-    # There's no room between two of a kind, when that's what the style wants.
-    assert (water["before"], water["after"], rota["before"], rota["after"]) == (5.0, 0.0, 0.0, 5.0)
+    # There's no room between two of a kind, when that's what the style wants: the page sees to it.
+    assert all(
+        (one["before"], one["after"], one["contextual"]) == (5.0, 5.0, True)
+        for one in (water, rota)
+    )
+    assert [one.get("style") for one in model["blocks"]] == ["Heading1", "Quiet", "Quiet", None]
     # Runs only say what's unlike their paragraph.
     assert text["runs"] == [{"text": "plain "}, {"text": "strong", "b": True}, {"text": "small", "size": 8.0}]  # fmt: skip
 
 
-def test_lines_and_grounds_go_around_paragraphs_that_belong_together() -> None:
+def test_lines_and_grounds_go_around_paragraphs() -> None:
     box = '<w:pBdr><w:top w:val="single" w:sz="8" w:color="FF0000"/><w:bottom w:val="single" w:sz="8" w:color="FF0000"/></w:pBdr>'
     model = read(
         p("One", box) + p("Two", box) + p("Dark", '<w:shd w:val="clear" w:fill="1F2937"/>')
     )
     one, two, last = model["blocks"]
-    assert set(one["lines"]) == {"top"} and set(two["lines"]) == {"bottom"} and two["joined"]
+    assert one["lines"] == two["lines"] and set(one["lines"]) == {"top", "bottom"}
     assert one["lines"]["top"]["w"] == 1.0 and one["lines"]["top"]["color"] == "#FF0000"
     # Words that say no colour are light on a dark ground.
     assert last["fill"] == "#1F2937" and last["look"]["color"] == "#FFFFFF"
@@ -235,6 +239,9 @@ def test_notes_are_numbered_as_their_signs_come() -> None:
     assert [words(note["blocks"][0]) for note in model["notes"]] == ["1 First.", "2 Second."]
     peat = model["blocks"][0]
     assert peat["locked"] and peat["runs"][-1]["note"] == 0 and peat["runs"][-1]["text"] == "1"
+    # The page counts them again when one goes: it's told how, and which of its words is the sign.
+    assert model["counting"] == {"foot": "decimal", "end": "lowerRoman"}
+    assert [run.get("noted") for run in model["notes"][0]["blocks"][0]["runs"]] == [True, None]
 
 
 COMMENTS = {
@@ -382,20 +389,28 @@ def test_words_page_ends_are_forgotten_from_a_change_on() -> None:
     assert xml.count("lastRenderedPageBreak") == 1
 
 
-def test_a_section_keeps_its_end_when_its_last_paragraph_goes() -> None:
-    section = '<w:sectPr><w:pgSz w:w="15840" w:h="12240"/></w:sectPr>'
-    data = paper(p("Wide", section) + p("Plain"))
-    after, _ = edited(data, [{"op": "delete", "id": "p0"}])
-    model = after.model()
-    assert [words(block) for block in model["blocks"]] == ["", "Plain"]
-    assert [one["page"]["width"] for one in model["sections"]] == [792.0, 612.0]
-    # With more in it, it ends with the one before.
-    data = paper(p("Wide") + p("More") + p("Last", section) + p("Plain"))
+def test_a_section_ends_with_the_paragraph_before_when_its_last_one_goes() -> None:
+    section = '<w:sectPr><w:headerReference w:type="default" r:id="header1"/><w:pgSz w:w="15840" w:h="12240"/></w:sectPr>'
+    rest = '<w:sectPr><w:footerReference w:type="default" r:id="footer1"/></w:sectPr>'
+    parts = {"header1": p("Rota"), "footer1": p("Page")}
+    data = paper(p("Wide") + p("More") + p("Last", section) + p("Plain") + rest, **parts)
     after, _ = edited(data, [{"op": "delete", "id": ident} for ident in ("p1", "p2")])
     model = after.model()
     assert [words(block) for block in model["blocks"]] == ["Wide", "Plain"]
     assert [one["to"] for one in model["sections"]] == [1, 2]
     assert [one["page"]["width"] for one in model["sections"]] == [792.0, 612.0]
+    # With nothing left in it, it's gone, and the next one goes on with its header.
+    after, _ = edited(data, [{"op": "delete", "id": ident} for ident in ("p0", "p1", "p2")])
+    (only,) = after.model()["sections"]
+    assert only["page"]["width"] == 612.0
+    assert (only["head"]["default"], only["foot"]["default"]) == (
+        "word/header1.xml",
+        "word/footer1.xml",
+    )
+    # After a table there has to be something for it to end with.
+    data = paper(table([cell("a")]) + p("Last", section) + p("Plain"))
+    after, _ = edited(data, [{"op": "delete", "id": "p1"}])
+    assert [block["type"] for block in after.model()["blocks"]] == ["table", "p", "p"]
 
 
 def test_what_is_put_in_at_a_sections_end_belongs_to_it() -> None:
@@ -468,6 +483,8 @@ def test_a_cell_always_ends_with_a_paragraph() -> None:
     # Not with a table, or a control, whatever is in that.
     assert left(p("a") + inner + p(""), "p2") == "p tbl p"
     assert left(held.format(p("a")) + p("b"), "p1") == "sdt p"
+    # But with the last of several that are in one.
+    assert left(held.format(p("a") + p("b")) + p("c"), "p2") == "sdt p"
     assert left(held.format(p("a")), "p0") == "sdt"
     # A control goes with its words.
     assert left(p("a") + held.format(p("b")) + p("c"), "p1") == "p p"

@@ -2,6 +2,8 @@ import type { WordModel, WordSection } from "@/lib/files";
 import { stand, unstand } from "./beside";
 import { Flow, GAP, type Leaf } from "./flow";
 import { forgetLines } from "./lines";
+import { counted, says } from "./lists";
+import { Looks } from "./looks";
 import { PT, settleTabs, unsettleTabs } from "./tabs";
 import { drawBlocks, drawInside, type Kit } from "./word";
 
@@ -43,6 +45,8 @@ export class Pages {
   /** How it was laid last. */
   private laid: "pages" | "text" | "" = "";
   readonly kit: Kit;
+  /** What its paragraphs look like while they're typed into. */
+  readonly looks: Looks;
   readonly sections: WordSection[];
   private flows: Flow[] = [];
   private parts = new Map<string, Part>();
@@ -56,6 +60,7 @@ export class Pages {
   ) {
     const { adds, people } = model;
     this.kit = { picture, things: new Map(), adds, people };
+    this.looks = new Looks(model, this.kit);
     this.sections = model.sections ?? [
       { to: model.blocks.length, page: model.page },
     ];
@@ -126,6 +131,27 @@ export class Pages {
     this.count = count;
     this.paper.style.height = px(this.height);
     for (const flow of this.flows) flow.dress(count);
+  }
+
+  /** Words have been typed, or something was done `again`: its paragraphs look as they should where
+   * they stand now, and its notes are numbered as their signs come. */
+  reconcile(again = false) {
+    this.looks.hang(this.texts);
+    if (!this.looks.settle(this.texts, again)) return;
+    const { notes = [], counting } = this.model;
+    const counts = { foot: 0, end: 0 };
+    for (const mark of this.texts.flatMap((text) => [
+      ...text.querySelectorAll<HTMLElement>("[data-note]"),
+    ])) {
+      const index = Number(mark.dataset.note);
+      const note = notes[index];
+      if (!note?.mark) continue; // One that has a sign of its own.
+      const kind = note.end ? "end" : "foot";
+      const sign = counted(++counts[kind], counting?.[kind]);
+      const own = this.noted[index]?.querySelector("[data-noted]");
+      for (const one of own ? [mark, own] : [mark])
+        if (one.textContent !== sign) says(one, sign);
+    }
   }
 
   /** Its words have been put back as they were some time ago: maybe the other way, too. */

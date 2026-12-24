@@ -33,17 +33,19 @@ import {
   mark,
   markOf,
   normalize,
-  plainPaste,
+  piecesOf,
 } from "./paragraphs";
 import { markParagraphs, useLookedAt } from "./marks";
 import { Pages } from "./pages";
 import { holdTop, useKeptPlace } from "./place";
 import { RemarkCard, type OpenRemark } from "./Remarks";
 import { PT } from "./tabs";
-import { clear, forgetTurns, kept, standing, tidy, toCell } from "./typed";
+import { level, put, refit, reshape } from "./shape";
+import { forgetTurns, standing, tidy, toCell } from "./typed";
 import { drawAgain } from "./word";
 import { useFind, usePageFinder } from "./FindBar";
-import { Pill, type Heading } from "./Pill";
+import { wholeOf } from "./looks";
+import { Pill } from "./Pill";
 import { rangeIn } from "./lines";
 import { useSteps } from "./steps";
 import { near, useSize, Zoom } from "./zoom";
@@ -107,7 +109,7 @@ export default function WordView({
 
   const both = width > 0 && width < BOTH;
   const reflow = both && !(paged ?? width >= NARROW);
-  const { original, locked, blocks, headings, tracked, sheet } = useMemo(
+  const { original, locked, blocks, tracked, sheet } = useMemo(
     () => read(model),
     [model],
   );
@@ -134,6 +136,7 @@ export default function WordView({
       if (!made) return;
       made.again();
       for (const text of made.texts) tidy(text);
+      made.reconcile(true);
       lay.current();
       if (frame.current) follow(frame.current, where);
       again();
@@ -177,6 +180,9 @@ export default function WordView({
       pages.current = null;
     };
   }, [model, ref_, drafted, blocks, editable, forget]);
+
+  /** Whether it has any headings to go to. */
+  const [headed, setHeaded] = useState(false);
 
   /** Where what's seen is, in the document at full size. */
   const seen = useCallback(() => {
@@ -225,6 +231,7 @@ export default function WordView({
       made.lay();
       sized();
       seen();
+      setHeaded(!headingsIn(made.paper).next().done);
     };
     sized();
     seen();
@@ -277,7 +284,9 @@ export default function WordView({
       for (const text of made.texts) {
         forgetTurns(text);
         tidy(text);
+        refit(text, made.looks);
       }
+      made.reconcile();
       lay.current();
       if (frame.current) follow(frame.current);
       rest();
@@ -285,14 +294,21 @@ export default function WordView({
     });
   };
   useEffect(() => () => cancelAnimationFrame(coming.current), []);
+  const now = useRef(typed);
+  useLayoutEffect(() => {
+    now.current = typed;
+  });
   useEffect(() => {
     const element = desk.current;
     if (!element || !editable) return;
     const before = (event: InputEvent) => {
       const text = (event.target as Element).closest<HTMLElement>(PAPER);
-      if (!text || event.isComposing) return;
+      const { looks } = pages.current ?? {};
+      if (!text || !looks || event.isComposing) return;
       whole(event.inputType, () => {
-        if (kept(event, text)) event.preventDefault();
+        if (!reshape(event, text, looks)) return;
+        event.preventDefault();
+        now.current();
       });
     };
     element.addEventListener("beforeinput", before);
@@ -339,30 +355,28 @@ export default function WordView({
     element.getBoundingClientRect().top -
     frame.current!.getBoundingClientRect().top +
     frame.current!.scrollTop;
-  const find = (id: string) =>
-    paper.current?.querySelector<HTMLElement>(
-      `.word-page [data-id="${CSS.escape(id)}"]`,
-    );
-
+  /** The headings as they were when they were asked for: some may just have been written. */
+  const heads = useRef<HTMLElement[]>([]);
   const outline = () => {
     const made = pages.current;
+    if (!made) return { headings: [] };
     const { top } = frame.current!.getBoundingClientRect();
-    let here: string | undefined;
-    const found = headings.flatMap((one) => {
-      const element = find(one.id);
-      if (!made || !element) return [];
+    const paper = made.paper.getBoundingClientRect().top;
+    let here = "0";
+    const all = [...headingsIn(made.paper)];
+    heads.current = all.map(({ element }) => element);
+    const found = all.map(({ element, ...one }, at) => {
       const rect = element.getBoundingClientRect();
-      if (rect.top < top + 80) here = one.id;
-      const y = rect.top - made.paper.getBoundingClientRect().top;
-      return made.reflow
-        ? [one]
-        : [{ ...one, page: made.at(y / made.scale + 8) }];
+      const id = String(at);
+      if (rect.top < top + 80) here = id;
+      const page = made.at((rect.top - paper) / made.scale + 8);
+      return { ...one, id, ...(!made.reflow && { page }) };
     });
-    return { headings: found, here: here ?? found[0]?.id };
+    return { headings: found, here };
   };
   const toHeading = (id: string) => {
-    const element = find(id);
-    if (!element) return;
+    const element = heads.current[Number(id)];
+    if (!element?.isConnected) return;
     go(downTo(element) - 24);
     element.dataset.found = "";
     setTimeout(() => delete element.dataset.found, 1600);
@@ -514,18 +528,29 @@ export default function WordView({
           }}
           onPaste={(event) => {
             const text = (event.target as Element).closest<HTMLElement>(PAPER);
-            whole("insertFromPaste", () => {
-              if (text) clear(text);
-              plainPaste(event);
-            });
+            const { looks } = pages.current ?? {};
+            if (!text || !looks) return;
+            event.preventDefault();
+            const words = event.clipboardData.getData("text/plain");
+            if (words) whole("insertFromPaste", () => put(text, looks, words));
             typed();
           }}
           onKeyDown={(event) => {
             const key = event.key.toLowerCase();
             const text = (event.target as Element).closest<HTMLElement>(PAPER);
-            if (key === "tab" && text && !event.altKey) {
+            const { looks } = pages.current ?? {};
+            if (key === "tab" && text && looks && !event.altKey) {
+              const step = event.shiftKey ? -1 : 1;
+              let leveled = false;
+              whole("formatIndent", () => {
+                leveled = level(text, looks, step);
+              });
+              if (leveled) {
+                event.preventDefault();
+                return typed();
+              }
               // From cell to cell in a table. Elsewhere Shift and Tab leave the page.
-              const moved = toCell(text, event.shiftKey ? -1 : 1);
+              const moved = toCell(text, step);
               if (!moved && event.shiftKey) return;
               event.preventDefault();
               if (!moved)
@@ -547,9 +572,7 @@ export default function WordView({
         pages={place.pages}
         onFind={finding.open}
         goals={
-          headings.length || place.pages > 1
-            ? { outline, toHeading, toPage }
-            : undefined
+          headed || place.pages > 1 ? { outline, toHeading, toPage } : undefined
         }
       >
         {both && (
@@ -597,27 +620,14 @@ function read(model: WordModel) {
   const original = new Map<string, WordRun[]>();
   const blocks = new Map<string, Extract<WordBlock, { type: "p" }>>();
   const locked = new Set<string>();
-  const headings: Heading[] = [];
   let tracked = false;
   const visit = (all: WordBlock[]) => {
     for (const block of all) {
       if (block.type === "p") {
         blocks.set(block.id, block);
-        original.set(block.id, normalize(block.runs, block.look));
+        original.set(block.id, normalize(block.runs, block.look, block.id));
         if (block.locked) locked.add(block.id);
         tracked ||= block.runs.some((run) => run.new || run.gone);
-        const words = block.runs
-          .map((run) => (run.gone ? "" : (run.text ?? "")))
-          .join("")
-          .replace(/\s+/g, " ")
-          .trim();
-        // A whole paragraph that's called a heading isn't one to go to.
-        if (block.heading && block.heading <= 3 && words && words.length <= 120)
-          headings.push({
-            id: block.id,
-            level: block.heading,
-            words: [block.marker, words].filter(Boolean).join(" "),
-          });
       } else
         for (const row of block.rows)
           // What only goes on from the cell above isn't drawn.
@@ -627,7 +637,28 @@ function read(model: WordModel) {
   visit(model.blocks);
   const sections = model.sections ?? [{ page: model.page }];
   const sheet = Math.max(...sections.map(({ page }) => page.width)) * PT;
-  return { original, blocks, locked, headings, tracked, sheet };
+  return { original, blocks, locked, tracked, sheet };
+}
+
+const HEADINGS = `.word-page p:is(${[1, 2, 3].map((level) => `[data-heading="${level}"]`)})`;
+
+/** The headings on some pages: how far down in the contents each is, and what it says. */
+function* headingsIn(paper: HTMLElement) {
+  for (const element of paper.querySelectorAll<HTMLElement>(HEADINGS)) {
+    if (element.dataset.rest !== undefined) continue;
+    const said = wholeOf(element).flatMap((piece) => [...piecesOf(piece)]);
+    const words = said
+      .map(({ node, text }) => (node.parentElement!.closest("del") ? "" : text))
+      .join("")
+      .replace(/\s+/g, " ")
+      .trim();
+    // A whole paragraph that's called a heading isn't one to go to.
+    if (!words || words.length > 120) continue;
+    const { heading, marker = "" } = element.dataset;
+    const sign = marker.replaceAll("\u200e", "").trim();
+    const told = [sign, words].filter(Boolean).join(" ");
+    yield { element, level: Number(heading), words: told };
+  }
 }
 
 /** Keeps the caret in view: what's typed may have gone on on the next page. Or a paragraph that

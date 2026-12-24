@@ -10,7 +10,7 @@ Lengths are in points.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from typing import Any
 from xml.etree import ElementTree as ET
@@ -24,6 +24,7 @@ W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 KINDS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/"
 HEX = re.compile(r"#?([0-9A-Fa-f]{6})$")
 LEVELS = 9
+OFFERED = 40  # So many styles to choose from.
 Said = dict[str, Any]
 
 
@@ -410,6 +411,15 @@ class Styles:
             self.chains[ident] = found[::-1]
         return self.chains[ident]
 
+    @property
+    def usual(self) -> str:
+        """The style of a paragraph that names none."""
+        return self.defaults.get("paragraph", "")
+
+    def known(self, ident: str | None) -> str:
+        """The style a paragraph has when it names this one."""
+        return ident if ident and ident in self.by_id else self.usual
+
     def own(self, ident: str) -> tuple[Said, Said]:
         """What one style says itself, of paragraphs and of letters."""
         if ident not in self.said:
@@ -422,8 +432,7 @@ class Styles:
 
     def look(self, ident: str, under: Under = NOTHING) -> Look:
         """A paragraph style's look, on what the table around it says."""
-        if ident not in self.by_id:
-            ident = self.defaults.get("paragraph", "")
+        ident = self.known(ident)
         key = ident, *under.key
         if key in self.looks:
             return self.looks[key]
@@ -457,6 +466,45 @@ class Styles:
     def named(self, ident: str) -> str:
         return self.by_id[ident].name if ident in self.by_id else ""
 
+    def says(self, ident: str) -> list[str]:
+        """What a style and those it's based on say something of: of letters with a dot before it.
+        What they don't say is as the table a paragraph stands in has it."""
+        found: dict[str, None] = {}
+        for name, _ in self.chain(ident):
+            said, of_letters = self.own(name)
+            found |= dict.fromkeys([*said, *(f".{key}" for key in of_letters)])
+        return list(found)
+
+    def follows(self, ident: str) -> str:
+        """The style of what's written after a paragraph of this one. After a heading comes text,
+        if it doesn't say."""
+        style = self.by_id.get(ident)
+        said = val(style.node.find(q("next"))) if style else None
+        if said in self.by_id and self.by_id[said].kind == "paragraph":
+            return said
+        return self.usual if self.look(ident).heading and not said else ident
+
+    def offered(self, used: set[str]) -> list[str]:
+        """The styles for paragraphs that a page shows to choose from, as Word orders them: text,
+        titles, headings, and what else the document has or uses, or what follows one of those."""
+        firsts = ["title", "subtitle", *(f"heading {n}" for n in range(1, 10)), "quote"]
+        ranks: dict[str, int] = {self.usual: 0}  # Without any, it's how text looks that has none.
+        for ident, style in self.by_id.items():
+            if style.kind != "paragraph" or ident == self.usual:
+                continue
+            hidden = on(style.node.find(q("semiHidden"))) and not on(
+                style.node.find(q("unhideWhenUsed"))
+            )
+            if style.name in firsts:
+                ranks[ident] = 1 + firsts.index(style.name)
+            elif ident in used:
+                ranks[ident] = 20
+            elif style.node.find(q("qFormat")) is not None and not hidden:
+                ranks[ident] = 21
+        for ident in list(ranks):
+            ranks.setdefault(self.follows(ident), 22)
+        return sorted(ranks, key=lambda ident: ranks[ident])[:OFFERED]
+
     def setting(self, name: str) -> ET.Element | None:
         return self.settings.find(q(name)) if self.settings is not None else None
 
@@ -489,6 +537,35 @@ class Level:
     style: str = ""
     paragraph: Said = field(default_factory=dict)
     letters: Said = field(default_factory=dict)
+
+    def told(self, at: int) -> dict[str, Any]:
+        """What a page needs to know of it, to count on by itself."""
+        found: dict[str, Any] = {"kind": self.kind, "text": self.text, "start": self.start}
+        if self.kind == "bullet":
+            found = {"kind": self.kind, "text": bullet(self.text, self.letters.get("font", ""), at)}
+        if self.legal:
+            found["legal"] = True
+        if self.restart is not None:
+            found["restart"] = self.restart
+        if self.then != "tab":
+            found["then"] = self.then
+        if self.side in ("right", "end", "center"):
+            found["side"] = "center" if self.side == "center" else "right"
+        for key in ("left", "first"):
+            if key in self.paragraph:
+                found[key] = round(self.paragraph[key], 1)
+        if tabs := list(listed(self.paragraph)):
+            found["tabs"] = tabs
+        own = {**self.letters}
+        if self.kind == "bullet" and symbols(own.get("font", "")):
+            own["font"] = ""
+        look = look_json(own) | {key: False for key in ("b", "i") if own.get(key) is False}
+        if own.get("font") == "":
+            look["font"] = ""
+        look.pop("u", None)
+        if look:
+            found["look"] = look
+        return found
 
 
 class Lists:
@@ -529,6 +606,26 @@ class Lists:
                     starts[at] = levels[at].start = int(number(start, 1))
             self.levels[ident], self.starts[ident] = levels, starts
             self.pattern[ident] = pattern
+
+    def told(self, idents: Iterable[str]) -> dict[str, Any]:
+        """Some of the lists, for a page that counts on in them while it's typed into: which
+        pattern each counts with, where it starts, and what its levels are. Most of those are the
+        same for many lists: they're said once."""
+        lists: dict[str, Any] = {}
+        levels: list[list[dict[str, Any] | None]] = []
+        for ident in idents:
+            held = self.levels.get(ident)
+            if not held:
+                continue
+            own = [held[at].told(at) if at in held else None for at in range(LEVELS)]
+            if own not in levels:
+                levels.append(own)
+            lists[ident] = {"of": self.pattern[ident], "is": levels.index(own)}
+            if self.starts[ident]:
+                lists[ident]["from"] = {
+                    str(at): start for at, start in self.starts[ident].items() if at < LEVELS
+                }
+        return {"lists": lists, "levels": levels} if lists else {}
 
     def read(self, node: ET.Element) -> dict[int, Level]:
         theme, found = self.styles.theme, {}

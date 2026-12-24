@@ -43,7 +43,7 @@ import { markParagraphs, useLookedAt } from "./marks";
 import { useFind, usePageFinder } from "./FindBar";
 import { Pill } from "./Pill";
 import { useKeptPlace } from "./place";
-import { drawSlide, firsts, PT } from "./slide";
+import { drawSlide, firsts, PT, recount } from "./slide";
 import { useSteps } from "./steps";
 import { kept, sheltered } from "./typed";
 import { near, useSize, Zoom } from "./zoom";
@@ -395,6 +395,7 @@ export default function SlidesView({
             );
             const first = box && firsts.get(box);
             if (first) sheltered(box, first);
+            if (box) recount(box);
             if (box?.matches(".slide-text"))
               box.toggleAttribute("data-empty", !box.textContent?.trim());
             // An empty paragraph shows no sign in front of it.

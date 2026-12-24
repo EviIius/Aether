@@ -334,3 +334,25 @@ def season() -> bytes:
         design=shape((0, 0, 13.333, 0.25), look=solid("accent2"), name="Band"),
         charts=[harvest],
     )
+
+
+def steps() -> bytes:
+    """One slide with a list that counts, and one in it."""
+
+    def point(words: str, kind: str = "arabicPeriod", level: int = 0) -> str:
+        indent = f'lvl="{level}" marL="{457200 * (level + 1)}" indent="-457200"'
+        return (
+            f'<a:p><a:pPr {indent}><a:buAutoNum type="{kind}"/></a:pPr>'
+            f'<a:r><a:rPr lang="en-US" sz="2400"/><a:t>{words}</a:t></a:r></a:p>'
+        )
+
+    listed = [
+        point("Sort the seeds"),
+        point("By month", "alphaLcPeriod", 1),
+        point("Sow in trays"),
+        point("Plant out"),
+    ]
+    return made(
+        shape((1, 0.4, 8, 0.7), "What to do", text="", name="Heading")
+        + shape((1, 1.5, 9, 4), text="".join(listed), name="Steps")
+    )

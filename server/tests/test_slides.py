@@ -252,6 +252,10 @@ def test_numbers_count_on() -> None:
     )
     [box] = shapes(made(shape((1, 1, 6, 4), text=listed)))
     assert [one["bullet"] for one in box["paragraphs"]] == ["1.", "a)", "b)", "2.", "", "7.", "8."]
+    # The page counts on from what it's told, while one types.
+    counts = [one.get("count") for one in box["paragraphs"]]
+    assert counts[1] == ["alphaLcParenR", 1] and counts[4] is None
+    assert counts[6] == ["arabicPeriod", 7]
     assert [numbered(n, "alphaUcPeriod") for n in (1, 26, 27)] == ["A.", "Z.", "AA."]
     assert numbered(14, "romanLcParenBoth") == "(xiv)" and numbered(3, "arabicPlain") == "3"
 

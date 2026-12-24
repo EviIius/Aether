@@ -161,6 +161,11 @@
   display: inline-block;
   vertical-align: middle;
 }
+/* Where Word last began a page: nothing that a line would be higher for. */
+.word-turn {
+  font-size: 0;
+  line-height: 0;
+}
 /* A piece of the text, from what begins on one page to what begins on the next (runs.ts). */
 .word-run {
   position: relative;
@@ -204,6 +209,10 @@
   /* Where there's no room beside something, they go under it. */
   min-width: 64px;
   margin-inline: var(--in) var(--out);
+}
+/* Bold is one weight in a document, also among words that are bold. */
+.word-paper b {
+  font-weight: 700;
 }
 :is(.word-page p, .word-par)[data-marker]::before {
   content: attr(data-marker);
@@ -687,8 +696,9 @@ del.word-tracked {
    they scroll by themselves, from edge to edge. */
 .word-scroll {
   overflow-x: auto;
-  margin-inline: -18px;
-  padding: 1px 18px;
+  /* With room for lines around the table: they'd have it scroll up and down a little, too. */
+  margin: -4px -18px;
+  padding: 5px 18px;
 }
 .word-paper[data-reflow] .word-table {
   display: table;
