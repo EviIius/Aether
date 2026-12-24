@@ -19,6 +19,7 @@ from app.documents.extract import workbook
 from app.edits.cells import sheets as told_sheets
 from app.files.sheet import Delimited, Workbook, position
 from app.files.sheet_looks import tinted
+from app.files.sheet_model import CHARTS
 from app.library.worker import tables
 from tests.test_chat import chat_app  # noqa: F401 - the app, as a fixture.
 from tests.test_files import png
@@ -357,6 +358,20 @@ def test_a_sheet_that_is_one_chart() -> None:
     after = Workbook(data).apply([{"sheet": 1, "cell": "A1", "input": "first"}])
     assert View(after, 2).cells[0, 0][2] == "first"
     assert [one.name for one in told_sheets(model)] == ["Sheet1", "Sheet3"]
+
+
+def test_a_workbook_of_charts_alone() -> None:
+    whole = (
+        '<xdr:absoluteAnchor><xdr:pos x="0" y="0"/><xdr:ext cx="8582025" cy="5838825"/>'
+        f"{CHART}<xdr:clientData/></xdr:absoluteAnchor>"
+    )
+    data = book('<drawing r:id="rId1"/>', kinds={1: "chartsheet"}, parts=drawing(whole))
+    model = Workbook(data).model()
+    (only,) = model["sheets"]
+    assert only["chart"] and only["index"] == model["active"] == CHARTS
+    # Nobody named what its bars stand for: Office calls them so.
+    assert only["drawings"][0]["shapes"][0]["chart"]["plots"][0]["series"][0]["name"] == "Series1"
+    assert told_sheets(model) == []
 
 
 def test_notes_and_links() -> None:

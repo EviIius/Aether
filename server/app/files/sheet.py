@@ -189,7 +189,7 @@ class Workbook:
                 self.tabs.append((kind == CHARTSHEET, len(kin)))
                 hidden = node.get("state") in ("hidden", "veryHidden")
                 kin.append((node.get("name") or "Sheet", target, hidden))
-        if not self.sheets:
+        if not self.tabs:
             raise damaged("workbook")
         self.rich: dict[int, ET.Element] = {}
         self.strings = self.shared()

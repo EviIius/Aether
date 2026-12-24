@@ -140,7 +140,7 @@ class View:
             "kind": "sheet",
             "styles": self.looks.styles,
             "plain": plain,
-            "active": sheets[active if active < len(sheets) else 0]["index"],
+            "active": sheets[active if active < len(sheets) else 0]["index"] if sheets else 0,
             "sheets": sheets,
         }
 

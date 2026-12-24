@@ -280,7 +280,7 @@ def plotted(
         order = int(number(value(one, "idx"), before + at))
         own = said(one.find(c("tx")))
         series: dict[str, Any] = {
-            "name": own or f"Series {before + at + 1}",
+            "name": own or f"Series{before + at + 1}",
             "color": painted(one, kind, theme) or tone(order),
             "values": values,
         }
