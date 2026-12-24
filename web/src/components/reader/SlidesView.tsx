@@ -3,15 +3,28 @@ import {
   ArrowDown,
   ArrowUp,
   Bold,
+  ChevronDown,
   Italic,
   Plus,
+  Redo2,
   Trash2,
   Underline,
+  Undo2,
 } from "lucide-react";
 import { IconButton } from "@/components/app/IconButton";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import {
   files,
   paragraphsOf,
+  readerState,
   type SlideOp,
   type SlidesModel,
   type WordRun,
@@ -26,9 +39,12 @@ import {
   plainPaste,
 } from "./paragraphs";
 import { markParagraphs, useLookedAt } from "./marks";
+import { useFind, usePageFinder } from "./FindBar";
+import { Pill } from "./Pill";
 import { useKeptPlace } from "./place";
 import { drawSlide, PT } from "./slide";
 import { useSteps } from "./steps";
+import { near, useSize, Zoom } from "./zoom";
 
 /** The slide to show after the deck reloads (a slide just added or moved). */
 let showNext: number | null = null;
@@ -55,8 +71,17 @@ export default function SlidesView({
   );
   const [busy, setBusy] = useState(false);
   const count = model.slides.length;
+  const still = useReducedMotion();
   const slidePx = model.size.width * PT;
-  const zoom = width ? Math.max(0.2, (width - 24) / slidePx) : 0.5;
+  const fit = width ? Math.max(0.1, (width - 24) / slidePx) : 0.5;
+  // Drawn anew after a save, it's looked at as before.
+  const [zoom, setZoom] = useState(() =>
+    readerState.look?.ref === ref_ ? readerState.look.zoom : undefined,
+  );
+  useEffect(() => {
+    readerState.look = { ref: ref_, zoom };
+  }, [ref_, zoom]);
+  const scale = zoom ?? fit;
 
   const { original, locked, runs } = useMemo(() => {
     const original = new Map<string, WordRun[]>();
@@ -91,13 +116,9 @@ export default function SlidesView({
         figure.dataset.index = String(slide.index);
         const caption = document.createElement("figcaption");
         caption.className = "slide-caption";
-        caption.textContent = [
-          slide.index + 1,
-          slide.hidden && "Hidden",
-          slide.notes,
-        ]
-          .filter(Boolean)
-          .join(" · ");
+        const number = document.createElement("b");
+        number.textContent = `${slide.index + 1}${slide.hidden ? " · Hidden" : ""}`;
+        caption.append(number, slide.notes);
         figure.append(drawSlide(slide, model.size, picture, !drafted), caption);
         return figure;
       }),
@@ -117,9 +138,20 @@ export default function SlidesView({
       target?.scrollIntoView({ block: "center" });
     }
   }, [model, ref_, drafted, runs]);
-  useKeptPlace(frame, ref_, deck);
+  const size = useSize(
+    frame,
+    scale,
+    (value) => setZoom(near(value, fit) ? undefined : value),
+    deck,
+    // Smaller than a phone's screen is no use there.
+    { least: Math.min(0.25, fit), rest: width < 720 ? fit : 0 },
+  );
+  useKeptPlace(frame, ref_, deck, width > 0);
   useSteps(deck);
   useLookedAt(deck, marks, width);
+  const finding = useFind(
+    usePageFinder(frame, deck, { hidden: ".slide-caption > b" }),
+  );
 
   // The slide being worked on: the one clicked or typed in, else the one most in view.
   const settling = useRef(0);
@@ -143,6 +175,23 @@ export default function SlidesView({
       }
     });
     setCurrent(best);
+  };
+
+  const toSlide = (index: number) => {
+    const element = frame.current;
+    const figure = deck.current?.querySelector(`[data-index="${index}"]`);
+    if (!element || !figure) return;
+    const down =
+      figure.getBoundingClientRect().top -
+      element.getBoundingClientRect().top -
+      16;
+    settling.current = performance.now() + 100;
+    setCurrent(index);
+    element.scrollBy({
+      top: down,
+      behavior:
+        !still && Math.abs(down) < 3 * element.clientHeight ? "smooth" : "auto",
+    });
   };
 
   const restructure = async (op: SlideOp, next: number) => {
@@ -176,7 +225,8 @@ export default function SlidesView({
 
   return (
     <div className="slides" data-slot="slides-view">
-      {!marks && (
+      {finding.bar}
+      {!marks && !finding.bar && (
         <div className="reader-tools" role="toolbar" aria-label="Formatting">
           {(
             [
@@ -200,67 +250,91 @@ export default function SlidesView({
           {info.editable && (
             <>
               <span className="reader-tools-rule" aria-hidden />
-              <IconButton
-                label={`New slide after slide ${current + 1}`}
-                disabled={busy}
-                onClick={() =>
-                  void restructure(
-                    { op: "add_slide", after: current },
-                    current + 1,
-                  )
-                }
-              >
-                <Plus />
-              </IconButton>
-              <IconButton
-                label={`Move slide ${current + 1} up`}
-                disabled={busy || current === 0}
-                onClick={() =>
-                  void restructure(
-                    { op: "move_slide", slide: current, to: current - 1 },
-                    current - 1,
-                  )
-                }
-              >
-                <ArrowUp />
-              </IconButton>
-              <IconButton
-                label={`Move slide ${current + 1} down`}
-                disabled={busy || current >= count - 1}
-                onClick={() =>
-                  void restructure(
-                    { op: "move_slide", slide: current, to: current + 1 },
-                    current + 1,
-                  )
-                }
-              >
-                <ArrowDown />
-              </IconButton>
-              <IconButton
-                label={`Delete slide ${current + 1}`}
-                disabled={busy || count <= 1}
-                onClick={async () => {
-                  if (
-                    !(await ask({
-                      title: `Delete slide ${current + 1}?`,
-                      confirm: "Delete",
-                      danger: true,
-                    }))
-                  )
-                    return;
-                  void restructure(
-                    { op: "delete_slide", slide: current },
-                    Math.max(0, current - 1),
-                  );
-                }}
-              >
-                <Trash2 />
-              </IconButton>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="slide-menu"
+                    disabled={busy}
+                  >
+                    Slide {current + 1}
+                    <ChevronDown aria-hidden />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start">
+                  <DropdownMenuItem
+                    onSelect={() =>
+                      void restructure(
+                        { op: "add_slide", after: current },
+                        current + 1,
+                      )
+                    }
+                  >
+                    <Plus aria-hidden /> New slide after it
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    disabled={current === 0}
+                    onSelect={() =>
+                      void restructure(
+                        { op: "move_slide", slide: current, to: current - 1 },
+                        current - 1,
+                      )
+                    }
+                  >
+                    <ArrowUp aria-hidden /> Move up
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    disabled={current >= count - 1}
+                    onSelect={() =>
+                      void restructure(
+                        { op: "move_slide", slide: current, to: current + 1 },
+                        current + 1,
+                      )
+                    }
+                  >
+                    <ArrowDown aria-hidden /> Move down
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    variant="destructive"
+                    disabled={count <= 1}
+                    onSelect={async () => {
+                      if (
+                        !(await ask({
+                          title: `Delete slide ${current + 1}?`,
+                          confirm: "Delete",
+                          danger: true,
+                        }))
+                      )
+                        return;
+                      void restructure(
+                        { op: "delete_slide", slide: current },
+                        Math.max(0, current - 1),
+                      );
+                    }}
+                  >
+                    <Trash2 aria-hidden /> Delete slide {current + 1}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </>
           )}
-          <span className="ml-auto text-xs whitespace-nowrap text-fg-3 tabular-nums">
-            {current + 1} / {count}
-          </span>
+          <span className="reader-tools-gap" />
+          <IconButton
+            label="Undo"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => document.execCommand("undo")}
+          >
+            <Undo2 />
+          </IconButton>
+          <IconButton
+            label="Redo"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => document.execCommand("redo")}
+          >
+            <Redo2 />
+          </IconButton>
         </div>
       )}
       <div
@@ -272,7 +346,7 @@ export default function SlidesView({
         <div
           ref={deck}
           className="slides-deck"
-          style={{ zoom }}
+          style={{ zoom: scale, width: slidePx }}
           onFocus={(event) => {
             const figure = (event.target as HTMLElement).closest<HTMLElement>(
               ".slide",
@@ -289,6 +363,7 @@ export default function SlidesView({
             for (const paragraph of box?.querySelectorAll("p") ?? [])
               paragraph.toggleAttribute("data-blank", !paragraph.textContent);
             onDirty(true);
+            finding.again();
           }}
           onPaste={(event) => {
             plainPaste(event);
@@ -296,6 +371,56 @@ export default function SlidesView({
           }}
         />
       </div>
+      <Pill
+        page={current + 1}
+        pages={count}
+        noun="Slide"
+        onFind={finding.open}
+        goals={
+          count > 1
+            ? {
+                outline: () => ({
+                  headings: model.slides.map((slide) => ({
+                    id: String(slide.index),
+                    level: 1,
+                    words: titleOf(slide),
+                    page: slide.index + 1,
+                  })),
+                  here: String(current),
+                  picture: (id) =>
+                    deck.current?.querySelector(
+                      `[data-index="${id}"] > .slide-surface`,
+                    ) ?? null,
+                  shape: model.size.width / model.size.height,
+                }),
+                toHeading: (id) => toSlide(Number(id)),
+              }
+            : undefined
+        }
+      >
+        <Zoom
+          zoom={scale}
+          size={size}
+          usual={fit}
+          back={zoom === undefined ? "Show at full size" : "Fit the width"}
+          onBack={() => size.to(zoom === undefined ? 1 : fit)}
+        />
+      </Pill>
     </div>
   );
+}
+
+/** What a slide is called in the list: its title, or else its first words. */
+function titleOf(slide: SlidesModel["slides"][number]) {
+  const said = (shape: (typeof slide.shapes)[number]) =>
+    (shape.paragraphs ?? [])
+      .map((one) => one.runs.map((run) => run.text ?? "").join(""))
+      .join(" ")
+      .replace(/\s+/g, " ")
+      .trim();
+  const own = slide.shapes.filter((shape) => !shape.fixed);
+  const title = own.find((one) => /title/i.test(one.placeholder ?? ""));
+  const words =
+    (title && said(title)) || own.map(said).find(Boolean) || "No words";
+  return words.length > 120 ? `${words.slice(0, 117)}…` : words;
 }

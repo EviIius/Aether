@@ -2686,3 +2686,37 @@ html[data-glide] .brief > [data-slot="collapsible-content"] {
     opacity: 0;
   }
 }
+
+/* The row that finds words comes down over the tools, and a ring closes on what's found. */
+.find-bar {
+  animation: find-in 200ms var(--ease-out) both;
+}
+@keyframes find-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+.find-pop {
+  animation: find-pop 460ms var(--ease-out) both;
+}
+@keyframes find-pop {
+  from {
+    opacity: 0;
+    transform: scale(1.7);
+  }
+  35%,
+  60% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+  }
+}
+.sheet-steps {
+  animation: small-pop 200ms var(--ease-pop) both;
+}
+.image-desk > img {
+  transition: transform 260ms var(--ease);
+}

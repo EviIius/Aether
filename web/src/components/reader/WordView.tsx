@@ -17,6 +17,7 @@ import {
   Undo2,
 } from "lucide-react";
 import { IconButton } from "@/components/app/IconButton";
+import { Choices } from "@/components/settings/rows";
 import { Button } from "@/components/ui/button";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import {
@@ -30,15 +31,16 @@ import type { EditorProps } from "./views";
 import { diffParagraphs, mark, normalize, plainPaste } from "./paragraphs";
 import { markParagraphs, useLookedAt } from "./marks";
 import { Pages } from "./pages";
-import { useKeptPlace } from "./place";
+import { holdTop, useKeptPlace } from "./place";
 import { RemarkCard, type OpenRemark } from "./Remarks";
 import { PT } from "./tabs";
 import { clear, forgetTurns, kept, standing, tidy, toCell } from "./typed";
 import { drawAgain } from "./word";
-import { WordPill, type Heading } from "./WordPill";
+import { useFind, usePageFinder } from "./FindBar";
+import { Pill, type Heading } from "./Pill";
 import { rangeIn } from "./lines";
 import { useSteps } from "./steps";
-import { usePinch } from "./zoom";
+import { near, useSize, Zoom } from "./zoom";
 
 /** Narrower than this there's a choice between the pages and their text alone; narrower than
  * that, as on a phone, it's the text unless pages were asked for. */
@@ -165,18 +167,13 @@ export default function WordView({
   }, []);
 
   /** The paragraph at the top stays there when everything around it moves. */
-  const stay = useRef<{ p: Element; top: number } | null>(null);
-  const hold = () => {
-    const [element, text] = [frame.current, paper.current];
-    if (!element || !text || element.scrollTop < 8) return;
-    const { top } = element.getBoundingClientRect();
-    for (const p of text.querySelectorAll(".word-page p")) {
-      const rect = p.getBoundingClientRect();
-      if (rect.bottom <= top + 4) continue;
-      stay.current = { p, top: rect.top - top };
-      return;
-    }
-  };
+  const stay = useRef<(() => void) | null>(null);
+  /** It's just been changed from pages to text, or back. */
+  const turned = useRef(false);
+  const hold = useCallback(() => {
+    if (frame.current && paper.current)
+      stay.current = holdTop(frame.current, paper.current);
+  }, []);
 
   // As large as it's looked at. Its lines stay as they are, whatever that is.
   const sized = useCallback(() => {
@@ -209,6 +206,15 @@ export default function WordView({
     seen();
   }, [sized, seen]);
 
+  const finding = useFind(
+    usePageFinder(frame, paper, {
+      skip: ".word-measure, .word-head, .word-foot",
+      hidden: clean ? "del" : "",
+      aside: ".word-layer",
+    }),
+  );
+  const { again } = finding;
+
   /** Lays the text on its pages, or as wide as the screen. */
   const wide = reflow ? width : +(width > 0);
   useLayoutEffect(() => {
@@ -218,19 +224,22 @@ export default function WordView({
     made.paper.toggleAttribute("data-clean", clean);
     made.paper.style.setProperty("--letters", reflow ? `${1.1 * letters}` : "");
     lay.current(true);
-    const kept = stay.current;
+    stay.current?.();
     stay.current = null;
-    if (kept) {
-      const { top } = element.getBoundingClientRect();
-      element.scrollTop += kept.p.getBoundingClientRect().top - top - kept.top;
-    }
+    if (turned.current && !still)
+      desk.current?.animate(
+        [{ opacity: 0, transform: "translateY(10px)" }, {}],
+        { duration: 280, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" },
+      );
+    turned.current = false;
+    again();
     // Letters that come later are of another width.
     let gone = false;
     void document.fonts?.ready.then(() => !gone && lay.current(true));
     return () => {
       gone = true;
     };
-  }, [wide, reflow, clean, letters, model, drafted]);
+  }, [wide, reflow, clean, letters, model, drafted, again, still]);
 
   const coming = useRef(0);
   const composing = useRef(false);
@@ -247,6 +256,7 @@ export default function WordView({
       }
       lay.current();
       if (frame.current) follow(frame.current);
+      again();
     });
   };
   useEffect(() => () => cancelAnimationFrame(coming.current), []);
@@ -262,11 +272,19 @@ export default function WordView({
     return () => element.removeEventListener("beforeinput", before);
   }, [editable]);
 
-  const hands = useCallback(
-    (value: number) => (reflow ? setLetters(value) : setZoom(value)),
-    [reflow],
+  const size = useSize(
+    frame,
+    reflow ? letters : scale,
+    (value) => {
+      if (!reflow) return setZoom(near(value, fit) ? undefined : value);
+      hold();
+      setLetters(value);
+    },
+    reflow ? null : desk,
+    reflow
+      ? { leap: true, least: 0.7, most: 2.5 }
+      : { least: Math.min(0.35, fit), rest: both ? fit : 0 },
   );
-  usePinch(frame, reflow ? letters : scale, hands, desk);
   useSteps(desk);
   useKeptPlace(frame, ref_, paper, width > 0);
   useLookedAt(paper, marks, width);
@@ -299,6 +317,34 @@ export default function WordView({
     paper.current?.querySelector<HTMLElement>(
       `.word-page [data-id="${CSS.escape(id)}"]`,
     );
+
+  const outline = () => {
+    const made = pages.current;
+    const { top } = frame.current!.getBoundingClientRect();
+    let here: string | undefined;
+    const found = headings.flatMap((one) => {
+      const element = find(one.id);
+      if (!made || !element) return [];
+      const rect = element.getBoundingClientRect();
+      if (rect.top < top + 80) here = one.id;
+      const y = rect.top - made.paper.getBoundingClientRect().top;
+      return made.reflow
+        ? [one]
+        : [{ ...one, page: made.at(y / made.scale + 8) }];
+    });
+    return { headings: found, here: here ?? found[0]?.id };
+  };
+  const toHeading = (id: string) => {
+    const element = find(id);
+    if (!element) return;
+    go(downTo(element) - 24);
+    element.dataset.found = "";
+    setTimeout(() => delete element.dataset.found, 1600);
+  };
+  const toPage = (page: number) => {
+    const made = pages.current;
+    if (made) go(downTo(made.paper) + made.top(page) * made.scale - 12);
+  };
 
   /** The comments whose words are there, as they follow each other. */
   const order = () => [
@@ -337,7 +383,8 @@ export default function WordView({
 
   return (
     <div className="word" data-slot="word-view">
-      {editable && (
+      {finding.bar}
+      {editable && !finding.bar && (
         <div className="reader-tools" role="toolbar" aria-label="Formatting">
           {(
             [
@@ -460,56 +507,43 @@ export default function WordView({
           }}
         />
       </div>
-      <WordPill
+      <Pill
         page={place.page}
         pages={place.pages}
-        several={headings.length > 0}
-        paged={both ? !reflow : undefined}
-        setPaged={(yes) => {
-          hold();
-          keepPages(yes);
-          setPaged(yes);
-        }}
-        outline={() => {
-          const made = pages.current;
-          const { top } = frame.current!.getBoundingClientRect();
-          let here: string | undefined;
-          const found = headings.flatMap((one) => {
-            const element = find(one.id);
-            if (!made || !element) return [];
-            const rect = element.getBoundingClientRect();
-            if (rect.top < top + 80) here = one.id;
-            const y = rect.top - made.paper.getBoundingClientRect().top;
-            return made.reflow
-              ? [one]
-              : [{ ...one, page: made.at(y / made.scale + 8) }];
-          });
-          return { headings: found, here: here ?? found[0]?.id };
-        }}
-        toHeading={(id) => {
-          const element = find(id);
-          if (!element) return;
-          go(downTo(element) - 24);
-          element.dataset.found = "";
-          setTimeout(() => delete element.dataset.found, 1600);
-        }}
-        toPage={(page) => {
-          const made = pages.current;
-          if (made) go(downTo(made.paper) + made.top(page) * made.scale - 12);
-        }}
-        zoom={
-          reflow
-            ? { zoom: letters, setZoom: setLetters }
-            : {
-                zoom: scale,
-                setZoom,
-                usual: fit,
-                back:
-                  zoom === undefined ? "Show at full size" : "Fit the width",
-                onBack: () => setZoom(zoom === undefined ? 1 : undefined),
-              }
+        onFind={finding.open}
+        goals={
+          headings.length || place.pages > 1
+            ? { outline, toHeading, toPage }
+            : undefined
         }
-      />
+      >
+        {both && (
+          <Choices
+            value={reflow ? "text" : "pages"}
+            options={[
+              { value: "text", label: "Text" },
+              { value: "pages", label: "Pages" },
+            ]}
+            onChange={(value) => {
+              hold();
+              turned.current = true;
+              keepPages(value === "pages");
+              setPaged(value === "pages");
+            }}
+          />
+        )}
+        {reflow ? (
+          <Zoom zoom={letters} size={size} />
+        ) : (
+          <Zoom
+            zoom={scale}
+            size={size}
+            usual={fit}
+            back={zoom === undefined ? "Show at full size" : "Fit the width"}
+            onBack={() => size.to(zoom === undefined ? 1 : fit)}
+          />
+        )}
+      </Pill>
       <RemarkCard
         remarks={remarks}
         people={model.people}

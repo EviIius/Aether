@@ -1787,8 +1787,8 @@
   flex: 1;
 }
 .reader-tools [aria-pressed="true"] {
-  background: var(--brand-fill);
-  color: var(--on-brand-fill);
+  background: var(--brand-soft);
+  color: var(--brand);
 }
 
 /* Word: one editable page on a grey desk; on a phone the page reflows to the screen. */
@@ -1812,6 +1812,10 @@
   position: absolute;
   inset: 0;
   overflow: auto;
+  outline: none;
+  overscroll-behavior: contain;
+  /* Two fingers make it larger or smaller (zoom.tsx). */
+  touch-action: pan-x pan-y;
 }
 /* A longer text goes on as pdf.js will draw it once it's saved, which keeps it on the lines
  * of a printed form. */
@@ -1836,44 +1840,6 @@
     0 1px 2px rgb(0 0 0 / 0.1),
     0 8px 26px rgb(0 0 0 / 0.1);
   margin: 14px auto;
-}
-
-/* Text files and pictures. */
-.text-editor {
-  flex: 1 1 0;
-  min-height: 0;
-  width: 100%;
-  resize: none;
-  padding: 18px 20px 48px;
-  border: 0;
-  outline: none;
-  background: var(--bg);
-  color: var(--text);
-  font:
-    15px/1.6 var(--font-sans, system-ui),
-    sans-serif;
-}
-.text-editor[data-code] {
-  font:
-    13px/1.55 ui-monospace,
-    "SF Mono",
-    Menlo,
-    monospace;
-  tab-size: 2;
-}
-.image-stage {
-  flex: 1 1 0;
-  min-height: 0;
-  display: grid;
-  place-items: center;
-  overflow: auto;
-  padding: 16px;
-  background: color-mix(in srgb, var(--surface-3) 70%, var(--bg));
-}
-.image-stage img {
-  max-width: 100%;
-  max-height: 100%;
-  transition: transform 0.25s var(--ease, ease);
 }
 
 /* ===== Dictation and meeting recording ===== */
@@ -2026,38 +1992,6 @@
   background: var(--line);
   flex: none;
 }
-/* How large a sheet or a page is looked at (zoom.tsx). */
-.reader-zoom {
-  display: flex;
-  align-items: center;
-  flex: none;
-  padding: 0 6px;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-2);
-}
-.reader-zoom > button:nth-child(2) {
-  min-width: 40px;
-  height: 28px;
-  border-radius: 6px;
-}
-@media (hover: hover) {
-  .reader-zoom > button:nth-child(2):hover {
-    background: color-mix(in srgb, var(--text) 9%, transparent);
-  }
-}
-/* On a phone two fingers do it; the number is there to go back to the usual size. */
-@media (max-width: 719px) {
-  .reader-zoom:not([data-changed]),
-  .reader-zoom > .icon-button {
-    display: none;
-  }
-  .reader-zoom > button:nth-child(2) {
-    min-width: 52px;
-    height: 40px;
-  }
-}
-
 /* ===== Files: Aether's own documents, sheets and decks ===== */
 /* Four across, or two and two where it's narrow (a phone, or beside an open file). */
 .files-new {

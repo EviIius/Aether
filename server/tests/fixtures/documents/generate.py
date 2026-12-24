@@ -8,12 +8,27 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from pypdf import PdfWriter
-from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+from pypdf.generic import DecodedStreamObject, DictionaryObject, IndirectObject, NameObject
 
 ROOT = Path(__file__).parent
 
 
-def pdf(target: Path, texts: list[str], password: str | None = None) -> None:
+GUIDE = [
+    ("Welcome", ["This guide is for everyone with a plot.", "Keep it in the shed."]),
+    ("Beds", ["Each bed is two feet deep.", "Water it early, before the sun is on it."]),
+    ("Paths", ["Keep them clear of hoses.", "Watering cans go on the shelf."]),
+    ("Compost", ["Leaves and peelings, and nothing cooked.", "Turn it on Saturdays."]),
+    ("Water", ["The tap is behind the shed.", "Waste no water: use the butt first."]),
+    ("Tools", ["Hang up the spades after use.", "The shed is locked at dusk."]),
+]
+
+
+def pdf(
+    target: Path,
+    texts: list[str],
+    password: str | None = None,
+    contents: list[tuple[str, int, int]] | None = None,
+) -> None:
     writer = PdfWriter()
     font = DictionaryObject(
         {
@@ -29,8 +44,17 @@ def pdf(target: Path, texts: list[str], password: str | None = None) -> None:
             {NameObject("/Font"): DictionaryObject({NameObject("/F1"): ref})}
         )
         stream = DecodedStreamObject()
-        stream.set_data(f"BT /F1 12 Tf 50 700 Td ({text}) Tj ET".encode() if text else b"")
+        lines = [f"({line}) Tj 0 -24 Td" for line in text.split("\n")]
+        if len(lines) == 1:
+            lines = [f"({text}) Tj"]
+        words = " ".join(lines)
+        stream.set_data(f"BT /F1 12 Tf 50 700 Td {words} ET".encode() if text else b"")
         page[NameObject("/Contents")] = writer._add_object(stream)
+    above: dict[int, IndirectObject] = {}
+    for title, number, level in contents or []:
+        above[level] = writer.add_outline_item(
+            title=title, page_number=number, parent=above.get(level - 1)
+        )
     if password:
         writer.encrypt(password)
     with target.open("wb") as handle:
@@ -46,6 +70,12 @@ def main() -> None:
         ],
     )
     pdf(ROOT / "large-text.pdf", ["Invented violet garden. " * 2800])
+    # Its paths are a part of its beds.
+    pdf(
+        ROOT / "guide.pdf",
+        ["\n".join([title, *lines]) for title, lines in GUIDE],
+        contents=[(title, at, int(title == "Paths")) for at, (title, _) in enumerate(GUIDE)],
+    )
     pdf(ROOT / "scanned.pdf", [""])
     pdf(ROOT / "encrypted.pdf", ["Invented locked garden report."], "synthetic")
     (ROOT / "damaged.pdf").write_bytes((ROOT / "two-pages.pdf").read_bytes()[:80])

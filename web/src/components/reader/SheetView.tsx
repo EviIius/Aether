@@ -15,8 +15,11 @@ import {
   ArrowUpRight,
   ArrowUpToLine,
   ChevronDown,
+  Redo2,
   Rows3,
+  Search,
   Trash2,
+  Undo2,
 } from "lucide-react";
 import { IconButton } from "@/components/app/IconButton";
 import {
@@ -53,7 +56,9 @@ import {
 } from "./sheet";
 import { SheetPart, kept, plainFont, type RowEdits } from "./SheetCells";
 import { drawThing } from "./slide";
-import { usePinch, Zoom } from "./zoom";
+import { plain, places, type Finder } from "./find";
+import { useFind } from "./FindBar";
+import { useSize, Zoom } from "./zoom";
 
 /** A CSV has no letters of its own. */
 const PLAIN = { font: "Geist", size: 10 };
@@ -63,6 +68,10 @@ const clamp = (value: number, low: number, high: number) =>
   Math.min(high, Math.max(low, value));
 
 type Spot = { r: number; c: number };
+/** What had been typed before a change, or after it, and where that was. */
+type Step = Spot & { sheet: number; typed: Map<string, string> };
+/** Cells with the words looked for, and which of them is shown. */
+type Hits = { all: [sheet: number, r: number, c: number][]; at: number };
 /** The rows and columns drawn: those in view, and some around them. */
 type Window = { r1: number; r2: number; c1: number; c2: number };
 
@@ -92,6 +101,13 @@ export default function SheetView({
   const sheet: Sheet | undefined =
     model.sheets.find((item) => item.index === current) ?? sheets[0];
   const [pending, setPending] = useState<Map<string, string>>(new Map());
+  /** The same, up to date also while a cell is left in several ways at once. */
+  const latest = useRef(pending);
+  const [steps, setSteps] = useState<{ past: Step[]; next: Step[] }>({
+    past: [],
+    next: [],
+  });
+  const [hits, setHits] = useState<Hits | null>(null);
   const [selected, setSelected] = useState<Spot>({
     r: was?.r ?? 0,
     c: was?.c ?? 0,
@@ -116,10 +132,10 @@ export default function SheetView({
     [sheet, model.styles, model.plain, fonts],
   );
   const plan = useMemo(() => base && planned(base, zoom), [base, zoom]);
-  const [size, setSize] = useState({ width: 800, height: 600 });
+  const [room, setRoom] = useState({ width: 800, height: 600 });
   // What's frozen may not take the whole view, as on a phone.
-  const fr = held(plan?.ys, sheet?.frozen[0], size.height - TOP);
-  const fc = held(plan?.xs, sheet?.frozen[1], size.width - SIDE);
+  const fr = held(plan?.ys, sheet?.frozen[0], room.height - TOP);
+  const fc = held(plan?.xs, sheet?.frozen[1], room.width - SIDE);
   const [seen, setSeen] = useState<Window>({ r1: 0, r2: 40, c1: 0, c2: 20 });
 
   const look = useCallback(() => {
@@ -146,7 +162,7 @@ export default function SheetView({
         : next,
     );
   }, [plan, fr, fc]);
-  useLayoutEffect(look, [look, size]);
+  useLayoutEffect(look, [look, room]);
 
   const cells = plan?.cells;
   const there = useCallback(
@@ -188,7 +204,7 @@ export default function SheetView({
     const element = grid.current;
     if (!element) return;
     const measure = () =>
-      setSize({ width: element.clientWidth, height: element.clientHeight });
+      setRoom({ width: element.clientWidth, height: element.clientHeight });
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     measure();
@@ -210,12 +226,15 @@ export default function SheetView({
   // The change being looked at is the selected cell, and a link leads to one.
   const spot =
     marks?.at === undefined ? undefined : marks.preview.places?.[marks.at];
-  const centre = useRef<Spot | null>(null);
-  const goTo = useCallback((index: number, r: number, c: number) => {
-    setCurrent(index);
-    setSelected({ r, c });
-    centre.current = { r, c };
-  }, []);
+  const centre = useRef<(Spot & { high: number }) | null>(null);
+  const goTo = useCallback(
+    (index: number, r: number, c: number, high = 0.5) => {
+      setCurrent(index);
+      setSelected({ r, c });
+      centre.current = { r, c, high };
+    },
+    [],
+  );
   useEffect(() => {
     if (!spot) return;
     const [index, r, c] = spot.split(":").map(Number);
@@ -228,12 +247,15 @@ export default function SheetView({
     centre.current = null;
     const { xs, ys } = plan;
     element.scrollTo({
-      top: Math.max(0, ys[at.r] - ys[fr] - element.clientHeight / 2 + TOP),
+      top: Math.max(
+        0,
+        ys[at.r] - ys[fr] - element.clientHeight * at.high + TOP,
+      ),
       left: Math.max(0, xs[at.c + 1] + SIDE - element.clientWidth + 24),
     });
   });
 
-  usePinch(grid, zoom, setZoom, CELLS);
+  const size = useSize(grid, zoom, setZoom, CELLS);
 
   const drafted = marks?.preview.cells;
   const edits = useMemo(() => {
@@ -252,15 +274,64 @@ export default function SheetView({
     for (const mark of drafted ?? [])
       if (mark.sheet === sheet?.index)
         row(mark.r).marks.push([mark.c, mark.kind]);
+    hits?.all.forEach(([index, r, c], at) => {
+      if (index === sheet?.index)
+        row(r).marks.push([c, at === hits.at ? "here" : "found"]);
+    });
     return new Map<number, RowEdits>(
       Array.from(rows, ([r, one]) => [r, kept(one)]),
     );
-  }, [pending, editing, selected, drafted, sheet?.index]);
+  }, [pending, editing, selected, drafted, hits, sheet?.index]);
 
   const picture = useCallback(
     (part: string) => files.picture(ref_, part),
     [ref_],
   );
+
+  /** Whether a cell can be seen where the view is. */
+  const inView = (r: number, c: number) => {
+    const element = grid.current;
+    if (!element || !plan) return false;
+    const box = boxOf(plan, r, c);
+    const top = box.top - plan.ys[fr] - element.scrollTop;
+    const left = box.left - plan.xs[fc] - element.scrollLeft;
+    const high = element.clientHeight - TOP - plan.ys[fr];
+    const wide = element.clientWidth - SIDE - plan.xs[fc];
+    return (
+      (r < fr || (top >= 0 && top + box.height <= high * 0.6)) &&
+      (c < fc || (left >= 0 && left + Math.min(box.width, 60) <= wide))
+    );
+  };
+  const found = useRef<Hits["all"]>([]);
+  const finder: Finder = {
+    look: (words, again) => {
+      const all = sheets.flatMap((one) => cellsWith(one, words, pending));
+      found.current = all;
+      const order = sheets.findIndex((one) => one.index === current);
+      const at = all.findIndex(([index, r, c]) => {
+        const later = sheets.findIndex((one) => one.index === index) - order;
+        return (
+          later > 0 ||
+          (!later && (r > selected.r || (r === selected.r && c >= selected.c)))
+        );
+      });
+      const first = all.length ? Math.max(0, at) : -1;
+      if (again || !all.length) setHits({ all, at: first });
+      return { all: all.length, at: first };
+    },
+    show: (at) => {
+      const all = found.current;
+      const [index, r, c] = all[at];
+      setHits({ all, at });
+      if (index === current && inView(r, c)) setSelected({ r, c });
+      else goTo(index, r, c, 0.3);
+    },
+    leave: (done) => {
+      setHits(null);
+      if (done) grid.current?.focus({ preventScroll: true });
+    },
+  };
+  const finding = useFind(finder);
 
   if (!sheet || !plan)
     return (
@@ -295,19 +366,47 @@ export default function SheetView({
           </button>
         ))}
       </div>
-      {!sheet.chart && <Zoom zoom={zoom} setZoom={setZoom} />}
+      {!looking && (
+        <IconButton label="Find" onClick={finding.open}>
+          <Search />
+        </IconButton>
+      )}
+      {!sheet.chart && <Zoom zoom={zoom} size={size} />}
     </div>
   );
   const { xs, ys, rows, cols } = plan;
   const key = (r: number, c: number) => `${sheet.index}:${r}:${c}`;
   const typed = (r: number, c: number) => pending.get(key(r, c)) ?? there(r, c);
   const commit = (r: number, c: number, value: string) => {
-    if (value === there(r, c) && !pending.has(key(r, c))) {
-      onDirty(pending.size > 0);
+    const [at, typed] = [key(r, c), latest.current];
+    if (value === (typed.get(at) ?? there(r, c))) {
+      onDirty(typed.size > 0);
       return;
     }
-    setPending((old) => new Map(old).set(key(r, c), value));
+    const step = { sheet: sheet.index, r, c, typed };
+    setSteps(({ past }) => ({ past: [...past.slice(-199), step], next: [] }));
+    latest.current = new Map(typed).set(at, value);
+    setPending(latest.current);
     onDirty(true);
+  };
+  /** Back to what was typed before the last change, or on again. */
+  const turn = (by: -1 | 1) => {
+    const { past, next } = steps;
+    const step = (by < 0 ? past : next).at(-1);
+    if (!step) return;
+    const here = { ...step, typed: latest.current };
+    setSteps(
+      by < 0
+        ? { past: past.slice(0, -1), next: [...next, here] }
+        : { past: [...past, here], next: next.slice(0, -1) },
+    );
+    latest.current = step.typed;
+    setPending(step.typed);
+    setEditing(null);
+    onDirty(step.typed.size > 0);
+    if (step.sheet !== sheet.index) return goTo(step.sheet, step.r, step.c);
+    setSelected({ r: step.r, c: step.c });
+    reveal(step.r, step.c);
   };
   const reveal = (r: number, c: number) => {
     const element = grid.current;
@@ -521,7 +620,20 @@ export default function SheetView({
   };
 
   return (
-    <div className="sheet" data-slot="sheet-view">
+    <div
+      className="sheet"
+      data-slot="sheet-view"
+      onKeyDown={(event) => {
+        // In a field, that's about what's typed there.
+        if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+        if (looking || event.target instanceof HTMLInputElement) return;
+        const key = event.key.toLowerCase();
+        if (key !== "z" && key !== "y") return;
+        event.preventDefault();
+        turn(key === "y" || event.shiftKey ? 1 : -1);
+      }}
+    >
+      {finding.bar}
       <div className="sheet-bar" hidden={sheet.chart}>
         <span className="sheet-where" aria-label="Selected cell">
           {letters(selected.c)}
@@ -559,6 +671,24 @@ export default function SheetView({
             }
           }}
         />
+        {steps.past.length + steps.next.length > 0 && (
+          <span className="sheet-steps">
+            <IconButton
+              label="Undo"
+              disabled={!steps.past.length}
+              onClick={() => turn(-1)}
+            >
+              <Undo2 />
+            </IconButton>
+            <IconButton
+              label="Redo"
+              disabled={!steps.next.length}
+              onClick={() => turn(1)}
+            >
+              <Redo2 />
+            </IconButton>
+          </span>
+        )}
         {!looking && (
           <RowsAndColumns selected={selected} restructure={restructure} />
         )}
@@ -683,6 +813,40 @@ export default function SheetView({
       {foot}
     </div>
   );
+}
+
+/** A sheet's cells as they're looked through: what's shown and what's typed in them. */
+const read = new WeakMap<Sheet, [r: number, c: number, words: string][]>();
+
+/** The cells of a sheet with some words, row by row. */
+function cellsWith(sheet: Sheet, words: string, typed: Map<string, string>) {
+  if (sheet.chart) return [];
+  let cells = read.get(sheet);
+  if (!cells) {
+    cells = sheet.cells
+      // What's in hidden rows and columns couldn't be shown.
+      .filter(([r, c]) => sheet.heights[r] !== 0 && sheet.widths[c] !== 0)
+      .map(([r, c, shown, put]): [number, number, string] => [
+        r,
+        c,
+        [...new Set([shown, put])].map((one) => plain(one).text).join("\0"),
+      ])
+      .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    read.set(sheet, cells);
+  }
+  const all = cells.flatMap(([r, c, text]): Hits["all"] => {
+    const now = typed.get(`${sheet.index}:${r}:${c}`);
+    const said = now === undefined ? { text, at: null } : now;
+    return places(said, words).length ? [[sheet.index, r, c]] : [];
+  });
+  // Those that were empty in the file.
+  const known = new Set(cells.map(([r, c]) => `${r}:${c}`));
+  for (const [key, text] of typed) {
+    const [index, r, c] = key.split(":").map(Number);
+    if (index !== sheet.index || known.has(`${r}:${c}`)) continue;
+    if (places(text, words).length) all.push([index, r, c]);
+  }
+  return typed.size ? all.sort((a, b) => a[1] - b[1] || a[2] - b[2]) : all;
 }
 
 /** A sheet that is one chart: as large as there's room for, and not too small to read. */

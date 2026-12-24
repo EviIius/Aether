@@ -178,8 +178,8 @@ export function FilesPage({ fixture }: { fixture?: Doc[] }) {
           <h1 className="text-2xl font-medium tracking-tight">Files</h1>
           <p className="mt-1 text-sm text-fg-2">
             Documents, spreadsheets and presentations you make or keep here.
-            They save as you go back to them, and download as Word, Excel and
-            PowerPoint files.
+            Pick one up again anytime, or download it as a Word, Excel or
+            PowerPoint file.
           </p>
         </header>
         <div className="files-new" role="group" aria-label="Start a new file">

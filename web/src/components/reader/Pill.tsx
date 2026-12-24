@@ -1,7 +1,7 @@
-import { useRef, useState } from "react";
-import { List } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { List, Search } from "lucide-react";
+import { IconButton } from "@/components/app/IconButton";
 import { SheetHead } from "@/components/app/SheetHead";
-import { Choices } from "@/components/settings/rows";
 import {
   Drawer,
   DrawerContent,
@@ -15,64 +15,64 @@ import {
 } from "@/components/ui/popover";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { focusBack } from "@/lib/focus-back";
-import { Zoom } from "./zoom";
 
 export type Heading = { id: string; level: number; words: string };
 
-/** What there is to go to in a document, asked for when it's opened. */
+/** What there is to go to in a file, asked for when it's opened. */
 export type Outline = {
   /** Each heading, with its page where there are pages. */
   headings: (Heading & { page?: number })[];
   /** The one what's seen belongs to. */
   here?: string;
+  /** Slides are shown in small: what one looks like, and how wide it is for its height. */
+  picture?: (id: string) => Element | null;
+  shape?: number;
 };
 
 type Goals = {
   outline: () => Outline;
   toHeading: (id: string) => void;
-  toPage: (page: number) => void;
+  /** Left out where the list has every page. */
+  toPage?: (page: number) => void;
 };
 
-/** Under a document: which page is seen, its headings to go to, and how large it's looked at. On a
- * phone, whether that's pages or text. */
-export function WordPill({
+/** Under an open file: which page is seen, its headings to go to, words to find, and how large
+ * it's looked at. The same for documents, slides, PDFs, text and pictures. */
+export function Pill({
   page,
   pages,
-  several,
-  paged,
-  setPaged,
-  zoom,
-  ...goals
-}: Goals & {
-  page: number;
+  noun = "Page",
+  goals,
+  onFind,
+  children,
+}: {
+  page?: number;
   /** None while it's text without pages. */
-  pages: number;
-  /** It has headings. */
-  several: boolean;
-  /** Whether it's pages, where both can be had. */
-  paged?: boolean;
-  setPaged: (paged: boolean) => void;
-  zoom: React.ComponentProps<typeof Zoom>;
+  pages?: number;
+  noun?: "Page" | "Slide";
+  /** Where to go to, when there's more than the one page. */
+  goals?: Goals;
+  onFind?: () => void;
+  /** What else there is: pages or text, and the size. */
+  children?: ReactNode;
 }) {
   return (
-    <div className="word-pill" role="group" aria-label="View">
-      {(several || pages > 1) && (
-        <Contents page={page} pages={pages} {...goals} />
+    <div className="reader-pill" role="group" aria-label="View">
+      {goals ? (
+        <Contents page={page ?? 1} pages={pages ?? 0} noun={noun} {...goals} />
+      ) : (
+        !!pages && (
+          <span className="reader-pill-page">
+            {noun} {page} of {pages}
+          </span>
+        )
       )}
-      {pages === 1 && !several && (
-        <span className="word-pill-page">Page 1 of 1</span>
+      {onFind && (
+        <IconButton label="Find" onClick={onFind}>
+          <Search />
+        </IconButton>
       )}
-      {paged !== undefined && (
-        <Choices
-          value={paged ? "pages" : "text"}
-          options={[
-            { value: "text", label: "Text" },
-            { value: "pages", label: "Pages" },
-          ]}
-          onChange={(value) => setPaged(value === "pages")}
-        />
-      )}
-      <Zoom {...zoom} />
+      {children}
     </div>
   );
 }
@@ -80,11 +80,13 @@ export function WordPill({
 function Contents({
   page,
   pages,
+  noun,
   outline,
   toHeading,
   toPage,
-}: Goals & { page: number; pages: number }) {
+}: Goals & { page: number; pages: number; noun: string }) {
   const phone = useMediaQuery("(max-width: 639px)");
+  const title = noun === "Slide" ? "Slides" : "Contents";
   const [open, setOpen] = useState<Outline | null>(null);
   const [wanted, setWanted] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
@@ -96,9 +98,9 @@ function Contents({
     <button
       ref={button}
       type="button"
-      className="word-pill-page"
+      className="reader-pill-page"
       aria-label={
-        pages ? `Page ${page} of ${pages}. Go to another place` : "Contents"
+        pages ? `${noun} ${page} of ${pages}. Go to another place` : "Contents"
       }
       onClick={phone ? () => change(true) : undefined}
       {...(phone && { "aria-haspopup": "dialog", "aria-expanded": !!open })}
@@ -119,10 +121,13 @@ function Contents({
         setOpen(null);
         toHeading(id);
       }}
-      toPage={(to) => {
-        setOpen(null);
-        toPage(to);
-      }}
+      toPage={
+        toPage &&
+        ((to) => {
+          setOpen(null);
+          toPage(to);
+        })
+      }
     />
   );
   if (phone)
@@ -139,7 +144,7 @@ function Contents({
                 onClose={() => setOpen(null)}
                 closeLabel="Close the contents"
               >
-                <DrawerTitle>Contents</DrawerTitle>
+                <DrawerTitle>{title}</DrawerTitle>
                 <DrawerDescription className="sr-only">
                   Go to a page or a heading
                 </DrawerDescription>
@@ -154,8 +159,8 @@ function Contents({
     <Popover open={!!open} onOpenChange={change}>
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
       <PopoverContent
-        aria-label="Contents"
-        className="word-contents"
+        aria-label={title}
+        className="reader-contents"
         align="start"
         side="top"
         sideOffset={10}
@@ -168,7 +173,7 @@ function Contents({
 
 /** A long list opens where the document is. */
 const into = (button: HTMLElement | null) => {
-  const list = button?.closest("[data-slot=popover-content], .word-places");
+  const list = button?.closest("[data-slot=popover-content], .reader-places");
   if (!button || !list) return;
   requestAnimationFrame(() => {
     const [own, all] = [button, list].map((one) => one.getBoundingClientRect());
@@ -177,9 +182,47 @@ const into = (button: HTMLElement | null) => {
   });
 };
 
+/** A slide in small, drawn once it's near the view. */
+function Thumb({
+  id,
+  picture,
+  shape,
+}: Required<Pick<Outline, "picture" | "shape">> & { id: string }) {
+  const box = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const element = box.current;
+    if (!element) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        const own = entry!.isIntersecting && picture(id)?.cloneNode(true);
+        if (!(own instanceof HTMLElement)) return;
+        observer.disconnect();
+        own.style.zoom = String(
+          element.clientWidth / parseFloat(own.style.width),
+        );
+        element.replaceChildren(own);
+      },
+      { rootMargin: "300px" },
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [id, picture]);
+  return (
+    <span
+      ref={box}
+      className="reader-thumb"
+      style={{ aspectRatio: shape }}
+      inert
+      aria-hidden
+    />
+  );
+}
+
 function Places({
   headings,
   here,
+  picture,
+  shape = 1,
   pages,
   toHeading,
   toPage,
@@ -187,8 +230,8 @@ function Places({
   const [typed, setTyped] = useState("");
   const top = Math.min(...headings.map((one) => one.level));
   return (
-    <div className="word-places">
-      {pages > 1 && (
+    <div className="reader-places">
+      {pages > 1 && toPage && (
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -210,7 +253,27 @@ function Places({
           </label>
         </form>
       )}
-      {headings.length > 0 && (
+      {picture ? (
+        <ol className="reader-thumbs">
+          {headings.map((one) => (
+            <li key={one.id}>
+              <button
+                type="button"
+                className="reader-slide"
+                ref={one.id === here ? into : undefined}
+                aria-current={one.id === here ? "location" : undefined}
+                onClick={() => toHeading(one.id)}
+              >
+                <Thumb id={one.id} picture={picture} shape={shape} />
+                <span className="reader-slide-name">
+                  <small>{one.page}</small>
+                  <span>{one.words}</span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ol>
+      ) : (
         <ol>
           {headings.map((one) => (
             <li key={one.id}>

@@ -72,25 +72,32 @@ test("a blank presentation gets slides added, moved and removed", async ({
   await title.click();
   await page.keyboard.type("Garden co-op");
   await expect(title).not.toHaveAttribute("data-empty", "");
-  await reader.getByRole("button", { name: "New slide after slide 1" }).click();
+  /** What's done with a slide is in its menu. */
+  const slide = async (number: number, what: string | RegExp) => {
+    await reader
+      .getByRole("button", { name: `Slide ${number}`, exact: true })
+      .click();
+    return page.getByRole("menuitem", { name: what });
+  };
+  await (await slide(1, "New slide after it")).click();
   await expect(reader.locator(".slide")).toHaveCount(2);
-  await expect(reader.getByText("2 / 2")).toBeVisible();
+  await expect(
+    reader.getByRole("button", { name: /^Slide 2 of 2/ }),
+  ).toBeVisible();
   // What was typed was saved first.
   await expect(reader.locator(".slide").first()).toContainText("Garden co-op");
   const second = reader.locator(".slide").nth(1);
   await expect(second.locator(".slide-text")).toHaveCount(2);
   await second.locator(".slide-text").first().click();
   await page.keyboard.type("Plots");
-  await reader.getByRole("button", { name: "Move slide 2 up" }).click();
+  await (await slide(2, "Move up")).click();
   await expect(reader.locator(".slide").first()).toContainText("Plots");
   await expect(reader.locator(".reader-status")).toHaveText("In Files");
-  await reader.getByRole("button", { name: "Delete slide 1" }).click();
+  await (await slide(1, "Delete slide 1")).click();
   await goAhead(page, "Delete");
   await expect(reader.locator(".slide")).toHaveCount(1);
   await expect(reader.locator(".slide").first()).toContainText("Garden co-op");
-  await expect(
-    reader.getByRole("button", { name: "Delete slide 1" }),
-  ).toBeDisabled();
+  await expect(await slide(1, "Delete slide 1")).toBeDisabled();
 });
 
 test("a blank spreadsheet takes values like Excel", async ({ page }) => {

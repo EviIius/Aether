@@ -428,6 +428,11 @@ export function ReaderSheet() {
         showCloseButton={false}
         className="reader-sheet w-full max-w-none gap-0 p-0 sm:max-w-3xl"
         aria-describedby={undefined}
+        onEscapeKeyDown={(event) => {
+          // The row that finds words closes first.
+          if (document.activeElement?.closest(".find-bar"))
+            event.preventDefault();
+        }}
       >
         <SheetTitle className="sr-only">{reader?.name ?? "File"}</SheetTitle>
         <SheetDescription className="sr-only">

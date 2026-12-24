@@ -86,6 +86,15 @@ const SHORTCUTS: [string, [string, string][]][] = [
       ["⌘/Ctrl /", "Shortcuts"],
     ],
   ],
+  [
+    "In an open file",
+    [
+      ["⌘/Ctrl F", "Find words"],
+      ["⌘/Ctrl G", "To the next place (with Shift, back)"],
+      ["⌘/Ctrl S", "Save"],
+      ["⌘/Ctrl Z", "Undo (with Shift, redo)"],
+    ],
+  ],
 ];
 const LibraryPane = lazy(() => import("./LibraryPane"));
 const PresetsPane = lazy(() => import("./PresetsPane"));

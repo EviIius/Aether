@@ -127,3 +127,21 @@ export function useKeptPlace(
     };
   }, [frame, ref, page, ready]);
 }
+
+/** What's at the top of the view stays there while everything around it moves: gives what puts it
+ * back. In the middle of a long paragraph, that's as far into it as before. */
+export function holdTop(frame: HTMLElement, page: HTMLElement) {
+  if (frame.scrollTop < 8) return null;
+  const { top } = frame.getBoundingClientRect();
+  for (const p of page.querySelectorAll(".word-page p")) {
+    const rect = p.getBoundingClientRect();
+    if (rect.bottom <= top + 4) continue;
+    const into = Math.max(0, (top - rect.top) / rect.height);
+    return () => {
+      const now = p.getBoundingClientRect();
+      const goal = into ? -into * now.height : rect.top - top;
+      frame.scrollTop += now.top - frame.getBoundingClientRect().top - goal;
+    };
+  }
+  return null;
+}

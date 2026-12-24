@@ -1,6 +1,17 @@
-import { Fragment, useEffect, useRef, useState } from "react";
+import {
+  Fragment,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import { Piece } from "@/components/chat/FileDrafts";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { files, type TextModel } from "@/lib/files";
+import { places } from "./find";
+import { bring, useFind } from "./FindBar";
+import { Pill } from "./Pill";
 import type { EditorProps } from "./views";
 import { useLookedAt, type Marks } from "./marks";
 import { useKeptPlace } from "./place";
@@ -85,6 +96,32 @@ function Editor({
   latest.current = text;
   const code = CODE.test(info.name);
 
+  const [shown, setShown] = useState<Shown | null>(null);
+  const known = useRef<Shown | null>(null);
+  const finding = useFind({
+    look: (words, again) => {
+      const all = places(text, words);
+      const old = known.current;
+      const from = old?.all[old.at]?.[0] ?? field.current?.selectionStart ?? 0;
+      const later = all.findIndex(([start]) => start >= from);
+      const at = all.length ? Math.max(0, later) : -1;
+      known.current = all.length ? { all, at } : null;
+      if (again || !all.length) setShown(known.current);
+      return { at, all: all.length };
+    },
+    show: (at) => {
+      if (known.current) setShown((known.current = { ...known.current, at }));
+    },
+    leave: (done) => {
+      const own = known.current?.all[known.current.at];
+      known.current = null;
+      setShown(null);
+      if (!done || !own || matchMedia("(pointer: coarse)").matches) return;
+      field.current?.focus({ preventScroll: true });
+      field.current?.setSelectionRange(...own);
+    },
+  });
+
   useEffect(() => {
     register({
       save: async () =>
@@ -96,17 +133,98 @@ function Editor({
   }, [register, ref_, model]);
 
   return (
-    <textarea
-      ref={field}
-      className="text-editor"
+    <div className="text-view">
+      {finding.bar}
+      <div className="text-stage">
+        {shown && <Found text={text} shown={shown} code={code} field={field} />}
+        <textarea
+          ref={field}
+          className="text-editor"
+          data-code={code || undefined}
+          data-finding={!!shown || undefined}
+          aria-label={`${info.name}, editable`}
+          value={text}
+          spellCheck={!code}
+          onChange={(event) => {
+            setText(event.target.value);
+            onDirty(event.target.value !== model.text);
+            finding.again();
+          }}
+        />
+        <Pill onFind={finding.open} />
+      </div>
+    </div>
+  );
+}
+
+type Shown = { all: [from: number, to: number][]; at: number };
+/** So many places are marked at once. */
+const MARKED = 2000;
+
+/** A field can't mark words in it: they're marked on a sheet under it, with the same words at the
+ * same places. */
+function Found({
+  text,
+  shown: { all, at },
+  code,
+  field,
+}: {
+  text: string;
+  shown: Shown;
+  code: boolean;
+  field: RefObject<HTMLTextAreaElement | null>;
+}) {
+  const sheet = useRef<HTMLDivElement>(null);
+  const still = useReducedMotion();
+  const looked = useRef(false);
+  useLayoutEffect(() => {
+    const [own, over] = [sheet.current, field.current];
+    if (!own || !over) return;
+    const follow = () => {
+      own.style.width = `${over.clientWidth}px`;
+      own.scrollTop = over.scrollTop;
+    };
+    follow();
+    over.addEventListener("scroll", follow, { passive: true });
+    const observer = new ResizeObserver(follow);
+    observer.observe(over);
+    return () => {
+      over.removeEventListener("scroll", follow);
+      observer.disconnect();
+    };
+  }, [field, text]);
+  useLayoutEffect(() => {
+    const mark = sheet.current?.querySelector("[data-here]");
+    if (mark && field.current)
+      bring(
+        field.current,
+        mark.getBoundingClientRect(),
+        still || !looked.current,
+      );
+    looked.current = true;
+  }, [field, still, at, all]);
+  const from = Math.max(0, at - MARKED / 2);
+  let last = 0;
+  return (
+    <div
+      ref={sheet}
+      className="text-editor text-found"
       data-code={code || undefined}
-      aria-label={`${info.name}, editable`}
-      value={text}
-      spellCheck={!code}
-      onChange={(event) => {
-        setText(event.target.value);
-        onDirty(event.target.value !== model.text);
-      }}
-    />
+      aria-hidden
+    >
+      {all.slice(from, from + MARKED).map(([start, end], n) => {
+        const before = text.slice(last, start);
+        last = end;
+        return (
+          <Fragment key={start}>
+            {before}
+            <mark data-here={from + n === at || undefined}>
+              {text.slice(start, end)}
+            </mark>
+          </Fragment>
+        );
+      })}
+      {text.slice(last)}{" "}
+    </div>
   );
 }

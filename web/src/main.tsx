@@ -10,6 +10,7 @@ import "./styles/premium.css";
 import "./styles/slides.css";
 import "./styles/word.css";
 import "./styles/sheet.css";
+import "./styles/reader.css";
 import "./styles/composer.css";
 import "./styles/shell.css";
 import "./styles/thread.css";

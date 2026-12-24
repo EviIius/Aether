@@ -1,0 +1,479 @@
+/* What every open file has around it (components/reader): the pill under it with its pages, its
+   contents and its size, and the row that finds words in it. */
+
+/* ---------- Under a file: where it is, and how large ---------- */
+
+.reader-pill {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  height: 38px;
+  padding: 0 3px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  box-shadow: var(--shadow-md);
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  backdrop-filter: blur(14px) saturate(1.4);
+}
+.reader-pill > :not(:first-child, .segmented) {
+  position: relative;
+}
+.reader-pill > .reader-zoom:not(:first-child)::before {
+  content: "";
+  width: 1px;
+  height: 16px;
+  margin: 0 3px;
+  background: var(--line-strong);
+}
+.reader-pill > .reader-zoom {
+  padding: 0;
+  font-size: inherit;
+}
+.reader-pill .icon-button {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+}
+.reader-pill-page {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 11px 0 9px;
+  border-radius: 999px;
+  color: var(--text);
+  font-weight: 500;
+}
+.reader-pill-page svg {
+  width: 15px;
+  height: 15px;
+  color: var(--text-2);
+}
+.reader-pill-page small {
+  color: var(--text-3);
+  font-size: inherit;
+  font-weight: 400;
+}
+@media (hover: hover) {
+  button.reader-pill-page:hover {
+    background: color-mix(in srgb, var(--text) 8%, transparent);
+  }
+}
+.reader-pill .segmented {
+  margin: 0 2px;
+  border-radius: 999px;
+  --seg-radius: 999px;
+}
+.reader-pill [data-slot="segmented-choice"] {
+  height: 32px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  font-size: 13px;
+}
+@media (max-width: 719px) {
+  .reader-pill {
+    bottom: calc(12px + var(--safe-area-bottom, env(safe-area-inset-bottom)));
+    height: 50px;
+    font-size: 14px;
+  }
+  .reader-pill-page {
+    height: 44px;
+    min-width: 44px;
+    padding: 0 13px;
+  }
+  .reader-pill-page svg {
+    width: 18px;
+    height: 18px;
+  }
+  .reader-pill [data-slot="segmented-choice"] {
+    position: relative;
+    height: 40px;
+    padding: 0 15px;
+    font-size: 14px;
+  }
+  .reader-pill [data-slot="segmented-choice"]::after {
+    content: "";
+    position: absolute;
+    inset: -3px 0;
+  }
+  /* The keyboard leaves too little room for it. */
+  .reader-page:has(
+      :is([contenteditable="true"], textarea, .find-bar input):focus
+    )
+    .reader-pill {
+    display: none;
+  }
+}
+
+/* On the narrowest phones how many there are is said in the list. */
+@container (max-width: 379px) {
+  .reader-pill-page small {
+    display: none;
+  }
+}
+
+/* What there is to go to. */
+.reader-contents.reader-contents {
+  width: min(330px, calc(100vw - 24px));
+  max-height: min(
+    420px,
+    calc(var(--viewport-h, 100dvh) - 120px),
+    var(--radix-popover-content-available-height)
+  );
+  padding: 6px;
+  overflow: hidden auto;
+  border-radius: 14px;
+}
+.reader-places form {
+  padding: 5px 9px 9px;
+}
+.reader-places form:not(:last-child) {
+  margin-bottom: 5px;
+  border-bottom: 1px solid var(--line);
+}
+.reader-places label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--text-2);
+  font-size: 13px;
+}
+.reader-places input {
+  width: 84px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.reader-places ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.reader-places li > button {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  width: 100%;
+  padding: 6px 9px 6px calc(9px + var(--level) * 15px);
+  border-radius: 8px;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 19px;
+  text-align: left;
+}
+.reader-places li > button[style*="--level: 0"] {
+  color: var(--text);
+  font-weight: 500;
+}
+.reader-places li > button[aria-current] {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+.reader-places li > button > span {
+  display: -webkit-box;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.reader-places small {
+  flex: none;
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+@media (hover: hover) {
+  .reader-places li > button:not([aria-current]):hover {
+    background: color-mix(in srgb, var(--text) 6%, transparent);
+  }
+}
+/* Slides are gone to by how they look. */
+.reader-contents:has(.reader-thumbs) {
+  width: min(400px, calc(100vw - 24px));
+}
+.reader-places .reader-thumbs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.reader-thumbs li > button.reader-slide {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 12px;
+  font-size: 12px;
+  line-height: 16px;
+}
+.reader-thumb.reader-thumb {
+  display: block;
+  flex: none;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 5px;
+  background: #fff;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--text) 12%, transparent),
+    0 2px 8px rgb(0 0 0 / 0.08);
+}
+.reader-slide[aria-current] > .reader-thumb {
+  box-shadow: 0 0 0 2px var(--brand);
+}
+.reader-thumb > .slide-surface {
+  box-shadow: none;
+}
+.reader-slide > .reader-slide-name {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+.reader-slide-name > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.reader-slide-name > small {
+  font-size: inherit;
+}
+.drawer-sheet .reader-places {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 10px
+    calc(16px + var(--safe-area-bottom, env(safe-area-inset-bottom)));
+}
+.drawer-sheet .reader-places input {
+  height: 44px;
+  font-size: 16px;
+}
+.drawer-sheet .reader-places label {
+  font-size: 15px;
+}
+.drawer-sheet .reader-places li > button {
+  padding-block: 11px;
+  font-size: 15px;
+  line-height: 22px;
+}
+
+/* How large a sheet or a page is looked at (zoom.tsx). */
+.reader-zoom {
+  display: flex;
+  align-items: center;
+  flex: none;
+  padding: 0 6px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+.reader-zoom > button:nth-child(2) {
+  min-width: 40px;
+  height: 28px;
+  border-radius: 6px;
+}
+@media (hover: hover) {
+  .reader-zoom > button:nth-child(2):hover {
+    background: color-mix(in srgb, var(--text) 9%, transparent);
+  }
+}
+/* On a phone two fingers do it; the number is there to go back to the usual size. */
+@media (max-width: 719px) {
+  .reader-zoom:not([data-changed]),
+  .reader-zoom > .icon-button {
+    display: none;
+  }
+  .reader-zoom > button:nth-child(2) {
+    min-width: 52px;
+    height: 40px;
+  }
+}
+
+/* ---------- The row that finds words ---------- */
+
+.find-bar {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 2px;
+  min-height: 45px;
+  padding: 4px 8px 4px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.find-bar > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-right: 8px;
+  color: var(--text-3);
+}
+.find-bar input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--text);
+  font-size: 14px;
+}
+.find-count {
+  flex: none;
+  padding: 0 8px;
+  color: var(--text-3);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 719px) {
+  .find-bar {
+    min-height: 53px;
+  }
+  /* Below 16px, iPhone Safari zooms into a field when it's tapped. */
+  .find-bar input {
+    height: 44px;
+    font-size: 16px;
+  }
+}
+/* Pages, slides and sheets are paper: what's found on them is lit as with a marker, whatever
+   the app's colours are. */
+::highlight(found) {
+  background-color: #ffe27a;
+  color: #1c1a14;
+}
+::highlight(found-here) {
+  background-color: #ff9f2e;
+  color: #1c1a14;
+}
+/* Words with a comment make way for those that are found. */
+.word:has(> .find-bar) .word-remark {
+  background: none;
+  box-shadow: inset 0 -2px 0 #ffdf80;
+}
+.find-pop {
+  position: absolute;
+  z-index: 6;
+  border-radius: 6px;
+  box-shadow: 0 0 0 2.5px #f08a12;
+  pointer-events: none;
+}
+.sheet-cell[data-mark="found"] {
+  background: #ffe27a !important;
+  color: #1c1a14 !important;
+}
+.sheet-cell[data-mark="here"] {
+  background: #ff9f2e !important;
+  color: #1c1a14 !important;
+}
+.pdf-stage .textLayer .highlight {
+  --highlight-bg-color: rgb(255 200 0 / 0.42);
+  --highlight-selected-bg-color: rgb(255 130 0 / 0.55);
+}
+
+/* ---------- Text files ---------- */
+
+.text-view {
+  display: flex;
+  flex-direction: column;
+}
+.text-stage {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+  background: var(--bg);
+}
+.text-editor {
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  resize: none;
+  padding: 18px 20px 64px;
+  border: 0;
+  outline: none;
+  background: var(--bg);
+  color: var(--text);
+  font:
+    15px/1.6 var(--font-sans, system-ui),
+    sans-serif;
+}
+.text-editor[data-code] {
+  font:
+    13px/1.55 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  tab-size: 2;
+}
+/* All there is under it is the glass, out of the words' way. */
+.text-stage > .reader-pill {
+  right: 18px;
+  left: auto;
+  transform: none;
+}
+/* What's found is lit on a sheet of the same words under the field (TextView.tsx). */
+.text-editor[data-finding] {
+  position: relative;
+  background: none;
+}
+.text-found {
+  position: absolute;
+  inset: 0 auto 0 0;
+  overflow: hidden;
+  color: transparent;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+.text-found mark {
+  border-radius: 2px;
+  background: color-mix(in srgb, #ffc400 45%, transparent);
+  color: transparent;
+}
+.text-found mark[data-here] {
+  background: color-mix(in srgb, #ff8a00 70%, transparent);
+}
+
+/* ---------- Pictures ---------- */
+
+.image-room {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+}
+.image-stage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: color-mix(in srgb, var(--surface-3) 70%, var(--bg));
+  touch-action: pan-x pan-y;
+}
+/* In the middle, or from the edge where it's larger than the room there is. */
+.image-desk {
+  position: relative;
+  flex: none;
+  margin: auto;
+}
+.image-desk > img {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  max-width: none;
+}
