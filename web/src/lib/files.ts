@@ -19,11 +19,15 @@ export const fileRef = {
 
 /** A file in Aether's own Files (edited in place). */
 export type Doc = components["schemas"]["Doc"];
+/** What it was at some time before. */
+export type DocVersion = components["schemas"]["DocVersion"];
 
 /** Whether the open file has changes not yet saved, how far it's scrolled, and in a
  * spreadsheet the cell that's selected (the reader keeps this up to date). */
 export const readerState = {
   unsaved: false,
+  /** A file that saves itself: puts away what isn't there yet, and says whether it is. */
+  finish: null as (() => Promise<boolean>) | null,
   place: null as { ref: string; top: number; left: number } | null,
   cell: null as {
     ref: string;
@@ -50,6 +54,12 @@ function forgetPlace() {
   readerState.look = null;
 }
 
+/** Whether what's open can be left: what's typed is there by then, or given up. */
+async function mayLeave() {
+  if (!readerState.unsaved || (await readerState.finish?.())) return true;
+  return giveUpChanges();
+}
+
 async function giveUpChanges() {
   const yes = await ask({
     title: "Close without saving?",
@@ -69,7 +79,7 @@ export type ReaderDraft = { id: string; message: string };
 export async function openFile(ref: string, name: string, draft?: ReaderDraft) {
   const open = useUI.getState().reader;
   if (open?.ref === ref && open.draft?.id === draft?.id) return;
-  if (readerState.unsaved && !(await giveUpChanges())) return;
+  if (!(await mayLeave())) return;
   if (open?.ref !== ref) forgetPlace();
   useUI.getState().set({ reader: { ref, name, draft } });
 }
@@ -77,7 +87,7 @@ export async function openFile(ref: string, name: string, draft?: ReaderDraft) {
 /** Open a recording in the reader: its notes, or at the moment something was said. Asked for
  * another moment of the open one, it goes there. */
 export async function openRecording(id: string, name: string, moment?: Moment) {
-  if (readerState.unsaved && !(await giveUpChanges())) return;
+  if (!(await mayLeave())) return;
   forgetPlace();
   useUI.getState().set({
     reader: {
@@ -90,7 +100,7 @@ export async function openRecording(id: string, name: string, moment?: Moment) {
 
 /** Close the reader, asking first if there are unsaved changes. */
 export async function closeReader() {
-  if (readerState.unsaved && !(await giveUpChanges())) return;
+  if (!(await mayLeave())) return;
   forgetPlace();
   useUI.getState().set({ reader: null });
 }
@@ -789,6 +799,8 @@ export type ParagraphOp =
       before?: string;
       /** Beside the table it's in instead, when that many are one in the other. */
       outside?: number;
+      /** It looks as this one does in everything, even if that's a heading. */
+      like?: string;
       id: string;
       runs: WordRun[];
     }
@@ -806,8 +818,13 @@ export const files = {
       ops?: (ParagraphOp | SlideOp)[];
       edits?: unknown[];
       text?: string;
+      base?: string;
+      over?: boolean;
     },
-  ) => api<FileInfo>("/files/edit", { ref, version, ...change }),
+  ) =>
+    api<FileInfo>("/files/edit", { ref, version, ...change }, "POST", {
+      surely: true,
+    }),
   revert: (ref: string) =>
     api<FileInfo>(`/files/edits?${q(ref)}`, undefined, "DELETE"),
   content: (ref: string, version?: string) =>
@@ -859,7 +876,18 @@ export const docs = {
     form.append("file", file);
     return api<Doc>("/docs/upload", form);
   },
-  copy: (ref: string) => api<Doc>("/docs/copy", { ref }),
+  /** As it is, or as it was. */
+  copy: (ref: string, version?: string) =>
+    api<Doc>("/docs/copy", { ref, version }),
+  /** What a file was before, from the newest. */
+  versions: (ref: string) =>
+    api<DocVersion[]>(`/docs/${ref.slice(4)}/versions`),
+  restore: (ref: string, version: string) =>
+    api<FileInfo>(
+      `/docs/${ref.slice(4)}/versions/${version}/restore`,
+      undefined,
+      "POST",
+    ),
   rename: (id: string, name: string) =>
     api<Doc>(`/docs/${id}`, { name }, "PATCH"),
   remove: (id: string) => api<void>(`/docs/${id}`, undefined, "DELETE"),

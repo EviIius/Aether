@@ -101,7 +101,8 @@ export function clear(text: HTMLElement) {
     selection.setBaseAndExtent(...part);
     if (filled(selection.getRangeAt(0))) takeOut(part);
   }
-  selection.collapseToStart();
+  // Safari forgets then that the next letter is as bold as those that were there.
+  if (!selection.isCollapsed) selection.collapseToStart();
   busy = false;
 }
 
@@ -277,6 +278,21 @@ function housed(text: HTMLElement) {
       held = [];
     }
   }
+  own?.();
+}
+
+/** The same for a text box on a slide: there's always a paragraph in it, like the first one was. */
+export function sheltered(box: HTMLElement, first: HTMLElement) {
+  if (box.querySelector("p") && ![...box.childNodes].some(loose)) return;
+  const own = selected(box);
+  const { id = "" } = first.dataset;
+  const p = first.cloneNode(false) as HTMLElement;
+  if (box.querySelector(`[data-id="${CSS.escape(id)}"]`)) delete p.dataset.id;
+  const stray = [...box.childNodes].filter((node) => node.nodeName !== "P");
+  box.insertBefore(p, stray[0] ?? box.firstChild);
+  p.append(...stray);
+  if (!p.textContent && !p.querySelector("br"))
+    p.append(document.createElement("br"));
   own?.();
 }
 

@@ -77,11 +77,14 @@ for (const width of [390, 1440])
     // Opened, a chat shows its end.
     await expect.poll(() => left(page)).toBeLessThan(2);
     await expect(arrow(page)).not.toBeVisible();
-    // Also from far up: that's where the question used to be sent out of sight.
-    await thread(page).evaluate((el) => {
-      el.scrollTop = 0;
-    });
-    await expect(arrow(page)).toBeVisible();
+    // Also from far up: that's where the question used to be sent out of sight. A chat that was
+    // just opened may still go to its end once more, as its last lines find their height.
+    await expect(async () => {
+      await thread(page).evaluate((el) => {
+        el.scrollTop = 0;
+      });
+      await expect(arrow(page)).toBeVisible({ timeout: 1_000 });
+    }).toPass();
     await send(page, "#long:500 #slow:60 a long one");
     await expect.poll(() => place(page)).toBe(20);
     const at = await top(page);

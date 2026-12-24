@@ -14,7 +14,7 @@ async function clear(request: APIRequestContext) {
 
 test.beforeEach(async ({ request }) => clear(request));
 
-test("a blank document is made in Files, typed into and saved in place @smoke", async ({
+test("a blank document is made in Files, typed into and saves itself @smoke", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -33,9 +33,13 @@ test("a blank document is made in Files, typed into and saved in place @smoke", 
   await page.keyboard.type("Garden plan for May");
   await page.keyboard.press("Enter");
   await page.keyboard.type("Plots open on the first Saturday.");
-  await expect(reader.locator(".reader-status")).toHaveText("Unsaved changes");
-  await page.keyboard.press("ControlOrMeta+s");
-  await expect(reader.locator(".reader-status")).toHaveText("In Files");
+  await expect(reader.locator(".reader-status")).toHaveText("Saving…");
+  await expect(reader.locator(".reader-status")).toHaveText("Saved");
+  // It's there when it's opened the next time.
+  await page.reload();
+  await files
+    .getByRole("button", { name: "Open Untitled document.docx" })
+    .click();
   await expect(reader.locator(".word-page p")).toHaveText([
     "Garden plan for May",
     "Plots open on the first Saturday.",
@@ -92,7 +96,7 @@ test("a blank presentation gets slides added, moved and removed", async ({
   await page.keyboard.type("Plots");
   await (await slide(2, "Move up")).click();
   await expect(reader.locator(".slide").first()).toContainText("Plots");
-  await expect(reader.locator(".reader-status")).toHaveText("In Files");
+  await expect(reader.locator(".reader-status")).toHaveText("Saved");
   await (await slide(1, "Delete slide 1")).click();
   await goAhead(page, "Delete");
   await expect(reader.locator(".slide")).toHaveCount(1);
@@ -111,8 +115,7 @@ test("a blank spreadsheet takes values like Excel", async ({ page }) => {
   await page.keyboard.press("Tab");
   await page.keyboard.type("25%");
   await page.keyboard.press("Enter");
-  await reader.getByRole("button", { name: "Save" }).click();
-  await expect(reader.locator(".reader-status")).toHaveText("In Files");
+  await expect(reader.locator(".reader-status")).toHaveText("Saved");
   await expect(
     reader.locator(".sheet-cell", { hasText: "Plot" }),
   ).toBeVisible();

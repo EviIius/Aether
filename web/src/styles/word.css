@@ -482,7 +482,7 @@ del.word-tracked {
   vertical-align: bottom;
 }
 .word-cell[data-exact] {
-  overflow: hidden;
+  overflow: clip;
 }
 /* Where a row goes on on the next page. */
 .word-rows[data-parted] > tr > .word-cell {

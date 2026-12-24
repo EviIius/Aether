@@ -59,7 +59,7 @@
   color: var(--text-2);
 }
 .reader-pill-page small {
-  color: var(--text-3);
+  color: var(--text-2);
   font-size: inherit;
   font-weight: 400;
 }
@@ -386,6 +386,44 @@
   --highlight-selected-bg-color: rgb(255 130 0 / 0.55);
 }
 
+/* ---------- What a file was before ---------- */
+
+.earlier {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.earlier > li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 56px;
+}
+.earlier > li + li {
+  border-top: 1px solid var(--line);
+}
+.earlier > li > span {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.earlier b {
+  font-size: 14px;
+  font-weight: 500;
+}
+.earlier small {
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+.earlier-none {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 14px;
+}
+
 /* ---------- Text files ---------- */
 
 .text-view {
@@ -476,4 +514,12 @@
   top: 50%;
   left: 50%;
   max-width: none;
+}
+
+/* Paper is white in a dark theme too, and what's selected on it has to be seen. */
+:is(.word-paper, .slide-surface) {
+  color-scheme: light;
+}
+:is(.word-paper, .slide-surface) ::selection {
+  background: color-mix(in srgb, var(--brand) 34%, transparent);
 }

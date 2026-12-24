@@ -16,13 +16,13 @@ from ..db import messages
 from ..db.connections import now, uid
 from ..db.core import Store
 from ..errors import AppError
+from ..files.earlier import version
 from ..files.service import (
     TEXT_OF_ANSWER,
     Files,
     Opened,
     model_of,
     suffix,
-    version,
     write,
 )
 from ..files.sheet import Delimited, Workbook
@@ -289,22 +289,24 @@ class Edits:
         row = await self.row(identifier)
         if row["status"] != "pending":
             raise AppError("already_done", "These changes were applied or discarded already.", 409)
-        page = await self.page(str(row["ref"]))
         changes: list[Change] = json.loads(row["changes_json"])
         kept = {change["id"] for change in changes} & set(keep)
-        if page.version != row["version"]:
-            changes, kept = await asyncio.to_thread(still_fitting, page, changes, kept)
-        if not kept:
-            raise AppError(
-                "file_changed",
-                "The file was changed since these were drafted, and they no longer fit. "
-                "Ask again for the file as it is now.",
-                409,
-            )
-        data = await asyncio.to_thread(changed, page, changes, kept)
-        before = page.opened
-        await asyncio.to_thread(self.keep, identifier, before.data)
-        saved = await self.files.save(before, data)
+        async with self.files.alone(str(row["ref"])):
+            page = await self.page(str(row["ref"]))
+            if page.version != row["version"]:
+                changes, kept = await asyncio.to_thread(still_fitting, page, changes, kept)
+            if not kept:
+                raise AppError(
+                    "file_changed",
+                    "The file was changed since these were drafted, and they no longer fit. "
+                    "Ask again for the file as it is now.",
+                    409,
+                )
+            data = await asyncio.to_thread(changed, page, changes, kept)
+            before = page.opened
+            await asyncio.to_thread(self.keep, identifier, before.data)
+            # What it was stays to go back to, also once it's changed again after this.
+            saved = await self.files.save(before, data, over=True)
         shown = [FileChange(**item) for item in json.loads(row["shown_json"])]
         for change in shown:
             change.applied = change.id in kept
@@ -337,18 +339,25 @@ class Edits:
         kept = self.folder / identifier
         if row["status"] != "applied" or not kept.is_file():
             raise AppError("not_found", "There's nothing to take back.", 404)
-        opened = await self.files.open(str(row["ref"]))
-        if version(opened.data) != row["applied_version"]:
-            raise AppError(
-                "file_changed",
-                "The file was changed again after this, so it can't be taken back in one go. "
-                "Open it to change it back.",
-                409,
-            )
-        if opened.owned or row["had_copy"]:
-            await self.files.save(opened, await asyncio.to_thread(kept.read_bytes))
-        else:
-            await self.files.revert(opened.ref)
+        async with self.files.alone(str(row["ref"])):
+            opened = await self.files.open(str(row["ref"]))
+            if version(opened.data) != row["applied_version"]:
+                back = (
+                    "How it was before is in its menu, under Earlier versions."
+                    if opened.owned
+                    else "Open it to change it back."
+                )
+                raise AppError(
+                    "file_changed",
+                    "The file was changed again after this, so it can't be taken back in one go. "
+                    + back,
+                    409,
+                )
+            if opened.owned or row["had_copy"]:
+                was = await asyncio.to_thread(kept.read_bytes)
+                await self.files.save(opened, was, over=True)
+            else:
+                await self.files.revert(opened.ref)
         now_there = await self.files.open(str(row["ref"]))
         shown = [FileChange(**item) for item in json.loads(row["shown_json"])]
         for change in shown:

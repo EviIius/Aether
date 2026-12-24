@@ -244,13 +244,10 @@ export function readRuns(
   const walk = (node: Node, paragraph: HTMLElement) => {
     for (const child of Array.from(node.childNodes)) {
       if (child.nodeType === Node.TEXT_NODE) {
-        const text = (child.textContent ?? "")
-          .replace(/\u00a0/g, " ")
-          .replace(/\u200b/g, "");
         const link = (child.parentElement?.closest("a") ??
           null) as HTMLElement | null;
         push(
-          text,
+          child.textContent ?? "",
           marksOf(child, paragraph),
           paragraph.contains(link) ? link : null,
         );
@@ -325,19 +322,52 @@ function tablesOut(box: Element, inner: Element) {
 
 type Known = { id: string; container: Element };
 
+/** Which of some places follow each other: as many of them as do, in the order they're in. */
+export function inOrder(places: number[]): boolean[] {
+  // Where the lowest one stands that ends a row of so many, and the one before each.
+  const ends: number[] = [];
+  const before: number[] = [];
+  places.forEach((place, at) => {
+    let long = ends.length;
+    while (long > 0 && places[ends[long - 1]!]! >= place) long--;
+    before[at] = ends[long - 1] ?? -1;
+    ends[long] = at;
+  });
+  const found = places.map(() => false);
+  for (let at = ends.at(-1) ?? -1; at >= 0; at = before[at]!) found[at] = true;
+  return found;
+}
+
+/** The paragraphs that were there and still stand where they did, from first to last. What the
+ * browser split off carries its neighbour's id: the first of those is the one that was there. One
+ * that has been dragged to somewhere else is another one there. */
+function there(blocks: Standing[], original: Map<string, WordRun[]>) {
+  const places = new Map([...original.keys()].map((id, at) => [id, at]));
+  const first = new Map<string, HTMLElement>();
+  for (const { element } of blocks) {
+    const { id } = element.dataset;
+    if (id && places.has(id) && !first.has(id)) first.set(id, element);
+  }
+  const known = inOrder([...first.keys()].map((id) => places.get(id)!));
+  const some = (yes: boolean) =>
+    new Set([...first.values()].filter((_, at) => known[at] === yes));
+  return { kept: some(true), moved: some(false) };
+}
+
 /** The changes, paragraph by paragraph. `blocks` are the paragraphs in the order they now stand;
- * `original` the runs each paragraph id opened with. A paragraph the browser split off
- * carries its neighbour's id: the first keeps the id, the rest are new. */
+ * `original` the runs each paragraph id opened with. */
 export function diffParagraphs(
   blocks: Standing[],
   original: Map<string, WordRun[]>,
   locked: Set<string>,
 ): ParagraphOp[] {
   const ops: ParagraphOp[] = [];
+  const { kept, moved } = there(blocks, original);
   const seen = new Set<string>();
   let made = 0;
+  type Fresh = { runs: WordRun[]; container: Element; like?: string };
   const insert = (
-    runs: WordRun[],
+    { runs, like }: Fresh,
     where: { after?: string; before?: string },
     outside = 0,
   ) => {
@@ -346,6 +376,7 @@ export function diffParagraphs(
       op: "insert",
       ...where,
       ...(outside && { outside }),
+      ...(like && { like }),
       id,
       runs,
     });
@@ -354,24 +385,29 @@ export function diffParagraphs(
   /** The one before. */
   let last = null as Known | null;
   /** New ones with none before them in what they're in. */
-  let early: { runs: WordRun[]; container: Element }[] = [];
+  let early: Fresh[] = [];
   const settle = (next?: Known) => {
-    for (const { runs, container } of early) {
+    for (const fresh of early) {
+      const { container } = fresh;
       if (next && container.contains(next.container))
-        insert(runs, { before: next.id }, tablesOut(container, next.container));
+        insert(
+          fresh,
+          { before: next.id },
+          tablesOut(container, next.container),
+        );
       else if (last) {
         // Nothing of what they're in is left: they follow what there was before it.
         const page = last.container.closest(".word-page") ?? last.container;
         const out = tablesOut(page, last.container);
-        last = { id: insert(runs, { after: last.id }, out), container: page };
-      } else if (next) insert(runs, { before: next.id });
-      else last = { id: insert(runs, {}), container };
+        last = { id: insert(fresh, { after: last.id }, out), container: page };
+      } else if (next) insert(fresh, { before: next.id });
+      else last = { id: insert(fresh, {}), container };
     }
     early = [];
   };
   for (const { element, rest, container } of blocks) {
     const { id } = element.dataset;
-    if (id && original.has(id) && !seen.has(id)) {
+    if (id && kept.has(element)) {
       seen.add(id);
       if (!locked.has(id)) {
         const runs = readRuns(element, rest);
@@ -382,12 +418,13 @@ export function diffParagraphs(
       last = { id, container };
       continue;
     }
-    const runs = readRuns(element, rest);
+    const fresh: Fresh = { runs: readRuns(element, rest), container };
+    if (moved.has(element)) fresh.like = id;
     if (last && container.contains(last.container)) {
       // After a table, not in the cell it ends with.
       const out = tablesOut(container, last.container);
-      last = { id: insert(runs, { after: last.id }, out), container };
-    } else early.push({ runs, container });
+      last = { id: insert(fresh, { after: last.id }, out), container };
+    } else early.push(fresh);
   }
   settle();
   for (const id of original.keys())
@@ -400,6 +437,15 @@ export function plainPaste(event: React.ClipboardEvent) {
   event.preventDefault();
   const text = event.clipboardData.getData("text/plain");
   if (text) document.execCommand("insertText", false, text);
+}
+
+/** What ⌘B, ⌘I and ⌘U do to the letters that are selected. */
+export function markOf(event: React.KeyboardEvent) {
+  if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey)
+    return null;
+  const { key } = event;
+  const marks = { b: "bold", i: "italic", u: "underline" } as const;
+  return marks[key.toLowerCase() as keyof typeof marks] ?? null;
 }
 
 /** The marks Aether writes back, from the toolbar or the keyboard. */

@@ -28,7 +28,13 @@ import {
   type WordRun,
 } from "@/lib/files";
 import type { EditorProps } from "./views";
-import { diffParagraphs, mark, normalize, plainPaste } from "./paragraphs";
+import {
+  diffParagraphs,
+  mark,
+  markOf,
+  normalize,
+  plainPaste,
+} from "./paragraphs";
 import { markParagraphs, useLookedAt } from "./marks";
 import { Pages } from "./pages";
 import { holdTop, useKeptPlace } from "./place";
@@ -118,6 +124,24 @@ export default function WordView({
     return () => observer.disconnect();
   }, []);
 
+  /** Lays the text anew: `forget` when its letters are of another size. */
+  const lay = useRef((_forget?: boolean) => {});
+  const steps = useSteps(
+    desk,
+    () => pages.current?.texts ?? [],
+    (where) => {
+      const made = pages.current;
+      if (!made) return;
+      made.again();
+      for (const text of made.texts) tidy(text);
+      lay.current();
+      if (frame.current) follow(frame.current, where);
+      again();
+      onDirty(true);
+    },
+  );
+  const { forget, rest, whole } = steps;
+
   const drafted = marks?.preview;
   const editable = !marks;
   useLayoutEffect(() => {
@@ -147,11 +171,12 @@ export default function WordView({
         (runs, id) => drawAgain(runs, blocks.get(id), made.kit),
       );
     element.replaceChildren(made.paper);
+    forget();
     if (editable) document.execCommand("defaultParagraphSeparator", false, "p");
     return () => {
       pages.current = null;
     };
-  }, [model, ref_, drafted, blocks, editable]);
+  }, [model, ref_, drafted, blocks, editable, forget]);
 
   /** Where what's seen is, in the document at full size. */
   const seen = useCallback(() => {
@@ -191,7 +216,6 @@ export default function WordView({
           },
     );
   }, [scale]);
-  const lay = useRef((_forget?: boolean) => {});
   useLayoutEffect(() => {
     lay.current = (forget) => {
       const made = pages.current;
@@ -256,6 +280,7 @@ export default function WordView({
       }
       lay.current();
       if (frame.current) follow(frame.current);
+      rest();
       again();
     });
   };
@@ -265,12 +290,14 @@ export default function WordView({
     if (!element || !editable) return;
     const before = (event: InputEvent) => {
       const text = (event.target as Element).closest<HTMLElement>(PAPER);
-      if (text && !event.isComposing && kept(event, text))
-        event.preventDefault();
+      if (!text || event.isComposing) return;
+      whole(event.inputType, () => {
+        if (kept(event, text)) event.preventDefault();
+      });
     };
     element.addEventListener("beforeinput", before);
     return () => element.removeEventListener("beforeinput", before);
-  }, [editable]);
+  }, [editable, whole]);
 
   const size = useSize(
     frame,
@@ -285,18 +312,17 @@ export default function WordView({
       ? { leap: true, least: 0.7, most: 2.5 }
       : { least: Math.min(0.35, fit), rest: both ? fit : 0 },
   );
-  useSteps(desk);
   useKeptPlace(frame, ref_, paper, width > 0);
   useLookedAt(paper, marks, width);
 
   useEffect(() => {
     register({
-      save: async () => {
+      save: async ({ version, base, over }) => {
         const made = pages.current;
         if (!made) return null;
         const ops = diffParagraphs(standing(made.texts), original, locked);
-        if (!ops.length) return null;
-        return files.edit(ref_, model.version, { ops });
+        if (!ops.length && version === model.version) return null;
+        return files.edit(ref_, version, { ops, base, over });
       },
     });
     return () => register(null);
@@ -385,7 +411,13 @@ export default function WordView({
     <div className="word" data-slot="word-view">
       {finding.bar}
       {editable && !finding.bar && (
-        <div className="reader-tools" role="toolbar" aria-label="Formatting">
+        <div
+          className="reader-tools"
+          role="toolbar"
+          aria-label="Formatting"
+          // Whatever is pressed here, what's selected in the text stays.
+          onMouseDown={(event) => event.preventDefault()}
+        >
           {(
             [
               ["Bold", "bold", Bold],
@@ -397,9 +429,8 @@ export default function WordView({
             <IconButton
               key={command}
               label={label}
-              onMouseDown={(event) => event.preventDefault()}
               onClick={() => {
-                mark(command);
+                whole(command, () => mark(command));
                 typed();
               }}
             >
@@ -442,15 +473,15 @@ export default function WordView({
           )}
           <IconButton
             label="Undo"
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => document.execCommand("undo")}
+            disabled={!steps.can.undo}
+            onClick={() => steps.turn("undo")}
           >
             <Undo2 />
           </IconButton>
           <IconButton
             label="Redo"
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => document.execCommand("redo")}
+            disabled={!steps.can.redo}
+            onClick={() => steps.turn("redo")}
           >
             <Redo2 />
           </IconButton>
@@ -483,8 +514,10 @@ export default function WordView({
           }}
           onPaste={(event) => {
             const text = (event.target as Element).closest<HTMLElement>(PAPER);
-            if (text) clear(text);
-            plainPaste(event);
+            whole("insertFromPaste", () => {
+              if (text) clear(text);
+              plainPaste(event);
+            });
             typed();
           }}
           onKeyDown={(event) => {
@@ -495,15 +528,17 @@ export default function WordView({
               const moved = toCell(text, event.shiftKey ? -1 : 1);
               if (!moved && event.shiftKey) return;
               event.preventDefault();
-              if (!moved) document.execCommand("insertText", false, "\t");
+              if (!moved)
+                whole("insertText", () =>
+                  document.execCommand("insertText", false, "\t"),
+                );
               return;
             }
-            if (!(event.metaKey || event.ctrlKey)) return;
-            if (key === "b" || key === "i" || key === "u") {
-              event.preventDefault();
-              mark(key === "b" ? "bold" : key === "i" ? "italic" : "underline");
-              typed();
-            }
+            const what = markOf(event);
+            if (!what) return;
+            event.preventDefault();
+            whole(what, () => mark(what));
+            typed();
           }}
         />
       </div>
@@ -595,21 +630,26 @@ function read(model: WordModel) {
   return { original, blocks, locked, headings, tracked, sheet };
 }
 
-/** Keeps the caret in view: what's typed may have gone on on the next page. */
-function follow(frame: HTMLElement) {
+/** Keeps the caret in view: what's typed may have gone on on the next page. Or a paragraph that
+ * has changed without one. */
+function follow(frame: HTMLElement, where?: Element | null) {
+  const rect = where?.isConnected
+    ? where.getBoundingClientRect()
+    : caretIn(frame);
+  if (!rect) return;
+  const box = frame.getBoundingClientRect();
+  const { top } = rect;
+  const bottom = where ? Math.min(rect.bottom, top + 48) : rect.bottom;
+  if (bottom > box.bottom - 56) frame.scrollTop += bottom - box.bottom + 96;
+  else if (top < box.top + 8) frame.scrollTop += top - box.top - 48;
+}
+
+function caretIn(frame: HTMLElement) {
   const range = rangeIn(frame);
-  if (!range) return;
+  if (!range) return null;
   const { startContainer: at, startOffset: offset } = range;
   // Between two things rather than in words, it's at the one after it.
   const near = at.childNodes[offset] ?? at.lastChild ?? at;
-  const rect =
-    range.getClientRects()[0] ??
-    (near instanceof Element
-      ? near
-      : near.parentElement!
-    ).getBoundingClientRect();
-  const box = frame.getBoundingClientRect();
-  if (rect.bottom > box.bottom - 56)
-    frame.scrollTop += rect.bottom - box.bottom + 96;
-  else if (rect.top < box.top + 8) frame.scrollTop += rect.top - box.top - 48;
+  const element = near instanceof Element ? near : near.parentElement!;
+  return range.getClientRects()[0] ?? element.getBoundingClientRect();
 }

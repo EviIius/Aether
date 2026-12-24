@@ -17,10 +17,25 @@ const TextView = lazy(() => import("./TextView"));
 export const ImageView = lazy(() => import("./ImageView"));
 export const PdfView = lazy(() => import("./PdfView"));
 
+/** What a save is made to. Without a `base` it's the file the view was drawn from. */
+export type Onto = {
+  /** The file as it's known to be now. */
+  version: string;
+  /** What the view was drawn from, where the file saves itself: what's sent are all changes
+   * since then, and the view stays as it is. */
+  base?: string;
+  /** Over what somebody else saved. */
+  over?: boolean;
+  /** The file is being left: what's half typed counts too. */
+  last?: boolean;
+};
+
 /** What each editor hands the reader: how to save what's changed. */
 export type Editor = {
-  /** Saves the changes; the reader then reloads the file. */
-  save: () => Promise<FileInfo | null>;
+  /** Saves the changes, if there are any. */
+  save: (onto: Onto) => Promise<FileInfo | null>;
+  /** Something is half typed, and saved only with `last`. */
+  typing?: () => boolean;
 };
 
 export type EditorProps<T = FileModel> = {

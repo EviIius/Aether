@@ -77,7 +77,7 @@ export default function ImageView({
 
   useEffect(() => {
     register({
-      save: async () => {
+      save: async ({ version }) => {
         const source = image.current;
         if (!source || turn % 4 === 0) return null;
         const quarter = ((turn % 4) + 4) % 4;
@@ -98,7 +98,7 @@ export default function ImageView({
           canvas.toBlob(done, kind === "image/gif" ? "image/png" : kind, 0.92),
         );
         if (!blob) return null;
-        return files.put(ref_, info.version, blob);
+        return files.put(ref_, version, blob);
       },
     });
     return () => register(null);

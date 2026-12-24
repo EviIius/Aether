@@ -3,22 +3,25 @@ import { X } from "lucide-react";
 import { IconButton } from "@/components/app/IconButton";
 
 const MIN = 360;
+/** What's beside it is no narrower than a phone. */
+const BESIDE = 340;
+
+const menu = () => document.querySelector<HTMLElement>(".sidebar-desktop");
 
 function widest() {
-  return Math.max(MIN, Math.round(window.innerWidth * 0.72));
+  const { innerWidth } = window;
+  const room = innerWidth - (menu()?.offsetWidth ?? 0) - BESIDE;
+  return Math.max(MIN, Math.min(room, Math.round(innerWidth * 0.72)));
 }
 
 function remembered(key: string, share: number) {
   try {
     const saved = Number(localStorage.getItem(key));
-    if (saved >= MIN) return Math.min(saved, widest());
+    if (saved >= MIN) return saved;
   } catch {
     /* The default width works without browser storage. */
   }
-  return Math.min(
-    widest(),
-    Math.max(MIN, Math.round(window.innerWidth * share)),
-  );
+  return Math.max(MIN, Math.round(window.innerWidth * share));
 }
 
 /** A panel beside the chat on a computer, as Claude shows a file or a page: the chat stays
@@ -56,12 +59,14 @@ export function SidePanel({
   /** The drag edge's name for screen readers. */
   resizeLabel?: string;
 }) {
-  const [width, setWidth] = useState(() => remembered(widthKey, share));
+  const [wanted, setWanted] = useState(() => remembered(widthKey, share));
+  const [most, setMost] = useState(widest);
+  const width = Math.min(wanted, most);
   const drag = useRef<{ id: number } | null>(null);
 
   const keep = (value: number) => {
     const next = Math.round(Math.min(widest(), Math.max(MIN, value)));
-    setWidth(next);
+    setWanted(next);
     return next;
   };
   const save = (value: number) => {
@@ -71,10 +76,17 @@ export function SidePanel({
       /* The width still changes for this visit. */
     }
   };
+  // With a smaller window, or the side menu open, there's less room for it.
   useEffect(() => {
-    const fit = () => setWidth((value) => Math.min(value, widest()));
+    const fit = () => setMost(widest());
+    const watch = new ResizeObserver(fit);
+    const side = menu();
+    if (side) watch.observe(side);
     window.addEventListener("resize", fit);
-    return () => window.removeEventListener("resize", fit);
+    return () => {
+      watch.disconnect();
+      window.removeEventListener("resize", fit);
+    };
   }, []);
 
   return (
@@ -93,7 +105,7 @@ export function SidePanel({
         aria-label={resizeLabel}
         aria-valuenow={width}
         aria-valuemin={MIN}
-        aria-valuemax={widest()}
+        aria-valuemax={most}
         tabIndex={0}
         className="browser-panel-edge"
         onPointerDown={(event) => {

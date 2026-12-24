@@ -18,7 +18,7 @@ from xml.sax.saxutils import escape, quoteattr
 
 from ..errors import AppError
 from .drawing import EMU, A, R, a, points
-from .ooxml import Package, damaged, relationships, resolve, serialize
+from .ooxml import Package, damaged, fit, relationships, resolve, serialize
 from .pictures import held
 from .slide_model import LAYOUT, MASTER, NOTES, P, Reader, p
 from .words import Dressed, dressed, origins
@@ -448,7 +448,7 @@ class Deck:
             props.set("u", "none")
         run.append(props)
         node = ET.SubElement(run, a("t"))
-        node.text = "".join(ch for ch in text if ch.isprintable() or ch == "\t")
+        node.text = fit(text)
         return run
 
 
@@ -470,7 +470,7 @@ def body_of(lines: list[str]) -> str:
     """A shape's text: a paragraph for each line, or one empty one to type into."""
     paragraphs = []
     for line in lines:
-        text = "".join(ch for ch in line.strip() if ch.isprintable())
+        text = fit(line.strip())
         level = ' lvl="1"' if line.startswith(("  ", "\t")) else ""
         paragraphs.append(
             f'<a:p><a:pPr{level}/><a:r><a:rPr lang="en-US" dirty="0"/>'

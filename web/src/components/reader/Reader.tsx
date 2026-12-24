@@ -1,9 +1,17 @@
-import { Suspense, useEffect, useRef, useState } from "react";
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Copy,
   Download,
   FolderPlus,
+  History,
   MessageSquareText,
   FileText,
   MoreHorizontal,
@@ -31,7 +39,7 @@ import {
   SheetDescription,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { ApiError } from "@/lib/api";
+import { ApiError, type FileInfo } from "@/lib/api";
 import { ask } from "@/lib/ask";
 import {
   askAboutFile,
@@ -44,6 +52,8 @@ import {
 } from "@/lib/files";
 import { useUI } from "@/stores/ui";
 import { DraftBody } from "./DraftBody";
+import { Earlier } from "./Earlier";
+import { useKeeper } from "./keeper";
 import {
   CantShow,
   ICONS,
@@ -52,11 +62,22 @@ import {
   PdfView,
   type Editor,
   type EditorProps,
+  type Onto,
 } from "./views";
 
-/** Aether's file reader: the file as it looks, editable where Aether can write it back,
- * with Save, Download and Back to original. The original is never changed; saving keeps an
- * edited copy that Download gives. */
+type Session = {
+  /** The version the view was drawn from, the latest one, and all it has saved itself. */
+  base: string;
+  latest: string;
+  mine: Set<string>;
+  /** It was changed elsewhere so much that what's typed here can't go into it. */
+  apart?: boolean;
+};
+const NOTHING: Session = { base: "", latest: "", mine: new Set() };
+
+/** Aether's file reader: the file as it looks, editable where Aether can write it back. A file in
+ * Files saves itself, and what it was before is there to go back to (Earlier.tsx). Of others the
+ * original is never changed: Save keeps an edited copy, which Download gives. */
 export function ReaderBody({
   fileRef,
   layout = "panel",
@@ -67,6 +88,8 @@ export function ReaderBody({
   const client = useQueryClient();
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [looking, setLooking] = useState(false);
+  const more = useRef<HTMLButtonElement>(null);
   const editor = useRef<Editor | null>(null);
   const info = useQuery({
     queryKey: ["file-info", fileRef],
@@ -76,26 +99,145 @@ export function ReaderBody({
   const kind = info.data?.kind;
   const modelled =
     kind === "word" || kind === "sheet" || kind === "slides" || kind === "text";
+  /** In Files: it saves itself. */
+  const own = fileRef.startsWith("doc:") && modelled;
   const model = useQuery({
     queryKey: ["file-model", fileRef],
     queryFn: () => files.model<FileModel>(fileRef),
     enabled: modelled,
     retry: false,
+    // It's asked for again when the file is known to be another one.
+    ...(own && {
+      staleTime: Infinity,
+      refetchOnWindowFocus: false,
+      refetchOnReconnect: false,
+    }),
   });
+  const { refetch } = model;
 
+  // What the view is drawn from. It goes on being that after its own saves, so that typing, its
+  // undo and a phone's keyboard aren't disturbed; only a workbook comes again, worked out.
+  const [drawn, setDrawn] = useState<{ times: number; model: FileModel }>();
+  const session = useRef(NOTHING);
+  const draw = useCallback((model: FileModel) => {
+    const { version } = model;
+    const mine = new Set([version]);
+    session.current = { base: version, latest: version, mine };
+    setDrawn((old) => ({ times: (old?.times ?? 0) + 1, model }));
+  }, []);
+  useLayoutEffect(() => {
+    const fresh = model.data;
+    if (!fresh) return;
+    if (!own || !session.current.mine.has(fresh.version)) draw(fresh);
+    else if (fresh.kind === "sheet")
+      setDrawn((old) => old && { ...old, model: fresh });
+  }, [model.data, own, draw]);
+  /** The file is another one now, and nothing that's typed here goes into it. */
+  const again = async () => {
+    keeper.forget();
+    session.current = NOTHING;
+    const { data } = await refetch();
+    // The same as what was opened, it doesn't come as anything new.
+    if (data && session.current === NOTHING) draw(data);
+  };
+
+  const { keeper, state: keeping } = useKeeper(async (last) => {
+    const open = session.current;
+    const view = editor.current;
+    if (!view || !open.base) return true;
+    if (open.apart) throw new Error();
+    const onto = { version: open.latest, base: open.base, last };
+    const all = last || !view.typing?.();
+    let saved: FileInfo | null;
+    try {
+      saved = await view.save(onto);
+    } catch (problem) {
+      if (!(problem instanceof ApiError) || problem.code !== "file_changed") {
+        if (keeping !== "failed")
+          toast.error(
+            problem instanceof ApiError
+              ? problem.message
+              : "No connection. What you type is kept here and saved as soon as there is one.",
+            { id: "reader-saved" },
+          );
+        throw problem;
+      }
+      saved = await changedElsewhere(onto);
+    }
+    if (!saved || session.current !== open) return all;
+    open.latest = saved.version;
+    open.mine.add(saved.version);
+    client.setQueryData(["file-info", fileRef], saved);
+    void client.invalidateQueries({ queryKey: ["docs"] });
+    if (saved.kind === "sheet") void refetch();
+    return all;
+  }, own);
+
+  /** Somebody else saved it, on another device or a model he let do it: his, or theirs. */
+  const changedElsewhere = async (onto: Onto) => {
+    const mine = await ask({
+      title: "This file was changed somewhere else",
+      text: "Keep what you have here, or take the other one? Both stay under Earlier versions.",
+      confirm: "Keep mine",
+      other: "Take the other",
+    });
+    const { version } = await files.info(fileRef);
+    let saved: FileInfo | null | undefined;
+    try {
+      saved = await editor.current?.save({ ...onto, version, over: true });
+    } catch (problem) {
+      const apart =
+        problem instanceof ApiError && problem.code === "file_changed";
+      session.current.apart = apart;
+      if (apart)
+        toast.error(
+          "The file is too different by now to put yours into it. Copy what you need before you close it.",
+          { id: "reader-saved", duration: 20_000 },
+        );
+      throw problem;
+    }
+    if (mine) return saved ?? null;
+    if (saved) await docs.restore(fileRef, version);
+    await again();
+    return null;
+  };
+
+  // Come back to on this device after another one changed it, it's drawn anew.
+  const known = info.data?.version;
   useEffect(() => {
-    readerState.unsaved = dirty;
+    const { base, mine } = session.current;
+    if (!own || !known || !base || mine.has(known)) return;
+    if (!readerState.unsaved) void refetch();
+  }, [own, known, refetch]);
+
+  // What's kept to be drawn at once the next time is what was opened, not what it is by now.
+  useEffect(
+    () => () => {
+      if (session.current.mine.size > 1)
+        client.removeQueries({ queryKey: ["file-model", fileRef] });
+    },
+    [client, fileRef],
+  );
+
+  const unsaved = own ? keeping === "saving" || keeping === "failed" : dirty;
+  useEffect(() => {
+    readerState.unsaved = unsaved;
+    readerState.finish = own ? () => keeper.flush(true) : null;
     return () => {
       readerState.unsaved = false;
+      readerState.finish = null;
     };
-  }, [dirty]);
+  }, [unsaved, own, keeper]);
 
   useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    if (!unsaved) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      if (own) void keeper.flush(true);
+      if (!own || keeping === "failed") event.preventDefault();
+    };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  }, [unsaved, own, keeper, keeping]);
 
   const reload = async () => {
     await Promise.all([
@@ -108,11 +250,14 @@ export function ReaderBody({
     ]);
   };
 
+  /** What the view was drawn from, where he saves it himself. */
+  const plain = () => ({ version: model.data?.version ?? known ?? "" });
   const save = async () => {
+    if (own) return void keeper.flush(true);
     if (!editor.current || saving) return;
     setSaving(true);
     try {
-      const saved = await editor.current.save();
+      const saved = await editor.current.save(plain());
       if (saved) {
         setDirty(false);
         client.setQueryData(["file-info", fileRef], saved);
@@ -134,6 +279,18 @@ export function ReaderBody({
       setSaving(false);
     }
   };
+  /** What's typed is in the file by then, or this fails. */
+  const settled = async () => {
+    if (own) {
+      if (!(await keeper.flush(true)))
+        throw new Error(
+          "What you typed isn't saved yet. Try again in a moment.",
+        );
+    } else if (dirty && editor.current) {
+      await editor.current.save(plain());
+      setDirty(false);
+    }
+  };
 
   useEffect(() => {
     const keys = (event: KeyboardEvent) => {
@@ -150,7 +307,7 @@ export function ReaderBody({
     if (saving) return false;
     setSaving(true);
     try {
-      if (dirty && editor.current) await editor.current.save();
+      await settled();
       const fresh = await files.info(fileRef);
       const saved = await files.edit(fileRef, fresh.version, what);
       setDirty(false);
@@ -199,7 +356,7 @@ export function ReaderBody({
   const props = {
     ref_: fileRef,
     info: file,
-    onDirty: setDirty,
+    onDirty: own ? () => keeper.touch() : setDirty,
     register: (value: Editor | null) => {
       editor.current = value;
     },
@@ -207,21 +364,20 @@ export function ReaderBody({
   };
   const status = saving
     ? "Saving…"
-    : dirty
-      ? "Unsaved changes"
-      : file.owned
-        ? "In Files"
-        : file.edited
-          ? "Your edited copy"
-          : file.editable
-            ? "Original"
-            : "View only";
+    : own && keeping
+      ? { saving: "Saving…", saved: "Saved", failed: "Not saved yet" }[keeping]
+      : dirty
+        ? "Unsaved changes"
+        : file.owned
+          ? "In Files"
+          : file.edited
+            ? "Your edited copy"
+            : file.editable
+              ? "Original"
+              : "View only";
   const keep = async () => {
     try {
-      if (dirty && editor.current) {
-        await editor.current.save();
-        setDirty(false);
-      }
+      await settled();
       const copy = await docs.copy(fileRef);
       void client.invalidateQueries({ queryKey: ["docs"] });
       openFile(copy.ref, copy.name);
@@ -236,11 +392,9 @@ export function ReaderBody({
   /** The model reads the file as it's saved: what's typed is saved first. */
   const askAbout = async () => {
     try {
-      if (dirty && editor.current) {
-        await editor.current.save();
-        setDirty(false);
-        await reload();
-      }
+      const changed = !own && dirty;
+      await settled();
+      if (changed) await reload();
       readerState.unsaved = false;
       askAboutFile({ ref: fileRef, name: file.name }, layout === "sheet");
     } catch (problem) {
@@ -259,8 +413,9 @@ export function ReaderBody({
             <FileName name={file.name} className="" />
             <span
               className="reader-status"
-              data-dirty={dirty || undefined}
-              aria-live="polite"
+              data-dirty={(own ? keeping === "failed" : dirty) || undefined}
+              // That it's saved, over and over while he types, is only there to be seen.
+              aria-live={own && keeping !== "failed" ? "off" : "polite"}
             >
               {status}
             </span>
@@ -277,7 +432,7 @@ export function ReaderBody({
             <MessageSquareText aria-hidden />
             <span className="reader-label">Ask</span>
           </Button>
-          {file.editable && (
+          {file.editable && !own && (
             <Button
               size="sm"
               variant={dirty ? "default" : "ghost"}
@@ -294,6 +449,16 @@ export function ReaderBody({
               href={files.download(fileRef)}
               download={file.download}
               aria-label={`Download ${file.download}`}
+              onClick={(event) => {
+                if (!own || !unsaved) return;
+                // What he typed a moment ago is in it too.
+                event.preventDefault();
+                const link = event.currentTarget.cloneNode() as HTMLElement;
+                void settled().then(
+                  () => link.click(),
+                  (problem: Error) => toast.error(problem.message),
+                );
+              }}
             >
               <Download aria-hidden />
               <span className="reader-label">Download</span>
@@ -301,7 +466,7 @@ export function ReaderBody({
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <IconButton label="More for this file">
+              <IconButton ref={more} label="More for this file">
                 <MoreHorizontal />
               </IconButton>
             </DropdownMenuTrigger>
@@ -324,6 +489,11 @@ export function ReaderBody({
                   <Copy aria-hidden /> Make a copy
                 </DropdownMenuItem>
               )}
+              {fileRef.startsWith("doc:") && (
+                <DropdownMenuItem onSelect={() => setLooking(true)}>
+                  <History aria-hidden /> Earlier versions
+                </DropdownMenuItem>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
           <IconButton label="Close the file" onClick={() => void closeReader()}>
@@ -331,24 +501,21 @@ export function ReaderBody({
           </IconButton>
         </span>
       </div>
-      <div className="reader-page" data-kind={file.kind}>
-        <Guard of={model.data?.version ?? file.version} fallback={<CantShow />}>
+      {/* While rows or slides come and go nothing is typed that would be lost with them. */}
+      <div className="reader-page" data-kind={file.kind} inert={own && saving}>
+        <Guard of={drawn?.times ?? file.version} fallback={<CantShow />}>
           <Suspense fallback={<Loading label="Opening the file…" />}>
             {modelled ? (
               model.isPending ? (
                 <Loading label="Laying out the file…" />
-              ) : model.isError || !model.data ? (
+              ) : model.isError || !drawn ? (
                 <p className="p-5 text-sm text-fg-2" role="alert">
                   {model.error instanceof Error
                     ? model.error.message
                     : "This file couldn't be read."}
                 </p>
               ) : (
-                <ModelView
-                  key={model.data.version}
-                  {...props}
-                  model={model.data}
-                />
+                <ModelView key={drawn.times} {...props} model={drawn.model} />
               )
             ) : file.kind === "pdf" ? (
               <PdfView key={file.version} {...props} model={null} />
@@ -362,6 +529,22 @@ export function ReaderBody({
           </Suspense>
         </Guard>
       </div>
+      {fileRef.startsWith("doc:") && (
+        <Earlier
+          fileRef={fileRef}
+          open={looking}
+          from={() => more.current}
+          onClose={() => setLooking(false)}
+          settle={async () => {
+            await settled();
+            return own ? session.current.latest : file.version;
+          }}
+          onRestored={async (info) => {
+            client.setQueryData(["file-info", fileRef], info);
+            if (own) await again();
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -436,7 +619,7 @@ export function ReaderSheet() {
       >
         <SheetTitle className="sr-only">{reader?.name ?? "File"}</SheetTitle>
         <SheetDescription className="sr-only">
-          The file as it looks. Change it, save, and download your edited copy.
+          The file as it looks, to read and to change.
         </SheetDescription>
         {reader && <Opened reader={reader} layout="sheet" />}
       </SheetContent>

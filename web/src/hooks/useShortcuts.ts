@@ -12,6 +12,8 @@ export function useShortcuts({
 }) {
   useEffect(() => {
     const listener = (e: KeyboardEvent) => {
+      // In an open file ⌘B makes letters bold.
+      if (e.defaultPrevented) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         ui.set({ command: true });

@@ -1890,9 +1890,19 @@ class DocCreate(Input):
 
 class DocCopy(Input):
     """Keep a copy of a file the reader opened (an attachment, a Library file, an answer's
-    file or a filled form) in Files, as it is now (with Jake's edits)."""
+    file or a filled form) in Files, as it is now (with Jake's edits). Of a file in Files,
+    also what it was before (`version`)."""
 
     ref: str = Field(min_length=3, max_length=120)
+    version: str | None = Field(default=None, max_length=64)
+
+
+class DocVersion(BaseModel):
+    """What a file in Files was before it was changed."""
+
+    version: str
+    saved_at: str
+    bytes: int
 
 
 class DocRename(Input):
@@ -1906,6 +1916,11 @@ class FileEdit(Input):
 
     ref: str = Field(min_length=3, max_length=120)
     version: str = Field(min_length=8, max_length=64)
+    # What the reader opened, where it's a file in Files that has been saved since. The changes
+    # are all of those since then, made to that: paragraphs are named as they were.
+    base: str | None = Field(default=None, max_length=64)
+    # It was changed somewhere else as well, and Jake chose his. What's there is kept.
+    over: bool = False
     ops: list[dict[str, Any]] = Field(default_factory=list, max_length=20_000)
     edits: list[dict[str, Any]] = Field(default_factory=list, max_length=20_000)
     text: str | None = Field(default=None, max_length=2_000_000)

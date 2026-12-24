@@ -35,6 +35,7 @@ import {
   diffParagraphs,
   drawRuns,
   mark,
+  markOf,
   normalize,
   plainPaste,
 } from "./paragraphs";
@@ -42,8 +43,9 @@ import { markParagraphs, useLookedAt } from "./marks";
 import { useFind, usePageFinder } from "./FindBar";
 import { Pill } from "./Pill";
 import { useKeptPlace } from "./place";
-import { drawSlide, PT } from "./slide";
+import { drawSlide, firsts, PT } from "./slide";
 import { useSteps } from "./steps";
+import { kept, sheltered } from "./typed";
 import { near, useSize, Zoom } from "./zoom";
 
 /** The slide to show after the deck reloads (a slide just added or moved). */
@@ -104,6 +106,34 @@ export default function SlidesView({
     return () => observer.disconnect();
   }, []);
 
+  const steps = useSteps(
+    deck,
+    () => [
+      ...deck.current!.querySelectorAll<HTMLElement>("[contenteditable=true]"),
+    ],
+    (where) => {
+      where?.scrollIntoView({ block: "nearest" });
+      finding.again();
+      onDirty(true);
+    },
+  );
+  const { forget, rest, whole } = steps;
+
+  // A box keeps its paragraph when the last word goes, as a cell on a page does.
+  useEffect(() => {
+    const element = deck.current;
+    if (!element) return;
+    const before = (event: InputEvent) => {
+      const box = (event.target as Element).closest<HTMLElement>(WORDS);
+      if (!box || event.isComposing) return;
+      whole(event.inputType, () => {
+        if (kept(event, box)) event.preventDefault();
+      });
+    };
+    element.addEventListener("beforeinput", before);
+    return () => element.removeEventListener("beforeinput", before);
+  }, [whole]);
+
   const drafted = marks?.preview;
   useLayoutEffect(() => {
     const element = deck.current;
@@ -130,6 +160,8 @@ export default function SlidesView({
         (id) => runs.get(id) ?? [],
         (some) => drawRuns(some, picture),
       );
+    forget();
+    document.execCommand("defaultParagraphSeparator", false, "p");
     if (showNext !== null) {
       const target = element.querySelector(`[data-index="${showNext}"]`);
       showNext = null;
@@ -137,7 +169,7 @@ export default function SlidesView({
       settling.current = performance.now() + 400;
       target?.scrollIntoView({ block: "center" });
     }
-  }, [model, ref_, drafted, runs]);
+  }, [model, ref_, drafted, runs, forget]);
   const size = useSize(
     frame,
     scale,
@@ -147,7 +179,6 @@ export default function SlidesView({
     { least: Math.min(0.25, fit), rest: width < 720 ? fit : 0 },
   );
   useKeptPlace(frame, ref_, deck, width > 0);
-  useSteps(deck);
   useLookedAt(deck, marks, width);
   const finding = useFind(
     usePageFinder(frame, deck, { hidden: ".slide-caption > b" }),
@@ -204,7 +235,7 @@ export default function SlidesView({
 
   useEffect(() => {
     register({
-      save: async () => {
+      save: async ({ version, base, over }) => {
         const element = deck.current;
         if (!element) return null;
         const blocks = Array.from(
@@ -216,8 +247,8 @@ export default function SlidesView({
           container: paragraph.closest(WORDS) ?? element,
         }));
         const ops = diffParagraphs(blocks, original, locked);
-        if (!ops.length) return null;
-        return files.edit(ref_, model.version, { ops });
+        if (!ops.length && version === model.version) return null;
+        return files.edit(ref_, version, { ops, base, over });
       },
     });
     return () => register(null);
@@ -227,7 +258,13 @@ export default function SlidesView({
     <div className="slides" data-slot="slides-view">
       {finding.bar}
       {!marks && !finding.bar && (
-        <div className="reader-tools" role="toolbar" aria-label="Formatting">
+        <div
+          className="reader-tools"
+          role="toolbar"
+          aria-label="Formatting"
+          // Whatever is pressed here, what's selected in the text stays.
+          onMouseDown={(event) => event.preventDefault()}
+        >
           {(
             [
               ["Bold", "bold", Bold],
@@ -238,9 +275,8 @@ export default function SlidesView({
             <IconButton
               key={command}
               label={label}
-              onMouseDown={(event) => event.preventDefault()}
               onClick={() => {
-                mark(command);
+                whole(command, () => mark(command));
                 onDirty(true);
               }}
             >
@@ -323,15 +359,15 @@ export default function SlidesView({
           <span className="reader-tools-gap" />
           <IconButton
             label="Undo"
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => document.execCommand("undo")}
+            disabled={!steps.can.undo}
+            onClick={() => steps.turn("undo")}
           >
             <Undo2 />
           </IconButton>
           <IconButton
             label="Redo"
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => document.execCommand("redo")}
+            disabled={!steps.can.redo}
+            onClick={() => steps.turn("redo")}
           >
             <Redo2 />
           </IconButton>
@@ -357,16 +393,26 @@ export default function SlidesView({
             const box = (event.target as HTMLElement).closest<HTMLElement>(
               WORDS,
             );
+            const first = box && firsts.get(box);
+            if (first) sheltered(box, first);
             if (box?.matches(".slide-text"))
               box.toggleAttribute("data-empty", !box.textContent?.trim());
             // An empty paragraph shows no sign in front of it.
             for (const paragraph of box?.querySelectorAll("p") ?? [])
               paragraph.toggleAttribute("data-blank", !paragraph.textContent);
+            rest();
             onDirty(true);
             finding.again();
           }}
           onPaste={(event) => {
-            plainPaste(event);
+            whole("insertFromPaste", () => plainPaste(event));
+            onDirty(true);
+          }}
+          onKeyDown={(event) => {
+            const what = markOf(event);
+            if (!what) return;
+            event.preventDefault();
+            whole(what, () => mark(what));
             onDirty(true);
           }}
         />

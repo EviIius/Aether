@@ -54,14 +54,15 @@ export function useFileDraft(draft: FileDraft) {
       void query.invalidateQueries({ queryKey: key });
   };
   /** Words typed into the file and not saved yet would be lost under the changes. */
-  const typing = () => {
+  const typing = async () => {
     const open = useUI.getState().reader;
     if (!readerState.unsaved || open?.ref !== draft.ref) return false;
+    if (await readerState.finish?.()) return false;
     toast.error(`Save your own changes to ${draft.filename} first.`);
     return true;
   };
   const change = async (work: () => Promise<FileDraft>) => {
-    if (typing()) return null;
+    if (await typing()) return null;
     const after = await act(work);
     if (after) reread();
     return after;

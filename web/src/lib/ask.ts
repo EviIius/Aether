@@ -8,6 +8,8 @@ export type Question = {
   confirm: string;
   /** Goes ahead with a red button (deleting, discarding). */
   danger?: boolean;
+  /** What the other button says, where it does something too. */
+  other?: string;
 };
 
 type Asking = Question & { key: number; answer: (yes: boolean) => void };

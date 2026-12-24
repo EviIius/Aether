@@ -25,23 +25,28 @@ export class ApiError extends Error {
     super(message);
   }
 }
+/** What a browser still sends of a page that's gone. */
+const LASTS = 60_000;
 export async function api<T>(
   url: string,
   body?: unknown,
   method?: string,
+  /** It should get there even if the page is closed meanwhile. */
+  { surely = false } = {},
 ): Promise<T> {
+  const sent =
+    body === undefined || body instanceof FormData
+      ? body
+      : JSON.stringify(body);
   const response = await fetch("/api" + url, {
     method: method ?? (body === undefined ? "GET" : "POST"),
     headers:
       body instanceof FormData
         ? undefined
         : { "Content-Type": "application/json" },
-    body:
-      body === undefined
-        ? undefined
-        : body instanceof FormData
-          ? body
-          : JSON.stringify(body),
+    body: sent,
+    keepalive:
+      surely && typeof sent === "string" && new Blob([sent]).size < LASTS,
   });
   if (!response.ok) {
     const data = await response

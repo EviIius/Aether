@@ -9,6 +9,7 @@ import io
 import warnings
 import zipfile
 from typing import Any
+from xml.etree import ElementTree as ET
 
 import pytest
 
@@ -359,6 +360,19 @@ def test_an_edit_leaves_marks_at_their_own_words() -> None:
     assert order == sorted(order)
 
 
+def test_letters_that_show_nothing_by_themselves_stay() -> None:
+    said = "\u3000\u3000One 12\u00a0000\u2002\u20ac, co\u00adop, \U0001f469\u200d\U0001f33e \ue004"
+    data = paper(p("Before") + p("Then"))
+    after, _ = edited(
+        data,
+        [
+            {"op": "set", "id": "p0", "runs": [{"text": said + "\x00\x1b\ufffe\ud800"}]},
+            {"op": "insert", "id": "n1", "after": "p1", "runs": [{"text": said}]},
+        ],
+    )
+    assert [words(block) for block in after.model()["blocks"]] == [said, "Then", said]
+
+
 def test_words_page_ends_are_forgotten_from_a_change_on() -> None:
     turn = "<w:r><w:lastRenderedPageBreak/><w:t>{0}</w:t></w:r>"
     data = paper("".join(p(runs=turn.format(one)) for one in "abc"))
@@ -374,6 +388,13 @@ def test_a_section_keeps_its_end_when_its_last_paragraph_goes() -> None:
     after, _ = edited(data, [{"op": "delete", "id": "p0"}])
     model = after.model()
     assert [words(block) for block in model["blocks"]] == ["", "Plain"]
+    assert [one["page"]["width"] for one in model["sections"]] == [792.0, 612.0]
+    # With more in it, it ends with the one before.
+    data = paper(p("Wide") + p("More") + p("Last", section) + p("Plain"))
+    after, _ = edited(data, [{"op": "delete", "id": ident} for ident in ("p1", "p2")])
+    model = after.model()
+    assert [words(block) for block in model["blocks"]] == ["Wide", "Plain"]
+    assert [one["to"] for one in model["sections"]] == [1, 2]
     assert [one["page"]["width"] for one in model["sections"]] == [792.0, 612.0]
 
 
@@ -430,6 +451,27 @@ def test_rows_and_tables_go_with_all_their_words() -> None:
     assert len(after.model()["blocks"][1]["rows"]) == 2
     after, _ = edited(data, gone + [{"op": "delete", "id": ident} for ident in ("p3", "p4")])
     assert [block["type"] for block in after.model()["blocks"]] == ["p", "p"]
+
+
+def test_a_cell_always_ends_with_a_paragraph() -> None:
+    held = "<w:sdt><w:sdtContent>{}</w:sdtContent></w:sdt>"
+    inner = table([cell("in")])
+
+    def left(inside: str, *gone: str) -> str:
+        data = paper(table([f"<w:tc><w:tcPr/>{inside}</w:tc>" + cell("beside")]))
+        _, xml = edited(data, [{"op": "delete", "id": ident} for ident in gone])
+        first = next(one for one in ET.fromstring(xml).iter() if one.tag.endswith("}tc"))
+        return " ".join(one.tag.split("}")[1] for one in first[1:])
+
+    assert left(p("a") + p("b"), "p0") == "p"
+    assert left(p("a") + p("b"), "p0", "p1") == "p"
+    # Not with a table, or a control, whatever is in that.
+    assert left(p("a") + inner + p(""), "p2") == "p tbl p"
+    assert left(held.format(p("a")) + p("b"), "p1") == "sdt p"
+    assert left(held.format(p("a")), "p0") == "sdt"
+    # A control goes with its words.
+    assert left(p("a") + held.format(p("b")) + p("c"), "p1") == "p p"
+    assert left(p("a") + held.format(held.format(p("b"))), "p1") == "p"
 
 
 def test_a_row_whose_cells_go_on_below_stays() -> None:

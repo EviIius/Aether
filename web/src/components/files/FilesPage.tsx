@@ -27,33 +27,13 @@ import { fileSize } from "@/lib/file-kinds";
 import { docs, files, openFile, readable, type Doc } from "@/lib/files";
 import { useUI } from "@/stores/ui";
 import { KINDS } from "./kinds";
+import { when } from "./when";
 
 const NEW = [
   { kind: "word", label: "Blank document", Icon: FileText },
   { kind: "sheet", label: "Blank spreadsheet", Icon: FileSpreadsheet },
   { kind: "slides", label: "Blank presentation", Icon: Presentation },
 ] as const;
-
-/** "Today, 2:05 PM", "Mon, 2:05 PM", "Nov 3", "Nov 3, 2025". */
-export function when(iso: string, now = new Date()) {
-  const at = new Date(iso);
-  const day = (value: Date) =>
-    new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime();
-  const days = Math.round((day(now) - day(at)) / 86_400_000);
-  const time = at.toLocaleTimeString(undefined, {
-    hour: "numeric",
-    minute: "2-digit",
-  });
-  if (days === 0) return `Today, ${time}`;
-  if (days === 1) return `Yesterday, ${time}`;
-  if (days > 1 && days < 7)
-    return `${at.toLocaleDateString(undefined, { weekday: "short" })}, ${time}`;
-  return at.toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-    ...(at.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}),
-  });
-}
 
 /** Files: documents, spreadsheets and presentations made or kept in Aether. Each opens in
  * the reader and saves in place, like Google Docs, Sheets and Slides. */
@@ -178,50 +158,52 @@ export function FilesPage({ fixture }: { fixture?: Doc[] }) {
           <h1 className="text-2xl font-medium tracking-tight">Files</h1>
           <p className="mt-1 text-sm text-fg-2">
             Documents, spreadsheets and presentations you make or keep here.
-            Pick one up again anytime, or download it as a Word, Excel or
-            PowerPoint file.
+            They save themselves as you type, and download as Word, Excel or
+            PowerPoint files.
           </p>
         </header>
-        <div className="files-new" role="group" aria-label="Start a new file">
-          {NEW.map(({ kind, label, Icon }) => (
+        <div className="files-start">
+          <div className="files-new" role="group" aria-label="Start a new file">
+            {NEW.map(({ kind, label, Icon }) => (
+              <button
+                key={kind}
+                type="button"
+                className="files-new-card"
+                data-kind={kind}
+                disabled={busy}
+                onClick={() => void make(kind)}
+              >
+                <span className="files-new-sheet" aria-hidden>
+                  <Icon />
+                </span>
+                <span className="files-new-label">{label}</span>
+              </button>
+            ))}
             <button
-              key={kind}
               type="button"
               className="files-new-card"
-              data-kind={kind}
+              data-kind="upload"
               disabled={busy}
-              onClick={() => void make(kind)}
+              onClick={() => picker.current?.click()}
             >
               <span className="files-new-sheet" aria-hidden>
-                <Icon />
+                <Upload />
               </span>
-              <span className="files-new-label">{label}</span>
+              <span className="files-new-label">Upload</span>
             </button>
-          ))}
-          <button
-            type="button"
-            className="files-new-card"
-            data-kind="upload"
-            disabled={busy}
-            onClick={() => picker.current?.click()}
-          >
-            <span className="files-new-sheet" aria-hidden>
-              <Upload />
-            </span>
-            <span className="files-new-label">Upload</span>
-          </button>
-          <input
-            ref={picker}
-            type="file"
-            multiple
-            hidden
-            aria-label="Upload files"
-            accept=".docx,.docm,.xlsx,.xlsm,.csv,.tsv,.pptx,.pptm,.pdf,.png,.jpg,.jpeg,.gif,.webp,.txt,.md,.json"
-            onChange={(event) => {
-              void upload(Array.from(event.target.files ?? []));
-              event.target.value = "";
-            }}
-          />
+            <input
+              ref={picker}
+              type="file"
+              multiple
+              hidden
+              aria-label="Upload files"
+              accept=".docx,.docm,.xlsx,.xlsm,.csv,.tsv,.pptx,.pptm,.pdf,.png,.jpg,.jpeg,.gif,.webp,.txt,.md,.json"
+              onChange={(event) => {
+                void upload(Array.from(event.target.files ?? []));
+                event.target.value = "";
+              }}
+            />
+          </div>
         </div>
         <div className="mt-7 mb-2 flex items-center justify-between gap-3">
           <h2 className="micro-label">Recent</h2>

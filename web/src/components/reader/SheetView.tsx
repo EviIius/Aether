@@ -35,6 +35,7 @@ import { ask } from "@/lib/ask";
 import {
   files,
   readerState,
+  type Cell,
   type GridOp,
   type Sheet,
   type SheetModel,
@@ -69,7 +70,8 @@ const clamp = (value: number, low: number, high: number) =>
 
 type Spot = { r: number; c: number };
 /** What had been typed before a change, or after it, and where that was. */
-type Step = Spot & { sheet: number; typed: Map<string, string> };
+type Typed = Map<string, string>;
+type Step = Spot & { sheet: number; typed: Typed };
 /** Cells with the words looked for, and which of them is shown. */
 type Hits = { all: [sheet: number, r: number, c: number][]; at: number };
 /** The rows and columns drawn: those in view, and some around them. */
@@ -100,7 +102,8 @@ export default function SheetView({
   );
   const sheet: Sheet | undefined =
     model.sheets.find((item) => item.index === current) ?? sheets[0];
-  const [pending, setPending] = useState<Map<string, string>>(new Map());
+  /** All that's been typed since it was opened, by sheet and cell. */
+  const [pending, setPending] = useState<Typed>(new Map());
   /** The same, up to date also while a cell is left in several ways at once. */
   const latest = useRef(pending);
   const [steps, setSteps] = useState<{ past: Step[]; next: Step[] }>({
@@ -108,6 +111,20 @@ export default function SheetView({
     next: [],
   });
   const [hits, setHits] = useState<Hits | null>(null);
+  // Saved by itself, the workbook comes again worked out, with what had been typed by then.
+  const [first] = useState(model);
+  const [saves] = useState(() => new Map<string, Typed>());
+  /** What's not in it yet, and what still is though it was taken back. */
+  const over = useMemo(() => {
+    const within = saves.get(model.version);
+    if (!within) return pending;
+    const over: Typed = new Map();
+    for (const [key, value] of pending)
+      if (within.get(key) !== value) over.set(key, value);
+    for (const key of within.keys())
+      if (!pending.has(key)) over.set(key, cellOf(first, key)?.[3] ?? "");
+    return over;
+  }, [pending, saves, first, model.version]);
   const [selected, setSelected] = useState<Spot>({
     r: was?.r ?? 0,
     c: was?.c ?? 0,
@@ -165,40 +182,38 @@ export default function SheetView({
   useLayoutEffect(look, [look, room]);
 
   const cells = plan?.cells;
+  /** What was in a cell before anything was typed there. */
   const there = useCallback(
-    (r: number, c: number) => cells?.get(`${r}:${c}`)?.[3] ?? "",
-    [cells],
+    (r: number, c: number) =>
+      (saves.get(model.version)?.has(`${current}:${r}:${c}`)
+        ? cellOf(first, `${current}:${r}:${c}`)
+        : cells?.get(`${r}:${c}`))?.[3] ?? "",
+    [cells, current, first, saves, model.version],
   );
 
   useEffect(() => {
     register({
-      save: async () => {
+      typing: () => editing !== null,
+      save: async ({ version, base, over, last = !base }) => {
         const all = new Map(pending);
         // What's still being typed counts, without Enter first.
-        if (editing !== null) {
+        if (editing !== null && last) {
           const at = `${current}:${selected.r}:${selected.c}`;
           if (editing !== there(selected.r, selected.c) || pending.has(at))
             all.set(at, editing);
         }
-        if (!all.size) return null;
+        if (alike(all, saves.get(version))) return null;
         const edits = Array.from(all, ([key, input]) => {
           const [index, r, c] = key.split(":").map(Number);
           return { sheet: index, cell: `${letters(c)}${r + 1}`, input };
         });
-        return files.edit(ref_, model.version, { edits });
+        const saved = await files.edit(ref_, version, { edits, base, over });
+        saves.set(saved.version, all);
+        return saved;
       },
     });
     return () => register(null);
-  }, [
-    register,
-    pending,
-    editing,
-    current,
-    selected,
-    there,
-    ref_,
-    model.version,
-  ]);
+  }, [register, pending, editing, current, selected, there, ref_, saves]);
 
   useEffect(() => {
     const element = grid.current;
@@ -264,7 +279,7 @@ export default function SheetView({
       if (!rows.has(r)) rows.set(r, { typed: [], marks: [] });
       return rows.get(r)!;
     };
-    for (const [key, value] of pending) {
+    for (const [key, value] of over) {
       const [index, r, c] = key.split(":").map(Number);
       const now = editing !== null && r === selected.r && c === selected.c;
       if (index === sheet?.index && !now) row(r).typed.push([c, value]);
@@ -281,7 +296,7 @@ export default function SheetView({
     return new Map<number, RowEdits>(
       Array.from(rows, ([r, one]) => [r, kept(one)]),
     );
-  }, [pending, editing, selected, drafted, hits, sheet?.index]);
+  }, [over, editing, selected, drafted, hits, sheet?.index]);
 
   const picture = useCallback(
     (part: string) => files.picture(ref_, part),
@@ -305,7 +320,7 @@ export default function SheetView({
   const found = useRef<Hits["all"]>([]);
   const finder: Finder = {
     look: (words, again) => {
-      const all = sheets.flatMap((one) => cellsWith(one, words, pending));
+      const all = sheets.flatMap((one) => cellsWith(one, words, over));
       found.current = all;
       const order = sheets.findIndex((one) => one.index === current);
       const at = all.findIndex(([index, r, c]) => {
@@ -404,6 +419,8 @@ export default function SheetView({
     setPending(step.typed);
     setEditing(null);
     onDirty(step.typed.size > 0);
+    // The next key goes into the cell again, not to the button.
+    grid.current?.focus({ preventScroll: true });
     if (step.sheet !== sheet.index) return goTo(step.sheet, step.r, step.c);
     setSelected({ r: step.r, c: step.c });
     reveal(step.r, step.c);
@@ -815,11 +832,34 @@ export default function SheetView({
   );
 }
 
+/** Whether the same has been typed; into nothing, nothing. */
+const alike = (one: Typed, other: Typed = new Map()) =>
+  one.size === other.size &&
+  [...one].every(([key, value]) => other.get(key) === value);
+
+/** A workbook's cells by sheet and place, looked for once. */
+const byPlace = new WeakMap<SheetModel, Map<string, Cell>>();
+function cellOf(model: SheetModel, key: string) {
+  let all = byPlace.get(model);
+  if (!all) {
+    all = new Map(
+      model.sheets.flatMap((sheet) =>
+        sheet.cells.map((cell): [string, Cell] => [
+          `${sheet.index}:${cell[0]}:${cell[1]}`,
+          cell,
+        ]),
+      ),
+    );
+    byPlace.set(model, all);
+  }
+  return all.get(key);
+}
+
 /** A sheet's cells as they're looked through: what's shown and what's typed in them. */
 const read = new WeakMap<Sheet, [r: number, c: number, words: string][]>();
 
 /** The cells of a sheet with some words, row by row. */
-function cellsWith(sheet: Sheet, words: string, typed: Map<string, string>) {
+function cellsWith(sheet: Sheet, words: string, typed: Typed) {
   if (sheet.chart) return [];
   let cells = read.get(sheet);
   if (!cells) {
@@ -921,17 +961,17 @@ function held(edges: Float64Array | undefined, wanted = 0, room: number) {
 /** Counts up when the fonts of a workbook are there: words are measured with them. */
 function useFonts(model: SheetModel) {
   const [ready, setReady] = useState(0);
+  const names = useMemo(() => {
+    const fonts = model.styles.map((look) => look.font ?? "");
+    const all = new Set([(model.plain ?? PLAIN).font, ...fonts]);
+    return [...all].filter(Boolean).sort().join("|");
+  }, [model]);
   useEffect(() => {
-    const names = new Set([
-      (model.plain ?? PLAIN).font,
-      ...model.styles.map((look) => look.font ?? ""),
-    ]);
-    names.delete("");
     let here = true;
     void Promise.allSettled(
-      Array.from(names, (name) =>
-        document.fonts.load(`14px ${fontStack(name)}`),
-      ),
+      names
+        .split("|")
+        .map((name) => document.fonts.load(`14px ${fontStack(name)}`)),
     ).then((loaded) => {
       if (
         !here ||
@@ -944,7 +984,7 @@ function useFonts(model: SheetModel) {
     return () => {
       here = false;
     };
-  }, [model]);
+  }, [names]);
   return ready;
 }
 

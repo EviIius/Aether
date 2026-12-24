@@ -255,12 +255,12 @@ export default function PdfView({
   }, []);
   useEffect(() => {
     register({
-      save: async () => {
+      save: async ({ version }) => {
         const pdf = open.current?.pdf;
         if (!pdf) return null;
         finish();
         const data = await pdf.saveDocument();
-        return files.put(ref_, info.version, data);
+        return files.put(ref_, version, data);
       },
     });
     return () => register(null);

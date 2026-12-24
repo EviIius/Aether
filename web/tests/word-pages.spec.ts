@@ -57,9 +57,10 @@ const sheetOf = (thing: Locator) =>
     );
   });
 
+/** It saves itself; the keys only have it do that now. */
 const save = async (page: Page, reader: Locator) => {
   await page.keyboard.press("ControlOrMeta+s");
-  await expect(reader.locator(".reader-status")).toHaveText("In Files");
+  await expect(reader.locator(".reader-status")).toHaveText("Saved");
 };
 
 test("a document stands on its pages, with what's at their top and foot @smoke", async ({
@@ -172,7 +173,7 @@ test("what's typed goes on on the next page, and is saved", async ({
   await expect(words(reader, /^Tool 35$/)).toHaveCount(1);
   await save(page, reader);
   await expect(reader.locator(".word-sheet")).toHaveCount(7);
-  // Drawn anew from the file, it's looked at as before, and whoever was typing goes on.
+  // It's looked at as before, and whoever was typing goes on.
   await page.keyboard.type("One more");
   await expect(words(reader, /^One more$/)).toBeInViewport();
   expect(await sheetOf(words(reader, /^One more$/))).toBe(6);
@@ -400,11 +401,11 @@ test.describe("on a phone", () => {
     await page.keyboard.type(" Every day.");
     await page.keyboard.press("Enter");
     await page.keyboard.type("Bring a can.");
-    await expect(reader.locator(".reader-status")).toHaveText(
-      "Unsaved changes",
-    );
-    await reader.getByRole("button", { name: "Save" }).click();
-    await expect(reader.locator(".reader-status")).toHaveText("In Files");
+    await expect(reader.locator(".reader-status")).toHaveText("Saved");
+    // Opened the next time, it's there.
+    await reader.getByRole("button", { name: "Close the file" }).click();
+    await expect(reader).toHaveCount(0);
+    await page.getByRole("button", { name: "Open Handbook.docx" }).click();
     await expect(words(reader, "Every day.")).toBeVisible();
     await expect(words(reader, "Bring a can.")).toBeVisible();
   });

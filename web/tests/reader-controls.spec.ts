@@ -190,20 +190,21 @@ test("a workbook: typing is taken back, and words are found on every sheet", asy
   await page.keyboard.press("Enter");
   await page.keyboard.type("Later");
   await page.keyboard.press("Enter");
-  await expect(main.locator(".sheet-cell[data-edited]")).toHaveText([
-    "Late",
-    "Later",
-  ]);
+  const late = main.locator(".sheet-cell", { hasText: /^Late$/ });
+  const later = main.locator(".sheet-cell", { hasText: /^Later$/ });
+  await expect(late).toHaveCount(1);
+  await expect(later).toHaveCount(1);
   await page.keyboard.press("ControlOrMeta+z");
   await expect(at).toHaveText("G4");
-  await expect(main.locator(".sheet-cell[data-edited]")).toHaveText(["Late"]);
+  await expect(late).toHaveCount(1);
+  await expect(later).toHaveCount(0);
   await reader.getByRole("button", { name: "Undo" }).click();
   await expect(at).toHaveText("G3");
-  await expect(main.locator(".sheet-cell[data-edited]")).toHaveCount(0);
-  await expect(status).toHaveText("In Files");
+  await expect(late).toHaveCount(0);
+  await expect(status).toHaveText("Saved");
   await reader.getByRole("button", { name: "Redo" }).click();
-  await expect(main.locator(".sheet-cell[data-edited]")).toHaveText(["Late"]);
-  await expect(status).toHaveText("Unsaved changes");
+  await expect(late).toHaveCount(1);
+  await expect(status).toHaveText("Saved");
 
   // Names stand on both sheets, and what's been typed is found too.
   const { field, count } = finder(reader);

@@ -12,16 +12,17 @@ itself, its text in the chat: saving it changes that, and the files made from it
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import io
 import json
 import mimetypes
 import os
 import re
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from datetime import datetime
 from pathlib import Path
 from typing import Any
+from weakref import WeakValueDictionary
 
 from ..db import chats, messages
 from ..db.connections import now, uid
@@ -30,6 +31,7 @@ from ..documents.kinds import DOCUMENT_TYPES
 from ..errors import AppError
 from ..forms import service as forms
 from ..office import export, naming
+from .earlier import Earlier, version
 
 REF = re.compile(
     r"^(attachment|library|form|doc):([A-Za-z0-9_-]{1,64})$"
@@ -91,10 +93,6 @@ def mime_of(name: str) -> str:
     )
 
 
-def version(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()[:16]
-
-
 def edited_name(name: str) -> str:
     ext = suffix(name)
     stem = name[: -len(ext)] if ext else name
@@ -147,6 +145,8 @@ class Files:
         self.data_dir = data_dir.expanduser()
         self.folder = self.data_dir / "files"
         self.library_folder = library_folder
+        self.earlier = Earlier(store, self.data_dir)
+        self.locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
         # What reads a file's text again once it's changed (files/current.py).
         self.changed: Callable[[Opened], Awaitable[None]] | None = None
 
@@ -233,11 +233,40 @@ class Files:
                 return Opened(ref, name, mime, await read(path), True, str(row["updated_at"]))
         return Opened(ref, name, mime, data, False, None)
 
-    async def save(self, opened: Opened, data: bytes) -> Opened:
+    def alone(self, ref: str) -> asyncio.Lock:
+        """Held from opening a file until it's written again: when two devices save it at once, the
+        second is to find what the first has written."""
+        lock = self.locks.get(ref)
+        if lock is None:
+            lock = self.locks[ref] = asyncio.Lock()
+        return lock
+
+    async def save(
+        self, opened: Opened, data: bytes, base: str | None = None, over: bool = False
+    ) -> Opened:
+        """Writes a file. What it was is kept (files/earlier.py): always where it's `base`, which
+        the reader goes on building on, or something else than typing writes `over` it."""
+        if opened.ref.startswith("doc:"):
+            if data == opened.data:
+                return opened
+            await self.earlier.keep(opened, always=over or base == version(opened.data))
         saved = await self.store_edit(opened, data)
         if self.changed:
             await self.changed(saved)
         return saved
+
+    async def built_on(self, opened: Opened, base: str) -> Opened:
+        """A file in Files as the reader opened it, to make all its changes to."""
+        if base == version(opened.data):
+            return opened
+        data = await self.earlier.find(opened.ref[4:], base) if opened.owned else None
+        if data is None:
+            raise AppError(
+                "file_changed",
+                "This file changed since you opened it. Open it again to see the latest.",
+                409,
+            )
+        return replace(opened, data=data)
 
     async def store_edit(self, opened: Opened, data: bytes) -> Opened:
         if len(data) > SAVE_LIMIT:
@@ -347,11 +376,35 @@ class Files:
         data = await asyncio.to_thread(build, title[: -len(ext)])
         return await self.keep(title, data)
 
-    async def copy(self, ref: str) -> dict[str, Any]:
+    async def copy(self, ref: str, wanted: str | None = None) -> dict[str, Any]:
+        """A copy in Files: of the file as it is, or as it was."""
         opened = await self.open(ref)
+        if wanted:
+            opened, moment = await self.was(opened, wanted)
+            ext = suffix(opened.name)
+            stem = opened.name.removesuffix(ext)
+            return await self.keep(f"{stem} ({moment:%b %-d %-I.%M %p}){ext}", opened.data)
         return await self.keep(
             edited_name(opened.name) if opened.edited else opened.name, opened.data
         )
+
+    async def was(self, opened: Opened, wanted: str) -> tuple[Opened, datetime]:
+        """A file in Files as it was, and when."""
+        for row in await self.earlier.rows(opened.ref.removeprefix("doc:")):
+            if row["version"] != wanted:
+                continue
+            data = await self.earlier.find(row["doc_id"], wanted)
+            if data is not None:
+                moment = datetime.fromisoformat(row["saved_at"]).astimezone()
+                return replace(opened, data=data), moment
+        raise AppError("not_found", "That version isn't kept any more.", 404)
+
+    async def restore(self, ident: str, wanted: str) -> Opened:
+        """A file goes back to what it was. What it is now is kept too."""
+        async with self.alone(f"doc:{ident}"):
+            opened = await self.open(f"doc:{ident}")
+            old, _ = await self.was(opened, wanted)
+            return await self.save(opened, old.data, over=True)
 
     async def rename(self, ident: str, name: str) -> dict[str, Any]:
         row = await self.doc_row(ident)
@@ -366,6 +419,7 @@ class Files:
 
     async def delete(self, ident: str) -> None:
         row = await self.doc_row(ident)
+        await self.earlier.forget(ident)
         await self.store.execute("DELETE FROM docs WHERE id=?", (ident,))
         await self.store.execute("DELETE FROM file_edits WHERE ref=?", (f"doc:{ident}",))
         (self.data_dir / str(row["path"])).unlink(missing_ok=True)

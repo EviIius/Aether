@@ -1722,7 +1722,7 @@
 }
 /* A narrow reader (a phone, or a thin panel) keeps the buttons as icons, and what the file is
    under its name. */
-@container (max-width: 560px) {
+@container (max-width: 640px) {
   .reader-title {
     flex-direction: column;
     align-items: stretch;
@@ -1994,10 +1994,19 @@
 }
 /* ===== Files: Aether's own documents, sheets and decks ===== */
 /* Four across, or two and two where it's narrow (a phone, or beside an open file). */
+.files-start {
+  container-type: inline-size;
+}
+/* Two across, or all four where there's room for them. */
 .files-new {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+}
+@container (min-width: 540px) {
+  .files-new {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 .files-new-card {
   display: flex;

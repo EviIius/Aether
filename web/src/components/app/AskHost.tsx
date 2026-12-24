@@ -33,7 +33,7 @@ export function AskHost() {
           <AlertDialogDescription>{question.text}</AlertDialogDescription>
         )}
         <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogCancel>{question.other ?? "Cancel"}</AlertDialogCancel>
           <AlertDialogAction
             variant={question.danger ? "destructive" : "default"}
             onClick={() => question.answer(true)}

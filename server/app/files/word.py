@@ -21,7 +21,7 @@ from xml.etree import ElementTree as ET
 
 from ..errors import AppError
 from .drawing import R
-from .ooxml import Package, damaged, relationships, serialize
+from .ooxml import Package, damaged, fit, relationships, serialize
 from .pictures import held
 from .word_looks import NOTHING, Said, Styles, Under, on, q, val
 from .word_model import MAX_DEPTH, Model, fixed, walked
@@ -141,21 +141,30 @@ class Word:
             elif kind == "delete_row":
                 self.delete_row(find(str(op.get("id"))))
             elif kind == "delete":
-                node = find(str(op.get("id")))
-                parent = self.parents.get(node)
-                if parent is None:
-                    continue
-                siblings = [c for c in parent if c.tag == q("p")]
-                last = parent.tag == q("tc") and len(siblings) <= 1
-                # The last one of a cell stays, and one that a section ends with.
-                if last or node.find(f"{q('pPr')}/{q('sectPr')}") is not None:
-                    self.write(node, [])
-                else:
-                    parent.remove(node)
+                self.delete(find(str(op.get("id"))))
             else:
                 raise AppError("bad_input", "That edit isn't one Aether knows.", 422)
         self.package.put(self.part, serialize(self.raw, self.root))
         return self.package.save()
+
+    def delete(self, node: ET.Element) -> None:
+        """Takes a paragraph out, and the control it's all of. The last one of a cell stays, and one
+        that's all of its section: they're only emptied."""
+        gone, holder = node, self.parents.get(node)
+        while holder is not None and holder.tag == q("sdtContent") and len(holder) == 1:
+            gone = self.parents[holder]
+            holder = self.parents.get(gone)
+        if holder is None:
+            return
+        at = list(holder).index(gone)
+        # Word can't read a cell that doesn't end with a paragraph of its own.
+        ends = holder.tag == q("tc") and at == len(holder) - 1
+        if (ends and holder[at - 1].tag != q("p")) or (
+            ends_section(node) and not handed_back(node, holder)
+        ):
+            self.write(node, [])
+        else:
+            holder.remove(gone)
 
     def forget_turns(self, ops: list[dict[str, Any]]) -> None:
         """Where Word last had its pages end says nothing any more of what comes after a change."""
@@ -377,6 +386,20 @@ class Word:
         return rpr
 
 
+def ends_section(node: ET.Element) -> bool:
+    return node.find(f"{q('pPr')}/{q('sectPr')}") is not None
+
+
+def handed_back(node: ET.Element, parent: ET.Element) -> bool:
+    """Has a section end with the paragraph before its last one, if it has that."""
+    at = list(parent).index(node)
+    before = parent[at - 1] if at else None
+    if before is None or before.tag != q("p") or ends_section(before):
+        return False
+    hand_on(node, before)
+    return True
+
+
 def hand_on(last: ET.Element, fresh: ET.Element) -> None:
     """A section ends with its last paragraph. What's put in after that one belongs to it too, and
     ends it now."""
@@ -512,12 +535,12 @@ def add_text(run: ET.Element, text: str) -> None:
 
     def flush() -> None:
         nonlocal piece
-        if piece:
+        if words := fit(piece):
             node = ET.SubElement(run, q("t"))
-            node.text = piece
-            if piece != piece.strip():
+            node.text = words
+            if words != words.strip():
                 node.set(XML_SPACE, "preserve")
-            piece = ""
+        piece = ""
 
     for char in text:
         if char in SIGNS:
@@ -526,7 +549,7 @@ def add_text(run: ET.Element, text: str) -> None:
             sign = ET.SubElement(run, q(tag))
             if kind:
                 sign.set(q("type"), kind)
-        elif char.isprintable():
+        else:
             piece += char
     flush()
 

@@ -103,10 +103,7 @@ export class Pages {
     const now = this.reflow ? "text" : "pages";
     this.paper.toggleAttribute("data-reflow", this.reflow);
     if (this.laid && this.laid !== now) {
-      for (const mark of this.kit.things.keys()) unstand(mark);
-      for (const thing of this.among()) thing.style.zoom = "";
-      for (const box of this.paper.querySelectorAll(".word-scroll"))
-        box.replaceWith(...box.childNodes);
+      this.unroll();
       this.forget();
     }
     this.laid = now;
@@ -129,6 +126,20 @@ export class Pages {
     this.count = count;
     this.paper.style.height = px(this.height);
     for (const flow of this.flows) flow.dress(count);
+  }
+
+  /** Its words have been put back as they were some time ago: maybe the other way, too. */
+  again() {
+    if (!this.reflow) this.unroll();
+    for (const flow of this.flows) flow.again();
+  }
+
+  /** Takes from the text what only stands in it on a phone. */
+  private unroll() {
+    for (const mark of this.kit.things.keys()) unstand(mark);
+    for (const thing of this.among()) thing.style.zoom = "";
+    for (const box of this.paper.querySelectorAll(".word-scroll"))
+      box.replaceWith(...box.childNodes);
   }
 
   /** On a phone: one text as wide as the screen, with what floats standing in it. */

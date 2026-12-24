@@ -27,7 +27,7 @@ from .calc import Book, Cell, Fault, Key, Table, Value, recalculated
 from .drawing import theme_of
 from .formula import Shift, area, letters, tokens
 from .number_format import formatted, is_date_format, is_percent
-from .ooxml import Package, damaged, relationships, resolve, serialize
+from .ooxml import Package, damaged, fit, relationships, resolve, serialize
 from .pictures import held
 from .rows import move
 from .sheet_cells import (
@@ -560,7 +560,7 @@ class Workbook:
             cell.set("t", "inlineStr")
             holder = ET.SubElement(cell, q("is"))
             node = ET.SubElement(holder, q("t"))
-            node.text = re.sub("[\x00-\x08\x0b\x0c\x0e-\x1f]", "", value)
+            node.text = fit(value)
             if value != value.strip() or "\n" in value:
                 node.set(XML_SPACE, "preserve")
 

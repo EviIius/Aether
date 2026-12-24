@@ -1353,6 +1353,21 @@ export class Flow {
     this.whole();
   }
 
+  /** The text has been put back as it was some time ago, and is laid as it was then: what's
+   * known of how it lies is brought in line with that. */
+  again() {
+    this.push([]);
+    for (const rows of this.text.querySelectorAll<HTMLElement>("[data-cut]"))
+      this.cuts.set(rows, []);
+    this.cut(new Map());
+    for (const element of this.text.querySelectorAll<HTMLElement>(
+      "[style*=clip-path]",
+    ))
+      this.clipped.add(element);
+    this.asked = new WeakMap();
+    this.held = new WeakMap();
+  }
+
   /** Puts together what pages part, so that all of it can be measured as it is by itself. */
   private whole() {
     this.runs.gather();

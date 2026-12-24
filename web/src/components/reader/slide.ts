@@ -459,7 +459,12 @@ function write(
   }
   for (const paragraph of paragraphs)
     box.append(drawParagraph(paragraph, picture, scale));
+  const first = box.querySelector("p:not([data-locked])");
+  if (first) firsts.set(box, first.cloneNode(false) as HTMLElement);
 }
+
+/** How the first paragraph of each text box and cell looks, for when all of it is taken out. */
+export const firsts = new WeakMap<Element, HTMLElement>();
 
 function drawParagraph(
   paragraph: SlideParagraph,

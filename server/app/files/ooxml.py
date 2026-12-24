@@ -24,6 +24,8 @@ MAX_PART = 120 * 1024**2  # One part, unpacked.
 DECLARATION = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n'
 XMLNS = re.compile(r'xmlns(?::([A-Za-z_][\w.\-]*))?\s*=\s*"([^"]*)"')
 ROOT = re.compile(r"<(?![?!])[^>]*>", re.S)
+# What XML has no way to say.
+UNFIT = re.compile("[\x00-\x08\x0b-\x1f\ud800-\udfff\ufffe\uffff]")
 # ElementTree's prefix registry is global: one part at a time, with its own prefixes.
 PREFIXES = threading.Lock()
 STAND_IN = "aethermain"
@@ -40,6 +42,12 @@ WHY = {
 # Office's "Strict" files name everything as the standard does. The rest is the same.
 STRICT = b"http://purl.oclc.org/ooxml/"
 STRICT_NAME = re.compile(rb"http://purl\.oclc\.org/ooxml/(\w+)/")
+
+
+def fit(text: str) -> str:
+    """A text as a part can hold it. All else stays, also what isn't seen by itself: the wide space
+    a line begins with, one that keeps a number together, what joins two emoji into one."""
+    return UNFIT.sub("", text)
 
 
 def damaged(kind: str = "file") -> AppError:

@@ -17,6 +17,7 @@ from pydantic_core import to_json
 
 from ..errors import AppError
 from ..files import sheet, slides, word
+from ..files.earlier import version
 from ..files.pictures import TYPES, shown
 from ..files.service import (
     SAVE_LIMIT,
@@ -26,10 +27,17 @@ from ..files.service import (
     check_pdf,
     model_of,
     suffix,
-    version,
 )
 from ..office.export import disposition
-from ..schemas import Doc, DocCopy, DocCreate, DocRename, FileEdit, FileInfo
+from ..schemas import (
+    Doc,
+    DocCopy,
+    DocCreate,
+    DocRename,
+    DocVersion,
+    FileEdit,
+    FileInfo,
+)
 
 router = APIRouter(prefix="/api/files")
 docs_router = APIRouter(prefix="/api/docs")
@@ -105,10 +113,17 @@ async def model(request: Request, ref: str = Query(max_length=120)) -> Response:
 @router.post("/edit")
 async def edit(body: FileEdit, request: Request) -> FileInfo:
     store = files(request)
-    opened = await store.open(body.ref)
-    checked(opened, body.version)
-    data = await asyncio.to_thread(edited, opened, body)
-    saved = await store.save(opened, data)
+    async with store.alone(body.ref):
+        opened = await store.open(body.ref)
+        checked(opened, body.version)
+        source = opened
+        if body.base and body.text is None:
+            source = await store.built_on(opened, body.base)
+        if source is not opened and not body.ops and not body.edits:
+            data = source.data  # Everything was taken back.
+        else:
+            data = await asyncio.to_thread(edited, source, body)
+        saved = await store.save(opened, data, body.base, body.over)
     return FileInfo.model_validate(saved.info())
 
 
@@ -137,7 +152,10 @@ async def replace(
         data = await request.app.state.forms.redrawn(data)
     else:
         await asyncio.to_thread(check_image, data, opened.name)
-    saved = await store.save(opened, data)
+    async with store.alone(ref):
+        opened = await store.open(ref)
+        checked(opened, base)
+        saved = await store.save(opened, data)
     return FileInfo.model_validate(saved.info())
 
 
@@ -225,8 +243,22 @@ async def upload_doc(file: UploadFile, request: Request) -> Doc:
 
 @docs_router.post("/copy", status_code=201)
 async def copy_doc(body: DocCopy, request: Request) -> Doc:
-    """Keep a file the reader opened in Files, as it is now."""
-    return Doc.model_validate(await files(request).copy(body.ref))
+    """Keep a file the reader opened in Files, as it is now, or a file there as it was."""
+    return Doc.model_validate(await files(request).copy(body.ref, body.version))
+
+
+@docs_router.get("/{ident}/versions")
+async def versions(ident: str, request: Request) -> list[DocVersion]:
+    """What a file was before, from the newest."""
+    store = files(request)
+    found = await store.earlier.of(await store.open(f"doc:{ident}"))
+    return [DocVersion.model_validate(item) for item in found]
+
+
+@docs_router.post("/{ident}/versions/{wanted}/restore")
+async def restore(ident: str, wanted: str, request: Request) -> FileInfo:
+    """Back to what a file was. What it is now is kept as well."""
+    return FileInfo.model_validate((await files(request).restore(ident, wanted)).info())
 
 
 @docs_router.patch("/{ident}")

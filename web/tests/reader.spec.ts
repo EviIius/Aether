@@ -14,6 +14,8 @@ async function setup(request: APIRequestContext) {
   const pending = await (await request.get("/api/attachments/pending")).json();
   for (const item of pending)
     await request.delete(`/api/attachments/${item.id}`);
+  for (const item of await (await request.get("/api/docs")).json())
+    await request.delete(`/api/docs/${item.id}`);
   const conn = (await (await request.get("/api/connections")).json())[0];
   await request.patch("/api/settings", {
     data: {
@@ -315,7 +317,7 @@ test("rows and columns come and go, and the totals follow", async ({
   await page.keyboard.press("ControlOrMeta+s");
   await expect.poll(async () => (await cell("B15"))?.[2]).toBe("16460");
   await expect(reader.locator(".sheet-where")).toHaveText("B14");
-  await expect(reader.locator(".reader-status")).toHaveText("In Files");
+  await expect(reader.locator(".reader-status")).toHaveText("Saved");
 
   // One with something in it is asked about.
   await menu.click();
@@ -392,7 +394,7 @@ test("a workbook looks as it does in Excel", async ({ page, request }) => {
   await page.getByRole("menuitemradio", { name: "Not this year" }).click();
   await expect(at).toHaveText("G3");
   await page.keyboard.press("ControlOrMeta+s");
-  await expect(reader.locator(".reader-status")).toHaveText("In Files");
+  await expect(reader.locator(".reader-status")).toHaveText("Saved");
   await expect(main).toContainText("Not this year");
 
   // Larger, and back.
@@ -503,7 +505,7 @@ test("a long document stays where it is when it's saved", async ({
     element.scrollTop = 1500;
   });
   await page.keyboard.press("ControlOrMeta+s");
-  await expect(page.locator(".reader-status")).toHaveText("In Files");
+  await expect(page.locator(".reader-status")).toHaveText("Saved");
   expect(await text.evaluate((element) => element.scrollTop)).toBe(1500);
   // And whoever was typing goes on.
   await page.keyboard.type("!");

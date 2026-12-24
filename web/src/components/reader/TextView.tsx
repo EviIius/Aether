@@ -124,10 +124,10 @@ function Editor({
 
   useEffect(() => {
     register({
-      save: async () =>
-        latest.current === model.text
+      save: async ({ version, base, over }) =>
+        latest.current === model.text && version === model.version
           ? null
-          : files.edit(ref_, model.version, { text: latest.current }),
+          : files.edit(ref_, version, { text: latest.current, base, over }),
     });
     return () => register(null);
   }, [register, ref_, model]);

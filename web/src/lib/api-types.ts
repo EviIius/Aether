@@ -444,9 +444,49 @@ export interface paths {
         put?: never;
         /**
          * Copy Doc
-         * @description Keep a file the reader opened in Files, as it is now.
+         * @description Keep a file the reader opened in Files, as it is now, or a file there as it was.
          */
         post: operations["copy_doc_api_docs_copy_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/docs/{ident}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Versions
+         * @description What a file was before, from the newest.
+         */
+        get: operations["versions_api_docs__ident__versions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/docs/{ident}/versions/{wanted}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore
+         * @description Back to what a file was. What it is now is kept as well.
+         */
+        post: operations["restore_api_docs__ident__versions__wanted__restore_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4224,11 +4264,14 @@ export interface components {
         /**
          * DocCopy
          * @description Keep a copy of a file the reader opened (an attachment, a Library file, an answer's
-         *     file or a filled form) in Files, as it is now (with Jake's edits).
+         *     file or a filled form) in Files, as it is now (with Jake's edits). Of a file in Files,
+         *     also what it was before (`version`).
          */
         DocCopy: {
             /** Ref */
             ref: string;
+            /** Version */
+            version?: string | null;
         };
         /** DocCreate */
         DocCreate: {
@@ -4247,6 +4290,18 @@ export interface components {
         DocRename: {
             /** Name */
             name: string;
+        };
+        /**
+         * DocVersion
+         * @description What a file in Files was before it was changed.
+         */
+        DocVersion: {
+            /** Version */
+            version: string;
+            /** Saved At */
+            saved_at: string;
+            /** Bytes */
+            bytes: number;
         };
         /** DocumentInfo */
         DocumentInfo: {
@@ -4460,6 +4515,13 @@ export interface components {
             ref: string;
             /** Version */
             version: string;
+            /** Base */
+            base?: string | null;
+            /**
+             * Over
+             * @default false
+             */
+            over: boolean;
             /** Ops */
             ops?: {
                 [key: string]: unknown;
@@ -8078,6 +8140,69 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Doc"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    versions_api_docs__ident__versions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ident: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocVersion"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_api_docs__ident__versions__wanted__restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ident: string;
+                wanted: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileInfo"];
                 };
             };
             /** @description Validation Error */
