@@ -66,8 +66,12 @@ def lines(boxes: list[Box]) -> list[str]:
     return out
 
 
+class CantLook(Exception):
+    """Vision didn't look at a picture, for a reason of its own. That's not an empty page."""
+
+
 def results(image: Any, request: Any) -> list[Any]:  # pragma: no cover - needs macOS
-    """What Vision finds in a picture for one request; nothing when it can't look at it.
+    """What Vision finds in a picture for one request.
 
     Vision takes the options apart that it's given. On macOS 27 a dictionary of Python's own
     won't have that ("key does not exist": it's asked to drop an option it never had), and
@@ -79,23 +83,33 @@ def results(image: Any, request: Any) -> list[Any]:  # pragma: no cover - needs 
     options = Foundation.NSDictionary.dictionary()
     handler = Vision.VNImageRequestHandler.alloc().initWithCGImage_options_(image, options)
     wanted = Foundation.NSArray.arrayWithObject_(request)
-    ok, _ = handler.performRequests_error_(wanted, None)
-    return list(request.results() or []) if ok else []
+    ok, problem = handler.performRequests_error_(wanted, None)
+    if not ok:
+        raise CantLook(str(problem))
+    return list(request.results() or [])
 
 
 def observed(image: Any) -> list[Any]:  # pragma: no cover - needs macOS
-    """What Vision reads in a picture: its best guess for every line, with the line's frame."""
+    """What Vision reads in a picture: its best guess for every line, with the line's frame.
+    When its good model can't be loaded, the small one reads: it knows print as well."""
     import Vision
 
-    request = Vision.VNRecognizeTextRequest.alloc().init()
-    request.setRecognitionLevel_(Vision.VNRequestTextRecognitionLevelAccurate)
-    request.setUsesLanguageCorrection_(True)
-    found = []
-    for observation in results(image, request):
-        candidates = observation.topCandidates_(1)
-        if candidates:
-            found.append((candidates[0], observation.boundingBox()))
-    return found
+    problem: CantLook | None = None
+    for level in (
+        Vision.VNRequestTextRecognitionLevelAccurate,
+        Vision.VNRequestTextRecognitionLevelFast,
+    ):
+        request = Vision.VNRecognizeTextRequest.alloc().init()
+        request.setRecognitionLevel_(level)
+        request.setUsesLanguageCorrection_(True)
+        try:
+            read = results(image, request)
+        except CantLook as exc:
+            problem = problem or exc
+            continue
+        guesses = ((one.topCandidates_(1), one.boundingBox()) for one in read)
+        return [(best[0], frame) for best, frame in guesses if best]
+    raise problem or CantLook()
 
 
 def framed(text: str, frame: Any) -> Box:  # pragma: no cover - needs macOS
@@ -224,7 +238,10 @@ def corners(path: Path) -> list[tuple[float, float]] | None:  # pragma: no cover
     image = photo(path)
     if image is None:
         return None
-    found = results(image, Vision.VNDetectDocumentSegmentationRequest.alloc().init())
+    try:
+        found = results(image, Vision.VNDetectDocumentSegmentationRequest.alloc().init())
+    except CantLook:
+        return None
     if not found or float(found[0].confidence()) < 0.5:
         return None
     sheet = found[0]

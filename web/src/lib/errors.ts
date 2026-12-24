@@ -28,6 +28,8 @@ export function errorCopy(
       "A preset with this name already exists. Choose another name.",
     document_no_text:
       "This PDF has no selectable text, and no text could be recognized in it.",
+    document_unseen:
+      "This PDF is a scan, and the Mac's text recognition didn't work just now. Try again in a minute.",
     document_encrypted:
       "This PDF is password-protected. Remove the password and try again.",
     document_unreadable: "Couldn't read this file. It may be damaged.",

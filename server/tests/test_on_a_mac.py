@@ -2,6 +2,7 @@
 GitHub's (the `mac` job, on macOS 27 like his), and his own when the tests run there. Until 23
 December 2026 none of it was ever tried, and no scan or photo could be read."""
 
+import platform
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -49,9 +50,37 @@ def lying(path: Path, form: Sheet) -> Path:
     return path
 
 
+def tried(path: Path) -> str:
+    """What each way of reading comes to, for a Mac on which none works: a virtual one has no
+    Neural Engine."""
+    import Foundation
+    import Vision
+
+    said = [f"macOS {platform.mac_ver()[0]}"]
+    for level, name in ((0, "the good model"), (1, "the small one")):
+        for alone in (False, True):
+            request = Vision.VNRecognizeTextRequest.alloc().init()
+            request.setRecognitionLevel_(level)
+            request.setUsesCPUOnly_(alone)
+            handler = Vision.VNImageRequestHandler.alloc().initWithCGImage_options_(
+                ocr.photo(path), Foundation.NSDictionary.dictionary()
+            )
+            wanted = Foundation.NSArray.arrayWithObject_(request)
+            ok, problem = handler.performRequests_error_(wanted, None)
+            lines = [one.topCandidates_(1)[0].string() for one in request.results() or []]
+            where = " on the processor" if alone else ""
+            said.append(f"{name}{where}: {lines if ok else problem}")
+    return "; ".join(said)
+
+
 def test_a_photo_is_read_line_by_line(tmp_path: Path) -> None:
-    found = ocr.photo_text(receipt(tmp_path / "receipt.png"))
-    assert found.splitlines() == ["Receipt 4417 from Larch and Sons", "Total\t$52.75"]
+    path = receipt(tmp_path / "receipt.png")
+    try:
+        found = ocr.photo_text(path)
+    except ocr.CantLook as exc:
+        found = f"Can't look: {exc}"
+    lines = ["Receipt 4417 from Larch and Sons", "Total\t$52.75"]
+    assert found.splitlines() == lines, tried(path)
 
 
 def test_words_are_found_where_they_stand(tmp_path: Path) -> None:

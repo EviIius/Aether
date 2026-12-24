@@ -21,6 +21,8 @@ EXPANDED_LIMIT = 64 * 1024**2
 ENTRY_LIMIT = 2048
 ERRORS = {
     "document_no_text": "This PDF has no selectable text, and no text could be recognized in it.",
+    "document_unseen": "This PDF is a scan, and the Mac's text recognition didn't work just now. "
+    "Try again in a minute.",
     "document_encrypted": "This PDF is password-protected. Remove the password and try again.",
     "document_unreadable": "Couldn't read this file. It may be damaged.",
     "document_too_large": "Documents can be up to 50 MB and 1,500 pages.",
@@ -125,12 +127,13 @@ def word(path: Path) -> Extracted:
     return Extracted(text, None, len(text))
 
 
-def seen_text(path: Path, pages: list[int]) -> dict[int, str]:
-    """What text recognition reads on these pages. When it fails, the others still count."""
+def seen_text(path: Path, pages: list[int]) -> dict[int, str] | None:
+    """What text recognition reads on these pages; None when it doesn't work at all. The
+    document's other pages still count then."""
     try:
         found = ocr.pdf_text(path, pages, time.monotonic() + OCR_SECONDS)
     except Exception:
-        return {}
+        return None
     return {n: t for n, t in found.items() if t.strip()}
 
 
@@ -165,7 +168,8 @@ def pdf(path: Path, fillable: bool = False) -> Extracted:
         texts[number] = page.extract_text() or ""
     # Pages with no text layer are scans: read them with text recognition where it exists.
     thin = [n for n, t in texts.items() if sum(not c.isspace() for c in t) < 20]
-    found = seen_text(path, thin[:OCR_PAGES]) if thin and ocr.available() else {}
+    seen = seen_text(path, thin[:OCR_PAGES]) if thin and ocr.available() else {}
+    found = seen or {}
     texts.update(found)
     parts: list[str] = []
     count = 0
@@ -181,7 +185,7 @@ def pdf(path: Path, fillable: bool = False) -> Extracted:
     selectable = sum(sum(not c.isspace() for c in t) for t in texts.values())
     if not pages or selectable / pages < 20:
         if not form_fields:
-            raise error("document_no_text")
+            raise error("document_no_text" if seen is not None else "document_unseen")
         # A fillable form drawn as an image: its fields still carry the questions.
         parts.append(
             f"\n\n[A fillable form with {form_fields} fields; its printed text isn't selectable.]"

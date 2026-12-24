@@ -39,6 +39,7 @@ export const documentStates = [
   "Review loading",
   "Review error",
   "document_no_text",
+  "document_unseen",
   "document_encrypted",
   "document_unreadable",
   "document_too_large",

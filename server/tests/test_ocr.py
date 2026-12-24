@@ -84,15 +84,17 @@ def test_scanned_pages_are_read_with_text_recognition(
     assert result.recognized_pages == 1
 
 
-def test_pages_that_cant_be_looked_at_leave_the_text_there_is(
-    monkeypatch: pytest.MonkeyPatch,
+def test_a_scan_that_cant_be_looked_at_isnt_called_empty(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def fails(*args: object) -> dict[int, str]:
-        raise RuntimeError("no Neural Engine today")
+        raise ocr.CantLook("no Neural Engine today")
 
     monkeypatch.setattr(ocr, "available", lambda: True)
     monkeypatch.setattr(ocr, "pdf_text", fails)
-    assert extract.seen_text(Path("mixed.pdf"), [2]) == {}
+    with pytest.raises(AppError) as unseen:
+        extract.pdf(blank_pdf(tmp_path / "scan.pdf"))
+    assert unseen.value.code == "document_unseen"
 
 
 def test_photos_are_read_only_where_recognition_exists(
@@ -211,7 +213,8 @@ def fake_foundation() -> ModuleType:
     return foundation
 
 
-def fake_vision(failing: bool = False) -> ModuleType:
+def fake_vision(failing: tuple[int, ...] = ()) -> ModuleType:
+    """Vision with a good model (1) and a small one (2), of which some can't be loaded."""
     vision = ModuleType("Vision")
 
     class Request:
@@ -221,10 +224,11 @@ def fake_vision(failing: bool = False) -> ModuleType:
 
         def init(self) -> "Request":
             self.found: list[Observation] = []
+            self.level = 0
             return self
 
         def setRecognitionLevel_(self, level: int) -> None:  # noqa: N802
-            assert level == vision.VNRequestTextRecognitionLevelAccurate
+            self.level = level
 
         def setUsesLanguageCorrection_(self, on: bool) -> None:  # noqa: N802
             self.correction = on
@@ -244,12 +248,13 @@ def fake_vision(failing: bool = False) -> ModuleType:
             return self
 
         def performRequests_error_(self, requests: Native, error: None) -> tuple[bool, str | None]:  # noqa: N802
-            if failing:
-                return False, "failed"
+            if requests.items[0].level in failing:
+                return False, f"couldn't load model {requests.items[0].level}"
             requests.items[0].found = self.image.observations
             return True, None
 
     vision.VNRequestTextRecognitionLevelAccurate = 1  # type: ignore[attr-defined]
+    vision.VNRequestTextRecognitionLevelFast = 2  # type: ignore[attr-defined]
     vision.VNRecognizeTextRequest = Request  # type: ignore[attr-defined]
     vision.VNImageRequestHandler = Handler  # type: ignore[attr-defined]
     return vision
@@ -350,8 +355,12 @@ def test_the_vision_glue_draws_pages_upright_and_flips_boxes(
     assert options == {"always": True, "transform": True, "max": 4096}  # Upright, bounded.
     assert ocr.photo_text(tmp_path / "gone.jpg") == ""
 
-    monkeypatch.setitem(sys.modules, "Vision", fake_vision(failing=True))
-    assert ocr.pdf_text(scan, [1]) == {1: ""}
+    # Without the good model the small one reads; without either there's a reason.
+    monkeypatch.setitem(sys.modules, "Vision", fake_vision(failing=(1,)))
+    assert ocr.pdf_text(scan, [2]) == {2: "Interest\t88.10"}
+    monkeypatch.setitem(sys.modules, "Vision", fake_vision(failing=(1, 2)))
+    with pytest.raises(ocr.CantLook, match="couldn't load model 1"):
+        ocr.pdf_text(scan, [1])
 
 
 def test_a_page_that_cant_be_drawn_is_skipped(
