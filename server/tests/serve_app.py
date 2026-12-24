@@ -14,6 +14,7 @@ from app.config import Settings
 from app.db import connections, settings
 from app.main import create_app
 from app.schemas import ConnectionCreate
+from app.search.weather import lookup as SEARXNG  # noqa: N812
 
 data = Path(mkdtemp(prefix="workbench-e2e-"))
 os.environ["FAKE_TRANSCRIBE_GLOSSARY"] = str(data / "fake-glossary.txt")
@@ -135,6 +136,21 @@ async def change_shop(
         shop.stories.insert(0, story(news, "The vote was 7 to 2."))
     if seconds is not None:
         shop.seconds = seconds
+    return {"changed": True}
+
+
+@app.post("/tests/weather")
+async def invent_weather(seconds: float | None = None) -> dict[str, bool]:
+    """The model's weather tool finds invented weather after so many seconds; without them it
+    asks SearXNG again, which isn't there."""
+    from app.search import weather
+    from tests import invented_news
+
+    async def slowly(base_url: str, place: str) -> object:
+        await asyncio.sleep(seconds or 0)
+        return await invented_news.weather()(base_url, place)
+
+    setattr(weather, "lookup", SEARXNG if seconds is None else slowly)  # noqa: B010
     return {"changed": True}
 
 

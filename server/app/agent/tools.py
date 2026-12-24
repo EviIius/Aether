@@ -284,11 +284,14 @@ def written_out(schema: Any, parts: dict[str, Any]) -> Any:
     }
 
 
-def source_block(source: Source, passages: list[Passage]) -> str:
+def source_block(source: Source, passages: list[Passage], short: bool = False) -> str:
+    """A source as the model gets it. In a talk its number stands for its address (`short`):
+    a model that opens a page by its address writes that down first, for a second or more."""
+    url = str(source.n) if short else source.url
     attrs = (
         f'id="{source.n}" title="{escape(clean(source.title), quote=True)}" '
         f'site="{escape(clean(source.site_name), quote=True)}" '
-        f'url="{escape(source.url, quote=True)}"'
+        f'url="{escape(url, quote=True)}"'
     )
     if source.published_at:
         attrs += f' published="{escape(source.published_at, quote=True)}"'
@@ -417,7 +420,7 @@ async def web_search(agent: AgentRun, args: WebSearchArgs) -> Outcome:
             [passage],
         )
         numbers.append(source.n)
-        block = source_block(source, [passage])
+        block = source_block(source, [passage], agent.run.spoken)
         if blocks_readers(result.url) and not readers:
             block = block.replace("\nCitation label:", ' readable="no"\nCitation label:', 1)
             block = block.replace(
@@ -428,6 +431,8 @@ async def web_search(agent: AgentRun, args: WebSearchArgs) -> Outcome:
         for provider in [result.provider] if result.provider else []:
             if provider not in agent.providers:
                 agent.providers.append(provider)
+    if agent.run.spoken:
+        await agent.read_ahead([result.url for result in results], args.freshness)
     return Outcome(
         "\n".join(blocks), detail=f"{len(results)} results", sources=list(dict.fromkeys(numbers))
     )
@@ -438,6 +443,7 @@ NUMBER = re.compile(r"^\s*\[?\s*(\d{1,3})\s*\]?\s*$")
 # Kept in memory for a few hours so the model stops spending steps on them.
 BLOCKING = {"HTTP 401", "HTTP 403", "HTTP 429", "HTTP 451"}
 BLOCK_SECONDS = 6 * 3600
+PAGE_SECONDS = 4.0  # How long a page may take while someone listens for the answer.
 _blocked: dict[str, float] = {}
 
 
@@ -491,10 +497,24 @@ def page_budget(agent: AgentRun) -> int:
     return int(1200 / max(agent.context.ratio, 0.05))
 
 
+def meant(agent: AgentRun, url: str) -> str:
+    """The result that's meant by an address the model made up: "bbc.com/news/…" is the one from
+    the BBC, if there's only one."""
+    host = site(url)
+    names = set(host.split(".")[:-1])
+    found = [
+        source.url
+        for source in agent.by_url.values()
+        if source.url in agent.allowed
+        and (site(source.url) == host or re.sub(r"\W", "", source.site_name).casefold() in names)
+    ]
+    return found[0] if len(found) == 1 else ""
+
+
 async def read_page(agent: AgentRun, args: ReadPageArgs) -> Outcome:
     if agent.form_read:
         return FORM_READ
-    number = NUMBER.match(args.url)
+    number, guessed = NUMBER.match(args.url), False
     if number:
         issued = agent.by_number.get(int(number[1]))
         if not issued:
@@ -513,7 +533,9 @@ async def read_page(agent: AgentRun, args: ReadPageArgs) -> Outcome:
             url = canonical(args.url.strip())
         except (ValueError, UnicodeError):
             url = ""
-        if not url or url not in agent.allowed:
+        if url and url not in agent.allowed:
+            url, guessed = meant(agent, url), True
+        if not url:
             return Outcome(
                 "Refused: read_page only reads web_search results (by number) or links the "
                 "user gave.",
@@ -554,6 +576,9 @@ async def read_page(agent: AgentRun, args: ReadPageArgs) -> Outcome:
             # This site refused the Mac's reader recently: don't ask it again.
             page = await cache.lookup(agent.store, url, agent.fixtures, freshness)
             reason = "Blocks automated readers"
+        elif agent.run.spoken:  # On its way since the search, mostly.
+            await agent.read_ahead([url], freshness)
+            page = await agent.coming.pop(url)
         else:
             page = await cache.read(
                 agent.store, url, int(values["web.page_cache_days"]), agent.fixtures, freshness
@@ -565,7 +590,8 @@ async def read_page(agent: AgentRun, args: ReadPageArgs) -> Outcome:
         reason = note_refusal(url, exc)
     if page is None and readers and not refused:
         try:
-            page, via = await service.read(url)
+            async with asyncio.timeout(PAGE_SECONDS if agent.run.spoken else None):
+                page, via = await service.read(url)
             await cache.remember(agent.store, url, page, int(values["web.page_cache_days"]))
         except asyncio.CancelledError:
             raise
@@ -627,7 +653,9 @@ async def read_page(agent: AgentRun, args: ReadPageArgs) -> Outcome:
     if not chosen:
         return Outcome("The page has no readable text.", "failed", "No readable text")
     detail = source.site_name + (f" · read through {via}" if via else "")
-    return Outcome(source_block(source, chosen), detail=detail, sources=[source.n])
+    block = source_block(source, chosen, agent.run.spoken)
+    # The step names the page that was read, not an address the model made up.
+    return Outcome(block, detail=detail, sources=[source.n], label=url if guessed else "")
 
 
 LIBRARY_TOKENS = 1600  # Passages per Library search, about the size of one page read.

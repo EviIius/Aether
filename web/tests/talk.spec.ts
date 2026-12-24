@@ -67,6 +67,7 @@ const open = async (page: Page, state: Mac, microphone = true) => {
 };
 test.afterEach(async ({ request }) => {
   await mac(request, null);
+  await request.post(`${fakeAppURL}/tests/weather`);
 });
 
 const begin = (page: Page) =>
@@ -209,6 +210,43 @@ test("the first sentence comes by itself; without that way, the page asks", asyn
   await expect(state).toHaveText("Listening");
   expect(asked.slice(1)).toEqual(["Then you give it back.", "Or you buy it."]);
   await expect(bar(page)).not.toContainText("voice stopped");
+});
+
+test("it says that it looks something up, unless it did so itself", async ({
+  page,
+}) => {
+  const look = '#do weather {"place": "Denver"}';
+  const request = await open(page, {
+    heard: [
+      `Will it rain?\n${look}\n#say It's dry until Friday.`,
+      "#agent:preamble Who won the finals?",
+    ],
+  });
+  await request.patch("/api/settings", { data: { "web.default_on": true } });
+  await request.post(`${fakeAppURL}/tests/weather?seconds=0.8`);
+  await page.reload();
+  await begin(page);
+  const state = bar(page).getByRole("status");
+  await expect(state).toHaveText("Listening");
+  await talks(page, 900);
+  await expect(page.locator(".prose-answer").last()).toHaveText(
+    "It's dry until Friday.",
+  );
+  await expect(state).toHaveText("Listening");
+  const [first, ...rest] = await said(request);
+  expect(first).toMatch(
+    /^(?:Let me look that up|Let me check|One moment, I'm looking)\.$/,
+  );
+  expect(rest).toEqual(["It's dry until Friday."]);
+
+  await talks(page, 900);
+  await expect
+    .poll(async () => (await said(request)).length)
+    .toBeGreaterThan(3);
+  // "Let me check." once, in the model's own words.
+  const more = (await said(request)).slice(2);
+  expect(more[0]).toBe("Let me check.");
+  expect(more.slice(1).join(" ")).not.toMatch(/Let me|I'm looking/);
 });
 
 test("a nod lets it go on, and someone who breaks in is heard", async ({

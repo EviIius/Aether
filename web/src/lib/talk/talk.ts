@@ -102,6 +102,8 @@ type Opening = {
 const BEFORE = 20; // Pieces of sound kept from before he was heard: 0.4 seconds.
 const SLEEPS = 3 * 60_000; // Without a word.
 const SLEEPS_MUTED = 15 * 60_000;
+/** What takes some seconds, as it's called while it goes on (lib/status-words.ts). */
+const SLOW = /^(?:Searching|Reading|Checking the weather)/;
 const LOOKS_UP = [
   "Let me look that up.",
   "Let me check.",
@@ -513,6 +515,7 @@ function follow(run: string) {
           ? doing.label
           : "";
       if (working !== get().working) set({ working });
+      if (SLOW.test(working)) looksUp();
       if (mine.done && message.status === "error" && !count) {
         const stuck = stuckModel(message);
         set({
@@ -524,9 +527,7 @@ function follow(run: string) {
     } else if (seen) mine.done = true;
     pump();
   };
-  mine.live = listen(mine, read);
-  mine.off = useRuns.subscribe(read);
-  // Someone who looks something up says so.
+  // Someone who looks something up says so, and at once when it's going to take a while.
   const filler = (texts: string[], when: () => boolean) => () => {
     if (answer !== mine || mine.written.sentences.length || mouth.busy) return;
     if (when() && !turns.open)
@@ -537,16 +538,24 @@ function follow(run: string) {
         tag: -1,
       });
   };
+  let told = false;
+  const looksUp = () => {
+    if (told || !get().working) return;
+    told = true;
+    // It may have said that itself: "Let me check that."
+    const { message } = useRuns.getState().runs[run] ?? {};
+    if (!mine.text?.trim() && !message?.content.trim())
+      filler(LOOKS_UP, () => true)();
+  };
   mine.timers = [
-    setTimeout(
-      filler(LOOKS_UP, () => !!get().working),
-      1_300,
-    ),
+    setTimeout(looksUp, 1_300),
     setTimeout(
       filler(["One moment."], () => true),
       5_000,
     ),
   ];
+  mine.live = listen(mine, read);
+  mine.off = useRuns.subscribe(read);
   return mine;
 }
 

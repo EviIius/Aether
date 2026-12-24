@@ -46,7 +46,8 @@ from ..schemas import (
     Source,
     WebInfo,
 )
-from ..search import citations
+from ..search import cache, citations
+from ..search.extract import Page
 from ..search.fixtures import Fixtures
 from ..search.merge import canonical
 from . import kept, prompt
@@ -57,6 +58,7 @@ from .tools import (
     FORM_TOOLS,
     NUMBER,
     ORDER,
+    PAGE_SECONDS,
     PAGE_TOOLS,
     PROJECT_TOOLS,
     SEEING_TOOLS,
@@ -64,6 +66,7 @@ from .tools import (
     TRANSCRIPT_TOOLS,
     WEB_TOOLS,
     WORDS,
+    blocks_readers,
     private_text,
     shingles,
 )
@@ -80,6 +83,7 @@ if TYPE_CHECKING:
 PAGE_WORDS = re.compile(r"\b(page|form|site|website|browser|fill|field|fields)\b", re.I)
 MOMENTS = 40  # Passages of a recording that stay with an answer about it.
 LOOKS_UP = {"search", "read", "library", "project", "transcript"}  # Kinds of tools.
+PAGES_AHEAD = 3  # Results that are fetched before the model asks for one, in a talk.
 
 
 @dataclass(frozen=True)
@@ -97,11 +101,14 @@ class Budgets:
     context: float = 0.7
     calls_per_step: int = 6
 
-    def of(self, tool: str | None) -> Budgets:
-        """A question about his recordings may go through a month of them."""
-        if tool != "recordings":
-            return self
-        return replace(self, steps=14, transcripts=20, seconds=360)
+    def of(self, tool: str | None, spoken: bool = False) -> Budgets:
+        """A question about his recordings may go through a month of them. In a talk he waits in
+        silence: two searches and three pages took sixteen seconds, one of each takes four."""
+        if tool == "recordings":
+            return replace(self, steps=14, transcripts=20, seconds=360)
+        if spoken:
+            return replace(self, steps=6, searches=2, reads=1, library=2, transcripts=4)
+        return self
 
 
 @dataclass
@@ -404,7 +411,7 @@ class AgentRun:
     ) -> None:
         self.agent, self.run, self.request, self.context = agent, run, request, context
         self.store, self.fixtures = agent.store, agent.fixtures
-        self.budgets = agent.budgets.of(run.tool)
+        self.budgets = agent.budgets.of(run.tool, run.spoken)
         self.names, self.values, self.step, self.slot = names, values, step, slot
         self.info = AgentInfo(tools=names)
         run.message.agent = self.info
@@ -441,6 +448,8 @@ class AgentRun:
         # Addresses a search service returned in this answer. Only these may go to a reader
         # service when the Mac can't read them; links the user typed are read directly only.
         self.found: set[str] = set()
+        # In a talk: pages it may want to read, on their way while it thinks about that.
+        self.coming: dict[str, asyncio.Task[Page]] = {}
         # Only the user's own words authorize links, never files, tool results or answers.
         for message in request.messages:
             if message.role == "user":
@@ -557,6 +566,27 @@ class AgentRun:
         self.sources_changed = True
         return source
 
+    async def read_ahead(self, urls: list[str], freshness: str) -> None:
+        """Fetches the first few results, so that the one it picks is here already. Only the
+        Mac itself reads them, as it would then; no reader service is asked."""
+        days = int(self.values["web.page_cache_days"])
+        for url in [url for url in urls if not blocks_readers(url)][:PAGES_AHEAD]:
+            if url not in self.coming:
+                work = cache.read(self.store, url, days, self.fixtures, freshness)
+                self.coming[url] = asyncio.create_task(self.soon(work), name="page-ahead")
+
+    @staticmethod
+    async def soon(work: Awaitable[Page]) -> Page:
+        async with asyncio.timeout(PAGE_SECONDS):
+            return await work
+
+    async def let_go(self) -> None:
+        """Pages nobody asked for."""
+        for task in self.coming.values():
+            task.cancel()
+        await asyncio.gather(*self.coming.values(), return_exceptions=True)
+        self.coming.clear()
+
     # Loop ----------------------------------------------------------------------------
 
     def tokens(self, loop: ChatRequest) -> int:
@@ -643,6 +673,7 @@ class AgentRun:
             if closing:
                 await self.close(loop)
         finally:
+            await self.let_go()
             self.info.loop_ms = (monotonic() - started) * 1000
             if self.run.message.web:
                 self.run.message.web.timings["agent"] = self.info.loop_ms
