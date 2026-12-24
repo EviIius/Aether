@@ -174,6 +174,7 @@ const draft = (patch: Partial<FormDraft> = {}): FormDraft => ({
       options: [],
       max_length: 40,
       check: "",
+      keep: true,
     },
     {
       number: 2,
@@ -185,6 +186,7 @@ const draft = (patch: Partial<FormDraft> = {}): FormDraft => ({
       source: "the user's message",
       options: [],
       check: "",
+      keep: true,
     },
     {
       number: 3,
@@ -196,6 +198,7 @@ const draft = (patch: Partial<FormDraft> = {}): FormDraft => ({
       source: "synthetic-w2.png",
       options: ["Single", "Married filing jointly", "Head of household"],
       check: "",
+      keep: true,
     },
     {
       number: 4,
@@ -208,6 +211,7 @@ const draft = (patch: Partial<FormDraft> = {}): FormDraft => ({
       options: ["1", "2"],
       option_labels: ["Yes", "No"],
       check: "",
+      keep: true,
     },
     {
       number: 5,
@@ -220,10 +224,37 @@ const draft = (patch: Partial<FormDraft> = {}): FormDraft => ({
       options: [],
       // The checks that don't trust the model: the photo's text says 54,312.09.
       check: "not found in synthetic-w2.png",
+      keep: true,
     },
   ],
   ...patch,
 });
+
+/** An invented tool library's sheet of paper: what a photo of it asks for. */
+const PAPER: [label: string, value: string, check?: string][] = [
+  ["Last name", "Stone"],
+  ["First name", "Avery"],
+  ["Date of birth", "March 4, 1988"],
+  ["About you: Phone", "303-555-0142"],
+  ["Street address", "12 Alder Street"],
+  ["City", "Denver"],
+  ["State", "CO"],
+  ["ZIP code", "80205"],
+  ["Emergency contact: Name", "Blake Stone"],
+  ["Emergency contact: Phone", "303-555-0187", "not found in your message"],
+  ["Kind: Family", "Yes"],
+  ["Have you borrowed tools here before? No", "Yes"],
+  [
+    "What would you like to build or repair?",
+    "Repair a garden fence and build a raised bed.",
+  ],
+  ["Tool you need, row 1", "Post hole digger"],
+  ["From, row 1", "January 4"],
+  ["Until, row 1", "January 8"],
+  ["Tool you need, row 2", "Cordless drill"],
+  ["From, row 2", "January 4"],
+  ["Until, row 2", "January 11"],
+];
 
 const formTools = {
   tools: ["form_fields", "fill_form", "calculate", "current_time"],
@@ -491,8 +522,38 @@ const states: {
             source: "the user's message",
             options: [],
             check: "",
+            keep: true,
           },
         ],
+      }),
+    ],
+  },
+  {
+    name: "Done · a photo of a paper form, nineteen values",
+    message: message(
+      [
+        formRead({ detail: "IMG_0142.jpg", result: "26 fields" }),
+        formDrafted({ detail: "IMG_0142.jpg" }),
+      ],
+      { content: "I filled in what you told me. Check it, then save." },
+      formTools,
+    ),
+    forms: [
+      draft({
+        id: "design-long",
+        filename: "IMG_0142.jpg",
+        fields: PAPER.map(([label, value, check], index) => ({
+          number: index + 1,
+          name: `p1_${index + 1}`,
+          label,
+          kind: value === "Yes" ? "checkbox" : "text",
+          page: 1,
+          value,
+          source: "the user's message: Avery Stone, born 4 March 1988",
+          options: [],
+          check: check ?? "",
+          keep: true,
+        })),
       }),
     ],
   },

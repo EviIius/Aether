@@ -42,3 +42,20 @@ export function glideTo(
   frame = requestAnimationFrame(step);
   return stop;
 }
+
+/** Under a finished answer something came that asks for his hand, partly below the edge. It
+ * glides into sight if the answer's first words stay there; he may still be reading them. */
+export function bringInSight(card: HTMLElement) {
+  const view = card.closest<HTMLElement>(".thread-scroll");
+  const answer = card.closest<HTMLElement>(".answer-flow");
+  if (!view || !answer) return;
+  const seen = view.getBoundingClientRect();
+  const past = card.getBoundingClientRect().bottom + 20 - seen.bottom;
+  if (past <= 0 || past > answer.getBoundingClientRect().top - seen.top) return;
+  const to = view.scrollTop + past;
+  glideTo(
+    view,
+    () => to,
+    () => {},
+  );
+}

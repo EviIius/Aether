@@ -19,10 +19,11 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from ..db.cards import changed, rewrite
 from ..db.connections import now, uid
 from ..db.core import Store
 from ..errors import AppError
-from ..schemas import FormDraft, FormDraftField, Message
+from ..schemas import FormDraft, FormDraftField, FormRow, Message
 from .fields import MARK, FormField
 
 # "Fill this in for me", "can you complete the form": the form tools are offered then, too.
@@ -331,12 +332,27 @@ async def earlier(
         if item.status == "saved":  # As he saved it: what he unticked isn't in the copy.
             item.fields = [f for f in item.fields if f.value]
     same = next((d for d in known if d.message_id == message_id and d.status == "pending"), None)
-    return same, next((d for d in known if d.message_id != message_id), None)
+    before = next((d for d in known if d.message_id != message_id), None)
+    return same, before if before and standing(before.fields) else None
+
+
+def standing(fields: list[FormDraftField]) -> list[FormDraftField]:
+    """The values as they stand on the card: as he changed them, without what he unticked."""
+    return [
+        f if f.mine is None else f.model_copy(update={"value": f.mine, "check": ""})
+        for f in fields
+        if f.keep
+    ]
 
 
 def merged(before: list[FormDraftField], new: list[FormDraftField]) -> list[FormDraftField]:
-    """Values drafted earlier with the new ones among them; an empty one takes its field out."""
-    fields = {f.number: f for f in [*before, *new]}
+    """Values drafted earlier with the new ones among them; an empty one takes its field out.
+    What he made of a value on the card stays when the model only repeats what it said."""
+    fields = {f.number: f for f in before}
+    for one in new:
+        had = fields.get(one.number)
+        if not (had and had.keep and had.mine is not None and one.value == had.value):
+            fields[one.number] = one
     return [fields[n] for n in sorted(fields) if fields[n].value or fields[n].kind != "text"]
 
 
@@ -352,6 +368,8 @@ async def create(
     when they're filled in already, this one adds to that copy."""
     base = before.id if before and before.status == "saved" else None
     if before and not base:
+        # As the card is now: he may have changed something since it was read.
+        before = await draft(store, before.id)
         base, proposed = before.base, merged(before.fields, proposed)
     identifier, stamp = uid(), now()
     await store.batch(
@@ -374,11 +392,23 @@ async def create(
 
 async def extend(store: Store, item: FormDraft, proposed: list[FormDraftField]) -> FormDraft:
     """More values from the same answer go on the same card."""
-    await store.execute(
-        "UPDATE form_drafts SET values_json=?,updated_at=? WHERE id=? AND status='pending'",
-        (dumped(merged(item.fields, proposed)), now(), item.id),
+    await rewrite(
+        store,
+        "form_drafts",
+        item.id,
+        lambda rows: [
+            f.model_dump() for f in merged([FormDraftField(**row) for row in rows], proposed)
+        ],
     )
     return await draft(store, item.id)
+
+
+async def change(store: Store, identifier: str, rows: list[FormRow]) -> FormDraft:
+    """Keeps what he has changed on the card, for when he comes back to it, on another device,
+    and for a later answer that goes on from it."""
+    await draft(store, identifier)
+    await rewrite(store, "form_drafts", identifier, changed({r.name: r for r in rows}, "name"))
+    return await draft(store, identifier)
 
 
 def dumped(fields: list[FormDraftField]) -> str:

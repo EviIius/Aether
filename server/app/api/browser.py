@@ -43,6 +43,7 @@ from ..schemas import (
     BrowserText,
     PageAction,
     PageDraft,
+    PageRows,
     PageSensitive,
     PageType,
     PageView,
@@ -437,6 +438,12 @@ async def list_drafts(request: Request, message_id: str = Query(max_length=120))
     return await drafts.for_message(request.app.state.store, message_id)
 
 
+@router.patch("/drafts/{identifier}")
+async def change_draft(identifier: str, body: PageRows, request: Request) -> PageDraft:
+    """Keep what the user has changed on the card so far. Nothing is typed yet."""
+    return await drafts.change(request.app.state.store, identifier, body.rows)
+
+
 @router.post("/drafts/{identifier}/type")
 async def type_draft(identifier: str, body: PageType, request: Request) -> PageDraft:
     """The user's tap on Type into page: type the values they kept, nothing else."""
@@ -451,3 +458,8 @@ async def type_draft(identifier: str, body: PageType, request: Request) -> PageD
 @router.post("/drafts/{identifier}/dismiss")
 async def dismiss(identifier: str, request: Request) -> PageDraft:
     return await drafts.dismiss(request.app.state.store, identifier)
+
+
+@router.post("/drafts/{identifier}/restore")
+async def restore(identifier: str, request: Request) -> PageDraft:
+    return await drafts.restore(request.app.state.store, identifier)

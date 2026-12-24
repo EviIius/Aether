@@ -854,6 +854,7 @@ async def read_form(agent: AgentRun, form: dict[str, Any]) -> list[Any]:
 
 
 def values_told(fields: list[FormDraftField], most: int = 40) -> str:
+    fields = forms_service.standing(fields)
     told = "; ".join(
         f"{f.number} ({f.label}): {' '.join(f.value.split())[:80]}" for f in fields[:most]
     )
@@ -941,7 +942,7 @@ def some(fields: list[FormDraftField]) -> str:
 
 
 def drafted_earlier(before: FormDraft) -> str:
-    many = some(before.fields)
+    many = some(forms_service.standing(before.fields))
     return (
         f"filled {many} into a copy of this form, which the user saved"
         if before.status == "saved"
@@ -1021,7 +1022,8 @@ async def fill_form(agent: AgentRun, args: FillFormArgs) -> Outcome:
         draft = await forms_service.create(
             agent.store, form["id"], message.chat_id, message.id, given_now, before
         )
-    left = len(items) - len(draft.fields)
+    there = forms_service.standing(draft.fields)
+    left = len(items) - len(there)
     review = (
         "the user reviews the values under this answer, changes any, and taps Save filled copy. "
         "Tell them that in a sentence"
@@ -1029,26 +1031,26 @@ async def fill_form(agent: AgentRun, args: FillFormArgs) -> Outcome:
     if same:
         text = (
             f"Added {some(given_now)} to the draft under this answer, which now has "
-            f"{len(draft.fields)} ({left} fields left empty). Nothing is filled yet: {review}."
+            f"{len(there)} ({left} fields left empty). Nothing is filled yet: {review}."
         )
     elif draft.base:
         text = (
-            f"Drafted {some(draft.fields)} to go into the copy filled earlier; its other "
+            f"Drafted {some(there)} to go into the copy filled earlier; its other "
             f"values stay. Nothing is changed yet: {review}."
         )
     elif before:
         text = (
             f"The draft under this answer has the values from before, with {len(given_now)} "
-            f"added or changed: {len(draft.fields)} in all ({left} fields left empty). It takes "
+            f"added or changed: {len(there)} in all ({left} fields left empty). It takes "
             f"the place of the earlier one. Nothing is filled yet: {review}."
         )
     else:
         text = (
-            f'Drafted {some(draft.fields)} for "{form["filename"]}" ({left} fields left '
+            f'Drafted {some(there)} for "{form["filename"]}" ({left} fields left '
             f"empty). Nothing is filled yet: {review}, and name any field you left empty because "
             "you weren't sure."
         )
-    flagged = [f for f in draft.fields if f.check]
+    flagged = [f for f in there if f.check]
     if flagged:
         text += (
             " Marked for a second look on the card: "

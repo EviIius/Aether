@@ -1922,6 +1922,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/forms/drafts/{identifier}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change
+         * @description Keep what the user has changed on the card so far. Nothing is filled yet, and a draft
+         *     that was saved or discarded in the meantime stays as it is.
+         */
+        patch: operations["change_api_forms_drafts__identifier__patch"];
+        trace?: never;
+    };
     "/api/forms/drafts/{identifier}/save": {
         parameters: {
             query?: never;
@@ -1953,6 +1974,26 @@ export interface paths {
         put?: never;
         /** Dismiss */
         post: operations["dismiss_api_forms_drafts__identifier__dismiss_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/forms/drafts/{identifier}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore
+         * @description Discarded by mistake. A draft whose values went on to a later one stays as it is.
+         */
+        post: operations["restore_api_forms_drafts__identifier__restore_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2255,6 +2296,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/browser/drafts/{identifier}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change Draft
+         * @description Keep what the user has changed on the card so far. Nothing is typed yet.
+         */
+        patch: operations["change_draft_api_browser_drafts__identifier__patch"];
+        trace?: never;
+    };
     "/api/browser/drafts/{identifier}/type": {
         parameters: {
             query?: never;
@@ -2286,6 +2347,23 @@ export interface paths {
         put?: never;
         /** Dismiss */
         post: operations["dismiss_api_browser_drafts__identifier__dismiss_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/browser/drafts/{identifier}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore */
+        post: operations["restore_api_browser_drafts__identifier__restore_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4629,6 +4707,33 @@ export interface components {
              * @default
              */
             check: string;
+            /** Mine */
+            mine?: string | null;
+            /**
+             * Keep
+             * @default true
+             */
+            keep: boolean;
+        };
+        /** FormRow */
+        FormRow: {
+            /** Value */
+            value: string;
+            /**
+             * Keep
+             * @default true
+             */
+            keep: boolean;
+            /** Name */
+            name: string;
+        };
+        /**
+         * FormRows
+         * @description The rows the user has changed, kept while they look at something else.
+         */
+        FormRows: {
+            /** Rows */
+            rows: components["schemas"]["FormRow"][];
         };
         /**
          * FormSave
@@ -5637,6 +5742,30 @@ export interface components {
              * @default
              */
             check: string;
+            /** Mine */
+            mine?: string | null;
+            /**
+             * Keep
+             * @default true
+             */
+            keep: boolean;
+        };
+        /** PageRow */
+        PageRow: {
+            /** Value */
+            value: string;
+            /**
+             * Keep
+             * @default true
+             */
+            keep: boolean;
+            /** Number */
+            number: number;
+        };
+        /** PageRows */
+        PageRows: {
+            /** Rows */
+            rows: components["schemas"]["PageRow"][];
         };
         /**
          * PageSensitive
@@ -11133,6 +11262,41 @@ export interface operations {
             };
         };
     };
+    change_api_forms_drafts__identifier__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FormRows"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormDraft"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     save_api_forms_drafts__identifier__save_post: {
         parameters: {
             query?: never;
@@ -11169,6 +11333,37 @@ export interface operations {
         };
     };
     dismiss_api_forms_drafts__identifier__dismiss_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormDraft"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_api_forms_drafts__identifier__restore_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -11632,6 +11827,41 @@ export interface operations {
             };
         };
     };
+    change_draft_api_browser_drafts__identifier__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PageRows"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageDraft"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     type_draft_api_browser_drafts__identifier__type_post: {
         parameters: {
             query?: never;
@@ -11668,6 +11898,37 @@ export interface operations {
         };
     };
     dismiss_api_browser_drafts__identifier__dismiss_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageDraft"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_api_browser_drafts__identifier__restore_post: {
         parameters: {
             query?: never;
             header?: never;

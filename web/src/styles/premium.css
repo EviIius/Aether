@@ -480,132 +480,6 @@
   }
 }
 
-/* ---------- Form drafts (review before filling) ---------- */
-
-.form-draft {
-  max-width: 640px;
-}
-.form-draft-fields {
-  max-height: min(440px, 60dvh);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  border-top: 1px solid var(--line);
-}
-.form-draft-field {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 52px;
-  padding: 8px 12px 8px 14px;
-}
-.form-draft-field + .form-draft-field {
-  border-top: 1px solid var(--line);
-}
-.form-draft-field:not([data-kept]) .form-draft-label {
-  color: var(--text-3);
-  text-decoration: line-through;
-}
-.form-draft-label {
-  display: block;
-  font-size: 14px;
-  line-height: 20px;
-  font-weight: 500;
-  overflow-wrap: anywhere;
-}
-.form-draft-meta {
-  display: block;
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--text-3);
-  overflow-wrap: anywhere;
-}
-.form-draft-check {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-top: 2px;
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--warning);
-  overflow-wrap: anywhere;
-}
-.form-draft-check svg {
-  flex: none;
-  width: 13px;
-  height: 13px;
-}
-.form-draft-field[data-check] .form-draft-input {
-  border-color: color-mix(in srgb, var(--warning) 55%, var(--line-input));
-}
-.form-draft-input {
-  flex: none;
-  width: min(46%, 260px);
-  height: 34px;
-  font-variant-numeric: tabular-nums;
-}
-/* A long answer gets the whole width under its label, and grows with what's typed. */
-.form-draft-field[data-wide] {
-  display: grid;
-  grid-template-columns: 20px minmax(0, 1fr);
-  gap: 6px 12px;
-}
-.form-draft-area {
-  grid-column: 2;
-  width: 100%;
-  height: auto;
-  max-height: 160px;
-  padding: 7px 11px;
-  border: 1px solid var(--line-input);
-  border-radius: 10px;
-  background: var(--group-bg);
-  color: var(--text);
-  font-size: 14px;
-  line-height: 20px;
-  field-sizing: content;
-  resize: none;
-}
-.form-draft-select {
-  padding: 0 10px;
-  border: 1px solid var(--line-input);
-  border-radius: 10px;
-  background: var(--group-bg);
-  color: var(--text);
-  font-size: 14px;
-}
-.form-draft-actions {
-  display: flex;
-  gap: 8px;
-  padding: 12px 14px;
-  border-top: 1px solid var(--line);
-}
-.form-draft-note {
-  font-size: 13px;
-  color: var(--text-3);
-}
-@media (max-width: 639px) {
-  /* The label beside its tick (and a switch at the end), what to fill in under it. */
-  .form-draft-field,
-  .form-draft-field[data-wide] {
-    display: grid;
-    grid-template-columns: 20px minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 6px 12px;
-    padding: 10px 14px;
-  }
-  .form-draft-input {
-    grid-column: 2 / -1;
-    width: 100%;
-    height: 44px;
-    font-size: 16px;
-  }
-  .form-draft-area {
-    height: auto;
-    max-height: 40dvh;
-    padding: 10px 11px;
-    line-height: 22px;
-  }
-}
-
 /* ---------- Files from an answer (Word, Excel) ---------- */
 
 .answer-files {
@@ -1454,11 +1328,7 @@
   color: var(--text-2);
 }
 
-/* Website forms (P4.1): a secret-fields note inside a review card, and the browser sheet. */
-.form-draft > .form-draft-note {
-  padding: 10px 14px;
-  border-top: 1px solid var(--line);
-}
+/* Website forms (P4.1): the browser sheet. */
 .browser-address {
   display: flex;
   align-items: center;
@@ -1808,16 +1678,6 @@
   color: var(--text-2);
   overflow-wrap: anywhere;
 }
-@media (max-width: 639px) {
-  /* A review card's header puts its button under the words on a phone. */
-  .form-draft > .inset-row {
-    flex-wrap: wrap;
-  }
-  .form-draft > .inset-row > .inset-row-text {
-    flex-basis: 100%;
-  }
-}
-
 /* ===== The file reader (Word, Excel, PowerPoint, PDF, text, pictures) ===== */
 .reader {
   display: flex;
@@ -2301,6 +2161,18 @@
  * of a printed form. */
 .pdf-stage .annotationLayer .textWidgetAnnotation textarea {
   line-height: 1.35;
+}
+/* A form's fields: a quiet frame under the pointer, Aether's own colour where he types. */
+@media not (forced-colors: active) {
+  .pdf-stage .annotationLayer {
+    --input-hover-border-color: color-mix(
+      in srgb,
+      var(--brand) 45%,
+      transparent
+    );
+    --input-focus-border-color: var(--brand);
+    --input-focus-outline: none;
+  }
 }
 .pdf-stage .pdfViewer .page {
   border: 0;

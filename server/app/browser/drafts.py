@@ -11,10 +11,11 @@ from time import monotonic
 from typing import Any
 
 from ..db import activity
+from ..db.cards import changed, rewrite
 from ..db.connections import now, uid
 from ..db.core import Store
 from ..errors import AppError
-from ..schemas import PageDraft, PageDraftField, PageSensitive, PageTypedField
+from ..schemas import PageDraft, PageDraftField, PageRow, PageSensitive, PageTypedField
 from .session import Browser
 
 
@@ -78,9 +79,25 @@ async def for_message(store: Store, message_id: str) -> list[PageDraft]:
     return [from_row(r) for r in rows]
 
 
+async def change(store: Store, identifier: str, rows: list[PageRow]) -> PageDraft:
+    """Keeps what the user has changed on the card so far. Nothing is typed yet."""
+    await get(store, identifier)
+    await rewrite(store, "page_drafts", identifier, changed({r.number: r for r in rows}, "number"))
+    return await get(store, identifier)
+
+
 async def dismiss(store: Store, identifier: str) -> PageDraft:
     await store.execute(
         "UPDATE page_drafts SET status='dismissed',updated_at=? WHERE id=? AND status='pending'",
+        (now(), identifier),
+    )
+    return await get(store, identifier)
+
+
+async def restore(store: Store, identifier: str) -> PageDraft:
+    """Discarded by mistake."""
+    await store.execute(
+        "UPDATE page_drafts SET status='pending',updated_at=? WHERE id=? AND status='dismissed'",
         (now(), identifier),
     )
     return await get(store, identifier)

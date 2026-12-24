@@ -1,10 +1,10 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { ArrowDownToLine, ArrowRight, ChevronDown, Undo2 } from "lucide-react";
 import { Breakable } from "@/components/chat/AnswerFiles";
 import { KINDS, kindOf } from "@/components/files/kinds";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
+import { useAnswerCards } from "@/hooks/useAnswerCards";
 import { useFileDraft, useFilePreview } from "@/hooks/useFileDraft";
 import {
   about,
@@ -52,26 +52,15 @@ export function FileDrafts({
   /** Only for /design: drafts instead of asking the server. */
   preview?: FileDraft[];
 }) {
-  const state = useQuery({
-    queryKey: ["file-drafts", messageId],
-    queryFn: () => fileDrafts.of(messageId),
-    enabled: !preview,
-  });
-  const seen = useRef(made);
-  const { refetch } = state;
-  useEffect(() => {
-    if (seen.current === made) return;
-    seen.current = made;
-    void refetch();
-  }, [made, refetch]);
-  // It comes in with a movement only when the answer was watched, not in an old chat.
-  const [watched, setWatched] = useState(live);
-  if (live && !watched) setWatched(true);
-  const drafts = preview ?? state.data;
-  if (live || !drafts?.length) return null;
+  const { cards, around } = useAnswerCards(
+    ["file-drafts", messageId],
+    () => fileDrafts.of(messageId),
+    { made, live, preview },
+  );
+  if (!cards.length) return null;
   return (
-    <div className="edit-cards" data-arrives={watched || undefined}>
-      {drafts.map((draft) => (
+    <div {...around}>
+      {cards.map((draft) => (
         <DraftCard key={draft.id} draft={draft} />
       ))}
     </div>
@@ -266,7 +255,7 @@ function DraftCard({ draft }: { draft: FileDraft }) {
 }
 
 /** The tick on the file's icon once its changes are made. */
-function Done() {
+export function Done() {
   return (
     <svg className="edit-done" viewBox="0 0 16 16" aria-hidden>
       <circle cx="8" cy="8" r="7" />

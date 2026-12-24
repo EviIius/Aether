@@ -30,6 +30,7 @@ const draft = (patch: Partial<PageDraft> = {}): PageDraft => ({
       options: [],
       option_labels: [],
       check: "",
+      keep: true,
     },
     {
       number: 2,
@@ -41,6 +42,7 @@ const draft = (patch: Partial<PageDraft> = {}): PageDraft => ({
       options: [],
       option_labels: [],
       check: "",
+      keep: true,
     },
     {
       number: 6,
@@ -52,6 +54,7 @@ const draft = (patch: Partial<PageDraft> = {}): PageDraft => ({
       options: ["", "s", "l"],
       option_labels: ["Choose", "Small (2 x 4)", "Large (4 x 8)"],
       check: "",
+      keep: true,
     },
     {
       number: 7,
@@ -63,6 +66,7 @@ const draft = (patch: Partial<PageDraft> = {}): PageDraft => ({
       options: [],
       option_labels: [],
       check: "not found in synthetic-letter.pdf",
+      keep: true,
     },
     {
       number: 8,
@@ -74,6 +78,7 @@ const draft = (patch: Partial<PageDraft> = {}): PageDraft => ({
       options: [],
       option_labels: [],
       check: "",
+      keep: true,
     },
   ],
   sensitive: [
@@ -185,12 +190,13 @@ export function WebsitesPreview() {
       </h2>
       {card(
         "Review card · drafted values waiting, one marked, two for you to type",
-        <PageDrafts messageId="design-agent" preview={[draft()]} />,
+        <PageDrafts messageId="design-agent" made={1} preview={[draft()]} />,
       )}
       {card(
         "Review card · typed, one not typed",
         <PageDrafts
           messageId="design-agent"
+          made={1}
           preview={[
             draft({
               status: "typed",
@@ -212,6 +218,7 @@ export function WebsitesPreview() {
         "Review card · discarded",
         <PageDrafts
           messageId="design-agent"
+          made={1}
           preview={[draft({ status: "dismissed" })]}
         />,
       )}

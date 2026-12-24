@@ -1624,6 +1624,9 @@ class FormDraftField(BaseModel):
     # A reason to look at the value again, from checks that don't trust the model
     # (forms/checks.py): "not found in w2.pdf", "an SSN has 9 digits"; "" when none.
     check: str = ""
+    # What the user has made of it on the card and not saved yet: another value, or unticked.
+    mine: str | None = None
+    keep: bool = True
 
 
 class FormDraft(BaseModel):
@@ -1655,6 +1658,8 @@ class PageDraftField(BaseModel):
     option_labels: list[str] = Field(default_factory=list)
     max_length: int | None = None
     check: str = ""  # A reason to look again, from checks that don't trust the model.
+    mine: str | None = None  # What the user has made of it on the card, not typed yet.
+    keep: bool = True
 
 
 class PageSensitive(BaseModel):
@@ -1809,6 +1814,31 @@ class FormSave(Input):
     """The values the user kept, as they edited them on the review card."""
 
     values: list[FormValue] = Field(max_length=2000)
+
+
+class CardRow(Input):
+    """A row of a review card as the user has it now."""
+
+    value: str = Field(max_length=2000)
+    keep: bool = True
+
+
+class FormRow(CardRow):
+    name: str = Field(min_length=1, max_length=1000)
+
+
+class FormRows(Input):
+    """The rows the user has changed, kept while they look at something else."""
+
+    rows: list[FormRow] = Field(min_length=1, max_length=2000)
+
+
+class PageRow(CardRow):
+    number: int
+
+
+class PageRows(Input):
+    rows: list[PageRow] = Field(min_length=1, max_length=2000)
 
 
 class Memory(BaseModel):

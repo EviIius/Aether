@@ -180,6 +180,19 @@ async def test_the_model_drafts_the_page_and_only_the_users_tap_types(
     page = app.state.browser.page
     assert await page.input_value("#name") == ""  # Drafting typed nothing.
 
+    # What he changes on the card is kept until he comes back to it, and discarded or not.
+    where = f"/api/browser/drafts/{draft['id']}"
+    rows = [{"number": 1, "value": "Avery Q. Stone"}, {"number": 2, "value": "x", "keep": False}]
+    changed = (await client.patch(where, json={"rows": rows})).json()
+    assert [(f["value"], f["mine"], f["keep"]) for f in changed["fields"]][:2] == [
+        ("Avery Stone", "Avery Q. Stone", True),
+        ("avery@example.org", "x", False),
+    ]
+    assert (await client.post(where + "/dismiss")).json()["status"] == "dismissed"
+    back = (await client.post(where + "/restore")).json()
+    assert (back["status"], back["fields"]) == ("pending", changed["fields"])
+    assert await page.input_value("#name") == ""
+
     typed = await client.post(
         f"/api/browser/drafts/{draft['id']}/type",
         json={

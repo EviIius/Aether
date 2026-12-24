@@ -110,9 +110,7 @@ test("Jake lists a site, the model drafts the page, and only his taps type and p
   const typed = page.getByRole("region", {
     name: "Typed into Garden plot application",
   });
-  await expect(typed).toContainText(
-    "Typed 4 values into Garden plot application",
-  );
+  await expect(typed).toContainText("4 values typed in");
   await expect(page.getByTestId("agent-activity").first()).toContainText(
     "Drafted values for the page",
   );
@@ -327,7 +325,7 @@ for (const width of [390, 1280])
         section.getByRole("region", {
           name: "Review values for Garden plot application",
         }),
-      ).toContainText("1 value is marked to check");
+      ).toContainText("1 marked to check");
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - window.innerWidth,
       );

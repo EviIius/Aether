@@ -210,16 +210,11 @@ export function AnswerFlow({
     );
   const blocks = answerBlocks(message, reads);
   const last = blocks.at(-1);
-  // Drafts are kept per answer: their card goes below the last stretch that made one.
-  const lastWith = (test: (steps: ReturnType<typeof stepsOf>) => boolean) =>
-    blocks.reduce(
-      (found, block, index) =>
-        block.kind === "work" && test(stepsOf(block.items)) ? index : found,
-      -1,
-    );
-  const formAt = lastWith((made) => drafted(made));
-  const pageAt = lastWith((made) => draftedPage(made));
-  const changed = draftedChanges(message.agent?.steps ?? []);
+  // What it drafted waits for him on cards under the answer.
+  const made = message.agent?.steps ?? [];
+  const filled = drafted(made);
+  const typed = draftedPage(made);
+  const changed = draftedChanges(made);
   const kind = message.agent
     ? "agent-activity"
     : message.library
@@ -230,7 +225,7 @@ export function AnswerFlow({
   return (
     <div className="answer-flow">
       {!noticed && <AnswerNotice message={message} onRetry={onRetry} />}
-      {blocks.map((block, index) => {
+      {blocks.map((block) => {
         if (block.kind === "text")
           return (
             <Answer
@@ -276,12 +271,6 @@ export function AnswerFlow({
             {remembered.length > 0 && (
               <MemoryApproval steps={remembered} preview={memories} />
             )}
-            {index === formAt && (
-              <FormDrafts messageId={message.id} preview={forms} />
-            )}
-            {index === pageAt && (
-              <PageDrafts messageId={message.id} preview={pages} />
-            )}
           </div>
         );
       })}
@@ -296,6 +285,22 @@ export function AnswerFlow({
         <div className="writing-mark" data-slot="writing" aria-hidden>
           <AtelierMark think />
         </div>
+      )}
+      {filled > 0 && (
+        <FormDrafts
+          messageId={message.id}
+          made={filled}
+          live={streaming}
+          preview={forms}
+        />
+      )}
+      {typed > 0 && (
+        <PageDrafts
+          messageId={message.id}
+          made={typed}
+          live={streaming}
+          preview={pages}
+        />
       )}
       {changed > 0 && (
         <FileDrafts

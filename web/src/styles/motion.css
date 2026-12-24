@@ -1490,8 +1490,14 @@ html[data-glide] .brief > [data-slot="collapsible-content"] {
 .tick path {
   transition: stroke-dashoffset 180ms var(--ease-out);
 }
-.edit-what {
+.edit-what,
+.value-words,
+.value-field:is(select, textarea) {
   transition: opacity var(--dur-fast) var(--ease);
+}
+/* The rest of a long form's values. */
+.value-list[data-all] > :nth-child(n + 9) {
+  animation: working-in 220ms var(--ease-out) both;
 }
 .edit-done {
   animation: small-pop 260ms var(--ease-out) both;

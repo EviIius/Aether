@@ -6,7 +6,7 @@ from fastapi.responses import FileResponse
 from ..db.connections import now
 from ..errors import AppError
 from ..forms import service
-from ..schemas import FormDraft, FormSave
+from ..schemas import FormDraft, FormRows, FormSave
 
 router = APIRouter(prefix="/api/forms", tags=["forms"])
 
@@ -14,6 +14,13 @@ router = APIRouter(prefix="/api/forms", tags=["forms"])
 @router.get("/drafts")
 async def drafts(message_id: str, request: Request) -> list[FormDraft]:
     return await service.drafts(request.app.state.store, message_id)
+
+
+@router.patch("/drafts/{identifier}")
+async def change(identifier: str, body: FormRows, request: Request) -> FormDraft:
+    """Keep what the user has changed on the card so far. Nothing is filled yet, and a draft
+    that was saved or discarded in the meantime stays as it is."""
+    return await service.change(request.app.state.store, identifier, body.rows)
 
 
 @router.post("/drafts/{identifier}/save")
@@ -31,7 +38,7 @@ async def save(identifier: str, body: FormSave, request: Request) -> FormDraft:
     filled = await forms.fill(source, target, {**before, **values})
     # The draft keeps the values as saved, so the card shows exactly what went in.
     for field in item.fields:
-        field.value = values.get(field.name, "")
+        field.value, field.mine, field.keep = values.get(field.name, ""), None, True
     await store.execute(
         "UPDATE form_drafts SET status='saved',filled=?,values_json=?,updated_at=? WHERE id=?",
         (
@@ -50,6 +57,19 @@ async def dismiss(identifier: str, request: Request) -> FormDraft:
     await service.draft(store, identifier)
     await store.execute(
         "UPDATE form_drafts SET status='dismissed',updated_at=? WHERE id=? AND status='pending'",
+        (now(), identifier),
+    )
+    return await service.draft(store, identifier)
+
+
+@router.post("/drafts/{identifier}/restore")
+async def restore(identifier: str, request: Request) -> FormDraft:
+    """Discarded by mistake. A draft whose values went on to a later one stays as it is."""
+    store = request.app.state.store
+    await service.draft(store, identifier)
+    await store.execute(
+        "UPDATE form_drafts SET status='pending',updated_at=? "
+        "WHERE id=? AND status='dismissed' AND next IS NULL",
         (now(), identifier),
     )
     return await service.draft(store, identifier)

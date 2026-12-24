@@ -42,9 +42,34 @@ test("the model drafts form values and only Save fills a copy @smoke", async ({
   await expect(name).toHaveValue("Avery Synthetic");
   await expect(card).toContainText("from your message");
   await name.fill("Avery Q. Synthetic");
-  await card
-    .getByRole("checkbox", { name: "Fill Agree to terms", exact: true })
-    .uncheck();
+  const agree = card.getByRole("checkbox", {
+    name: "Fill Agree to terms",
+    exact: true,
+  });
+  await agree.uncheck();
+
+  // What he changed is there when he comes back to it, even when he took it for wrong once.
+  const chat = page.url().split("/c/")[1]!;
+  const kept = async () => {
+    const { messages } = await (await request.get(`/api/chats/${chat}`)).json();
+    const of = `/api/forms/drafts?message_id=${messages.at(-1).id}`;
+    const [draft] = await (await request.get(of)).json();
+    return draft.fields.map((f: { mine: string | null; keep: boolean }) => [
+      f.mine,
+      f.keep,
+    ]);
+  };
+  await expect.poll(kept).toEqual([
+    ["Avery Q. Synthetic", true],
+    [null, false],
+    [null, true],
+  ]);
+  await page.reload();
+  await expect(name).toHaveValue("Avery Q. Synthetic");
+  await expect(agree).not.toBeChecked();
+  await card.getByRole("button", { name: "Discard" }).click();
+  await page.getByRole("button", { name: "Bring back" }).click();
+  await expect(name).toHaveValue("Avery Q. Synthetic");
   await card.getByRole("button", { name: "Save filled copy" }).click();
 
   const saved = page.getByRole("region", {
@@ -104,12 +129,22 @@ for (const width of [390, 1280])
       await expect(wages).toHaveAccessibleDescription(
         "Check: not found in synthetic-w2.png",
       );
-      await expect(pending).toContainText("1 value is marked to check.");
+      await expect(pending).toContainText("1 marked to check");
       await pending.scrollIntoViewIfNeeded();
       await pending.screenshot({
         animations: "disabled",
         path: `../artifacts/forms/draft-${width}-${theme}.png`,
       });
+      // A long form shows eight values and what's marked among the others.
+      const long = agent.getByRole("region", {
+        name: "Review values for IMG_0142.jpg",
+      });
+      await expect(long.getByRole("listitem")).toHaveCount(9);
+      await expect(
+        long.getByLabel("Emergency contact: Phone", { exact: true }),
+      ).toBeVisible();
+      await long.getByRole("button", { name: "Show all 19 values" }).click();
+      await expect(long.getByRole("listitem")).toHaveCount(19);
       const violations = (
         await new AxeBuilder({ page })
           .include('[aria-label="Agent states"]')

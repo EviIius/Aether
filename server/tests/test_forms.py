@@ -23,10 +23,12 @@ from pypdf.generic import (
     TextStringObject,
 )
 
+from app.db import cards
 from app.errors import AppError
 from app.forms import checks, fields, service
 from app.forms.service import Forms
 from app.providers.base import ProviderMessage
+from app.schemas import FormRow
 from tests.test_agent import model_calls
 from tests.test_chat import chat_app, finish  # noqa: F401
 
@@ -804,6 +806,114 @@ async def test_values_given_in_two_steps_are_one_draft(
     assert "Added 1 value to the draft under this answer, which now has 2" in talk.told()[2]
     (draft,) = await talk.drafts(message)
     assert [f["value"] for f in draft["fields"]] == ["Avery", "Single"]
+
+
+async def test_what_he_changed_on_the_card_goes_on(
+    chat_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    """Another value and a tick he took away, before he saved: they're there when he comes back
+    to the card, and in the next round."""
+    _, client, _ = chat_app
+    talk = Chat(*chat_app)
+    await talk.start(synthetic_form(tmp_path / "form.pdf"))
+    first = await talk.ask(
+        {"values": [value(1, "Avery Synthetic"), value(2, "yes"), value(3, "Single")]}
+    )
+    (draft,) = await talk.drafts(first)
+    name, agree, status = (f["name"] for f in draft["fields"])
+
+    async def change(*rows: dict[str, Any], on: str = draft["id"]) -> Any:
+        return await client.patch(f"/api/forms/drafts/{on}", json={"rows": list(rows)})
+
+    assert (await change({"name": name, "value": "Avery Q.", "keep": True})).status_code == 200
+    assert (await change({"name": agree, "value": "Yes", "keep": False})).status_code == 200
+    await change({"name": status, "value": "Married"}, {"name": "gone", "value": "x"})
+    (kept,) = await talk.drafts(first)
+    assert [(f["value"], f["mine"], f["keep"]) for f in kept["fields"]] == [
+        ("Avery Synthetic", "Avery Q.", True),
+        ("Yes", None, False),
+        ("Single", "Married", True),
+    ]
+    # Put back as it was, it isn't his any more.
+    await change({"name": status, "value": "Single"})
+
+    # The model repeats a value and adds one: his stays, and what he unticked stays unticked.
+    second = await talk.ask(
+        {"values": [value(1, "Avery Synthetic"), value(4, "Plus")], "keep_earlier": True}
+    )
+    listed, told = talk.told()
+    assert "drafted 2 values for this form, which the user hasn't saved yet" in listed
+    assert (
+        "1 (Full name): Avery Q.; 3 (" in listed
+        and "Agree to terms): Yes" not in (listed.split("An earlier answer")[1])
+    )
+    assert "3 in all (2 fields left empty)" in told
+    (new,) = await talk.drafts(second)
+    assert [(f["value"], f["mine"], f["keep"]) for f in new["fields"]] == [
+        ("Avery Synthetic", "Avery Q.", True),
+        ("Yes", None, False),
+        ("Single", None, True),
+        ("Plus", None, True),
+    ]
+    # Discarded by mistake, it comes back as it was; one whose values went on doesn't.
+    for step, status in (("dismiss", "dismissed"), ("restore", "pending")):
+        done = await client.post(f"/api/forms/drafts/{new['id']}/{step}")
+        assert (done.json()["status"], done.json()["fields"]) == (status, new["fields"])
+    done = await client.post(f"/api/forms/drafts/{draft['id']}/restore")
+    assert done.json()["status"] == "dismissed"
+    # The old card is done with, and so is one that's saved.
+    assert (await change({"name": name, "value": "Late"})).json()["fields"][0]["mine"] == "Avery Q."
+    saved = await talk.save(new, "Agree to terms")
+    late = await change({"name": name, "value": "Late"}, on=new["id"])
+    assert late.json()["status"] == "saved" and late.json()["fields"] == saved["fields"]
+    assert (await change({"name": name, "value": "x"}, on="nothing")).status_code == 404
+
+
+async def test_a_card_with_nothing_ticked_is_no_earlier_round(
+    chat_app: tuple[FastAPI, httpx.AsyncClient, FastAPI],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    _, client, _ = chat_app
+    talk = Chat(*chat_app)
+    await talk.start(synthetic_form(tmp_path / "form.pdf"))
+    (draft,) = await talk.drafts(await talk.ask({"values": [value(1, "Avery")]}))
+    rows = [{"name": f["name"], "value": f["value"], "keep": False} for f in draft["fields"]]
+    await client.patch(f"/api/forms/drafts/{draft['id']}", json={"rows": rows})
+    message = await talk.ask({"values": [value(3, "Single")]})
+    assert "earlier" not in talk.told()[0]
+    (other,) = await talk.drafts(message)
+    assert [f["value"] for f in other["fields"]] == ["Single"]
+
+
+async def test_he_and_the_model_change_a_card_at_once(tmp_path: Path) -> None:
+    """Whoever writes second looks again, so neither takes away what the other did."""
+    row = {"number": 1, "name": "a", "value": "One"}
+    states = [json.dumps([row])]
+
+    class Shared:
+        """A table with one draft, to which the model adds a value while he saves his."""
+
+        def __init__(self) -> None:
+            self.meanwhile = [[row, {"number": 2, "name": "b", "value": "Two"}]]
+
+        async def one(self, sql: str, params: tuple[Any, ...]) -> dict[str, Any]:
+            return {"status": "pending", "values_json": states[-1]}
+
+        async def execute(self, sql: str, params: tuple[Any, ...]) -> None:
+            if self.meanwhile:
+                states.append(json.dumps(self.meanwhile.pop()))
+            if states[-1] == params[3]:
+                states.append(params[0])
+
+    mine = {"a": FormRow(name="a", value="Mine")}
+    store: Any = Shared()
+    await cards.rewrite(store, "form_drafts", "x", cards.changed(mine, "name"))
+    done = json.loads(states[-1])
+    assert [(f["name"], f["value"], f.get("mine")) for f in done] == [
+        ("a", "One", "Mine"),
+        ("b", "Two", None),
+    ]
 
 
 async def test_what_he_typed_himself_stays_in_the_filled_copy(
