@@ -27,6 +27,7 @@ import { isKept, normalize, piecesOf } from "./paragraphs";
 import { ruled } from "./breaks";
 import { useLinks } from "./linked";
 import { pasteLink, typedLink } from "./links";
+import { fontsFor } from "./fonts";
 import { begun } from "./format";
 import { cellsIn, dressed, exactly } from "./grid";
 import { markParagraphs, useLookedAt } from "./marks";
@@ -113,6 +114,10 @@ export default function WordView({
   const reflow = both && !(paged ?? width >= NARROW);
   const { original, homes, locked, blocks, tracked, sheet } = useMemo(
     () => read(model),
+    [model],
+  );
+  const fonts = useMemo(
+    () => fontsFor(model.blocks, model.styles?.[0]?.look.look.font),
     [model],
   );
   const fit = Math.min(1, Math.max(0.2, (width - (both ? 16 : 32)) / sheet));
@@ -567,6 +572,7 @@ export default function WordView({
         <WordTools
           now={tools.now}
           styles={model.styles ?? []}
+          fonts={fonts}
           acts={tools.acts}
           phone={phone}
           panel={tools.panel}
@@ -743,6 +749,7 @@ export default function WordView({
           which={tools.panel}
           now={tools.now}
           styles={model.styles ?? []}
+          fonts={fonts}
           acts={tools.acts}
           onLink={links.write}
           onPicture={() => chooser.current?.click()}

@@ -1,3 +1,5 @@
+import type { WordBlock } from "@/lib/files";
+
 /** Office's fonts on a machine that has few of them. */
 
 const FONTS: Record<string, string> = {
@@ -40,6 +42,37 @@ const FONTS: Record<string, string> = {
   rockwell: "Rockwell, 'American Typewriter', Georgia, serif",
   perpetua: "Perpetua, 'Hoefler Text', Georgia, serif",
 };
+
+/** Those everybody has or knows, to choose from in a document that doesn't have them yet. */
+const USUAL = [
+  ...["Aptos", "Arial", "Calibri", "Cambria", "Courier New", "Garamond"],
+  ...["Georgia", "Palatino Linotype", "Times New Roman", "Trebuchet MS"],
+  "Verdana",
+];
+
+/** The fonts to choose from: the document's own, those with the most letters first, and then the
+ * others. `own` is how many are its own. */
+export function fontsFor(blocks: WordBlock[], usual?: string) {
+  const letters = new Map<string, number>(usual ? [[usual, 1]] : []);
+  const visit = (all: WordBlock[]) => {
+    for (const block of all)
+      if (block.type === "p")
+        for (const { font = block.look.font, text } of block.runs) {
+          if (!font || !text?.trim()) continue;
+          letters.set(font, (letters.get(font) ?? 0) + text.length);
+        }
+      else
+        for (const row of block.rows)
+          for (const cell of row.cells) visit(cell.blocks);
+  };
+  visit(blocks);
+  const own = [...letters]
+    .sort(([, one], [, other]) => other - one)
+    .slice(0, 8)
+    .map(([name]) => name);
+  const others = USUAL.filter((name) => !own.includes(name));
+  return { all: [...own, ...others], own: own.length };
+}
 
 const SERIF = /roman|serif|garamond|baskerville|bodoni|caslon|didot|palatino/i;
 

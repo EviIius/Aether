@@ -4,6 +4,7 @@ import {
   Bold,
   Check,
   ChevronDown,
+  ChevronLeft,
   Highlighter,
   IndentDecrease,
   IndentIncrease,
@@ -33,7 +34,7 @@ import {
 } from "@/components/ui/popover";
 import type { Inked, WordStyle } from "@/lib/files";
 import { segments } from "@/lib/segments";
-import { fontStack } from "./fonts";
+import { fontStack, type fontsFor } from "./fonts";
 import { sizeAfter, type Mark, type Shown } from "./format";
 import type { Cells } from "./grid";
 import type { Kind } from "./looks";
@@ -90,6 +91,7 @@ type Props = {
   /** How what's selected looks. Nothing while the caret isn't in the text. */
   now: Now | null;
   styles: WordStyle[];
+  fonts: ReturnType<typeof fontsFor>;
   acts: Acts;
 };
 /** Has a link be written, or a picture be chosen. */
@@ -157,7 +159,7 @@ function Sample({ style }: { style: WordStyle }) {
   );
 }
 
-function Styles({ now, styles, acts }: Props) {
+function Styles({ now, styles, acts }: Omit<Props, "fonts">) {
   const offered = styles.filter(({ listed, hidden }) => !listed && !hidden);
   const own = offered.findIndex(({ name }) => !USUAL.test(name));
   return (
@@ -227,12 +229,87 @@ function Swatches({
   );
 }
 
-/** Size, colour, what's behind them, and back to how the paragraph has them. */
-function Letters({ now, acts }: Omit<Props, "styles">) {
-  const { size, color, hl, marks = [] } = now ?? {};
+/** The fonts to choose from, each in its own letters: the document's, and then the others. */
+function Fonts({
+  now,
+  acts,
+  fonts,
+  onDone,
+}: Omit<Props, "styles"> & { onDone: () => void }) {
+  const list = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    const own = list.current?.querySelector<HTMLElement>("[aria-pressed=true]");
+    own?.scrollIntoView({ block: "nearest" });
+    // Opened with the keys, the way goes on from the one there is. The button it was opened with
+    // has gone.
+    if (document.activeElement === document.body)
+      (own ?? list.current?.querySelector("button"))?.focus();
+  }, []);
+  return (
+    <ul ref={list} className="word-styles word-fonts" aria-label="Fonts">
+      {fonts.all.map((name, at) => (
+        <li key={name} data-own={(at && at === fonts.own) || undefined}>
+          <button
+            type="button"
+            aria-pressed={now?.font === name}
+            onClick={() => {
+              acts.ink({ font: name });
+              onDone();
+            }}
+          >
+            <span style={{ fontFamily: fontStack(name) }}>{name}</span>
+            <Check aria-hidden />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Back({ onDone }: { onDone: () => void }) {
+  return (
+    <button type="button" className="word-back" onClick={onDone}>
+      <ChevronLeft aria-hidden />
+      Font
+    </button>
+  );
+}
+
+/** How letters look, in a menu: a list of fonts takes the place of the rest. */
+function LettersMenu(props: Omit<Props, "styles">) {
+  const [choosing, setChoosing] = useState(false);
+  const onDone = () => setChoosing(false);
+  return choosing ? (
+    <>
+      <Back onDone={onDone} />
+      <Fonts {...props} onDone={onDone} />
+    </>
+  ) : (
+    <Letters {...props} onFonts={() => setChoosing(true)} />
+  );
+}
+
+/** Font, size, colour, what's behind them, and back to how the paragraph has them. */
+function Letters({
+  now,
+  acts,
+  onFonts,
+}: Omit<Props, "styles" | "fonts"> & { onFonts: () => void }) {
+  const { size, font, color, hl, marks = [] } = now ?? {};
   const [struck, Strike] = MARKS.strikeThrough;
   return (
     <>
+      <button
+        type="button"
+        className="word-font"
+        aria-label={font ? `Font: ${font}` : "Font"}
+        onClick={onFonts}
+      >
+        <span style={{ fontFamily: fontStack(font) || undefined }}>
+          {font ?? "Several fonts"}
+        </span>
+        <ChevronDown aria-hidden />
+      </button>
       <div className="word-row">
         <span className="word-size" role="group" aria-label="Size">
           {([-1, 1] as const).map((step) => (
@@ -283,7 +360,7 @@ function Lines({
   now,
   acts,
   lists,
-}: Omit<Props, "styles"> & { lists?: boolean }) {
+}: Omit<Props, "styles" | "fonts"> & { lists?: boolean }) {
   const indent = (
     <span className="word-choices" role="group" aria-label="Indent">
       <button
@@ -438,6 +515,7 @@ function walk(event: React.KeyboardEvent<HTMLElement>) {
 export function WordTools({
   now,
   styles,
+  fonts,
   acts,
   phone,
   panel,
@@ -561,7 +639,7 @@ export function WordTools({
               />
             }
           >
-            {() => <Letters {...{ now, acts }} />}
+            {() => <LettersMenu {...{ now, acts, fonts }} />}
           </Menu>
           <span className="reader-tools-rule" aria-hidden />
           {lists}
@@ -684,12 +762,14 @@ export function WordPanel({
   which,
   now,
   styles,
+  fonts,
   acts,
   onLink,
   onPicture,
   onClose,
 }: Props & Asks & { which: Panel; onClose: () => void }) {
   const format = which === "format";
+  const [choosing, setChoosing] = useState(false);
   return (
     <section
       className="word-panel"
@@ -697,7 +777,9 @@ export function WordPanel({
       onMouseDown={(event) => event.preventDefault()}
     >
       <header>
-        {format ? (
+        {choosing && format ? (
+          <Back onDone={() => setChoosing(false)} />
+        ) : format ? (
           <Styles {...{ now, styles, acts }} />
         ) : (
           <h2>{now?.cells ? "Table" : "Insert"}</h2>
@@ -708,9 +790,11 @@ export function WordPanel({
           </span>
         </button>
       </header>
-      {format ? (
+      {format && choosing ? (
+        <Fonts {...{ now, acts, fonts }} onDone={() => setChoosing(false)} />
+      ) : format ? (
         <>
-          <Letters {...{ now, acts }} />
+          <Letters {...{ now, acts }} onFonts={() => setChoosing(true)} />
           <Lines {...{ now, acts }} lists />
         </>
       ) : (

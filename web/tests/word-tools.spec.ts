@@ -204,6 +204,60 @@ test("letters have the size and the color they're given", async ({
   ]);
 });
 
+test("letters have the font they're given, from the document's or others", async ({
+  page,
+  request,
+}) => {
+  const { reader, ref } = await open(page, request);
+  const p = words(reader, "Sow indoors, by a window");
+  await select(p, 0, 3);
+  await tool(reader, "Letters").click();
+  const menu = page.getByRole("dialog", { name: "Letters" });
+  const font = menu.getByRole("button", { name: /^Font/ });
+  const [own] = (await font.textContent())!.split("\n");
+  await font.click();
+  // The one there is comes first, and the others are offered after the document's own.
+  const list = menu.getByRole("list", { name: "Fonts" });
+  await expect(list.getByRole("button").first()).toHaveText(own!);
+  await expect(list.locator("[aria-pressed=true]")).toHaveText(own!);
+  await menu.getByRole("button", { name: "Font", exact: true }).click();
+  await expect(list).toHaveCount(0);
+  await font.click();
+  await list.getByRole("button", { name: "Georgia" }).click();
+  await expect(list).toHaveCount(0);
+  await expect(font).toHaveAccessibleName("Font: Georgia");
+  expect(await page.evaluate(() => getSelection()!.toString())).toBe("Sow");
+  await expect(p.locator("span", { hasText: /^Sow$/ })).toHaveCSS(
+    "font-family",
+    /^Georgia/,
+  );
+  await page.keyboard.press("Escape");
+  const blocks = await kept(reader, request, ref);
+  expect(said(blocks, "Sow indoors").runs).toEqual([
+    { text: "Sow", font: "Georgia" },
+    { text: " indoors, by a window that has sun." },
+  ]);
+
+  // Opened with the keyboard, it's gone through with the arrows.
+  await tool(reader, "Letters").focus();
+  await page.keyboard.press("Enter");
+  await expect(font).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(list.locator("[aria-pressed=true]")).toBeFocused();
+  await expect(list.locator("[aria-pressed=true]")).toHaveText("Georgia");
+  await settle(page);
+  const scan = await new AxeBuilder({ page }).include(".word-menu").analyze();
+  expect(scan.violations).toEqual([]);
+  await page.keyboard.press("ArrowDown");
+  const next = (await list.locator(":focus").textContent())!;
+  await page.keyboard.press("Enter");
+  // Then it's the text's turn again.
+  await expect(menu).toHaveCount(0);
+  await expect(reader.locator(".word-page").first()).toBeFocused();
+  await tool(reader, "Letters").click();
+  await expect(font).toHaveAccessibleName(`Font: ${next}`);
+});
+
 test("a sign and a space make a list or a heading, and an undo the sign again", async ({
   page,
   request,
@@ -305,6 +359,19 @@ test("on a phone they're in a panel where the keyboard was", async ({
   await panel.getByRole("button", { name: "Align right" }).click();
   await expect(p).toHaveAttribute("data-heading", "2");
   await expect(p).toHaveCSS("text-align", "right");
+  // The fonts take the place of the rest, and are no higher.
+  const { height } = (await panel.boundingBox())!;
+  await panel.getByRole("button", { name: /^Font:/ }).click();
+  await expect(panel.getByRole("list", { name: "Fonts" })).toBeVisible();
+  expect(Math.abs((await panel.boundingBox())!.height - height)).toBeLessThan(
+    2,
+  );
+  const scan = await new AxeBuilder({ page }).include(".word").analyze();
+  expect(scan.violations).toEqual([]);
+  await panel.getByRole("button", { name: "Verdana" }).click();
+  await expect(
+    panel.getByRole("button", { name: "Font: Verdana" }),
+  ).toBeVisible();
   // Another paragraph can be gone to meanwhile.
   await words(reader, "Sow indoors").click();
   await expect(
