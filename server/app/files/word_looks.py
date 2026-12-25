@@ -25,6 +25,7 @@ KINDS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/"
 HEX = re.compile(r"#?([0-9A-Fa-f]{6})$")
 LEVELS = 9
 OFFERED = 40  # So many styles to choose from.
+LISTED = "list paragraph"  # Word's own style for what's in a list.
 Said = dict[str, Any]
 
 
@@ -391,13 +392,18 @@ class Styles:
                     self.defaults[kind] = ident
         self.lists = Lists(self)
 
-    def part(self, kind: str) -> ET.Element | None:
-        """A part of the document by what it's for: its styles, its settings, its theme."""
+    def where(self, kind: str) -> str:
+        """The name of a part of the document by what it's for: its styles, its settings, its
+        theme. Nothing if there's none."""
         for said, target, external in relationships(self.package, self.main).values():
             if said == KINDS + kind and not external and self.package.has(target):
-                return self.package.xml(target)
+                return target
         usual = f"word/{'theme/theme1' if kind == 'theme' else kind}.xml"
-        return self.package.xml(usual) if self.package.has(usual) else None
+        return usual if self.package.has(usual) else ""
+
+    def part(self, kind: str) -> ET.Element | None:
+        name = self.where(kind)
+        return self.package.xml(name) if name else None
 
     def chain(self, ident: str) -> list[tuple[str, Style]]:
         """A style and those it's based on, the furthest first."""
@@ -487,7 +493,7 @@ class Styles:
     def offered(self, used: set[str]) -> list[str]:
         """The styles for paragraphs that a page shows to choose from, as Word orders them: text,
         titles, headings, and what else the document has or uses, or what follows one of those."""
-        firsts = ["title", "subtitle", *(f"heading {n}" for n in range(1, 10)), "quote"]
+        firsts = ["title", "subtitle", *(f"heading {n}" for n in range(1, 10)), "quote", LISTED]
         ranks: dict[str, int] = {self.usual: 0}  # Without any, it's how text looks that has none.
         for ident, style in self.by_id.items():
             if style.kind != "paragraph" or ident == self.usual:
@@ -572,14 +578,14 @@ class Lists:
     """The signs of a document's lists, counted as Word counts them. Lists made from the same
     pattern go on counting, unless one says where it starts."""
 
-    def __init__(self, styles: Styles) -> None:
+    def __init__(self, styles: Styles, root: ET.Element | None = None) -> None:
         self.styles = styles
         self.levels: dict[str, dict[int, Level]] = {}  # By the list.
         self.pattern: dict[str, str] = {}
         self.starts: dict[str, dict[int, int]] = {}
         self.counts: dict[str, list[int | None]] = {}  # By the pattern.
         self.begun: set[str] = set()
-        root = styles.part("numbering")
+        root = root if root is not None else styles.part("numbering")
         if root is None:
             return
         patterns = {
@@ -607,25 +613,30 @@ class Lists:
             self.levels[ident], self.starts[ident] = levels, starts
             self.pattern[ident] = pattern
 
-    def told(self, idents: Iterable[str]) -> dict[str, Any]:
+    def told(self, idents: Iterable[str], fresh: dict[str, ET.Element]) -> dict[str, Any]:
         """Some of the lists, for a page that counts on in them while it's typed into: which
         pattern each counts with, where it starts, and what its levels are. Most of those are the
-        same for many lists: they're said once."""
+        same for many lists: they're said once. `fresh` are patterns to begin a new list with."""
         lists: dict[str, Any] = {}
         levels: list[list[dict[str, Any] | None]] = []
+
+        def place(held: dict[int, Level]) -> int:
+            own = [held[at].told(at) if at in held else None for at in range(LEVELS)]
+            if own not in levels:
+                levels.append(own)
+            return levels.index(own)
+
         for ident in idents:
             held = self.levels.get(ident)
             if not held:
                 continue
-            own = [held[at].told(at) if at in held else None for at in range(LEVELS)]
-            if own not in levels:
-                levels.append(own)
-            lists[ident] = {"of": self.pattern[ident], "is": levels.index(own)}
+            lists[ident] = {"of": self.pattern[ident], "is": place(held)}
             if self.starts[ident]:
                 lists[ident]["from"] = {
                     str(at): start for at, start in self.starts[ident].items() if at < LEVELS
                 }
-        return {"lists": lists, "levels": levels} if lists else {}
+        begun = {kind: place(self.read(node)) for kind, node in fresh.items()}
+        return {"lists": lists, "levels": levels, "fresh": begun}
 
     def read(self, node: ET.Element) -> dict[int, Level]:
         theme, found = self.styles.theme, {}

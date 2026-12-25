@@ -283,8 +283,10 @@ export function readRuns(
         if (link.dataset.anchor) run.anchor = link.dataset.anchor;
       }
       const named = around.closest<HTMLElement>("[data-run]");
-      if (named && piece.contains(named)) run.as = named.dataset.run;
-      else if (piece.closest(".word-page") && isPlain(around, piece))
+      if (named && piece.contains(named)) {
+        run.as = named.dataset.run;
+        if (named.dataset.set) run.set = JSON.parse(named.dataset.set);
+      } else if (piece.closest(".word-page") && isPlain(around, piece))
         run.as = PLAIN;
       const last = runs.at(-1);
       if (last && last.as === run.as && same(last, run)) last.text += text;
@@ -295,8 +297,8 @@ export function readRuns(
   const last = runs.at(-1);
   if (last?.text?.endsWith("\n")) {
     last.text = last.text.slice(0, -1);
-    if (!last.text && (runs.length > 1 || !last.as || last.as === PLAIN))
-      runs.pop();
+    const says = last.set || (last.as && last.as !== PLAIN);
+    if (!last.text && (runs.length > 1 || !says)) runs.pop();
   }
   return runs;
 }
@@ -308,7 +310,8 @@ function same(a: WordRun, b: WordRun) {
     !!a.u === !!b.u &&
     !!a.s === !!b.s &&
     (a.rid ?? "") === (b.rid ?? "") &&
-    (a.anchor ?? "") === (b.anchor ?? "")
+    (a.anchor ?? "") === (b.anchor ?? "") &&
+    JSON.stringify(a.set) === JSON.stringify(b.set)
   );
 }
 
@@ -399,6 +402,10 @@ function there(blocks: Standing[], original: Map<string, WordRun[]>) {
   const known = inOrder([...first.keys()].map((id) => places.get(id)!));
   return new Set([...first.values()].filter((_, at) => known[at]));
 }
+
+/** One that holds more than Aether can write: it's kept as it is. */
+export const isLocked = (one: Element) =>
+  (one as HTMLElement).dataset.locked !== undefined;
 
 /** What has been said of a paragraph's look since the document was opened. */
 export const saidOf = ({ dataset }: HTMLElement): Dress | undefined =>

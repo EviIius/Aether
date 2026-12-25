@@ -499,6 +499,13 @@ def run_props(
     return f"<w:rPr>{props}</w:rPr>"
 
 
+# For what Aether itself puts together of several parts: not among the styles to choose from.
+OWN = {
+    "CodeEnd", "Rule", "TableText", "AfterTable", "CalloutTitle", "CalloutText", "Contents",
+    "FigureTitle", "Figure", "Footer",
+}  # fmt: skip
+
+
 def style(
     kind: str,
     identifier: str,
@@ -511,9 +518,10 @@ def style(
     base = f'<w:basedOn w:val="{based}"/>' if based else ""
     nxt = f'<w:next w:val="{following}"/>' if following else ""
     settings = f"<w:pPr>{paragraph}</w:pPr>" if paragraph else ""
+    offered = "" if identifier in OWN else "<w:qFormat/>"
     return (
         f'<w:style w:type="{kind}" w:styleId="{identifier}"><w:name w:val="{name}"/>'
-        f"{base}{nxt}<w:qFormat/>{settings}{run}</w:style>"
+        f"{base}{nxt}{offered}{settings}{run}</w:style>"
     )
 
 

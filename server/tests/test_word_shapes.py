@@ -69,9 +69,10 @@ def item(text: str, level: int = 0, num: int = 1) -> str:
 def test_the_page_knows_the_styles_and_what_follows_them() -> None:
     model = Word(document(p("Beds", HEAD) + p("Rake", '<w:pStyle w:val="Step"/>'))).model()
     styles = {one["id"]: one for one in model["styles"]}
-    # Text first, then headings as they're counted, then the others and what follows any of them;
-    # none that Word hides.
-    assert list(styles) == ["Normal", "Heading1", "Heading2", "Step", "BodyText"]
+    # Text first, then titles and headings, also those Word has by itself, then the others and what
+    # follows any of them; none that Word hides.
+    usual = ["Normal", "Title", "Subtitle", "Heading1", "Heading2", "Heading3", "Quote"]
+    assert list(styles) == [*usual, "ListParagraph", "Step", "BodyText"]
     assert styles["Heading1"]["next"] == "BodyText" and "next" not in styles["Step"]
     # A heading that doesn't say what follows it is followed by text.
     assert styles["Heading2"]["next"] == "Normal"
@@ -85,7 +86,7 @@ def test_the_page_knows_the_styles_and_what_follows_them() -> None:
     assert look["look"] == {"b": True, "font": "Georgia", "size": 16.0}
     assert styles["Step"]["look"]["list"] == "2" and styles["Step"]["look"]["left"] == 18.0
     # Without any styles there's still how text looks.
-    (only,) = Word(paper(p("Beds"))).model()["styles"]
+    only = Word(paper(p("Beds"))).model()["styles"][0]
     assert (only["id"], only["name"], only["look"]["look"]["size"]) == ("", "Normal", 11.0)
 
 

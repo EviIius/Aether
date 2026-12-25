@@ -6,19 +6,11 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  Bold,
-  Diff,
-  Italic,
-  MessageSquareText,
-  Redo2,
-  Strikethrough,
-  Underline,
-  Undo2,
-} from "lucide-react";
+import { Diff, MessageSquareText } from "lucide-react";
 import { IconButton } from "@/components/app/IconButton";
 import { Choices } from "@/components/settings/rows";
 import { Button } from "@/components/ui/button";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import {
   files,
@@ -28,13 +20,8 @@ import {
   type WordRun,
 } from "@/lib/files";
 import type { EditorProps } from "./views";
-import {
-  diffParagraphs,
-  mark,
-  markOf,
-  normalize,
-  piecesOf,
-} from "./paragraphs";
+import { diffParagraphs, normalize, piecesOf } from "./paragraphs";
+import { begun } from "./format";
 import { markParagraphs, useLookedAt } from "./marks";
 import { Pages } from "./pages";
 import { holdTop, useKeptPlace } from "./place";
@@ -48,6 +35,8 @@ import { wholeOf } from "./looks";
 import { Pill } from "./Pill";
 import { rangeIn } from "./lines";
 import { useSteps } from "./steps";
+import { useTools } from "./tools";
+import { FormatPanel, WordTools } from "./WordTools";
 import { near, useSize, Zoom } from "./zoom";
 
 /** Narrower than this there's a choice between the pages and their text alone; narrower than
@@ -291,9 +280,14 @@ export default function WordView({
       if (frame.current) follow(frame.current);
       rest();
       again();
+      tools.look();
     });
   };
   useEffect(() => () => cancelAnimationFrame(coming.current), []);
+  const phone = useMediaQuery("(max-width: 639px)");
+  const tools = useTools({
+    ...{ pages, frame, whole, typed, follow, phone, editable },
+  });
   const now = useRef(typed);
   useLayoutEffect(() => {
     now.current = typed;
@@ -301,11 +295,26 @@ export default function WordView({
   useEffect(() => {
     const element = desk.current;
     if (!element || !editable) return;
+    let within = false;
     const before = (event: InputEvent) => {
       const text = (event.target as Element).closest<HTMLElement>(PAPER);
       const { looks } = pages.current ?? {};
       if (!text || !looks || event.isComposing) return;
-      whole(event.inputType, () => {
+      const { inputType: type, data } = event;
+      const sign =
+        !within && type === "insertText" && data === " "
+          ? begun(text, looks)
+          : null;
+      if (sign) {
+        // First what's typed is there. Then it's a list, and that can be taken back by itself.
+        event.preventDefault();
+        within = true;
+        whole(type, () => document.execCommand(type, false, data!));
+        within = false;
+        whole("format", sign);
+        return now.current();
+      }
+      whole(type, () => {
         if (!reshape(event, text, looks)) return;
         event.preventDefault();
         now.current();
@@ -425,33 +434,16 @@ export default function WordView({
     <div className="word" data-slot="word-view">
       {finding.bar}
       {editable && !finding.bar && (
-        <div
-          className="reader-tools"
-          role="toolbar"
-          aria-label="Formatting"
-          // Whatever is pressed here, what's selected in the text stays.
-          onMouseDown={(event) => event.preventDefault()}
+        <WordTools
+          now={tools.now}
+          styles={model.styles ?? []}
+          acts={tools.acts}
+          phone={phone}
+          panel={tools.panel}
+          onPanel={tools.toggle}
+          can={steps.can}
+          turn={steps.turn}
         >
-          {(
-            [
-              ["Bold", "bold", Bold],
-              ["Italic", "italic", Italic],
-              ["Underline", "underline", Underline],
-              ["Strikethrough", "strikeThrough", Strikethrough],
-            ] as const
-          ).map(([label, command, Icon]) => (
-            <IconButton
-              key={command}
-              label={label}
-              onClick={() => {
-                whole(command, () => mark(command));
-                typed();
-              }}
-            >
-              <Icon />
-            </IconButton>
-          ))}
-          <span className="reader-tools-gap" />
           {remarks.length > 0 && (
             <Button
               ref={comments}
@@ -485,21 +477,7 @@ export default function WordView({
               <Diff />
             </IconButton>
           )}
-          <IconButton
-            label="Undo"
-            disabled={!steps.can.undo}
-            onClick={() => steps.turn("undo")}
-          >
-            <Undo2 />
-          </IconButton>
-          <IconButton
-            label="Redo"
-            disabled={!steps.can.redo}
-            onClick={() => steps.turn("redo")}
-          >
-            <Redo2 />
-          </IconButton>
-        </div>
+        </WordTools>
       )}
       <div
         ref={frame}
@@ -559,14 +537,21 @@ export default function WordView({
                 );
               return;
             }
-            const what = markOf(event);
-            if (!what) return;
+            const asked = tools.keyed(event);
+            if (!asked) return;
             event.preventDefault();
-            whole(what, () => mark(what));
-            typed();
+            asked();
           }}
         />
       </div>
+      {tools.panel && (
+        <FormatPanel
+          now={tools.now}
+          styles={model.styles ?? []}
+          acts={tools.acts}
+          onClose={tools.toggle}
+        />
+      )}
       <Pill
         page={place.page}
         pages={place.pages}

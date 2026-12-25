@@ -480,11 +480,12 @@ def test_a_cell_always_ends_with_a_paragraph() -> None:
 
     assert left(p("a") + p("b"), "p0") == "p"
     assert left(p("a") + p("b"), "p0", "p1") == "p"
-    # Not with a table, or a control, whatever is in that.
+    # Not with a table, whatever is in that.
     assert left(p("a") + inner + p(""), "p2") == "p tbl p"
-    assert left(held.format(p("a")) + p("b"), "p1") == "sdt p"
-    # But with the last of several that are in one.
+    # Nor with a control: the last of several that are in one comes out of it.
     assert left(held.format(p("a") + p("b")) + p("c"), "p2") == "sdt p"
+    assert left(held.format(p("a")) + p("b"), "p1") == "p"
+    assert left(held.format(held.format(p("a"))) + p("b"), "p1") == "p"
     assert left(held.format(p("a")), "p0") == "sdt"
     # A control goes with its words.
     assert left(p("a") + held.format(p("b")) + p("c"), "p1") == "p p"

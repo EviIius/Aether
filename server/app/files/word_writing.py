@@ -1,8 +1,9 @@
 """Words written back into the paragraphs of a Word document. What's written keeps the look it had
 in the file, letter by letter: a run that was there, moved or not, says which letter of the opened
 document it looks like, and one that doesn't say is compared with what was there. Bold, italic,
-underline and strikethrough are written only where they differ from the paragraph's style. What
-stands between the letters (bookmarks, comments, what floats) stays with those it was beside."""
+underline and strikethrough are written only where they differ from the paragraph's style; the
+size, font and colour as they've been set. What stands between the letters (bookmarks, comments,
+what floats) stays with those it was beside."""
 
 from __future__ import annotations
 
@@ -13,11 +14,13 @@ from itertools import groupby
 from typing import Any
 from xml.etree import ElementTree as ET
 
+from ..errors import AppError
 from .drawing import R
 from .ooxml import fit
 from .word_dress import PPR_ORDER, properties, put
-from .word_looks import Said, Styles, Under, letters, q, val
+from .word_looks import HEX, HIGHLIGHT, Said, Styles, Under, letters, q, val
 from .word_things import loose
+from .word_usual import made
 from .words import Dressed, origins
 
 XML_SPACE = "{http://www.w3.org/XML/1998/namespace}space"
@@ -33,6 +36,11 @@ RPR_ORDER = [
     "specVanish", "oMath",
 ]  # fmt: skip
 FLAGS = {"b": ("b", "bCs"), "i": ("i", "iCs"), "s": ("strike",), "u": ("u",)}
+# What else can be set of letters, and what says it.
+INKS = {
+    "size": ("sz", "szCs"), "color": ("color",), "hl": ("highlight", "shd"), "font": ("rFonts",),
+}  # fmt: skip
+MARKERS = {colour: name for name, colour in HIGHLIGHT.items()}
 
 
 # What marks a stretch of a paragraph (bookmarks, comments, permissions) keeps marking it.
@@ -199,11 +207,15 @@ class Writer:
         and what's written in it later looks so."""
         item = one.runs[0]
         letter = self.letter(named) if (named := name_of(item)) else None
-        if letter is None or letter[2]:
+        if letter and not letter[2]:
+            base = letter[1]
+        elif is_plain(item) and item.get("set"):
+            base = self.bare(one)
+        else:
             return
         props = properties(one.node)
         mark = props.find(q("rPr"))
-        fresh = self.run_props(letter[1], style, item)
+        fresh = self.run_props(base, style, item)
         # Tracked changes say there whether its end was put in or taken out.
         for kept in [child for child in (mark if mark is not None else ()) if child.tag in CHANGES]:
             fresh.insert(0, kept)
@@ -284,7 +296,36 @@ class Writer:
                 elif not want:
                     element.set(q("val"), "0")
                 put(rpr, element, RPR_ORDER)
+        dye(rpr, item.get("set") or {})
         return rpr
+
+
+def dye(rpr: ET.Element, asked: dict[str, Any]) -> None:
+    """Has letters say what's been set of them on the page. Where that's nothing (any more),
+    they're as their paragraph has them."""
+    for key, tags in INKS.items():
+        if key not in asked:
+            continue
+        for found in [child for child in rpr if child.tag in {q(tag) for tag in tags}]:
+            rpr.remove(found)
+        if asked[key] not in (None, ""):
+            for element in inked(key, asked[key]):
+                put(rpr, element, RPR_ORDER)
+
+
+def inked(key: str, value: object) -> list[ET.Element]:
+    if key == "size" and isinstance(value, int | float) and 1 <= value <= 400:
+        return [made(tag, val=str(round(value * 2))) for tag in INKS[key]]
+    if key == "font" and isinstance(value, str) and len(value) <= 80 and value.isprintable():
+        return [made("rFonts", ascii=value, hAnsi=value, cs=value)]
+    if key in ("color", "hl") and isinstance(value, str) and (found := HEX.match(value)):
+        colour = found[1].upper()
+        if key == "color":
+            return [made("color", val=colour)]
+        if name := MARKERS.get(f"#{colour}"):
+            return [made("highlight", val=name)]
+        return [made("shd", val="clear", color="auto", fill=colour)]
+    raise AppError("bad_input", "Letters can't look like that.", 422)
 
 
 def link_key(link: ET.Element) -> str:

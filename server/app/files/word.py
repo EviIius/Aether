@@ -26,6 +26,7 @@ from .word_dress import dress
 from .word_looks import NOTHING, Styles, Under, on, q, val
 from .word_model import MAX_DEPTH, Model, fixed, walked
 from .word_tables import Table, cells_of, rows_of
+from .word_usual import Usual
 from .word_writing import (
     MARKS,
     Source,
@@ -63,6 +64,7 @@ class Word:
         self.names: dict[ET.Element, str] = {}  # The same, the other way round.
         self.parents: dict[ET.Element, ET.Element] = {}
         self.tables: dict[ET.Element, dict[ET.Element, Under]] = {}
+        self.usual = Usual(self.styles)
         self.writer = Writer(body, self.styles, self.rels, self.around)
         self.likes: dict[str, ET.Element] = {}
 
@@ -115,7 +117,7 @@ class Word:
                             holds=op.get("holds") or ())
                 )  # fmt: skip
             elif kind == "look":
-                dress(find(ident), op.get("look") or {}, self.styles)
+                dress(find(ident), op.get("look") or {}, self.usual)
             elif kind == "insert":
                 made[ident] = self.insert(op, find, waiting)
             elif kind == "add_row":
@@ -130,6 +132,7 @@ class Word:
                 raise AppError("bad_input", "That edit isn't one Aether knows.", 422)
         self.writer.compose(waiting)
         self.package.put(self.part, serialize(self.raw, self.root))
+        self.usual.keep()
         return self.package.save()
 
     def insert(
@@ -152,7 +155,7 @@ class Word:
         alike = model is not None and style_of(fresh) == style_of(model)
         base = main_run_props(model) if model is not None and alike else None
         if look:
-            dress(fresh, look, self.styles)
+            dress(fresh, look, self.usual)
         self.put(fresh, beside, bool(before), out)
         holds = op.get("holds") or ()
         waiting.append(Writing(fresh, op.get("runs") or [], base, like=like, holds=holds))
@@ -213,14 +216,19 @@ class Word:
         holder.remove(gone)
 
     def let_out(self, control: ET.Element) -> ET.Element:
-        """The last of the paragraphs in a control, put after it: a cell can end with that."""
+        """The last of the paragraphs in a control, put after it: a cell can end with that. When
+        it's the only one, there's no control any more."""
         content = control.find(q("sdtContent")) if control.tag == q("sdt") else None
-        if content is None or len(content) < 2 or content[-1].tag != q("p"):
+        if content is None or not len(content):
             return control
-        last, holder = content[-1], self.parents[control]
+        last, holder = self.let_out(content[-1]), self.parents[control]
+        if last.tag != q("p"):
+            return control
         content.remove(last)
         holder.insert(list(holder).index(control) + 1, last)
         self.parents[last] = holder
+        if not len(content):
+            holder.remove(control)
         return last
 
     def leave(self, node: ET.Element) -> None:

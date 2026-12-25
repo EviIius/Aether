@@ -262,6 +262,12 @@
 [data-slot="sheet-content"][data-state="closed"] {
   animation: sheet-out 240ms var(--ease-in) both;
 }
+/* Comes from where the phone's keyboard goes. */
+.word-panel {
+  --motion-x: 0px;
+  --motion-y: 100%;
+  animation: sheet-in 320ms var(--ease-sheet) both;
+}
 html [data-slot="drawer-content"][data-vaul-drawer][data-state],
 html [data-slot="drawer-overlay"][data-vaul-overlay][data-state] {
   animation-duration: var(--dur-slow);

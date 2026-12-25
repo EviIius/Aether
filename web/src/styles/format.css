@@ -1,0 +1,425 @@
+/* The tools over a document (components/reader/WordTools.tsx): a row of them, two menus with what's
+   needed less often, and on a phone a panel where the keyboard was. */
+
+.word-tools {
+  gap: 0;
+  overflow: visible;
+}
+.word-tools-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+/* Where there are more of them than fit, they fade out. */
+.word-tools-row[data-after] {
+  -webkit-mask-image: linear-gradient(to left, transparent, #000 28px);
+  mask-image: linear-gradient(to left, transparent, #000 28px);
+}
+.word-tools-row[data-before] {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 28px);
+  mask-image: linear-gradient(to right, transparent, #000 28px);
+}
+.word-tools-row[data-before][data-after] {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 28px calc(100% - 28px),
+    transparent
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 28px calc(100% - 28px),
+    transparent
+  );
+}
+.word-tools :is(.icon-button, .word-more, .word-style) {
+  flex: none;
+  color: var(--text-2);
+}
+.word-tools .icon-button[aria-pressed="true"] {
+  color: var(--brand);
+}
+
+/* ---------- Its menus ---------- */
+
+:is(.word-more, .word-style) {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 32px;
+  padding: 0 5px 0 8px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+:is(.word-more, .word-style) > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+:is(.word-more, .word-style) > svg:last-child {
+  width: 12px;
+  height: 12px;
+  color: var(--text-3);
+}
+.word-style.word-style {
+  justify-content: space-between;
+  width: 124px;
+  color: var(--text);
+  font-weight: 500;
+}
+.word-style > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-idle] > .word-tools-row > :is(.word-more, .word-style) {
+  opacity: 0.5;
+  pointer-events: none;
+}
+/* The line under the letter is in the color what's typed will have. */
+.word-tone > path:first-child {
+  stroke: var(--tone, currentColor);
+  stroke-width: 3;
+}
+:is(.word-more, .word-style)[data-state="open"] {
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+}
+@media (hover: hover) {
+  :is(.word-more, .word-style):hover {
+    background: color-mix(in srgb, var(--text) 6%, transparent);
+  }
+}
+.word-menu.word-menu {
+  width: 272px;
+  max-width: calc(100vw - 24px);
+  padding: 12px;
+}
+.word-menu-list.word-menu-list {
+  width: 252px;
+  max-height: min(440px, var(--radix-popover-content-available-height));
+  padding: 6px;
+  overflow: hidden auto;
+}
+
+/* ---------- Styles, each as its letters look ---------- */
+
+.word-styles {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.word-styles button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 34px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  color: var(--text);
+  line-height: 1.25;
+  text-align: left;
+}
+.word-styles button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.word-styles svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--brand);
+  visibility: hidden;
+}
+.word-styles [aria-pressed="true"] svg {
+  visibility: visible;
+}
+/* Below the usual ones: those only this document has. */
+.word-styles li[data-own]:not(:first-child) {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+@media (hover: hover) {
+  .word-styles button:hover {
+    background: color-mix(in srgb, var(--text) 6%, transparent);
+  }
+}
+
+/* ---------- Letters and paragraphs ---------- */
+
+.word-about > h3 {
+  margin: 12px 0 6px;
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+}
+.word-menu .word-about > svg {
+  display: none;
+}
+.word-about > .word-choices {
+  display: flex;
+}
+.word-row > .word-about {
+  flex: 1 1 auto;
+}
+.word-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.word-size,
+.word-choices {
+  display: inline-flex;
+  align-items: center;
+  flex: 1 1 auto;
+  padding: 2px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+}
+:is(.word-size, .word-choices) > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 0;
+  min-width: 32px;
+  height: 30px;
+  border-radius: 8px;
+  color: var(--text-2);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+:is(.word-size, .word-choices) svg {
+  width: 16px;
+  height: 16px;
+}
+.word-choices {
+  --seg-radius: 8px;
+}
+.word-choices > button[aria-pressed="true"] {
+  color: var(--text);
+}
+.word-size > button:first-child {
+  order: 0;
+}
+.word-size > output {
+  order: 1;
+  min-width: 34px;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.word-size > button:nth-child(2) {
+  order: 2;
+}
+.word-size > button:disabled {
+  opacity: 0.4;
+}
+@media (hover: hover) {
+  :is(.word-size, .word-choices)
+    > button:not([aria-pressed="true"], :disabled):hover {
+    background: color-mix(in srgb, var(--text) 7%, transparent);
+    color: var(--text);
+  }
+}
+:is(.word-menu, .word-panel) .icon-button {
+  flex: none;
+  color: var(--text-2);
+}
+:is(.word-menu, .word-panel) .icon-button[aria-pressed="true"] {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+.word-swatches {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+}
+.word-swatches > button {
+  display: grid;
+  place-items: center;
+  height: 31px;
+  border-radius: 999px;
+}
+.word-swatches > button > span {
+  position: relative;
+  width: 21px;
+  height: 21px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 18%, transparent);
+}
+.word-swatches > button[aria-pressed="true"] > span {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+/* No color of its own. */
+.word-swatches span[data-none] {
+  overflow: hidden;
+  background: #fff;
+}
+.word-swatches [aria-label="Automatic"] > span {
+  background: #1b1b19;
+}
+.word-swatches [aria-label="None"] > span::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to top right,
+    transparent calc(50% - 1px),
+    #c0392b calc(50% - 1px) calc(50% + 1px),
+    transparent calc(50% + 1px)
+  );
+}
+
+/* ---------- On a phone ---------- */
+
+.word-format {
+  flex: none;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 8px;
+  border-radius: 10px;
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+.word-format[aria-expanded="true"] {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+.word-panel {
+  position: relative;
+  z-index: 4;
+  flex: none;
+  max-height: 60dvh;
+  overflow: hidden auto;
+  padding: 0 16px
+    calc(12px + var(--safe-area-bottom, env(safe-area-inset-bottom)));
+  border-top: 1px solid var(--line);
+  border-radius: 20px 20px 0 0;
+  background: var(--surface);
+  box-shadow: 0 -8px 30px rgb(0 0 0 / 0.1);
+}
+.word:has(.word-panel) .reader-pill {
+  display: none;
+}
+/* The styles are beside each other, and go under the button that closes it. */
+.word-panel > header {
+  position: relative;
+  margin: 0 -16px;
+}
+.word-panel > header > button {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center end;
+  width: 72px;
+  height: 100%;
+  padding-right: 14px;
+  background: linear-gradient(to right, transparent, var(--surface) 22px);
+}
+.word-panel > header > button > span {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  color: var(--text-2);
+}
+.word-panel > header svg {
+  width: 17px;
+  height: 17px;
+}
+.word-panel .word-styles {
+  display: flex;
+  gap: 8px;
+  padding: 12px 72px 12px 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.word-panel .word-styles li:nth-child(n) {
+  flex: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.word-panel .word-styles button {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  white-space: nowrap;
+}
+.word-panel .word-styles button[aria-pressed="true"] {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+.word-panel .word-styles svg {
+  display: none;
+}
+.word-panel .word-about {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.word-panel .word-about > h3 {
+  display: none;
+}
+.word-panel .word-about > svg {
+  flex: none;
+  width: 19px;
+  height: 19px;
+  color: var(--text-3);
+}
+.word-panel .word-about > :last-child {
+  flex: 1;
+}
+/* The rows after the colors. */
+.word-panel .word-about + .word-row {
+  margin-top: 6px;
+}
+.word-panel .word-row + .word-row {
+  margin-top: 10px;
+}
+.word-panel :is(.word-size, .word-choices) > button {
+  height: 40px;
+  min-width: 40px;
+  font-size: 15px;
+}
+.word-panel :is(.word-size, .word-choices) svg {
+  width: 19px;
+  height: 19px;
+}
+.word-panel .word-size > output {
+  font-size: 16px;
+}
+.word-panel .icon-button {
+  width: 44px;
+  height: 44px;
+}
+.word-panel .icon-button svg {
+  width: 19px;
+  height: 19px;
+}
+.word-panel .word-swatches {
+  margin-right: -7px;
+}
+.word-panel .word-swatches > button {
+  height: 44px;
+}
+.word-panel .word-swatches > button > span {
+  width: 28px;
+  height: 28px;
+}

@@ -19,6 +19,7 @@ from .ooxml import Package, relationships
 from .symbols import symbols
 from .word_looks import (
     KINDS,
+    LISTED,
     NOTHING,
     Look,
     Said,
@@ -41,6 +42,7 @@ from .word_remarks import Remarks
 from .word_runs import Runs, Story, bare, merged
 from .word_tables import Cell, Table, cells_of, row_props, rows_of
 from .word_things import Things, loose, reader_for
+from .word_usual import PATTERNS, Usual, pattern
 
 MAX_DEPTH = 50  # Tables in tables.
 AUTO = 14.0  # The room around a paragraph from a web page.
@@ -192,7 +194,7 @@ class Model:
             "sections": self.sections(),
             "styles": self.choices(),
         }
-        found |= self.styles.lists.told(self.enlisted)
+        found |= self.styles.lists.told(self.enlisted, {kind: pattern(kind) for kind in PATTERNS})
         if self.unders:
             found["unders"] = [self.partly(one) for one in self.unders.values()]
         if self.parts:
@@ -214,8 +216,10 @@ class Model:
         return found
 
     def choices(self) -> list[dict[str, Any]]:
-        """The styles a paragraph can have here, each with how one looks that says nothing else."""
+        """The styles a paragraph can have here, each with how one looks that says nothing else.
+        Those Word has without the document saying so are among them (word_usual.py)."""
         styles, found = self.styles, []
+        Usual(styles).offer()
         for ident in styles.offered(self.used):
             style, look, base, _ = self.dressed(ident, None, Place(self.pages[0].room))
             named = styles.by_id.get(ident)
@@ -223,6 +227,8 @@ class Model:
             one: dict[str, Any] = {"id": ident, "name": name or ident or "Normal"}
             if (after := styles.follows(ident)) != ident:
                 one["next"] = after
+            if styles.named(ident) == LISTED:
+                one["listed"] = True
             if look.get("list"):
                 self.enlisted[look["list"]] = None
             one |= {"look": self.shape(ident, style, look, base), "says": styles.says(ident)}

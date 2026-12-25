@@ -1,8 +1,11 @@
 import type {
   Dress,
+  Inked,
   Look,
+  Plain,
   WordBlock,
   WordLevel,
+  WordList,
   WordModel,
   WordParagraph,
   WordRun,
@@ -11,7 +14,14 @@ import type {
 import { fontStack } from "./fonts";
 import { gapOf, Signs } from "./lists";
 import { among, type Among } from "./neighbours";
-import { lengthOf, piecesOf, PLAIN, readRuns, saidOf } from "./paragraphs";
+import {
+  isLocked,
+  lengthOf,
+  piecesOf,
+  PLAIN,
+  readRuns,
+  saidOf,
+} from "./paragraphs";
 import {
   drawParagraph,
   emptyLine,
@@ -36,6 +46,10 @@ import {
  * between them: the room, the box they're in, the numbers of a list. */
 
 type Said = Block & Pick<WordParagraph, "end">;
+/** What a list has in front of its items. */
+export type Kind = "bullet" | "number";
+/** One item's list, and the style it has. */
+type Sample = { list: string; style?: string };
 
 const ASIDE = ".word-anchor, .word-thing";
 /** What's said of a paragraph by its look, and not by how it's laid. */
@@ -49,6 +63,8 @@ const EDGES = [
   ...["border-top", "border-right", "border-bottom", "border-left"],
   ...["--in-left", "--in-right"],
 ];
+/** How a paragraph is laid, which a style can't be given without losing it. */
+const LAID = ["before", "after", "line", "leading", "exact", "fill"] as const;
 const WHITE = "#FFFFFF";
 
 /** The paragraphs and tables of a text, in their order, each once however many pieces it's in. */
@@ -79,19 +95,77 @@ export function wholeOf(p: HTMLElement): HTMLElement[] {
   return all.slice(first, last + 1);
 }
 
+/** Which letter of the opened document some look like, and what's been set of them since. */
+type Named = Pick<WordRun, "as" | "set">;
+const nameOf = ({ dataset }: HTMLElement): Named => ({
+  as: dataset.run,
+  ...(dataset.set && { set: JSON.parse(dataset.set) }),
+});
+
+const INKS = ["size", "font", "color", "hl"] as const;
+const PLAINS: Plain[] = ["b", "i", "u", "s", "size", "font", "color"];
+
+/** Letters with something set of them, in place of what they said of it. */
+export function dyed(run: WordRun, change: Inked): WordRun {
+  const now: WordRun = { ...run };
+  const set: Inked = {};
+  // Always in the same order: what's the same is told alike.
+  for (const key of INKS) {
+    const value = change[key] === undefined ? run.set?.[key] : change[key];
+    if (value === undefined) continue;
+    Object.assign(set, { [key]: value });
+    if (value === null) delete now[key];
+    else Object.assign(now, { [key]: value });
+  }
+  return { ...now, set };
+}
+
+/** What most of these letters say of their look. With another style that goes, as in Word: only
+ * a few of them stand out from the rest. */
+function common(words: WordRun[]): Plain[] {
+  const own = words.filter((run) => !run.rid && !run.anchor);
+  const long = (some: WordRun[]) =>
+    some.reduce((sum, { text = "" }) => sum + lengthOf(text), 0);
+  return PLAINS.filter(
+    (key) => long(own.filter((run) => run[key] !== undefined)) * 2 > long(own),
+  );
+}
+
+/** Words that say nothing of some of their look any more. Links stay as they are. */
+function plainer(words: WordRun[], keys: Plain[]): WordRun[] {
+  const inks = INKS.filter((key) => (keys as string[]).includes(key));
+  const plain = Object.fromEntries(inks.map((key) => [key, null]));
+  return words.map((run) => {
+    if (run.rid || run.anchor) return run;
+    const now = { ...run };
+    for (const key of keys) delete now[key];
+    return inks.length ? dyed(now, plain) : now;
+  });
+}
+
 export class Looks {
+  /** Its lists and what they look like, with those that were begun here. */
+  readonly lists: Record<string, WordList>;
+  readonly levels: (WordLevel | null)[][];
   private blocks = new Map<string, WordParagraph>();
   private styles: Map<string | undefined, WordStyle>;
+  /** The first item of each kind there was: a new one looks like it. */
+  private samples: Partial<Record<Kind, Sample>> = {};
+  private begun = 0;
   private made = new Map<string, Said>();
   /** The patterns whose numbers are counted here as they are in the file. */
   private counted = new Set<string>();
-  /** The paragraphs and tables as they followed each other when they were settled last. */
+  /** The paragraphs and tables as they followed each other when they were settled last, and
+   * whether one has been drawn since, as if it stood by itself. */
   private last: { one: HTMLElement; look: string }[] = [];
+  private drawn = false;
 
   constructor(
     readonly model: WordModel,
     readonly kit: Kit,
   ) {
+    this.lists = { ...model.lists };
+    this.levels = [...(model.levels ?? [])];
     const [usual, ...others] = model.styles ?? [];
     this.styles = new Map([
       ...(usual
@@ -102,15 +176,17 @@ export class Looks {
         : []),
       ...others.map((one) => [one.id, one] as const),
     ]);
-    const signs = new Signs(model);
+    const signs = new Signs(this);
     const wrong = new Set<string>();
     const visit = (blocks: WordBlock[]) => {
       for (const block of blocks)
         if (block.type === "p") {
           this.blocks.set(block.id, block);
-          const { list, level, marker } = block;
-          const of = list && model.lists?.[list]?.of;
+          const { list, level, marker, style } = block;
+          const of = list && this.lists[list]?.of;
           if (!list || of === undefined) continue;
+          const kind = this.kindOf(block);
+          if (kind && !block.heading) this.samples[kind] ??= { list, style };
           this.counted.add(of);
           // Some count with others that aren't here: in a header, or in a text box.
           if (signs.next(list, level) !== marker) wrong.add(of);
@@ -194,6 +270,11 @@ export class Looks {
     if (said.left !== undefined) now.left = said.left;
     if (said.first !== undefined) now.first = said.first;
     if (said.align !== undefined) now.align = said.align;
+    if (said.line !== undefined) {
+      now.line = said.line;
+      delete now.leading;
+      delete now.exact;
+    }
     return now;
   }
 
@@ -222,8 +303,32 @@ export class Looks {
   }
 
   levelOf({ list, level }: Pick<Block, "list" | "level">): WordLevel | null {
-    const held = list && this.model.lists?.[list];
-    return (held && this.model.levels?.[held.is]?.[level]) || null;
+    const held = list && this.lists[list];
+    return (held && this.levels[held.is]?.[level]) || null;
+  }
+
+  /** What a paragraph has in front of it, if it's in a list. */
+  kindOf({ list, level }: Pick<Block, "list" | "level">): Kind | "" {
+    if (!list) return "";
+    const kind = this.levelOf({ list, level })?.kind;
+    return kind === undefined || kind === "bullet" ? "bullet" : "number";
+  }
+
+  /** A list to begin one with: like the first there was of the kind, or as Word has them. One
+   * with numbers begins to count. */
+  begin(kind: Kind): Sample {
+    const like = this.samples[kind];
+    if (like && kind === "bullet") return like;
+    const name = `+${like?.list ?? kind}.${++this.begun}`;
+    let is = like ? this.lists[like.list]!.is : this.model.fresh?.[kind];
+    if (is === undefined) return { list: "" };
+    const [first, ...deeper] = this.levels[is]!;
+    if (first && first.start !== 1)
+      is = this.levels.push([{ ...first, start: 1 }, ...deeper]) - 1;
+    this.lists[name] = { of: name, is };
+    this.counted.add(name);
+    const listed = [...this.styles.values()].find((style) => style.listed);
+    return { list: name, style: like ? like.style : listed?.id };
   }
 
   /** How the sign of a list looks in front of a paragraph: as its end does, and as the list
@@ -253,6 +358,12 @@ export class Looks {
     }
   }
 
+  /** How letters look that say so. */
+  private inked({ as, set }: Named): WordRun {
+    const run = as === PLAIN ? {} : (this.named(as) ?? {});
+    return set ? dyed(run, set) : run;
+  }
+
   /** The words of a paragraph with all of their look, as the document would have them: what's as
    * bold as its paragraph says nothing of that. */
   words(p: HTMLElement): WordRun[] {
@@ -269,17 +380,19 @@ export class Looks {
       }
       if (!run.rid && !run.anchor)
         for (const key of ["link", "rid", "anchor"] as const) delete own[key];
-      return {
+      const all: WordRun = {
         ...own,
         ...run,
         ...(!!b !== !!look.b && { b: !!b }),
         ...(!!i !== !!look.i && { i: !!i }),
       };
+      return run.set ? dyed(all, {}) : all;
     });
   }
 
   /** Draws a paragraph anew, as it looks now and with these words. What hangs from it stays. */
   draw(p: HTMLElement, runs: WordRun[]) {
+    this.drawn = true;
     for (const piece of wholeOf(p).slice(1)) piece.remove();
     delete p.dataset.parted;
     const shape = this.of(p);
@@ -312,9 +425,9 @@ export class Looks {
   }
 
   /** Says something more of a paragraph's look, and draws it so. */
-  say(p: HTMLElement, more: Dress) {
-    const words = this.words(p);
+  say(p: HTMLElement, more: Dress, words?: WordRun[]) {
     const { align, left, first, ...old } = saidOf(p) ?? {};
+    const own = words ?? this.said(p);
     // Another style leaves nothing of the rest but its side, and a list has indents of its own.
     const now: Dress =
       more.style !== undefined
@@ -323,7 +436,51 @@ export class Looks {
           ? { ...old, align, ...more }
           : { ...old, align, left, first, ...more };
     p.dataset.look = JSON.stringify(now);
-    this.draw(p, words);
+    this.draw(p, isLocked(p) ? this.said(p) : own);
+  }
+
+  /** Its words. One that can't be typed in has those it was opened with. */
+  private said(p: HTMLElement) {
+    if (!isLocked(p)) return this.words(p);
+    const { runs } = this.blocks.get(p.dataset.id!)!;
+    return plainer(runs, saidOf(p)?.plain ?? []);
+  }
+
+  /** The style a paragraph has, by its name in the document. */
+  styleOf(p: HTMLElement) {
+    return this.style(this.of(p).style)?.id;
+  }
+
+  /** The style of a heading: how far down in the contents, from one. */
+  heading(level: number) {
+    const name = `heading ${level}`;
+    const all = [...this.styles.values()];
+    return all.find((style) => style.name.toLowerCase() === name)?.id;
+  }
+
+  /** Gives it another style. */
+  restyle(p: HTMLElement, style: string) {
+    if (this.styleOf(p) === style) return;
+    const words = this.said(p);
+    const keys = common(words);
+    if (!isLocked(p)) return this.say(p, { style }, plainer(words, keys));
+    // Its words aren't written anew: what goes of their look is said with the style.
+    const plain = [...new Set([...(saidOf(p)?.plain ?? []), ...keys])];
+    this.say(p, { style, ...(plain.length && { plain }) });
+  }
+
+  /** Puts it in a list. If there's nothing to it but its words, it has the style of what's in
+   * lists, too, as in Word. */
+  list(p: HTMLElement, { list, style }: Sample) {
+    const now = this.of(p);
+    const level = now.list ? now.level : 0;
+    const usual = this.style();
+    const cell = cellAround(p)?.dataset.under;
+    const bare =
+      now.style === undefined &&
+      LAID.every((key) => now[key] === this.plain(usual?.id, cell)[key]);
+    const listed = bare && style !== undefined && style !== usual?.id;
+    this.say(p, { ...(listed && { style }), list: [list, level] });
   }
 
   /** How far in the style of a paragraph has it. */
@@ -337,8 +494,9 @@ export class Looks {
   unlisted(p: HTMLElement): Dress {
     const style = this.style(this.of(p).style);
     const usual = this.style();
+    const line = saidOf(p)?.line;
     if (usual && (style?.look.list || /^list\b/i.test(style?.name ?? "")))
-      return { style: usual.id };
+      return { style: usual.id, ...(line && { line }) };
     return { list: null, ...this.indents(p) };
   }
 
@@ -361,6 +519,8 @@ export class Looks {
 
   /** How letters look where something is just being typed, and in which paragraph. */
   near?: { p: HTMLElement; run?: WordRun };
+  /** A look that was set with nothing selected: what's typed there next will have it. */
+  typing?: { p: HTMLElement; at: number; run: WordRun };
 
   /** Letters in a paragraph that don't say what they look like: a browser has put them in a box
    * of its own once those they took the place of were gone, or beside a link. */
@@ -388,24 +548,25 @@ export class Looks {
     const whole = getComputedStyle(p);
     const beside = [...p.querySelectorAll<HTMLElement>("[data-run]")]
       .filter((one) => !one.closest("a"))
-      .map((one) => one.dataset.run);
-    const near = this.near?.p === p ? this.near.run?.as : undefined;
-    const names = [near, ...beside, PLAIN].filter((name) => !!name);
+      .map(nameOf);
+    const near = this.near?.p === p && this.near.run;
+    const names = [...(near ? [near] : []), ...beside, { as: PLAIN }];
     for (const node of strays) {
       const around = node.parentElement!;
       const css = getComputedStyle(around);
       const size =
         (parseFloat(css.fontSize) / parseFloat(whole.fontSize)) * Number(drawn);
       const like = names.find((name) => {
-        const run = name === PLAIN ? {} : this.named(name);
+        const run = this.inked(name);
         return (
-          run &&
           Math.abs((run.size ?? own) - size) < 0.2 &&
           rgb(run.color ?? look.color ?? whole.color) === css.color
         );
       });
       const box = document.createElement("span");
-      box.dataset.run = like ?? names[0];
+      const { as = PLAIN, set } = like ?? names[0]!;
+      box.dataset.run = as;
+      if (set) box.dataset.set = JSON.stringify(set);
       (node as ChildNode).replaceWith(box);
       box.append(node);
     }
@@ -417,7 +578,7 @@ export class Looks {
     const { size = 11, font } = this.of(p).look;
     const runs = [...p.querySelectorAll<HTMLElement>("[data-run]")]
       .filter((one) => one.textContent!.trim())
-      .map((one) => ({ size, font, ...this.named(one.dataset.run) }));
+      .map((one) => ({ size, font, ...this.inked(nameOf(one)) }));
     const probe = document.createElement("p");
     probe.style.fontSize = letters(
       sizeOf(
@@ -458,9 +619,10 @@ export class Looks {
         const last = this.last[at]!;
         return one === last.one && (one.dataset.look ?? "") === last.look;
       });
-    if (same && !again) return false;
+    if (same && !again && !this.drawn) return false;
+    this.drawn = false;
     this.last = all.map((one) => ({ one, look: one.dataset.look ?? "" }));
-    const signs = new Signs(this.model);
+    const signs = new Signs(this);
     const groups = new Map<HTMLElement | null, HTMLElement[]>();
     for (const one of all) {
       const cell = cellAround(one);
@@ -494,7 +656,7 @@ export class Looks {
     const shape = this.of(p);
     const { list, level } = shape;
     if (!list) return;
-    const of = this.model.lists?.[list]?.of;
+    const of = this.lists[list]?.of;
     const marker = signs.next(list, level);
     const known = of === undefined || this.counted.has(of);
     const now = known ? marker : shape.marker || marker;

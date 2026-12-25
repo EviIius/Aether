@@ -1,18 +1,16 @@
 import type { WordRun } from "@/lib/files";
 import { rangeIn } from "./lines";
 import { blocksIn, cellAround, wholeOf, type Looks } from "./looks";
-import { lengthOf, piecesOf, saidOf } from "./paragraphs";
+import { isLocked, lengthOf, piecesOf, saidOf } from "./paragraphs";
 
 /** What Enter, Backspace, Delete and Tab do to the paragraphs of a Word document. A browser knows
  * paragraphs as boxes with words in them, and leaves each as it was drawn; here they get the look
  * they'll have in the file. Letters within one are the browser's. */
 
 /** A place in a paragraph, in letters from its start. */
-type Place = { p: HTMLElement; at: number };
+export type Place = { p: HTMLElement; at: number };
 
-const isLocked = (one: Element) =>
-  (one as HTMLElement).dataset.locked !== undefined;
-const isTable = (one: Element) => one.tagName !== "P";
+export const isTable = (one: Element) => one.tagName !== "P";
 
 /** The paragraph something is in, or the first of its pieces. */
 function paragraphOf(node: Node): HTMLElement | null {
@@ -37,7 +35,7 @@ function lettersTo(p: HTMLElement, node: Node, offset: number) {
 }
 
 /** How many letters it has. A break at its very end only gives it its height. */
-function lengthIn(p: HTMLElement) {
+export function lengthIn(p: HTMLElement) {
   const all = wholeOf(p).flatMap((piece) => [...piecesOf(piece)]);
   const sum = all.reduce((sum, { text }) => sum + lengthOf(text), 0);
   return all.at(-1)?.text === "\n" ? sum - 1 : sum;
@@ -81,7 +79,7 @@ export function holding(text: HTMLElement, work: () => void) {
   if (from?.p.isConnected && to?.p.isConnected) goTo(from, to);
 }
 
-function placeOf(node: Node, offset: number): Place | null {
+export function placeOf(node: Node, offset: number): Place | null {
   const p = paragraphOf(node);
   return p && { p, at: lettersTo(p, node, offset) };
 }
@@ -108,7 +106,7 @@ export function refit(text: HTMLElement, looks: Looks) {
 }
 
 /** How what's typed at a letter will look: like what's before it, if that isn't a link. */
-const besideIn = (words: WordRun[], at: number) => {
+export const besideIn = (words: WordRun[], at: number) => {
   if (words.length === 1 && !words[0]!.text) return words[0];
   const [head, tail] = parted(words, at);
   const plain = ({ rid, anchor }: WordRun) => !rid && !anchor;
@@ -116,10 +114,10 @@ const besideIn = (words: WordRun[], at: number) => {
 };
 
 /** A line without words, where they'd look like that. */
-const emptied = (run?: WordRun) => (run ? [{ ...run, text: "" }] : []);
+export const emptied = (run?: WordRun) => (run ? [{ ...run, text: "" }] : []);
 
 /** Some runs in two, at a letter. */
-function parted(runs: WordRun[], at: number): [WordRun[], WordRun[]] {
+export function parted(runs: WordRun[], at: number): [WordRun[], WordRun[]] {
   const [before, after]: [WordRun[], WordRun[]] = [[], []];
   let left = at;
   for (const run of runs) {
@@ -134,7 +132,7 @@ function parted(runs: WordRun[], at: number): [WordRun[], WordRun[]] {
 }
 
 /** The paragraphs and tables beside something, in the same cell or outside of all. */
-function besides(one: HTMLElement) {
+export function besides(one: HTMLElement) {
   const cell = cellAround(one);
   const root = one.closest(".word-paper")!;
   const all = [...root.querySelectorAll<HTMLElement>(".word-page")];
@@ -188,6 +186,8 @@ export function reshape(
   const at = rangeIn(text);
   if (!at) return false;
   const place = placeOf(at.startContainer, at.startOffset);
+  if (type === "insertText" && data && place && typeAs(place, data, looks))
+    return true;
   if (place && !isLocked(place.p)) {
     // Of what's selected, it's the first letter that counts.
     const first = place.at + (at.collapsed ? 0 : 1);
@@ -216,6 +216,30 @@ export function reshape(
   return true;
 }
 
+/** Types the first letters of those that a look was set for. The ones after them are typed beside
+ * them, and look like them. Says whether there was one for this place. */
+function typeAs({ p, at }: Place, data: string, looks: Looks) {
+  const { typing } = looks;
+  looks.typing = undefined;
+  if (typing?.p !== p || typing.at !== at || !getSelection()!.isCollapsed)
+    return false;
+  const { look } = looks.of(p);
+  const [bold, italic, under, struck] = MARKS.map((name) =>
+    document.queryCommandState(name),
+  );
+  const { b: _b, i: _i, u: _u, s: _s, ...run } = typing.run;
+  const [head, tail] = parted(looks.words(p), at);
+  const marks: WordRun = {
+    ...(bold !== !!look.b && { b: bold }),
+    ...(italic !== !!look.i && { i: italic }),
+    ...(under && { u: true }),
+    ...(struck && { s: true }),
+  };
+  looks.draw(p, [...head, { ...run, ...marks, text: data }, ...tail]);
+  goTo({ p, at: at + lengthOf(data) });
+  return true;
+}
+
 /** What's dropped on a text comes as words only, as what's pasted does. */
 export function drop(event: InputEvent, text: HTMLElement, looks: Looks) {
   const [at] = event.getTargetRanges();
@@ -237,7 +261,8 @@ function several(at: Range, out: boolean) {
 /* Enter. */
 
 const MARKS = ["bold", "italic", "underline", "strikeThrough"];
-const marked = () => MARKS.filter((name) => document.queryCommandState(name));
+export const marked = () =>
+  MARKS.filter((name) => document.queryCommandState(name));
 
 export function enter(text: HTMLElement, looks: Looks): boolean {
   const range = rangeIn(text);
@@ -377,11 +402,16 @@ function join(one: HTMLElement, other: HTMLElement, looks: Looks) {
 
 /* What's selected. */
 
-type Part = { one: HTMLElement; from: number; to: number; length: number };
+export type Part = {
+  one: HTMLElement;
+  from: number;
+  to: number;
+  length: number;
+};
 
 /** What's selected, cell by cell: the paragraphs with their letters, and tables that are selected
  * as a whole, with something around them. */
-function partsOf(all: Range, text: HTMLElement): Part[][] {
+export function partsOf(all: Range, text: HTMLElement): Part[][] {
   const groups = new Map<Element | null, Part[]>();
   let taken: HTMLElement | null = null;
   for (const one of blocksIn(text)) {
@@ -487,7 +517,7 @@ function takeOut(
 }
 
 /** Whether something is a paragraph that can be typed in. */
-const isFree = (one: HTMLElement) => !isTable(one) && !isLocked(one);
+export const isFree = (one: HTMLElement) => !isTable(one) && !isLocked(one);
 const wordsOf = ({ one }: Part, looks: Looks) =>
   isFree(one) ? looks.words(one) : [];
 /** A line without words that goes on looking like those it had. */

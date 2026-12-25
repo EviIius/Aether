@@ -204,6 +204,7 @@ function write(p: HTMLElement, block: WordParagraph, kit: Kit): Inks {
       // Which letters of the opened document it looks like, wherever its words go.
       const name = run.as ?? (block.id && !block.locked && `${block.id}:${at}`);
       if (name) span.dataset.run = name;
+      if (run.set) span.dataset.set = JSON.stringify(run.set);
       at += lengthOf(run.text ?? "");
       if (size !== own || run.size !== undefined)
         span.style.fontSize = letters(run.size ?? own);

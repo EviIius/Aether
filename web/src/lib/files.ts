@@ -207,6 +207,15 @@ export type Look = {
   framed?: WordLine;
 };
 
+/** What has been set of some letters since the document was opened. Nothing (null) if they're to
+ * look as their paragraph does there. */
+export type Inked = {
+  size?: number | null;
+  font?: string | null;
+  color?: string | null;
+  hl?: string | null;
+};
+
 /** What a run says that its paragraph doesn't: the font, the size or the colour it has of its
  * own. In text "\f" begins a new page and "\v" a new column. */
 export type WordRun = Look & {
@@ -242,6 +251,8 @@ export type WordRun = Look & {
   /** In an edit: the letter of the opened document it looks like, by its paragraph and its place
    * in there ("p5:17"). */
   as?: string;
+  /** And what's been set of it since. */
+  set?: Inked;
   /** An equation, and the side it stands at when it's on a line of its own. */
   math?: MathTree;
   block?: "left" | "center" | "right";
@@ -355,6 +366,8 @@ export type WordStyle = {
   next?: string;
   look: WordShape;
   says?: string[];
+  /** For what's in a list. */
+  listed?: boolean;
 };
 
 /** One level of a list: how it's counted ("%1.%2" are the numbers in its sign), and how far in
@@ -481,6 +494,8 @@ export type WordModel = {
   styles?: WordStyle[];
   lists?: Record<string, WordList>;
   levels?: (WordLevel | null)[][];
+  /** Which of those are the levels of a new list. */
+  fresh?: Record<"bullet" | "number", number>;
   /** What the styles of its tables say of the words in their cells. */
   unders?: Partial<WordShape>[];
 };
@@ -851,14 +866,22 @@ export type TextModel = {
 
 export type FileModel = WordModel | SheetModel | SlidesModel | TextModel;
 
+/** Something that letters say of their look themselves. */
+export type Plain = "b" | "i" | "u" | "s" | "size" | "font" | "color";
+
 /** What's said of a paragraph's look in an edit: another style (which leaves only its side of
- * what it said itself), a side, a list with its level or none, and how far in it begins. */
+ * what it said itself), a side, a list with its level or none, how far in it begins, and how far
+ * apart its lines are. A new list is called "+bullet.1", "+number.1", or "+5.1" for one like
+ * list 5. */
 export type Dress = {
   style?: string;
+  /** What the letters of one that can't be typed in say no more. */
+  plain?: Plain[];
   align?: string;
   list?: [string, number] | null;
   left?: number;
   first?: number;
+  line?: number;
 };
 
 export type ParagraphOp =
