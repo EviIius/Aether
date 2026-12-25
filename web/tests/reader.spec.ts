@@ -187,7 +187,10 @@ test("an empty last line stays when something else is changed", async ({
   await reader.getByRole("button", { name: "Save" }).click();
   const { ref, ops } = (await saved).postDataJSON();
   expect(ops).toEqual([
-    { op: "set", id: "s2p1", runs: [{ text: "On Saturday at ten" }] },
+    {
+      ...{ op: "set", id: "s2p1" },
+      runs: [{ text: "On Saturday at ten", as: "s2p1:0" }],
+    },
   ]);
   await expect(reader.locator(".reader-status")).toHaveText("Your edited copy");
   const model = await (
