@@ -287,6 +287,12 @@
 }
 .word-menu-new.word-menu-new {
   width: auto;
+  padding: 6px;
+}
+.word-menu-new .word-new {
+  margin-top: 6px;
+  padding: 10px 8px 8px;
+  border-top: 1px solid var(--line);
 }
 .word-things {
   margin: 0;
@@ -439,6 +445,10 @@
 }
 .word-panel .word-things + .word-things {
   margin-top: 8px;
+}
+.word-panel .word-things:has(+ .word-new) {
+  grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+  margin-bottom: 16px;
 }
 .word-panel .word-things button {
   flex-direction: column;

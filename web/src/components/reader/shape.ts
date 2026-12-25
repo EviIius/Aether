@@ -1,4 +1,4 @@
-import type { WordRun } from "@/lib/files";
+import type { Dress, WordRun } from "@/lib/files";
 import { rangeIn } from "./lines";
 import { blocksIn, cellAround, wholeOf, type Looks } from "./looks";
 import { isKept, isLocked, lengthOf, piecesOf, saidOf } from "./paragraphs";
@@ -293,16 +293,33 @@ export function drop(event: InputEvent, text: HTMLElement, looks: Looks) {
   put(text, looks, words);
 }
 
-/** Whether what's selected is more than some letters of a paragraph; when it's to be taken out,
- * all of them is more, too. */
+/** Whether what's selected is more than some letters of a paragraph: the end of a page is, and when
+ * it's to be taken out, all of them are, too. */
 function several(at: Range, out: boolean) {
   const from = placeOf(at.startContainer, at.startOffset);
   const to = placeOf(at.endContainer, at.endOffset);
   if (!from || !to || from.p !== to.p || isLocked(from.p)) return true;
+  const ends = [...from.p.querySelectorAll("[data-break]")];
+  if (ends.some((one) => at.intersectsNode(one))) return true;
   return out && !from.at && to.at === lengthIn(from.p);
 }
 
 /* Enter. */
+
+/** A new paragraph before another one. The page or the section that began with that begins with
+ * this one now. */
+export function precede(
+  p: HTMLElement,
+  looks: Looks,
+  runs: WordRun[],
+  what: { like?: string; look?: Dress },
+): HTMLElement {
+  const fresh = looks.make(p, "before", runs, what);
+  const { begin } = p.dataset;
+  if (begin) fresh.dataset.begin = begin;
+  delete p.dataset.begin;
+  return fresh;
+}
 
 const MARKS = ["bold", "italic", "underline", "strikeThrough"];
 export const marked = () =>
@@ -330,13 +347,8 @@ export function enter(text: HTMLElement, looks: Looks): boolean {
     const fresh = looks.make(p, "after", [], { look: { style: next } });
     goTo({ p: fresh, at: 0 });
   } else if (!at && length) {
-    // One without words comes before it: the page or the section begins with that one now.
-    const fresh = looks.make(p, "before", emptied(besideIn(words, 0)), same);
-    const { begin } = p.dataset;
-    if (begin) {
-      fresh.dataset.begin = begin;
-      delete p.dataset.begin;
-    }
+    // One without words comes before it.
+    precede(p, looks, emptied(besideIn(words, 0)), same);
     goTo({ p, at: 0 });
   } else {
     const typing = marked();
@@ -391,16 +403,17 @@ export function put(text: HTMLElement, looks: Looks, words: string) {
 
 /* Backspace and Delete, where a paragraph begins and ends. */
 
-/** Takes out the letter beside a caret where that's something that's kept, or the next one if
- * that isn't seen. Says whether it has been done, or else where the caret is without counting what
- * isn't seen. */
+/** Takes out the letter beside a caret where that's something that's kept, or the end of a page,
+ * or the next one if that isn't seen. Says whether it has been done, or else where the caret is
+ * without counting what isn't seen. */
 function nip(
   { p, at }: Place,
   step: 1 | -1,
   text: HTMLElement,
   looks: Looks,
 ): number | true {
-  if (!wholeOf(p).some((one) => one.querySelector("[data-kept]"))) return at;
+  const special = "[data-kept], [data-break]";
+  if (!wholeOf(p).some((one) => one.querySelector(special))) return at;
   const words = looks.words(p);
   const letter = (at: number) =>
     at < 0 ? undefined : parted(parted(words, at)[1], 1)[0][0];
@@ -408,7 +421,7 @@ function nip(
   let place = from;
   while (letter(place)?.kept && !letter(place)!.held?.length) place += step;
   const run = letter(place);
-  if (run && (run.kept || place !== from)) {
+  if (run && (run.kept || BREAK.test(run.text ?? "") || place !== from)) {
     goTo({ p, at: place }, { p, at: place + 1 });
     cut(text, looks);
     return true;
@@ -432,7 +445,8 @@ function back(text: HTMLElement, looks: Looks): boolean {
   else {
     const all = besides(p);
     const before = all[all.indexOf(p) - 1];
-    if (before && !isTable(before)) join(before, p, looks);
+    if (before && !isTable(before) && !unbroken(before, looks))
+      join(before, p, looks);
     return true;
   }
   goTo({ p, at: 0 });
@@ -448,6 +462,22 @@ function ahead(text: HTMLElement, looks: Looks): boolean {
   const all = besides(place.p);
   const next = all[all.indexOf(place.p) + 1];
   if (next && !isTable(next)) join(place.p, next, looks);
+  return true;
+}
+
+/** Where a page ends or a column. */
+const BREAK = /[\f\v]$/;
+
+/** Takes the end of a page out of a paragraph that ends with it, and all of one that's nothing
+ * else. Says whether there was one. */
+function unbroken(p: HTMLElement, looks: Looks) {
+  if (isLocked(p)) return false;
+  const words = looks.words(p);
+  if (!BREAK.test(words.at(-1)?.text ?? "")) return false;
+  const [rest] = parted(words, lengthIn(p) - 1);
+  if (rest.length || hangingFrom(p).length)
+    looks.draw(p, rest.length ? rest : emptied(words[0]));
+  else gone(p);
   return true;
 }
 

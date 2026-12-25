@@ -226,6 +226,7 @@ export function tidy(text: HTMLElement) {
   housed(text);
   split(text);
   tabs(text);
+  turns(text);
 }
 
 /** Where everything has been taken out, Safari leaves tables without cells, and what's typed then
@@ -384,6 +385,21 @@ function tabs(text: HTMLElement) {
     for (const piece of [...parentElement.childNodes])
       if (piece instanceof Text && piece.data.includes("\t"))
         piece.replaceWith(...redrawn([piece]));
+  }
+  own?.();
+}
+
+/** The end of a page has an element of its own, too, with a line break in it. What's typed before
+ * one lands in there, with Safari in place of that. */
+function turns(text: HTMLElement) {
+  const torn = [...text.querySelectorAll("[data-break]")].filter(
+    ({ childNodes: [first, more] }) => more || first?.nodeName !== "BR",
+  );
+  if (!torn.length) return;
+  const own = selected(text);
+  for (const one of torn) {
+    one.before(...[...one.childNodes].filter((node) => node.nodeName !== "BR"));
+    one.replaceChildren(document.createElement("br"));
   }
   own?.();
 }

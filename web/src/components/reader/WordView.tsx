@@ -22,6 +22,7 @@ import {
 import type { EditorProps } from "./views";
 import { diffParagraphs } from "./changes";
 import { isKept, normalize, piecesOf } from "./paragraphs";
+import { ruled } from "./breaks";
 import { begun } from "./format";
 import { cellsIn, dressed, exactly } from "./grid";
 import { markParagraphs, useLookedAt } from "./marks";
@@ -346,15 +347,14 @@ export default function WordView({
       const { looks } = pages.current ?? {};
       if (!text || !looks || event.isComposing) return;
       const { inputType: type, data } = event;
-      const sign =
-        !within && type === "insertText" && data === " "
-          ? begun(text, looks)
-          : null;
+      const makes = { insertText: begun, insertParagraph: ruled }[type];
+      const sign = !within && (data ?? " ") === " " && makes?.(text, looks);
       if (sign) {
-        // First what's typed is there. Then it's a list, and that can be taken back by itself.
+        // First what's typed is there. Then it's a list or a line across the page, and that can
+        // be taken back by itself.
         event.preventDefault();
         within = true;
-        whole(type, () => document.execCommand(type, false, data!));
+        whole(type, () => document.execCommand(type, false, data ?? undefined));
         within = false;
         whole("format", sign);
         return now.current();

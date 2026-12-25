@@ -19,6 +19,7 @@ import {
   sizeAfter,
   stroke,
 } from "./format";
+import { endPage, putLine } from "./breaks";
 import { cellsIn, change, newTable } from "./grid";
 import { rangeIn } from "./lines";
 import { blocksIn, type Looks } from "./looks";
@@ -143,6 +144,8 @@ export function useTools({
           const p = placeFor(text);
           if (p) newTable(p, size, pages.current!.roomAt(p), looks);
         }),
+      page: () => act("page", endPage),
+      rule: () => act("rule", putLine),
     };
   }, [back, pages, whole]);
 
@@ -151,6 +154,8 @@ export function useTools({
     const what = markOf(event);
     if (what) return () => acts.mark(what);
     if (!(event.metaKey || event.ctrlKey)) return null;
+    if (event.key === "Enter" && !event.altKey && !event.shiftKey)
+      return acts.page;
     const { looks } = pages.current ?? {};
     const digit = Number(/^Digit(\d)$/.exec(event.code)?.[1] ?? NaN);
     if (event.altKey && !event.shiftKey) {

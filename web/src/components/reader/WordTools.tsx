@@ -38,7 +38,7 @@ import { sizeAfter, type Mark, type Shown } from "./format";
 import type { Cells } from "./grid";
 import type { Kind } from "./looks";
 import type { Panel } from "./tools";
-import { CellTools, NewTable } from "./WordInsert";
+import { CellTools, NewThings } from "./WordInsert";
 
 /** The tools over a document. On a computer they're in a row, with what's needed less often in two
  * menus: how letters look, and how paragraphs stand. On a phone those are in a panel that takes
@@ -65,6 +65,9 @@ export type Acts = {
   cells: (what: Cells) => void;
   /** A new table, so many rows high and so many columns wide. */
   table: (size: [number, number]) => void;
+  /** The end of a page, and a line across it. */
+  page: () => void;
+  rule: () => void;
 };
 export type Now = Shown & {
   /** How many rows and columns are selected, in a table. */
@@ -582,10 +585,10 @@ export function WordTools({
               trigger={<Plus aria-hidden />}
             >
               {(close) => (
-                <NewTable
-                  onChoose={(size) => {
+                <NewThings
+                  onChoose={(put) => {
                     close();
-                    acts.table(size);
+                    put(acts);
                   }}
                 />
               )}
@@ -685,9 +688,9 @@ export function WordPanel({
       ) : now?.cells ? (
         <CellTools cells={now.cells} onChoose={acts.cells} />
       ) : (
-        <NewTable
-          onChoose={(size) => {
-            acts.table(size);
+        <NewThings
+          onChoose={(put) => {
+            put(acts);
             onClose();
           }}
         />

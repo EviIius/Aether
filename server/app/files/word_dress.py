@@ -1,6 +1,6 @@
 """Giving a Word paragraph another look: a style, a side to stand at, a list and a level in it, how
-far in it begins, and how far apart its lines are. Only what's asked for changes; what a paragraph
-then says is no more than what its style and its list don't say already."""
+far in it begins, how far apart its lines are, and a line under it. Only what's asked for changes;
+what a paragraph then says is no more than what its style and its list don't say already."""
 
 from __future__ import annotations
 
@@ -31,6 +31,8 @@ SAYS = {
     "b": ("b", "bCs"), "i": ("i", "iCs"), "u": ("u",), "s": ("strike", "dstrike"),
     "size": ("sz", "szCs"), "font": ("rFonts",), "color": ("color",),
 }  # fmt: skip
+# A line across the page: the lower edge of a paragraph that has nothing in it.
+RULE = {"val": "single", "sz": "6", "space": "1", "color": "A6A6A6"}
 # How an indent on one side is said, in lengths and in letters.
 LEFT = ("left", "start", "leftChars", "startChars")
 FIRST = ("firstLine", "hanging", "firstLineChars", "hangingChars")
@@ -81,6 +83,13 @@ def dress(node: ET.Element, look: dict[str, Any], usual: Usual, under: Under = N
         apart(props, look["line"], seen)
     if "align" in look:
         turn(props, str(look["align"]), seen)
+    if "rule" in look:
+        for edges in props.findall(q("pBdr")):
+            props.remove(edges)
+        if look["rule"]:
+            edges = made("pBdr")
+            edges.append(made("bottom", **RULE))
+            put(props, edges, PPR_ORDER)
     if not len(props):
         node.remove(props)
 

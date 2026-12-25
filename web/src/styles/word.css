@@ -782,6 +782,29 @@ del.word-tracked {
   text-align: start !important;
   text-align-last: start !important;
 }
+/* Without pages, where one ends is a line that says so. */
+.word-paper[data-reflow] [data-break="page"] {
+  display: flex !important;
+  align-items: center;
+  gap: 10px;
+  margin-block: 14px 10px;
+  color: #6b6b66;
+  font: 500 11px/16px var(--font-ui);
+  text-indent: 0;
+}
+.word-paper[data-reflow] [data-break="page"] > br {
+  display: none;
+}
+.word-paper[data-reflow] [data-break="page"]::before {
+  content: "Page break";
+  order: 1;
+}
+.word-paper[data-reflow] [data-break="page"]::after {
+  content: "";
+  order: 2;
+  flex: 1;
+  border-top: 1px dashed #b4b4ae;
+}
 .word-paper[data-reflow] .word-math[data-block] {
   overflow-x: auto;
 }

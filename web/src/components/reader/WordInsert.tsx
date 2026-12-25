@@ -6,10 +6,13 @@ import {
   BetweenVerticalStart,
   Columns3,
   Grid2x2X,
+  Minus,
   Rows3,
+  SeparatorHorizontal,
   type LucideIcon,
 } from "lucide-react";
 import type { Cells } from "./grid";
+import type { Acts } from "./WordTools";
 
 /** What can be put into a document, and what's done to the rows and columns of a table: in menus
  * over it on a computer, and in a phone's panel where the keyboard was. */
@@ -43,6 +46,29 @@ export function CellTools({
     <>
       <Things label="Add" all={ADDS} onChoose={onChoose} />
       <Things label="Delete" all={drops} onChoose={onChoose} lasting />
+    </>
+  );
+}
+
+const NEW: Entry<"page" | "rule">[] = [
+  ["page", "Page break", SeparatorHorizontal],
+  ["rule", "Line", Minus],
+];
+
+/** What there is to put in. `onChoose` is told how. */
+export function NewThings({
+  onChoose,
+}: {
+  onChoose: (put: (acts: Acts) => void) => void;
+}) {
+  return (
+    <>
+      <Things
+        label="Insert"
+        all={NEW}
+        onChoose={(what) => onChoose((acts) => acts[what]())}
+      />
+      <NewTable onChoose={(size) => onChoose((acts) => acts.table(size))} />
     </>
   );
 }
@@ -85,7 +111,7 @@ const said = ([down, across]: [number, number]) =>
 
 /** A pad to choose how large a new table is: over it with a mouse or a finger, or with the arrow
  * keys. */
-export function NewTable({
+function NewTable({
   onChoose,
 }: {
   onChoose: (size: [number, number]) => void;

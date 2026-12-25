@@ -402,3 +402,26 @@ def test_what_a_paragraph_says_is_in_the_order_word_wants() -> None:
         for one in ("keepNext", "numPr", "spacing", "ind ", "jc", "rPr", "sectPr")
     ]
     assert order == sorted(order) and 'w:left="1000"' in props and 'w:firstLine="150"' in props
+
+
+def test_a_line_across_the_page_is_the_edge_of_an_empty_paragraph() -> None:
+    data = document(p("Above") + p("Below"))
+    new = {"op": "insert", "id": "n1", "after": "p0", "runs": []}
+    (_, line, below), xml = edited(data, {**new, "look": {"rule": True}})
+    assert line["lines"] == {"bottom": {"w": 0.75, "color": "#A6A6A6", "space": 1.0}}
+    assert "lines" not in below
+    assert xml.count("<w:pBdr>") == 1
+
+
+def test_a_page_ends_in_a_paragraph() -> None:
+    """The break is the last of the words before it."""
+    data = document(p("Above and below"))
+    rest = {"op": "insert", "id": "n1", "after": "p0", "like": "p0"}
+    (above, below), xml = edited(
+        data,
+        {"op": "set", "id": "p0", "runs": [{"text": "Above\f", "as": "p0:0"}]},
+        {**rest, "runs": [{"text": " and below", "as": "p0:5"}]},
+    )
+    assert [run["text"] for run in above["runs"]] == ["Above\f"]
+    assert [run["text"] for run in below["runs"]] == [" and below"]
+    assert xml.count('<w:br w:type="page"') == 1

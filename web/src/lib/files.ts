@@ -893,9 +893,9 @@ export type FileModel = WordModel | SheetModel | SlidesModel | TextModel;
 export type Plain = "b" | "i" | "u" | "s" | "size" | "font" | "color";
 
 /** What's said of a paragraph's look in an edit: another style (which leaves only its side of
- * what it said itself), a side, a list with its level or none, how far in it begins, and how far
- * apart its lines are. A new list is called "+bullet.1", "+number.1", or "+5.1" for one like
- * list 5. */
+ * what it said itself), a side, a list with its level or none, how far in it begins, how far apart
+ * its lines are, and whether there's a line across the page under it. A new list is called
+ * "+bullet.1", "+number.1", or "+5.1" for one like list 5. */
 export type Dress = {
   style?: string;
   /** What the letters of one that can't be typed in say no more. */
@@ -905,6 +905,7 @@ export type Dress = {
   left?: number;
   first?: number;
   line?: number;
+  rule?: boolean;
 };
 
 /** A row or a cell of a table that's there, by its name ("t3.0.1"), or a new one like another. */

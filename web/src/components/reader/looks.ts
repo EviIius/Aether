@@ -53,6 +53,8 @@ export type Kind = "bullet" | "number";
 /** One item's list, and the style it has. */
 type Sample = { list: string; style?: string };
 
+/** A line across the page: the lower edge of a paragraph without words. */
+const RULE = { w: 0.75, color: "#A6A6A6", space: 1 };
 const ASIDE = ".word-anchor, .word-thing";
 /** What's said of a paragraph by its look, and not by how it's laid. */
 const LOOKS = [
@@ -369,6 +371,8 @@ export class Looks {
       delete now.leading;
       delete now.exact;
     }
+    if (said.rule) now.lines = { bottom: RULE };
+    else if (said.rule !== undefined) delete now.lines;
     return now;
   }
 
