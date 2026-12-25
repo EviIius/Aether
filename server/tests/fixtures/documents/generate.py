@@ -103,7 +103,7 @@ def office() -> None:
 
     from app.office import docx, xlsx
     from tests.decks import season, steps
-    from tests.papers import handbook, letter, plan, rota
+    from tests.papers import handbook, letter, plan, rota, visits
     from tests.test_files import NOTES, deck
 
     moment = datetime(2026, 1, 1, tzinfo=UTC)
@@ -116,6 +116,7 @@ def office() -> None:
     (ROOT / "plan.docx").write_bytes(plan())
     (ROOT / "letter.docx").write_bytes(letter())
     (ROOT / "rota.docx").write_bytes(rota())
+    (ROOT / "visits.docx").write_bytes(visits())
 
 
 if __name__ == "__main__":

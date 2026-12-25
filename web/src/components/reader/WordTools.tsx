@@ -68,6 +68,9 @@ export type Acts = {
   /** The end of a page, and a line across it. */
   page: () => void;
   rule: () => void;
+  /** A link of what's selected or that the caret is in, or else of these words. */
+  link: (address: string, words?: string) => void;
+  unlink: () => void;
 };
 export type Now = Shown & {
   /** How many rows and columns are selected, in a table. */
@@ -79,6 +82,8 @@ type Props = {
   styles: WordStyle[];
   acts: Acts;
 };
+/** Has a link be written. */
+type Asks = { onLink: () => void };
 
 const SIDES = [
   ["left", "Align left", TextAlignStart],
@@ -429,17 +434,19 @@ export function WordTools({
   onPanel,
   can,
   turn,
+  onLink,
   children,
-}: Props & {
-  phone: boolean;
-  /** What the phone's panel shows, if it's there. */
-  panel: Panel | null;
-  onPanel: (which: Panel) => void;
-  can: { undo: boolean; redo: boolean };
-  turn: (way: "undo" | "redo") => void;
-  /** What else there is for this document: its comments, and its changes. */
-  children?: ReactNode;
-}) {
+}: Props &
+  Asks & {
+    phone: boolean;
+    /** What the phone's panel shows, if it's there. */
+    panel: Panel | null;
+    onPanel: (which: Panel) => void;
+    can: { undo: boolean; redo: boolean };
+    turn: (way: "undo" | "redo") => void;
+    /** What else there is for this document: its comments, and its changes. */
+    children?: ReactNode;
+  }) {
   const idle = !now;
   const style = styles.find(({ id }) => id === now?.style);
   const Side = SIDES.find(([side]) => side === now?.align)?.[2];
@@ -586,6 +593,10 @@ export function WordTools({
             >
               {(close) => (
                 <NewThings
+                  onLink={() => {
+                    close();
+                    onLink();
+                  }}
                   onChoose={(put) => {
                     close();
                     put(acts);
@@ -659,8 +670,9 @@ export function WordPanel({
   now,
   styles,
   acts,
+  onLink,
   onClose,
-}: Props & { which: Panel; onClose: () => void }) {
+}: Props & Asks & { which: Panel; onClose: () => void }) {
   const format = which === "format";
   return (
     <section
@@ -689,6 +701,10 @@ export function WordPanel({
         <CellTools cells={now.cells} onChoose={acts.cells} />
       ) : (
         <NewThings
+          onLink={() => {
+            onClose();
+            onLink();
+          }}
           onChoose={(put) => {
             put(acts);
             onClose();

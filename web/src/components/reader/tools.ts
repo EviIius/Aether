@@ -22,6 +22,7 @@ import {
 import { endPage, putLine } from "./breaks";
 import { cellsIn, change, newTable } from "./grid";
 import { rangeIn } from "./lines";
+import { setLink, unlink } from "./links";
 import { blocksIn, type Looks } from "./looks";
 import { isLocked, mark, markOf } from "./paragraphs";
 import type { Pages } from "./pages";
@@ -108,6 +109,8 @@ export function useTools({
     const [from, start, to, end] = last.current ?? [];
     const text = texts.find((one) => from && one.contains(from));
     if (!text || !to || !text.contains(to)) return null;
+    if (!text.contains(document.activeElement))
+      text.focus({ preventScroll: true });
     getSelection()!.setBaseAndExtent(from!, start!, to, end!);
     return text;
   }, [pages]);
@@ -146,6 +149,9 @@ export function useTools({
         }),
       page: () => act("page", endPage),
       rule: () => act("rule", putLine),
+      link: (address, words) =>
+        act("link", (text, looks) => setLink(text, looks, address, words)),
+      unlink: () => act("link", unlink),
     };
   }, [back, pages, whole]);
 
@@ -208,7 +214,7 @@ export function useTools({
     for (const text of pages.current?.texts ?? []) text.inputMode = "";
   }, [shown, pages, frame, follow]);
 
-  return { now, acts, look, keyed, panel: shown, toggle };
+  return { now, acts, look, back, keyed, panel: shown, toggle };
 }
 
 /** The paragraph that something new is put after. Not one that a field goes on in, as a table of

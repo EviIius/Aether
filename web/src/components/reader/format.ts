@@ -122,12 +122,13 @@ function lettersOf({ one, from, to }: Part, looks: Looks): WordRun[] {
 
 /* What's done to letters. */
 
-/** Has the letters that are selected look otherwise. With none selected, it's for what's typed
- * next. */
-function redo(
+/** Has the letters that are selected look otherwise, and what's `kept` among them. With none
+ * selected, it's for what's typed next. */
+export function relook(
   text: HTMLElement,
   looks: Looks,
   change: (run: WordRun, look: Look) => WordRun,
+  kept = false,
 ) {
   const parts = selected(text).filter(({ one }) => isFree(one));
   const [only] = parts;
@@ -148,7 +149,9 @@ function redo(
       }
       const [head, rest] = parted(looks.words(one), from);
       const [own, tail] = parted(rest, to - from);
-      const now = own.map((run) => (run.kept ? run : change(run, look)));
+      const now = own.map((run) =>
+        run.kept && !kept ? run : change(run, look),
+      );
       if (own.length) looks.draw(one, [...head, ...now, ...tail]);
     }
   });
@@ -190,7 +193,7 @@ function marksIn(parts: Part[], looks: Looks): Mark[] {
 export function stroke(text: HTMLElement, looks: Looks, mark: Mark) {
   const on = !marksIn(selected(text), looks).includes(mark);
   const key = SAID[mark];
-  redo(text, looks, (run, look) => {
+  relook(text, looks, (run, look) => {
     const { [key]: _, ...rest } = run;
     if (key === "b" || key === "i")
       return on === !!look[key] ? rest : { ...rest, [key]: on };
@@ -203,11 +206,11 @@ export function stroke(text: HTMLElement, looks: Looks, mark: Mark) {
 
 /** Sets their size, their font, their colour, or what's behind them. */
 export const ink = (text: HTMLElement, looks: Looks, change: Inked) =>
-  redo(text, looks, (run) => dyed(run, change));
+  relook(text, looks, (run) => dyed(run, change));
 
 /** Has them look as their paragraph does, whatever was said of them. A link stays one. */
 export const plain = (text: HTMLElement, looks: Looks) =>
-  redo(text, looks, (run) =>
+  relook(text, looks, (run) =>
     run.rid || run.anchor ? run : { text: run.text, as: PLAIN },
   );
 

@@ -151,6 +151,8 @@ class Runs:
         rid, anchor = node.get(q("id", R)) or "", node.get(q("anchor")) or ""
         target = self.story.rels.get(rid, ("", "", False))
         href = target[1] if target[2] else ""
+        if anchor and not href:
+            self.model.anchors.add(anchor)
         return {"href": href or (f"#{anchor}" if anchor else ""), "rid": rid, "anchor": anchor}
 
     def closed(self) -> None:

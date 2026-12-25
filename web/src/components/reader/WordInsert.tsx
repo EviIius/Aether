@@ -6,6 +6,7 @@ import {
   BetweenVerticalStart,
   Columns3,
   Grid2x2X,
+  Link2,
   Minus,
   Rows3,
   SeparatorHorizontal,
@@ -50,23 +51,28 @@ export function CellTools({
   );
 }
 
-const NEW: Entry<"page" | "rule">[] = [
+const NEW: Entry<"link" | "page" | "rule">[] = [
+  ["link", "Link", Link2],
   ["page", "Page break", SeparatorHorizontal],
   ["rule", "Line", Minus],
 ];
 
-/** What there is to put in. `onChoose` is told how. */
+/** What there is to put in. `onChoose` is told how; a link is written first. */
 export function NewThings({
   onChoose,
+  onLink,
 }: {
   onChoose: (put: (acts: Acts) => void) => void;
+  onLink: () => void;
 }) {
   return (
     <>
       <Things
         label="Insert"
         all={NEW}
-        onChoose={(what) => onChoose((acts) => acts[what]())}
+        onChoose={(what) =>
+          what === "link" ? onLink() : onChoose((acts) => acts[what]())
+        }
       />
       <NewTable onChoose={(size) => onChoose((acts) => acts.table(size))} />
     </>

@@ -27,7 +27,8 @@ from .words import origins
 XML_SPACE = "{http://www.w3.org/XML/1998/namespace}space"
 MAX_RUNS = 2000
 Trace = tuple[str, int]  # A letter of the opened document: its paragraph, and its place in there.
-Look = tuple[str, ET.Element | None, tuple[ET.Element, ...]]  # Words, how they look, what's around.
+# Words, how they look, what's around them, and whether they were in a link.
+Look = tuple[str, ET.Element | None, tuple[ET.Element, ...], bool]
 
 # The order Word requires inside w:rPr (CT_RPr); new elements go in their place.
 RPR_ORDER = [
@@ -139,8 +140,10 @@ class Writer:
     as far as the edits say anything of them, and `gone` the ones that are to be no more."""
 
     def __init__(self, body: ET.Element, styles: Styles, rels: dict[str, Any],
-                 around: Callable[[ET.Element], Under]) -> None:  # fmt: skip
+                 around: Callable[[ET.Element], Under],
+                 link: Callable[[str], tuple[str, str]]) -> None:  # fmt: skip
         self.body, self.styles, self.rels, self.around = body, styles, rels, around
+        self.link = link  # What an address is called in the file, and the style of its letters.
         self.sources: dict[str, Source] = {}
         self.gone: set[str] = set()
         self.taken: set[int] = set()  # What's kept is written once,
@@ -242,7 +245,10 @@ class Writer:
         at = 0
         for text, item in parted([(said_in(run), run) for run in one.runs], marks):
             nest.write(marks.pop(at, []))
-            key = str(item.get("rid") or item.get("anchor") or "")
+            key, style = str(item.get("rid") or item.get("anchor") or ""), ""
+            if key.startswith("+"):  # One that was made on the page.
+                key, style = self.link(key[1:])
+                item = {**item, "rid": key}
             link = None
             if key and (item.get("rid") in self.rels or item.get("anchor")):
                 link = links.get(key)
@@ -261,8 +267,11 @@ class Writer:
             plain = link_props.get(key, one.base) if key else one.base
             if is_plain(item):
                 plain = self.bare(one)
-            for piece, props, around in self.dressed(text, traces, item, key, plain):
+            pieces = self.dressed(text, traces, item, key, plain, bool(style))
+            for piece, props, around, linked in pieces:
                 run = ET.Element(q("r"))
+                if style and not linked:
+                    props = self.inside(props, style)
                 rpr = self.run_props(props, style_look, item)
                 if len(rpr):
                     run.append(rpr)
@@ -297,33 +306,50 @@ class Writer:
         elif not len(props):
             one.node.remove(props)
 
+    def inside(self, props: ET.Element | None, style: str) -> ET.Element:
+        """What letters say that a new link is made of: they look as links do, whatever colour
+        they had."""
+        rpr = copy.deepcopy(props) if props is not None else ET.Element(q("rPr"))
+        if self.styles.letters_in(style, {}).get("color"):
+            for found in rpr.findall(q("color")):
+                rpr.remove(found)
+        put(rpr, made("rStyle", val=style), RPR_ORDER)
+        return rpr
+
     def dressed(self, text: str, trace: list[Trace | None], item: dict[str, Any], key: str,
-                plain: ET.Element | None) -> list[Look]:  # fmt: skip
+                plain: ET.Element | None, new: bool) -> list[Look]:  # fmt: skip
         """A run's words in pieces with the same properties, and the same around them: those each
         letter had. Where that's not how the page showed the run, it's as the letter that the run
-        was drawn like. Letters from another link, or from nowhere, are `plain`."""
+        was drawn like. Letters from another link, or from nowhere, are `plain`; in a `new` one
+        they're those that were there before."""
         shown, bare = plain, is_plain(item)
+        linked = bool(key) and not new
         named = None if bare else name_of(item)
-        if named and (letter := self.letter(named)) and not letter.kept and letter.link == key:
-            shown = letter.props
+
+        def fit(letter: Letter) -> bool:
+            return not letter.kept and (new or letter.link == key)
+
+        if named and (letter := self.letter(named)) and fit(letter):
+            shown, linked = letter.props, bool(letter.link)
         else:
             named = None
         out: list[Look] = []
         fits: dict[int, bool] = {}
         for at, char in enumerate(text):
-            props, was = shown, trace[at] if at < len(trace) else None
+            props, within = shown, linked
+            was = trace[at] if at < len(trace) else None
             letter = self.letter(was) if was else None
             around = letter.around if letter else ()
-            if letter and not bare and not letter.kept and letter.link == key:
+            if letter and not bare and fit(letter):
                 own = letter.props
                 if named and id(own) not in fits:
                     fits[id(own)] = self.alike(own, shown)
                 if not named or fits[id(own)]:
-                    props = own
-            if out and out[-1][1] is props and out[-1][2] == around:
-                out[-1] = (out[-1][0] + char, props, around)
+                    props, within = own, bool(letter.link)
+            if out and out[-1][1:] == (props, around, within):
+                out[-1] = (out[-1][0] + char, props, around, within)
             else:
-                out.append((char, props, around))
+                out.append((char, props, around, within))
         return out
 
     def bare(self, one: Writing) -> ET.Element | None:

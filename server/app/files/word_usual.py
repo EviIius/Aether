@@ -1,6 +1,6 @@
-"""What Word has without a document saying so: styles for a title, headings, a quote and what's in a
-list, and how its bullets and numbers look. A page offers them all; a document is only given what
-has been used of them, written as Word itself would."""
+"""What Word has without a document saying so: styles for a title, headings, a quote, links and
+what's in a list, and how its bullets and numbers look. A page offers them all; a document is only
+given what has been used of them, written as Word itself would."""
 
 from __future__ import annotations
 
@@ -71,6 +71,12 @@ OTHERS = {
 }  # fmt: skip
 
 
+# The letters of a link.
+LINKED = (
+    '<w:style w:type="character" w:styleId="{0}"><w:name w:val="Hyperlink"/>'
+    '<w:uiPriority w:val="99"/><w:unhideWhenUsed/><w:rPr>'
+    '<w:color w:val="{1}" w:themeColor="hyperlink"/><w:u w:val="single"/></w:rPr></w:style>'
+)
 LINE = 'w:val="single" w:sz="4" w:space="0" w:color="BFBFBF"'
 ALL_ROUND = ("top", "left", "bottom", "right", "insideH", "insideV")
 ROOMS = (("top", 58), ("left", 108), ("bottom", 58), ("right", 108))
@@ -214,6 +220,19 @@ class Usual:
         self.taken.append(node)
         return ident
 
+    def linked(self) -> str:
+        """The style of a link's letters: the document's own, or Word's."""
+        for ident, style in self.styles.by_id.items():
+            if style.kind == "character" and style.name == "hyperlink":
+                return ident
+        ident = "Hyperlink"
+        while ident in self.styles.by_id:
+            ident += "0"
+        node = element(LINKED.format(ident, self.styles.theme.named("hlink")))
+        self.styles.by_id[ident] = Style("hyperlink", "", "character", node)
+        self.taken.append(node)
+        return ident
+
     def style(self, ident: str) -> bool:
         """Has a style be one of the document's, if it's one it can have."""
         if ident in self.styles.by_id:
@@ -324,8 +343,9 @@ def after_patterns(root: ET.Element) -> int:
     return sum(1 for one in root if one.tag in before)
 
 
-def related(package: Package, part: str, target: str, kind: str) -> None:
-    """Says in one part of a package that there's another."""
+def related(package: Package, part: str, target: str, kind: str, outside: bool = False) -> str:
+    """Says in one part of a package that there's another, or an address outside, and by which name
+    it knows that."""
     folder, _, leaf = part.rpartition("/")
     name = f"{folder}/_rels/{leaf}.rels".lstrip("/")
     raw = package.read(name) if package.has(name) else b""
@@ -333,12 +353,13 @@ def related(package: Package, part: str, target: str, kind: str) -> None:
     taken = [
         int(one.get("Id", "")[3:]) for one in root if re.fullmatch(r"rId\d+", one.get("Id", ""))
     ]
-    ET.SubElement(
-        root,
-        f"{{{RELATED}}}Relationship",
-        {"Id": f"rId{max([0, *taken]) + 1}", "Type": kind, "Target": target},
-    )
+    ident = f"rId{max([0, *taken]) + 1}"
+    said = {"Id": ident, "Type": kind, "Target": target}
+    if outside:
+        said["TargetMode"] = "External"
+    ET.SubElement(root, f"{{{RELATED}}}Relationship", said)
     package.put(name, serialize(raw, root, default=RELATED))
+    return ident
 
 
 def typed(package: Package, name: str, kind: str) -> None:

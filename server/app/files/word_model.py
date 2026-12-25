@@ -185,6 +185,7 @@ class Model:
         self.used: set[str] = set()
         self.enlisted: dict[str, None] = {}
         self.unders: dict[tuple[Any, ...], Under] = {}
+        self.anchors: set[str] = set()  # What links go to that stay in the document.
         self.remarks = Remarks(package, part, root)
         tab = styles.setting("defaultTabStop")
         self.tab = twips(val(tab), 36) or 36.0
@@ -214,6 +215,9 @@ class Model:
         }
         found |= self.styles.lists.told(self.enlisted, {kind: pattern(kind) for kind in PATTERNS})
         found["fresh"]["table"] = self.sample(story)
+        found["fresh"]["link"] = look_json(self.styles.letters_in(Usual(self.styles).linked(), {}))
+        if self.anchors:
+            found["places"] = self.places()
         if self.unders:
             found["unders"] = [self.partly(one) for one in self.unders.values()]
         if self.parts:
@@ -232,6 +236,27 @@ class Model:
         ground = self.ground()
         if ground:
             found["ground"] = ground
+        return found
+
+    def places(self) -> dict[str, str]:
+        """The paragraphs that links in the document go to: the one a bookmark is in, or before."""
+        found: dict[str, str] = {}
+        waiting: list[str] = ["_top"]
+
+        def walk(node: ET.Element, inside: str) -> None:
+            for one in node:
+                if one.tag == q("bookmarkStart"):
+                    if (name := val(one, "name") or "") in self.anchors:
+                        found.update({name: inside} if inside else {})
+                        waiting.extend([] if inside else [name])
+                    continue
+                ident = self.names.get(one, "") if one.tag == q("p") else ""
+                if ident:
+                    found.update((name, ident) for name in waiting if name in self.anchors)
+                    waiting.clear()
+                walk(one, ident or inside)
+
+        walk(self.body, "")
         return found
 
     def sample(self, story: Story) -> dict[str, Any]:

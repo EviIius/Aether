@@ -361,8 +361,120 @@
   background: var(--brand-soft);
 }
 
+/* ---------- Links ---------- */
+
+/* Where one goes, beside it. */
+.link-card.link-card {
+  display: flex;
+  align-items: center;
+  width: auto;
+  max-width: min(400px, calc(100vw - 24px));
+  padding: 4px;
+  border-radius: 12px;
+}
+.link-card > :is(a, button:first-child) {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 34px;
+  margin-right: 4px;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: var(--brand);
+  font-size: 13.5px;
+  font-weight: 500;
+  text-align: left;
+}
+.link-card > button:first-child:disabled {
+  color: var(--text-3);
+  font-weight: 400;
+}
+.link-card > :is(a, button:first-child) > svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+.link-card > :is(a, button:first-child) > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (hover: hover) {
+  .link-card > a:hover,
+  .link-card > button:first-child:enabled:hover {
+    background: var(--brand-soft);
+  }
+}
+.link-card > :is(a, button:first-child):focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+.link-card .icon-button {
+  flex: none;
+  color: var(--text-2);
+}
+.link-form.link-form {
+  width: 320px;
+  max-width: calc(100vw - 24px);
+  padding: 14px;
+  border-radius: 14px;
+}
+.link-form footer {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 14px;
+}
+.link-form [type="submit"] {
+  margin-left: auto;
+}
+.link-fields {
+  display: grid;
+}
+.link-fields > label {
+  margin-bottom: 6px;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+}
+.link-fields > :not(label) + label {
+  margin-top: 12px;
+}
+.link-fields > p {
+  margin: 6px 0 0;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 18px;
+}
+.link-fields > [role="alert"] {
+  color: var(--danger);
+}
+/* What a link is made of, while its address is written. */
+::highlight(linking) {
+  background-color: #cfe0ff;
+}
+
 /* ---------- On a phone ---------- */
 
+@media (max-width: 639px) {
+  .link-card > :is(a, button:first-child),
+  .link-card .icon-button {
+    height: 44px;
+  }
+  .link-card .icon-button {
+    width: 44px;
+  }
+  .link-card > :is(a, button:first-child) {
+    font-size: 15px;
+  }
+  .link-fields [data-slot="input"] {
+    height: 48px;
+    border-radius: 12px;
+    font-size: 16px;
+  }
+}
 .word-format {
   flex: none;
   min-width: 44px;

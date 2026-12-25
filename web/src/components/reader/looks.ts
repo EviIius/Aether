@@ -125,6 +125,11 @@ export function dyed(run: WordRun, change: Inked): WordRun {
 }
 
 const OWN = ["b", "i", "u", "s", "va", "hl", "raised"] as const;
+/** What a paragraph's look says for its letters. */
+const SAID = [
+  ...["b", "i", "u", "s", "va", "hl", "raised"],
+  ...["color", "size", "font", "caps", "spacing", "wide"],
+] as (keyof Look)[];
 
 /** A run without what it only has from its paragraph. */
 function unsaid(run: WordRun, look: Look): WordRun {
@@ -463,10 +468,42 @@ export class Looks {
     return run && from ? unsaid(run, from.look) : {};
   }
 
-  /** How letters look that say so. */
-  private inked({ as, set }: Named): WordRun {
-    const run = as === PLAIN ? {} : (this.named(as) ?? {});
+  /** How letters look that say so, in a paragraph. */
+  private inked(p: HTMLElement, { as, set }: Named): WordRun {
+    const run =
+      as === PLAIN ? {} : { ...this.apart(p), ...(this.named(as) ?? {}) };
     return set ? dyed(run, set) : run;
+  }
+
+  /** What letters that were somewhere else say in a paragraph that had no words: it looks as its
+   * end does, and that's nothing it says for them. */
+  private apart(p: HTMLElement): Look {
+    const { id, like } = p.dataset;
+    const { runs } = this.blocks.get(id ?? like ?? "") ?? {};
+    if (!runs || runs.some((run) => run.text && !run.kept)) return {};
+    const { look, style } = this.of(p);
+    const usual = this.plain(style, cellAround(p)?.dataset.under).look;
+    const ground = look.color === WHITE && !usual.color;
+    const other = SAID.filter(
+      (key) => look[key] !== usual[key] && !(key === "color" && ground),
+    );
+    const none = { b: false, i: false, ...NONE } as Look;
+    return Object.fromEntries(
+      other
+        .map((key) => [key, usual[key] ?? none[key]] as const)
+        .filter(([, value]) => value !== undefined),
+    );
+  }
+
+  /** Letters as they look in a link that's made of them: as this document's links do, whatever
+   * they say of their colour and of a line under them. */
+  linked(run: WordRun): WordRun {
+    const link: Look = this.model.fresh?.link ?? {};
+    const { under: _, under_color: __, ...own } = run;
+    const { color = own.color, under, under_color } = link;
+    const lines = { color, under, under_color };
+    const said = Object.entries(lines).filter(([, value]) => value);
+    return { ...link, ...own, u: !!link.u, ...Object.fromEntries(said) };
   }
 
   /** The words of a paragraph with all of their look, as the document would have them: what's as
@@ -474,10 +511,18 @@ export class Looks {
   words(p: HTMLElement): WordRun[] {
     const [first, ...rest] = wholeOf(p);
     const { look } = this.of(first!);
+    const apart = this.apart(first!);
     return readRuns(first!, rest).map(({ b, i, ...run }) => {
+      const said = run.as === PLAIN ? {} : { ...apart, ...this.own(run.as) };
+      const to = run.rid?.startsWith("+") && { link: run.rid.slice(1) };
       const from: WordRun = run.kept
-        ? (this.kit.kept.get(run.kept) ?? {})
-        : { ...lifted(look), ...(run.as === PLAIN ? {} : this.own(run.as)) };
+        ? { ...this.kit.kept.get(run.kept), ...to }
+        : {
+            ...lifted(look),
+            // One that's made on the page, of what wasn't in a link.
+            ...(to && !said.rid && !said.anchor ? this.linked(said) : said),
+            ...to,
+          };
       const { text: _, ...own } = from;
       for (const key of ["b", "i", "u", "s"] as const) delete own[key];
       if (!run.u) {
@@ -515,10 +560,13 @@ export class Looks {
     const look = { ...shape.look, size, font };
     // What's kept looks as its paragraph does now, but for what it says itself.
     const plain = lifted(look);
+    const apart = this.apart(p);
     const all = runs.map((run) =>
       run.held
         ? { ...run, held: run.held.map((one) => ({ ...plain, ...one })) }
-        : run,
+        : run.as === PLAIN
+          ? run
+          : { ...apart, ...run },
     );
     const block = { ...shape, type, id, locked, look, runs: line ? [] : all };
     const fresh = drawParagraph({ ...block, things: undefined }, own, this.kit);
@@ -676,7 +724,7 @@ export class Looks {
         const around = node.parentElement!;
         if (text === "\n" || isKept(node)) return false;
         const named = around.closest<HTMLElement>("[data-run]");
-        if (named) return isForeign(around, named) || this.isTorn(named);
+        if (named) return isForeign(around, named) || this.isTorn(p, named);
         return around.tagName !== "P" || !plain;
       })
       .map(({ node }) => node);
@@ -684,8 +732,8 @@ export class Looks {
 
   /** Whether some of a box's look has been taken off it: what was typed over a selection can be put
    * at the start of what's after that, and a browser parts that then. */
-  private isTorn(box: HTMLElement) {
-    const { color, size, font } = this.inked(nameOf(box));
+  private isTorn(p: HTMLElement, box: HTMLElement) {
+    const { color, size, font } = this.inked(p, nameOf(box));
     const { style } = box;
     return (
       (!!color && !style.color) ||
@@ -711,7 +759,7 @@ export class Looks {
       const size =
         (parseFloat(css.fontSize) / parseFloat(whole.fontSize)) * Number(drawn);
       const like = names.find((name) => {
-        const run = this.inked(name);
+        const run = this.inked(p, name);
         return (
           Math.abs((run.size ?? own) - size) < 0.2 &&
           rgb(run.color ?? look.color ?? whole.color) === css.color
@@ -732,7 +780,7 @@ export class Looks {
     const { size = 11, font } = this.of(p).look;
     const written = [...p.querySelectorAll<HTMLElement>("[data-run]")]
       .filter((one) => one.textContent!.trim())
-      .map((one) => this.inked(nameOf(one)));
+      .map((one) => this.inked(p, nameOf(one)));
     const kept = [...p.querySelectorAll<HTMLElement>("[data-kept]")]
       .flatMap((one) => this.kit.kept.get(one.dataset.kept!)?.held ?? [])
       .filter((run) => run.text?.trim());

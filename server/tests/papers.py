@@ -1,6 +1,7 @@
 """Word documents for the tests, made by hand of only the parts they're about; an invented handbook
 that has a little of everything a page can have; a planting plan with lists and a letter, to be typed
-in; and a rota, whose cells go over several rows and columns."""
+in; a rota, whose cells go over several rows and columns; and a guide for visits, with a link to what
+it says further on."""
 
 # ruff: noqa: E501 - a document's XML reads best a paragraph to a line.
 from __future__ import annotations
@@ -322,3 +323,21 @@ def rota() -> bytes:
     beds = table(rows, f"<w:tblBorders>{lines}</w:tblBorders>", (3000, 3000, 3000))
     body = p("The hose is behind the shed.") + beds + p("Ask Drew when it rains.")
     return paper(f"{body}<w:sectPr>{PAGE}</w:sectPr>", styles=STYLES)
+
+
+def visits() -> bytes:
+    """Two pages, and a link on the first to a heading on the second."""
+    green = '<w:color w:val="1F6F54"/><w:u w:val="single"/>'
+    notes = f'<w:hyperlink w:anchor="water">{r("the notes on water", green)}</w:hyperlink>'
+    mark = '<w:bookmarkStart w:id="1" w:name="water"/>'
+    body = [
+        p("Visiting the beds", '<w:pStyle w:val="Title"/><w:spacing w:before="0"/>'),
+        p("Come before nine, and read ", runs=notes + r(" first.")),
+        p("Ring at the gate."),
+        p(
+            runs=mark + r("Water") + '<w:bookmarkEnd w:id="1"/>',
+            props='<w:pStyle w:val="Heading1"/>',
+        ),
+        p("The cans hang by the tap."),
+    ]
+    return paper(f"{''.join(body)}<w:sectPr>{PAGE}</w:sectPr>", styles=STYLES)

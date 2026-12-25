@@ -44,6 +44,15 @@ export function FormSheet({
   onSubmit?: () => void;
 }) {
   const phone = useMediaQuery("(max-width: 639px)");
+  /** What's marked with `data-first` can be written in at once. Not with `autoFocus`: a sheet
+   * under this one would only take the focus back before this one is there. */
+  const begin = (event: Event) => {
+    const sheet = event.currentTarget as HTMLElement;
+    const first = sheet.querySelector<HTMLElement>("[data-first]");
+    if (!first) return;
+    event.preventDefault();
+    first.focus({ preventScroll: true });
+  };
   const focus = (event: Event) => {
     if (!from) return;
     event.preventDefault();
@@ -87,6 +96,7 @@ export function FormSheet({
       <DrawerContent
         className="drawer-sheet form-sheet"
         data-tall={tall || undefined}
+        onOpenAutoFocus={begin}
         onCloseAutoFocus={focus}
       >
         <SheetHead start={back} onClose={onClose} closeLabel="Close">
@@ -104,6 +114,7 @@ export function FormSheet({
         className="form-dialog"
         data-tall={tall || undefined}
         data-back={onBack ? "" : undefined}
+        onOpenAutoFocus={begin}
         onCloseAutoFocus={focus}
       >
         {back}

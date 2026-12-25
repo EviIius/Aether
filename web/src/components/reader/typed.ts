@@ -227,6 +227,7 @@ export function tidy(text: HTMLElement) {
   split(text);
   tabs(text);
   turns(text);
+  links(text);
 }
 
 /** Where everything has been taken out, Safari leaves tables without cells, and what's typed then
@@ -402,6 +403,40 @@ function turns(text: HTMLElement) {
     one.replaceChildren(document.createElement("br"));
   }
   own?.();
+}
+
+/** What's typed before or after a link isn't of it. Safari takes only the link from around its words
+ * for that, and leaves the other letters in the boxes that make them look like one. */
+function links(text: HTMLElement) {
+  const boxes = new Map<Element, HTMLElement[]>();
+  for (const link of text.querySelectorAll<HTMLElement>("[data-run] a")) {
+    let box: Element = link;
+    while (box.parentElement!.tagName !== "P") box = box.parentElement!;
+    boxes.set(box, [...(boxes.get(box) ?? []), link]);
+  }
+  if (!boxes.size) return;
+  const own = selected(text);
+  for (const [box, all] of boxes) {
+    const [before, after]: [Node[], Node[]] = [[], []];
+    for (let at: Element = all[0]!; at !== box; at = at.parentElement!)
+      before.unshift(...siblings(at)[0]);
+    for (let at: Element = all.at(-1)!; at !== box; at = at.parentElement!)
+      after.push(...siblings(at)[1]);
+    box.before(...before);
+    box.after(...after);
+    const link = all[0]!.cloneNode(false) as HTMLElement;
+    for (const one of all) one.replaceWith(...one.childNodes);
+    box.replaceWith(link);
+    link.append(box);
+  }
+  own?.();
+}
+
+/** What's before something in the same box, and what's after it. */
+function siblings(one: ChildNode): [ChildNode[], ChildNode[]] {
+  const all = [...one.parentNode!.childNodes];
+  const at = all.indexOf(one);
+  return [all.slice(0, at), all.slice(at + 1)];
 }
 
 /** Word's page ends say nothing any more of what comes after a change; in a table, of all of it. */

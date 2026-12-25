@@ -57,7 +57,7 @@ export const KEPT = "\ufffc";
 function linked(node: Node, run: WordRun): Node {
   if (!run.link && !run.rid && !run.anchor) return node;
   const link = document.createElement("a");
-  if (run.link && /^(https?:|mailto:|#)/.test(run.link))
+  if (run.link && /^(https?:|mailto:|tel:|#)/i.test(run.link))
     link.setAttribute("href", run.link);
   if (run.rid) link.dataset.rid = run.rid;
   if (run.anchor) link.dataset.anchor = run.anchor;

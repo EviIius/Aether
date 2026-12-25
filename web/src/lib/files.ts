@@ -514,11 +514,14 @@ export type WordModel = {
   styles?: WordStyle[];
   lists?: Record<string, WordList>;
   levels?: (WordLevel | null)[][];
-  /** Which of those are the levels of a new list; and how the cells of a new table look, two of
-   * its first row and two of another, and how far in it begins. */
+  /** Which of those are the levels of a new list; how the cells of a new table look, two of its
+   * first row and two of another, and how far in it begins; and the letters of a new link. */
   fresh?: Record<"bullet" | "number", number> & {
     table?: { rows: CellFrame[][]; left?: number };
+    link?: Look;
   };
+  /** The paragraphs that links go to which stay in the document. */
+  places?: Record<string, string>;
   /** What the styles of its tables say of the words in their cells. */
   unders?: Partial<WordShape>[];
 };

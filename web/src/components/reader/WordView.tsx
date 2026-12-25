@@ -23,6 +23,8 @@ import type { EditorProps } from "./views";
 import { diffParagraphs } from "./changes";
 import { isKept, normalize, piecesOf } from "./paragraphs";
 import { ruled } from "./breaks";
+import { useLinks } from "./linked";
+import { pasteLink, typedLink } from "./links";
 import { begun } from "./format";
 import { cellsIn, dressed, exactly } from "./grid";
 import { markParagraphs, useLookedAt } from "./marks";
@@ -40,6 +42,7 @@ import { rangeIn } from "./lines";
 import { useSteps } from "./steps";
 import { cellsOf, laid } from "./tables";
 import { useTools } from "./tools";
+import { WordLink } from "./WordLink";
 import { WordPanel, WordTools } from "./WordTools";
 import { near, useSize, Zoom } from "./zoom";
 
@@ -302,9 +305,12 @@ export default function WordView({
 
   const coming = useRef(0);
   const composing = useRef(false);
+  /** The card of a link goes when something is typed. */
+  const gone = useRef(() => {});
   const written = useRef(new Set<HTMLElement>());
   const typed = () => {
     onDirty(true);
+    gone.current();
     // The caret may be somewhere else by the time that's seen to.
     for (const text of pages.current?.texts ?? [])
       for (const p of paragraphsAt(text)) written.current.add(p);
@@ -334,6 +340,13 @@ export default function WordView({
   const tools = useTools({
     ...{ pages, frame, whole, typed, follow, phone, editable },
   });
+  const links = useLinks({
+    ...{ pages, places: model.places, acts: tools.acts, back: tools.back },
+    toPlace: (paragraph) => toPlace(paragraph),
+  });
+  useLayoutEffect(() => {
+    gone.current = links.close;
+  });
   const now = useRef(typed);
   useLayoutEffect(() => {
     now.current = typed;
@@ -348,10 +361,13 @@ export default function WordView({
       if (!text || !looks || event.isComposing) return;
       const { inputType: type, data } = event;
       const makes = { insertText: begun, insertParagraph: ruled }[type];
-      const sign = !within && (data ?? " ") === " " && makes?.(text, looks);
+      const sign =
+        !within &&
+        (data ?? " ") === " " &&
+        (makes?.(text, looks) ?? (makes && typedLink(text, looks)));
       if (sign) {
-        // First what's typed is there. Then it's a list or a line across the page, and that can
-        // be taken back by itself.
+        // First what's typed is there. Then it's a list, a line across the page or a link, and that
+        // can be taken back by itself.
         event.preventDefault();
         within = true;
         whole(type, () => document.execCommand(type, false, data ?? undefined));
@@ -428,13 +444,14 @@ export default function WordView({
     });
     return { headings: found, here };
   };
-  const toHeading = (id: string) => {
-    const element = heads.current[Number(id)];
+  /** Goes to a paragraph, and has it stand out for a moment. */
+  const toPlace = (element?: HTMLElement) => {
     if (!element?.isConnected) return;
     go(downTo(element) - 24);
     element.dataset.found = "";
     setTimeout(() => delete element.dataset.found, 1600);
   };
+  const toHeading = (id: string) => toPlace(heads.current[Number(id)]);
   const toPage = (page: number) => {
     const made = pages.current;
     if (made) go(downTo(made.paper) + made.top(page) * made.scale - 12);
@@ -496,6 +513,7 @@ export default function WordView({
           onPanel={tools.toggle}
           can={steps.can}
           turn={steps.turn}
+          onLink={links.write}
         >
           {remarks.length > 0 && (
             <Button
@@ -554,6 +572,7 @@ export default function WordView({
             const words = (event.target as HTMLElement).closest<HTMLElement>(
               "[data-remark]",
             );
+            if (links.press(event)) return;
             if (words && getSelection()?.isCollapsed !== false)
               showRemark(Number(words.dataset.remark), false);
             else if (editable) pick(event.target as HTMLElement);
@@ -564,7 +583,11 @@ export default function WordView({
             if (!text || !looks) return;
             event.preventDefault();
             const words = event.clipboardData.getData("text/plain");
-            if (words) whole("insertFromPaste", () => put(text, looks, words));
+            if (words)
+              whole(
+                "insertFromPaste",
+                () => pasteLink(text, looks, words) || put(text, looks, words),
+              );
             typed();
           }}
           onKeyDown={(event) => {
@@ -591,7 +614,11 @@ export default function WordView({
                 document.execCommand("insertText", false, "\t"),
               );
             }
-            const asked = tools.keyed(event);
+            const held = event.metaKey || event.ctrlKey;
+            if (key === "enter" && event.altKey && !held && links.follow())
+              return event.preventDefault();
+            const asked =
+              key === "k" && held && text ? links.write : tools.keyed(event);
             if (!asked) return;
             event.preventDefault();
             asked();
@@ -604,6 +631,7 @@ export default function WordView({
           now={tools.now}
           styles={model.styles ?? []}
           acts={tools.acts}
+          onLink={links.write}
           onClose={() => tools.toggle()}
         />
       )}
@@ -642,6 +670,7 @@ export default function WordView({
           />
         )}
       </Pill>
+      <WordLink {...links.shown} phone={phone} />
       <RemarkCard
         remarks={remarks}
         people={model.people}
