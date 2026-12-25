@@ -117,7 +117,10 @@ class Things:
         said = about.get("descr") if about is not None else ""
         if said and len(shapes) == 1 and shapes[0]["type"] == "picture":
             shapes[0].setdefault("alt", said[:400])
-        return {"w": round(w, 1), "h": round(h, 1), "shapes": shapes, **anchored(node)}
+        found = {"w": round(w, 1), "h": round(h, 1), "shapes": shapes, **anchored(node)}
+        if "at" not in found and kind == "picture" and [s["type"] for s in shapes] == ["picture"]:
+            found["sizes"] = True  # It can be made larger or smaller here.
+        return found
 
     def shared(self, node: ET.Element, way: str, said: float) -> float:
         """A width or a height that's a share of the page's, or of the room between its margins."""

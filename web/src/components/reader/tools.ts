@@ -23,10 +23,20 @@ import { endPage, putLine } from "./breaks";
 import { cellsIn, change, newTable } from "./grid";
 import { rangeIn } from "./lines";
 import { setLink, unlink } from "./links";
-import { blocksIn, type Looks } from "./looks";
+import { blocksIn, wholeOf, type Looks } from "./looks";
 import { isLocked, mark, markOf } from "./paragraphs";
 import type { Pages } from "./pages";
-import { besides, goTo, isFree, isTable, paragraphAt, pickedIn } from "./shape";
+import type { Size } from "./photos";
+import { changePicture, fitted, pictureIn, putPicture } from "./pictures";
+import {
+  besides,
+  cut,
+  goTo,
+  isFree,
+  isTable,
+  paragraphAt,
+  pickedIn,
+} from "./shape";
 import type { Acts, Now } from "./WordTools";
 
 /** What the tools over a document know of what's selected in it, and how they get at it: also when
@@ -80,7 +90,8 @@ export function useTools({
     if (one) one.dataset.picked = "";
     picked.current = one;
     const shown = shownIn(text, made!.looks);
-    const next = shown && { ...shown, cells: cellsIn(text) };
+    const picture = one && pictureIn(text, made!.looks);
+    const next = shown && { ...shown, cells: cellsIn(text), picture };
     setNow((old) =>
       JSON.stringify(old) === JSON.stringify(next) ? old : next,
     );
@@ -152,8 +163,25 @@ export function useTools({
       link: (address, words) =>
         act("link", (text, looks) => setLink(text, looks, address, words)),
       unlink: () => act("link", unlink),
+      picture: (name, size) =>
+        act("picture", (text, looks) => {
+          const p = paragraphAt(text);
+          if (!p) return;
+          const room = pages.current!.roomFor(p);
+          putPicture(text, looks, name, fitted(size, room));
+        }),
+      pictured: (more) =>
+        act("picture", (text, looks) => changePicture(text, looks, more)),
+      takeOut: () => act("picture", cut),
     };
   }, [back, pages, whole]);
+
+  /** How much room there is for the picture that's selected. */
+  const room = useCallback((): Size => {
+    const p = picked.current?.closest("p");
+    const made = pages.current;
+    return p && made ? made.roomFor(wholeOf(p)[0]!) : [468, 624];
+  }, [pages]);
 
   /** What a key does, if it's one of theirs: those of Word and of Google Docs. */
   const keyed = (event: KeyboardEvent): (() => void) | null => {
@@ -214,7 +242,7 @@ export function useTools({
     for (const text of pages.current?.texts ?? []) text.inputMode = "";
   }, [shown, pages, frame, follow]);
 
-  return { now, acts, look, back, keyed, panel: shown, toggle };
+  return { now, acts, look, back, keyed, room, panel: shown, toggle };
 }
 
 /** The paragraph that something new is put after. Not one that a field goes on in, as a table of

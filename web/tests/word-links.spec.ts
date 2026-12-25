@@ -131,6 +131,8 @@ test("a link goes to its place in the document, or to its page", async ({
   page,
   request,
 }) => {
+  // It doesn't glide there: what's asked for next would come in between.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   const { reader, ref } = await open(page, request, { name: "visits.docx" });
   const heading = words(reader, /^Water$/);
   await expect(heading).not.toBeInViewport();

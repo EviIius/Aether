@@ -6,6 +6,7 @@ import {
   BetweenVerticalStart,
   Columns3,
   Grid2x2X,
+  Image,
   Link2,
   Minus,
   Rows3,
@@ -51,30 +52,46 @@ export function CellTools({
   );
 }
 
-const NEW: Entry<"link" | "page" | "rule">[] = [
+const NEW: Entry<"link" | "picture" | "page" | "rule">[] = [
   ["link", "Link", Link2],
+  ["picture", "Picture", Image],
   ["page", "Page break", SeparatorHorizontal],
   ["rule", "Line", Minus],
 ];
 
-/** What there is to put in. `onChoose` is told how; a link is written first. */
+/** What stands among the words, in a cell of a table too. */
+const AMONG = NEW.slice(0, 2);
+
+/** What there is to put in. `onChoose` is told how; a link is written first, and a picture
+ * chosen. */
 export function NewThings({
   onChoose,
   onLink,
+  onPicture,
+  within,
 }: {
   onChoose: (put: (acts: Acts) => void) => void;
   onLink: () => void;
+  onPicture: () => void;
+  /** The caret is in a cell. */
+  within?: boolean;
 }) {
   return (
     <>
       <Things
         label="Insert"
-        all={NEW}
+        all={within ? AMONG : NEW}
         onChoose={(what) =>
-          what === "link" ? onLink() : onChoose((acts) => acts[what]())
+          what === "link"
+            ? onLink()
+            : what === "picture"
+              ? onPicture()
+              : onChoose((acts) => acts[what]())
         }
       />
-      <NewTable onChoose={(size) => onChoose((acts) => acts.table(size))} />
+      {!within && (
+        <NewTable onChoose={(size) => onChoose((acts) => acts.table(size))} />
+      )}
     </>
   );
 }

@@ -176,6 +176,20 @@ export function spotsOf(lines: Row[]): Spot[] {
   });
 }
 
+/** How wide the words of a cell can be, in points: 0 where its table is as wide as they want. */
+export function roomIn(cell: HTMLElement) {
+  const table = cell.closest<HTMLElement>(".word-table")!;
+  const spot = spotsOf(linesOf(table)).find(({ box }) => box === cell);
+  if (!spot) return 0;
+  const { column, span } = spot;
+  const whole = widthsOf(table)
+    .slice(column, column + span)
+    .reduce((sum, width) => sum + width, 0);
+  const { paddingLeft, paddingRight } = cell.style;
+  const inset = [paddingLeft, paddingRight].map((one) => parseFloat(one) || 0);
+  return Math.max(0, whole - inset[0]! - inset[1]!);
+}
+
 /** Puts rows into pieces that a page end can come between: those with a cell over several of them
  * are in one. Each is a grid of its own on pages, with the same columns; on a phone it's a table
  * like any on the web. */

@@ -335,7 +335,8 @@ class Runs:
                 self.runs.append({"rule": thing["rule"]})
             else:  # One that nobody sees has its room all the same.
                 kept = {key: thing[key] for key in ("w", "h", "shapes")}
-                self.runs.append(picture(thing) or {"thing": kept})
+                sizes = {"sizes": True} if thing.get("sizes") else {}
+                self.runs.append({**(picture(thing) or {"thing": kept}), **sizes})
 
 
 def going(link: dict[str, str] | None) -> dict[str, str]:

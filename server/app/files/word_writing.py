@@ -20,6 +20,7 @@ from .drawing import R
 from .ooxml import fit
 from .word_dress import PPR_ORDER, properties, put
 from .word_looks import HEX, HIGHLIGHT, Said, Styles, Under, letters, q, val
+from .word_pictures import Pictures, change
 from .word_pieces import KEPT, Letter, Pieces, link_key, shell
 from .word_usual import made
 from .words import origins
@@ -141,8 +142,9 @@ class Writer:
 
     def __init__(self, body: ET.Element, styles: Styles, rels: dict[str, Any],
                  around: Callable[[ET.Element], Under],
-                 link: Callable[[str], tuple[str, str]]) -> None:  # fmt: skip
+                 link: Callable[[str], tuple[str, str]], pictures: Pictures) -> None:  # fmt: skip
         self.body, self.styles, self.rels, self.around = body, styles, rels, around
+        self.pictures = pictures
         self.link = link  # What an address is called in the file, and the style of its letters.
         self.sources: dict[str, Source] = {}
         self.gone: set[str] = set()
@@ -175,8 +177,8 @@ class Writer:
             found += [(source, at) for at in was] if was else [None] * len(fresh)
         at = 0
         for run in one.runs:
-            if run.get("kept"):
-                found[at] = self.named(str(run["kept"]))
+            if kept := str(run.get("kept") or ""):
+                found[at] = None if kept.startswith("+") else self.named(kept)
             at += len(said_in(run))
         return found
 
@@ -237,6 +239,7 @@ class Writer:
         for child in list(node):
             if child.tag != q("pPr"):
                 node.remove(child)
+        bare = self.bare(one)  # Before there are words in it.
         if one.runs and not any(said_in(run) for run in one.runs):
             self.finish(one, style_look)
         elif (end := node.find(f"{q('pPr')}/{q('rPr')}")) is not None:
@@ -257,16 +260,21 @@ class Writer:
                     link.set(q("id", R) if item.get("rid") else q("anchor"), key)
             traces = trace[at : at + len(text)]
             at += len(text)
+            if str(item.get("kept") or "").startswith("+"):  # A picture that was put in.
+                nest.enter((), link, key)
+                nest.write([self.pictures.run(item)], KEPT)
+                continue
             if item.get("kept"):
                 held = self.letter(traces[0]) if traces and traces[0] else None
                 if held and held.kept and id(held.kept) not in self.taken:
                     self.taken.add(id(held.kept))
+                    change(held.kept.nodes, item)
                     nest.enter(held.around, link, key)
                     nest.write(held.kept.out(), KEPT)
                 continue
             plain = link_props.get(key, one.base) if key else one.base
             if is_plain(item):
-                plain = self.bare(one)
+                plain = bare
             pieces = self.dressed(text, traces, item, key, plain, bool(style))
             for piece, props, around, linked in pieces:
                 run = ET.Element(q("r"))
@@ -308,11 +316,17 @@ class Writer:
 
     def inside(self, props: ET.Element | None, style: str) -> ET.Element:
         """What letters say that a new link is made of: they look as links do, whatever colour
-        they had."""
+        they had. Of another style of their own they keep the font and the size."""
         rpr = copy.deepcopy(props) if props is not None else ET.Element(q("rPr"))
         if self.styles.letters_in(style, {}).get("color"):
             for found in rpr.findall(q("color")):
                 rpr.remove(found)
+        if (was := val(rpr.find(q("rStyle")))) and was != style:
+            said = self.styles.letters_in(was, {})
+            for key in ("size", "font"):
+                if said.get(key) and rpr.find(q(INKS[key][0])) is None:
+                    for element in inked(key, said[key]):
+                        put(rpr, element, RPR_ORDER)
         put(rpr, made("rStyle", val=style), RPR_ORDER)
         return rpr
 

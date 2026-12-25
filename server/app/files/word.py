@@ -29,6 +29,7 @@ from .word_dress import dress
 from .word_grid import Grids, new_table
 from .word_looks import KINDS, NOTHING, Styles, Under, on, q, val
 from .word_model import FRAME, MAX_DEPTH, Model, tables_in, walked
+from .word_pictures import Pictures
 from .word_pieces import MARKS, Pieces, across
 from .word_tables import Table, cells_of, rows_of
 from .word_usual import Usual, related
@@ -52,7 +53,8 @@ ADDRESS = re.compile(r"(https?://|mailto:|tel:)[^\s<>\"]+", re.I)
 class Word:
     """One Word document, read for the reader and edited by paragraph."""
 
-    def __init__(self, data: bytes) -> None:
+    def __init__(self, data: bytes, find: Callable[[str], bytes] | None = None) -> None:
+        """`find` gives the file of a picture that's put in, by its name (photos.py)."""
         self.package = Package(data, "Word document")
         self.part = main_part(self.package)
         self.raw = self.package.read(self.part)
@@ -76,7 +78,8 @@ class Word:
         # and it's to be the one after the table.
         self.unended: dict[ET.Element, ET.Element] = {}
         self.usual = Usual(self.styles)
-        self.writer = Writer(body, self.styles, self.rels, self.around, self.link)
+        pictures = Pictures(self.package, self.part, body, find)
+        self.writer = Writer(body, self.styles, self.rels, self.around, self.link, pictures)
         self.likes: dict[str, ET.Element] = {}
         self.within: list[tuple[ET.Element, ET.Element]] = []  # Controls that go around words.
 
@@ -505,10 +508,12 @@ class Word:
         return self.tables[table].get(at, NOTHING)
 
 
-def framed(data: bytes, ops: list[dict[str, Any]], at: int) -> dict[str, Any]:
+def framed(
+    data: bytes, ops: list[dict[str, Any]], at: int, find: Callable[[str], bytes] | None = None
+) -> dict[str, Any]:
     """How the cells of a table look after some edits, and those of the tables in it: which rows
     and columns of a style they're in may be others then."""
-    model = Word(Word(data).apply(ops)).model()
+    model = Word(Word(data, find).apply(ops)).model()
 
     def drawn(blocks: list[dict[str, Any]]) -> Iterator[dict[str, Any]]:
         for block in blocks:

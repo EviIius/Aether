@@ -32,6 +32,7 @@ from ..errors import AppError
 from ..forms import service as forms
 from ..office import export, naming
 from .earlier import Earlier, version
+from .photos import Photos
 
 REF = re.compile(
     r"^(attachment|library|form|doc):([A-Za-z0-9_-]{1,64})$"
@@ -146,6 +147,7 @@ class Files:
         self.folder = self.data_dir / "files"
         self.library_folder = library_folder
         self.earlier = Earlier(store, self.data_dir)
+        self.photos = Photos(self.folder / "pictures")
         self.locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
         # What reads a file's text again once it's changed (files/current.py).
         self.changed: Callable[[Opened], Awaitable[None]] | None = None

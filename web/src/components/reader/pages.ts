@@ -3,7 +3,8 @@ import { stand, unstand } from "./beside";
 import { Flow, GAP, type Leaf } from "./flow";
 import { forgetLines } from "./lines";
 import { counted, says } from "./lists";
-import { Looks } from "./looks";
+import { cellAround, Looks } from "./looks";
+import { roomIn } from "./tables";
 import { PT, settleTabs, unsettleTabs } from "./tabs";
 import { drawBlocks, drawInside, type Kit } from "./word";
 
@@ -22,6 +23,10 @@ const create = (tag: string, name = "") => {
   return element;
 };
 const px = (value: number) => `${+value.toFixed(2)}px`;
+/** Room for a line, in points. */
+const LINE = 24;
+/** So much of a screen a picture can have that's smaller than that on its page (word.css). */
+const LARGE = 0.6;
 
 type Part = {
   head: HTMLElement;
@@ -78,6 +83,18 @@ export class Pages {
   roomAt(one: HTMLElement) {
     const { page, columns } = this.sections[Number(one.dataset.section ?? 0)]!;
     return columns?.[0]?.[0] ?? page.width - page.left - page.right;
+  }
+
+  /** How wide and how high something can be among the words of a paragraph, in points. */
+  roomFor(p: HTMLElement): [number, number] {
+    const { page } = this.sections[Number(p.dataset.section ?? 0)]!;
+    const cell = cellAround(p);
+    const { left, right = 0 } = this.looks.of(p);
+    const own = Math.max(0, left) + Math.max(0, right);
+    const wide = ((cell && roomIn(cell)) || this.roomAt(p)) - own;
+    // Under it there's still the lower part of its line.
+    const high = page.height - page.top - page.bottom - LINE;
+    return [Math.max(LINE, wide), Math.max(LINE, high)];
   }
 
   /** The parts of the text that can be typed into: one, unless some pages have another size. */
@@ -189,12 +206,19 @@ export class Pages {
     for (const flow of this.flows) flow.flat();
     this.boxed();
     const width = this.flows[0]!.text.clientWidth;
+    const { page } = this.sections[0]!;
+    const text = page.width - page.left - page.right;
+    this.paper.style.setProperty("--text-wide", String(text));
     for (const [mark, thing] of this.kit.things)
       stand(mark, thing, this.kit, width);
     for (const thing of this.among()) {
       thing.style.zoom = "";
       const wide = thing.offsetWidth;
-      if (wide > width) thing.style.zoom = String(width / wide);
+      // Beside the others it's as large as on a page, as far as something can be seen in it.
+      const share = Math.max(LARGE, wide / PT / text);
+      const most =
+        width * (thing.closest(".word-cell") ? 1 : Math.min(1, share));
+      if (wide > most) thing.style.zoom = String(most / wide);
     }
     if (!this.noted.length && this.model.notes?.length) this.readNotes(false);
     this.tabs(this.paper, 1);

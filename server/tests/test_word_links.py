@@ -98,6 +98,19 @@ def test_a_link_looks_like_one_whatever_colour_its_words_had() -> None:
     assert "rStyle" not in xml and "anchor" not in xml
 
 
+def test_a_link_keeps_the_font_its_words_had_from_a_style() -> None:
+    part = (
+        '<w:style w:type="character" w:styleId="Part"><w:name w:val="Part"/>'
+        '<w:rPr><w:rFonts w:ascii="Georgia" w:hAnsi="Georgia"/><w:sz w:val="28"/></w:rPr></w:style>'
+    )
+    data = paper(p(runs=r("shed", '<w:rStyle w:val="Part"/>')), styles=STYLES + part)
+    run = {"text": "shed", "as": "p0:0", "u": True, "rid": f"+{SHED}"}
+    (block,), xml, _ = saved(data, {"op": "set", "id": "p0", "runs": [run]})
+    link = block["runs"][0]
+    assert (link["font"], link["size"], link["color"]) == ("Georgia", 14, "#0563C1")
+    assert xml.count("<w:rStyle") == 1
+
+
 def test_a_link_goes_around_what_is_kept_among_its_words() -> None:
     field = '<w:fldSimple w:instr=" PAGE "><w:r><w:t>3</w:t></w:r></w:fldSimple>'
     data = paper(p(runs=r("Page ") + field + r(".")), styles=STYLES)

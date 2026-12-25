@@ -7,11 +7,13 @@ import {
   useState,
 } from "react";
 import { Diff, MessageSquareText } from "lucide-react";
+import { toast } from "sonner";
 import { IconButton } from "@/components/app/IconButton";
 import { Choices } from "@/components/settings/rows";
 import { Button } from "@/components/ui/button";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { ApiError } from "@/lib/api";
 import {
   files,
   readerState,
@@ -29,6 +31,8 @@ import { begun } from "./format";
 import { cellsIn, dressed, exactly } from "./grid";
 import { markParagraphs, useLookedAt } from "./marks";
 import { Pages } from "./pages";
+import { isPhoto, Photos } from "./photos";
+import { dropPicture } from "./pictures";
 import { holdTop, useKeptPlace } from "./place";
 import { RemarkCard, type OpenRemark } from "./Remarks";
 import { PT } from "./tabs";
@@ -43,6 +47,7 @@ import { useSteps } from "./steps";
 import { cellsOf, laid } from "./tables";
 import { useTools } from "./tools";
 import { WordLink } from "./WordLink";
+import { WordPicture } from "./WordPicture";
 import { WordPanel, WordTools } from "./WordTools";
 import { near, useSize, Zoom } from "./zoom";
 
@@ -141,18 +146,21 @@ export default function WordView({
     },
   );
   const { forget, rest, whole } = steps;
+  const [photos] = useState(() => new Photos());
 
   /** All that has changed since the document was opened. */
   const changes = useCallback(
     (made: Pages) =>
-      diffParagraphs(
-        standing(made.texts),
-        original,
-        locked,
-        (table) => laid(table, made.kit),
-        homes,
+      photos.named(
+        diffParagraphs(
+          standing(made.texts),
+          original,
+          locked,
+          (table) => laid(table, made.kit),
+          homes,
+        ),
       ),
-    [original, homes, locked],
+    [original, homes, locked, photos],
   );
 
   /** Once rows or columns have come or gone: a style has a look for the first row of a table, or
@@ -181,7 +189,8 @@ export default function WordView({
   useLayoutEffect(() => {
     const element = desk.current;
     if (!element) return;
-    const picture = (part: string) => files.picture(ref_, part);
+    const picture = (part: string) =>
+      photos.url(part) ?? files.picture(ref_, part);
     const made = new Pages(model, picture);
     pages.current = made;
     paper.current = made.paper;
@@ -209,8 +218,9 @@ export default function WordView({
     if (editable) document.execCommand("defaultParagraphSeparator", false, "p");
     return () => {
       pages.current = null;
+      photos.forget();
     };
-  }, [model, ref_, drafted, blocks, editable, forget]);
+  }, [model, ref_, drafted, blocks, editable, forget, photos]);
 
   /** Whether it has any headings to go to. */
   const [headed, setHeaded] = useState(false);
@@ -351,6 +361,51 @@ export default function WordView({
   useLayoutEffect(() => {
     now.current = typed;
   });
+  const chooser = useRef<HTMLInputElement>(null);
+  /** Puts pictures in where the caret is. They're there at once, and gone again if the server can't
+   * take them. */
+  const putIn = async (chosen: File[]) => {
+    const made = pages.current;
+    const wrong = (error: unknown) =>
+      toast.error(
+        error instanceof ApiError
+          ? error.message
+          : "That picture couldn’t be added.",
+      );
+    const lost = (name: string, error: unknown) => {
+      wrong(error);
+      const { texts = [], looks } = pages.current ?? {};
+      whole("picture", () => {
+        for (const text of texts) if (dropPicture(text, looks!, name)) break;
+      });
+      now.current();
+    };
+    const photographs = chosen.filter(isPhoto);
+    if (chosen.length && !photographs.length)
+      toast.error("Only pictures can be put into a document.");
+    for (const file of photographs)
+      try {
+        const { name, size } = await photos.add(file, lost);
+        if (pages.current !== made) return;
+        tools.acts.picture(name, size);
+      } catch (error) {
+        wrong(error);
+      }
+  };
+  /** Something dragged over the page: the caret says where it would go. */
+  const over = (event: React.DragEvent) => {
+    const text = (event.target as Element).closest<HTMLElement>(PAPER);
+    if (!editable || !text || !event.dataTransfer.types.includes("Files"))
+      return false;
+    event.preventDefault();
+    event.stopPropagation();
+    event.dataTransfer.dropEffect = "copy";
+    const at = spotUnder(event.clientX, event.clientY);
+    if (!at || !text.contains(at[0])) return true;
+    text.focus({ preventScroll: true });
+    getSelection()!.collapse(...at);
+    return true;
+  };
   useEffect(() => {
     const element = desk.current;
     if (!element || !editable) return;
@@ -404,6 +459,7 @@ export default function WordView({
   useEffect(() => {
     register({
       save: async ({ version, base, over }) => {
+        await photos.ready();
         const made = pages.current;
         if (!made) return null;
         const ops = changes(made);
@@ -412,7 +468,7 @@ export default function WordView({
       },
     });
     return () => register(null);
-  }, [register, changes, model.version, ref_]);
+  }, [register, changes, model.version, ref_, photos]);
 
   /** Goes to a place: gliding if it's near, at once if it's far. */
   const go = (y: number) => {
@@ -514,6 +570,7 @@ export default function WordView({
           can={steps.can}
           turn={steps.turn}
           onLink={links.write}
+          onPicture={() => chooser.current?.click()}
         >
           {remarks.length > 0 && (
             <Button
@@ -583,6 +640,8 @@ export default function WordView({
             if (!text || !looks) return;
             event.preventDefault();
             const words = event.clipboardData.getData("text/plain");
+            const shots = [...event.clipboardData.files].filter(isPhoto);
+            if (!words && shots.length) return void putIn(shots);
             if (words)
               whole(
                 "insertFromPaste",
@@ -594,6 +653,15 @@ export default function WordView({
             const key = event.key.toLowerCase();
             const text = (event.target as Element).closest<HTMLElement>(PAPER);
             const { looks } = pages.current ?? {};
+            // From a picture that's selected to what can be done to it.
+            const card =
+              key === "tab" && !event.shiftKey && tools.now?.picture
+                ? document.querySelector<HTMLElement>(".picture-card button")
+                : null;
+            if (card) {
+              event.preventDefault();
+              return card.focus();
+            }
             if (key === "tab" && text && looks && !event.altKey) {
               const step = event.shiftKey ? -1 : 1;
               let leveled = false;
@@ -623,8 +691,37 @@ export default function WordView({
             event.preventDefault();
             asked();
           }}
+          onDragEnter={over}
+          onDragOver={over}
+          onDrop={(event) => {
+            if (over(event)) void putIn([...event.dataTransfer.files]);
+          }}
+        />
+        <WordPicture
+          picture={(editable && tools.now?.picture) || null}
+          frame={frame}
+          scale={reflow ? null : scale}
+          phone={phone}
+          room={tools.room}
+          onSize={(box) => tools.acts.pictured({ box })}
+          onWords={(alt) => tools.acts.pictured({ alt })}
+          onDelete={tools.acts.takeOut}
+          onBack={tools.back}
         />
       </div>
+      <input
+        ref={chooser}
+        type="file"
+        accept="image/*"
+        multiple
+        hidden
+        aria-label="Pictures to put in"
+        onChange={(event) => {
+          const chosen = [...(event.target.files ?? [])];
+          event.target.value = "";
+          void putIn(chosen);
+        }}
+      />
       {tools.panel && (
         <WordPanel
           which={tools.panel}
@@ -632,6 +729,7 @@ export default function WordView({
           styles={model.styles ?? []}
           acts={tools.acts}
           onLink={links.write}
+          onPicture={() => chooser.current?.click()}
           onClose={() => tools.toggle()}
         />
       )}
@@ -743,6 +841,14 @@ function pick(at: HTMLElement) {
   };
   choose();
   requestAnimationFrame(choose);
+}
+
+/** The place in the words that's under a point on the screen. */
+function spotUnder(x: number, y: number): [Node, number] | null {
+  const at = document.caretPositionFromPoint?.(x, y);
+  if (at) return [at.offsetNode, at.offset];
+  const range = document.caretRangeFromPoint?.(x, y);
+  return range && [range.startContainer, range.startOffset];
 }
 
 /** What's said of something that's kept: not what was taken out, nor the sign of a note. */

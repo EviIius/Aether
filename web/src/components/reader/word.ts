@@ -221,7 +221,10 @@ function write(p: HTMLElement, block: WordParagraph, kit: Kit): Inks {
       const box = create("span", "word-kept");
       box.contentEditable = "false";
       box.dataset.kept = run.kept;
-      box.append(drawRuns(run.held ?? [], kit.picture, 1, held));
+      if (run.box) box.dataset.box = run.box.join(" ");
+      if (run.alt !== undefined) box.dataset.alt = run.alt;
+      const seen = (run.held ?? []).map((one) => changed(one, run));
+      box.append(drawRuns(seen, kit.picture, 1, held));
       return box;
     },
     dress: (span, run) => {
@@ -234,6 +237,21 @@ function write(p: HTMLElement, block: WordParagraph, kit: Kit): Inks {
     },
   };
   return inks;
+}
+
+/** A picture as large as it has been made on the page, and as it's described there. */
+function changed(one: WordRun, { box, alt }: WordRun): WordRun {
+  if (!one.sizes) return one;
+  const [w = 0, h = 0] = box ?? [];
+  const { thing } = one;
+  return {
+    ...one,
+    ...(box &&
+      (thing
+        ? { thing: { ...thing, w, h, drawn: [thing.w, thing.h] } }
+        : { width: w, height: h })),
+    ...(alt !== undefined && { alt }),
+  };
 }
 
 /** Some runs with what's seen of what's kept among them. */
@@ -273,9 +291,15 @@ function other(run: WordRun, kit: Kit, inks: Inks): Node | null {
   if (run.thing) {
     const box = create("span", "word-thing");
     box.contentEditable = "false";
-    box.style.width = pt(run.thing.w);
-    box.style.height = pt(run.thing.h);
-    box.append(drawn(run.thing, kit));
+    const { w, h, drawn: [across, down] = [w, h] } = run.thing;
+    box.style.width = pt(w);
+    box.style.height = pt(h);
+    const seen = drawn({ ...run.thing, w: across, h: down }, kit);
+    if (w !== across || h !== down) {
+      seen.style.transformOrigin = "0 0";
+      seen.style.transform = `scale(${w / across}, ${h / down})`;
+    }
+    box.append(seen);
     return box;
   }
   if (run.math) {

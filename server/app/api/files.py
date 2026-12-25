@@ -10,13 +10,14 @@ None of this is open to a model: these are the app's own routes.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from typing import Any
 
 from fastapi import APIRouter, Query, Request, Response, UploadFile
 from pydantic_core import to_json
 
 from ..errors import AppError
-from ..files import sheet, slides, word
+from ..files import photos, sheet, slides, word
 from ..files.earlier import version
 from ..files.pictures import TYPES, shown
 from ..files.service import (
@@ -28,6 +29,7 @@ from ..files.service import (
     model_of,
     suffix,
 )
+from ..images.uploads import is_heif
 from ..office.export import disposition
 from ..schemas import (
     Doc,
@@ -37,6 +39,7 @@ from ..schemas import (
     DocVersion,
     FileEdit,
     FileInfo,
+    FilePicture,
     TableAsked,
 )
 
@@ -63,10 +66,11 @@ def checked(opened: Opened, wanted: str) -> None:
         )
 
 
-def edited(opened: Opened, body: FileEdit) -> bytes:
+def edited(opened: Opened, body: FileEdit, find: Callable[[str], bytes]) -> bytes:
+    """`find` gives the file of a picture that's put into a document."""
     kind = opened.kind
     if kind == "word":
-        return word.Word(opened.data).apply(body.ops)
+        return word.Word(opened.data, find).apply(body.ops)
     if kind == "slides":
         return slides.Deck(opened.data).apply(body.ops)
     if kind == "sheet":
@@ -123,7 +127,7 @@ async def edit(body: FileEdit, request: Request) -> FileInfo:
         if source is not opened and not body.ops and not body.edits:
             data = source.data  # Everything was taken back.
         else:
-            data = await asyncio.to_thread(edited, source, body)
+            data = await asyncio.to_thread(edited, source, body, store.photos.read)
         saved = await store.save(opened, data, body.base, body.over)
     return FileInfo.model_validate(saved.info())
 
@@ -137,7 +141,35 @@ async def table(body: TableAsked, request: Request) -> dict[str, Any]:
     if opened.kind != "word":
         raise AppError("not_editable", "Only a Word document has tables like that.", 422)
     source = await store.built_on(opened, body.base)
-    return await asyncio.to_thread(word.framed, source.data, body.ops, body.table)
+    return await asyncio.to_thread(
+        word.framed, source.data, body.ops, body.table, store.photos.read
+    )
+
+
+@router.post("/pictures", status_code=201)
+async def put_picture(file: UploadFile, request: Request) -> FilePicture:
+    """Takes in a picture that's put into a document. It's called by its name from then on: the
+    changes that put it there name it, and nothing is saved by this."""
+    try:
+        data = await file.read(photos.LIMIT + 1)
+    finally:
+        await file.close()
+    if is_heif(data):
+        folder = files(request).folder
+        data = await request.app.state.image_uploads.convert(data, folder)
+    taken = await asyncio.to_thread(files(request).photos.keep, data)
+    return FilePicture(name=taken.name, width=taken.width, height=taken.height)
+
+
+@router.get("/pictures/{name}")
+async def put_picture_file(name: str, request: Request) -> Response:
+    """One of those, as it was taken in."""
+    data = await asyncio.to_thread(files(request).photos.read, name)
+    return Response(
+        data,
+        media_type=TYPES[suffix(name)],
+        headers={**SAFE, "Cache-Control": "private, max-age=86400, immutable"},
+    )
 
 
 @router.put("/content")

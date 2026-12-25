@@ -362,6 +362,17 @@ def related(package: Package, part: str, target: str, kind: str, outside: bool =
     return ident
 
 
+def ended(package: Package, ending: str, kind: str) -> None:
+    """Says what the parts with an ending are."""
+    raw = package.read(CONTENT_TYPES)
+    root = ET.fromstring(raw)
+    if ending in {(one.get("Extension") or "").lower() for one in root}:
+        return
+    said = {"Extension": ending, "ContentType": kind}
+    root.insert(0, ET.Element(f"{{{TYPED}}}Default", said))
+    package.put(CONTENT_TYPES, serialize(raw, root, default=TYPED))
+
+
 def typed(package: Package, name: str, kind: str) -> None:
     """Says what a new part is."""
     raw = package.read(CONTENT_TYPES)

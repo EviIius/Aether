@@ -37,6 +37,8 @@ import { fontStack } from "./fonts";
 import { sizeAfter, type Mark, type Shown } from "./format";
 import type { Cells } from "./grid";
 import type { Kind } from "./looks";
+import type { Size } from "./photos";
+import type { Picture } from "./pictures";
 import type { Panel } from "./tools";
 import { CellTools, NewThings } from "./WordInsert";
 
@@ -71,10 +73,18 @@ export type Acts = {
   /** A link of what's selected or that the caret is in, or else of these words. */
   link: (address: string, words?: string) => void;
   unlink: () => void;
+  /** A picture that has been taken in, and how large it is by itself; and to the one that's
+   * selected. */
+  picture: (name: string, size: Size) => void;
+  pictured: (more: { box?: Size; alt?: string }) => void;
+  /** Takes out what's selected. */
+  takeOut: () => void;
 };
 export type Now = Shown & {
   /** How many rows and columns are selected, in a table. */
   cells?: [number, number];
+  /** The picture that's selected by itself. */
+  picture?: Picture | null;
 };
 type Props = {
   /** How what's selected looks. Nothing while the caret isn't in the text. */
@@ -82,8 +92,8 @@ type Props = {
   styles: WordStyle[];
   acts: Acts;
 };
-/** Has a link be written. */
-type Asks = { onLink: () => void };
+/** Has a link be written, or a picture be chosen. */
+type Asks = { onLink: () => void; onPicture: () => void };
 
 const SIDES = [
   ["left", "Align left", TextAlignStart],
@@ -435,6 +445,7 @@ export function WordTools({
   can,
   turn,
   onLink,
+  onPicture,
   children,
 }: Props &
   Asks & {
@@ -565,7 +576,32 @@ export function WordTools({
             {() => <Lines {...{ now, acts }} />}
           </Menu>
           <span className="reader-tools-rule" aria-hidden />
-          {now?.cells ? (
+          <Menu
+            label="Insert"
+            className="word-more"
+            disabled={idle}
+            kind="new"
+            trigger={<Plus aria-hidden />}
+          >
+            {(close) => (
+              <NewThings
+                within={!!now?.cells}
+                onLink={() => {
+                  close();
+                  onLink();
+                }}
+                onPicture={() => {
+                  close();
+                  onPicture();
+                }}
+                onChoose={(put) => {
+                  close();
+                  put(acts);
+                }}
+              />
+            )}
+          </Menu>
+          {now?.cells && (
             <Menu
               label="Table"
               className="word-more"
@@ -579,27 +615,6 @@ export function WordTools({
                   onChoose={(what) => {
                     close();
                     acts.cells(what);
-                  }}
-                />
-              )}
-            </Menu>
-          ) : (
-            <Menu
-              label="Insert"
-              className="word-more"
-              disabled={idle}
-              kind="new"
-              trigger={<Plus aria-hidden />}
-            >
-              {(close) => (
-                <NewThings
-                  onLink={() => {
-                    close();
-                    onLink();
-                  }}
-                  onChoose={(put) => {
-                    close();
-                    put(acts);
                   }}
                 />
               )}
@@ -671,6 +686,7 @@ export function WordPanel({
   styles,
   acts,
   onLink,
+  onPicture,
   onClose,
 }: Props & Asks & { which: Panel; onClose: () => void }) {
   const format = which === "format";
@@ -697,19 +713,25 @@ export function WordPanel({
           <Letters {...{ now, acts }} />
           <Lines {...{ now, acts }} lists />
         </>
-      ) : now?.cells ? (
-        <CellTools cells={now.cells} onChoose={acts.cells} />
       ) : (
-        <NewThings
-          onLink={() => {
-            onClose();
-            onLink();
-          }}
-          onChoose={(put) => {
-            put(acts);
-            onClose();
-          }}
-        />
+        <>
+          {now?.cells && <CellTools cells={now.cells} onChoose={acts.cells} />}
+          <NewThings
+            within={!!now?.cells}
+            onLink={() => {
+              onClose();
+              onLink();
+            }}
+            onPicture={() => {
+              onClose();
+              onPicture();
+            }}
+            onChoose={(put) => {
+              put(acts);
+              onClose();
+            }}
+          />
+        </>
       )}
     </section>
   );

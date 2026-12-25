@@ -11,6 +11,7 @@ import {
   isFree,
   parted,
   placeOf,
+  reword,
   type Place,
 } from "./shape";
 
@@ -89,19 +90,6 @@ function linked(run: WordRun, address: string, looks: Looks): WordRun {
   return { ...looks.linked(own), ...(run.set && { set }), ...to };
 }
 
-/** Does something to the letters of a paragraph from one to another. */
-function among(
-  { p, at }: Place,
-  to: number,
-  looks: Looks,
-  change: (runs: WordRun[], all: WordRun[]) => WordRun[],
-) {
-  const all = looks.words(p);
-  const [head, rest] = parted(all, at);
-  const [own, tail] = parted(rest, to - at);
-  looks.draw(p, [...head, ...change(own, all), ...tail]);
-}
-
 /** Makes a link of what's selected, or has the one there is go somewhere else. Where nothing is
  * selected `words` are put in as one, and they take the place of those the link had. */
 export function setLink(
@@ -113,7 +101,7 @@ export function setLink(
   const here = linkAt(text, looks);
   if (here) {
     const said = words && words !== here.words ? words : "";
-    among(here, here.to, looks, (runs) => {
+    reword(here, here.to, looks, (runs) => {
       const [first] = runs;
       const all = said ? [{ ...first, text: said }] : runs;
       return all.map((run) => linked(run, address, looks));
@@ -138,7 +126,7 @@ function putLink(
   const place = placeOf(range.startContainer, range.startOffset);
   if (!place || !isFree(place.p)) return;
   const { p, at } = place;
-  among(place, at, looks, (_, all) => {
+  reword(place, at, looks, (_, all) => {
     const beside = { as: PLAIN, ...besideIn(all, at), text: words };
     return [linked(beside, address, looks)];
   });
@@ -150,7 +138,7 @@ export function unlink(text: HTMLElement, looks: Looks) {
   const here = linkAt(text, looks);
   if (!here) return;
   holding(text, () =>
-    among(here, here.to, looks, (runs, all) => {
+    reword(here, here.to, looks, (runs, all) => {
       const near = besideIn(all, here.at) ?? { as: PLAIN };
       const { b: _b, i: _i, u: _u, s: _s, ...beside } = near;
       return runs.map(({ rid: _, anchor: _a, link: _l, ...run }) => {
@@ -203,7 +191,7 @@ export function typedLink(
   if (own.some((run) => run.rid || run.anchor || run.kept)) return null;
   return () =>
     holding(text, () =>
-      among({ p, at: from }, to, looks, (runs) =>
+      reword({ p, at: from }, to, looks, (runs) =>
         runs.map((run) => linked(run, found.address, looks)),
       ),
     );

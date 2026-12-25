@@ -9,6 +9,7 @@ import stat
 import zipfile
 from typing import Any
 
+import httpx
 import pytest
 
 from app.files import blank
@@ -174,6 +175,41 @@ async def test_uploads_and_copies_from_the_reader(chat_app: Client) -> None:  # 
     # Going back to the original of a file in Files does nothing.
     back = await client.delete("/api/files/edits", params={"ref": copied.json()["ref"]})
     assert back.status_code == 200 and back.json()["owned"] is True
+
+
+async def test_a_picture_is_put_into_a_document(chat_app: Client) -> None:  # noqa: F811
+    app, client, _ = chat_app
+    made = (await client.post("/api/docs", json={"kind": "word", "name": "Visits"})).json()
+    taken = await client.post("/api/files/pictures", files={"file": ("gate.png", png())})
+    assert taken.status_code == 201, taken.text
+    name = taken.json()["name"]
+    assert (taken.json()["width"], taken.json()["height"]) == (6, 3)
+    shown = await client.get(f"/api/files/pictures/{name}")
+    assert shown.headers["content-type"] == "image/png" and shown.content.startswith(b"\x89PNG")
+    assert "sandbox" in shown.headers["content-security-policy"]
+    # It's kept where only this Mac's owner can read it, and the document has it once it's saved.
+    path = app.state.files.photos.folder / name
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    model = (await client.get("/api/files/model", params={"ref": made["ref"]})).json()
+
+    async def save(kept: str) -> httpx.Response:
+        runs = [{"text": "\ufffc", "kept": kept, "box": [120, 60], "alt": "The gate"}]
+        ops = [{"op": "set", "id": "p0", "runs": runs}]
+        body = {"ref": made["ref"], "version": model["version"], "ops": ops}
+        return await client.post("/api/files/edit", json=body)
+
+    assert (await save(f"+{'0' * 32}.png")).status_code == 404
+    assert (await save(f"+{name}")).status_code == 200
+    model = (await client.get("/api/files/model", params={"ref": made["ref"]})).json()
+    (run,) = paragraphs(model)[0]["runs"][0]["held"]
+    assert (run["width"], run["alt"]) == (120, "The gate")
+    inside = {"ref": made["ref"], "name": run["image"]}
+    assert (await client.get("/api/files/picture", params=inside)).content == shown.content
+
+    for wrong in ("0" * 32 + ".png", "..%2Fdocs", "x"):
+        assert (await client.get(f"/api/files/pictures/{wrong}")).status_code == 404
+    other = await client.post("/api/files/pictures", files={"file": ("notes.png", b"notes")})
+    assert (other.status_code, other.json()["error"]["code"]) == (422, "image_unreadable")
 
 
 def test_typed_percentages_and_amounts_look_as_in_excel() -> None:

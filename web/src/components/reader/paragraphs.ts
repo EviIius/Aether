@@ -87,6 +87,7 @@ export function drawRuns(
         img.alt = run.alt ?? "";
         img.draggable = false;
         img.style.width = `${run.width ?? 0}pt`;
+        img.style.setProperty("--w", String(run.width ?? 0));
         img.style.maxWidth = "100%";
         // Its place is kept while it loads, so nothing under it moves.
         if (run.width && run.height)
@@ -275,7 +276,12 @@ export function readRuns(
     for (const { node, text } of piecesOf(piece)) {
       if (!text) continue;
       const run: WordRun = { text };
-      if (isKept(node)) run.kept = node.dataset.kept;
+      if (isKept(node)) {
+        const { kept, box, alt } = node.dataset;
+        run.kept = kept;
+        if (box) run.box = box.split(" ").map(Number) as [number, number];
+        if (alt !== undefined) run.alt = alt;
+      }
       const marks = marksOf(node, piece);
       for (const key of ["b", "i", "u", "s"] as const)
         if (marks[key] && !run.kept) run[key] = true;
@@ -319,6 +325,8 @@ function same(a: WordRun, b: WordRun) {
     (a.rid ?? "") === (b.rid ?? "") &&
     (a.anchor ?? "") === (b.anchor ?? "") &&
     a.kept === b.kept &&
+    a.alt === b.alt &&
+    a.box?.join() === b.box?.join() &&
     JSON.stringify(a.set) === JSON.stringify(b.set)
   );
 }

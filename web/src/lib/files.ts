@@ -19,6 +19,7 @@ export const fileRef = {
 
 /** A file in Aether's own Files (edited in place). */
 export type Doc = components["schemas"]["Doc"];
+export type FilePicture = components["schemas"]["FilePicture"];
 /** What it was at some time before. */
 export type DocVersion = components["schemas"]["DocVersion"];
 
@@ -257,9 +258,14 @@ export type WordRun = Look & {
   /** And what's been set of it since. */
   set?: Inked;
   /** Something among the words that can't be typed in and is kept as it is, by its paragraph and
-   * its place in there ("p5#2"). It counts as one letter, and what's seen of it is `held`. */
+   * its place in there ("p5#2"). It counts as one letter, and what's seen of it is `held`. A
+   * picture that was put there on the page has a plus before its name. */
   kept?: string;
   held?: WordRun[];
+  /** A picture that can be made larger or smaller here; and how large one that's kept is now, in
+   * points, once that has been said. */
+  sizes?: boolean;
+  box?: [number, number];
   /** An equation, and the side it stands at when it's on a line of its own. */
   math?: MathTree;
   block?: "left" | "center" | "right";
@@ -303,6 +309,8 @@ export type WordThing = {
   h: number;
   shapes: SlideShape[];
   at?: WordAt;
+  /** The size its shapes are for, when it's been given another on the page. */
+  drawn?: [number, number];
 };
 
 /** How a paragraph looks, whatever its words. */
@@ -993,6 +1001,14 @@ export const files = {
     `/api/files/content?${q(ref)}${version ? `&v=${version}` : ""}`,
   picture: (ref: string, name: string) =>
     `/api/files/picture?${q(ref)}&name=${encodeURIComponent(name)}`,
+  /** Hands over a picture that's put into a document: what the changes that do that call it, and
+   * how large it is by itself, in points. */
+  takePicture: (file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return api<FilePicture>("/files/pictures", form);
+  },
+  taken: (name: string) => `/api/files/pictures/${encodeURIComponent(name)}`,
   download: (ref: string) => `/api/files/download?${q(ref)}`,
   /** A PDF or picture as saved in the reader. */
   async put(ref: string, version: string, data: Blob | Uint8Array) {

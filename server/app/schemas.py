@@ -1926,6 +1926,15 @@ class FileEdit(Input):
     text: str | None = Field(default=None, max_length=2_000_000)
 
 
+class FilePicture(BaseModel):
+    """A picture that was taken in to be put into a document: what it's called in the changes that
+    do that ("+" and its name), and how large it is by itself, in points."""
+
+    name: str
+    width: float
+    height: float
+
+
 class TableAsked(Input):
     """A table of a Word document that's being changed: how it will look with the changes so far,
     which are made to what the reader opened and aren't saved by this."""

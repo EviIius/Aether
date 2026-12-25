@@ -158,6 +158,19 @@ export const besideIn = (words: WordRun[], at: number) => {
 /** A line without words, where they'd look like that. */
 export const emptied = (run?: WordRun) => (run ? [{ ...run, text: "" }] : []);
 
+/** Does something to the letters of a paragraph from one to another. */
+export function reword(
+  { p, at }: Place,
+  to: number,
+  looks: Looks,
+  change: (runs: WordRun[], all: WordRun[]) => WordRun[],
+) {
+  const all = looks.words(p);
+  const [head, rest] = parted(all, at);
+  const [own, tail] = parted(rest, to - at);
+  looks.draw(p, [...head, ...change(own, all), ...tail]);
+}
+
 /** Some runs in two, at a letter. */
 export function parted(runs: WordRun[], at: number): [WordRun[], WordRun[]] {
   const [before, after]: [WordRun[], WordRun[]] = [[], []];
