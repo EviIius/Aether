@@ -85,6 +85,13 @@ export class Pages {
     return columns?.[0]?.[0] ?? page.width - page.left - page.right;
   }
 
+  /** How wide a table can be where it stands, in points. */
+  roomOf(table: HTMLElement) {
+    const cell = cellAround(table);
+    const from = parseFloat(table.style.getPropertyValue("--from")) || 0;
+    return ((cell && roomIn(cell)) || this.roomAt(table)) - from;
+  }
+
   /** How wide and how high something can be among the words of a paragraph, in points. */
   roomFor(p: HTMLElement): [number, number] {
     const { page } = this.sections[Number(p.dataset.section ?? 0)]!;

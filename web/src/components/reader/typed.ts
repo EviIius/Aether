@@ -439,17 +439,19 @@ function siblings(one: ChildNode): [ChildNode[], ChildNode[]] {
   return [all.slice(0, at), all.slice(at + 1)];
 }
 
-/** Word's page ends say nothing any more of what comes after a change; in a table, of all of it. */
-export function forgetTurns(text: HTMLElement) {
-  const at = rangeIn(text)?.startContainer;
-  if (!at) return;
-  const near = at instanceof Element ? at : at.parentElement!;
-  const from = tableOf(near, text) ?? near.closest("p");
-  if (!from) return;
-  for (const name of ["turn", "turned"])
-    for (const mark of text.querySelectorAll<HTMLElement>(`[data-${name}]`))
-      if (from.compareDocumentPosition(mark) & FOLLOWING)
-        delete mark.dataset[name];
+/** Word's page ends say nothing any more of what comes after a change; in a table, of all of it.
+ * That's where the caret is, or where something has been done `elsewhere`. */
+export function forgetTurns(text: HTMLElement, elsewhere?: Element | null) {
+  for (const at of [rangeIn(text)?.startContainer, elsewhere]) {
+    if (!at || !text.contains(at)) continue;
+    const near = at instanceof Element ? at : at.parentElement!;
+    const from = tableOf(near, text) ?? near.closest("p");
+    if (!from) continue;
+    for (const name of ["turn", "turned"])
+      for (const mark of text.querySelectorAll<HTMLElement>(`[data-${name}]`))
+        if (from.compareDocumentPosition(mark) & FOLLOWING)
+          delete mark.dataset[name];
+  }
 }
 
 /** The paragraphs and tables as they now stand, in their order, each in all its pieces: one that

@@ -555,9 +555,10 @@ export class Looks {
     const { type, id, locked } = { type: "p", id: "", locked: false } as const;
     // A line without words yet, that will look like others: a letter has its place there.
     const line = runs.some((run) => run.text) ? undefined : runs[0];
-    // It's as high as they'll be.
-    const { size = shape.look.size, font = shape.look.font } = line ?? {};
-    const look = { ...shape.look, size, font };
+    // It's as high as they'll be; and one without any that says nothing of that, as its end is.
+    const usual = runs.length ? shape.look : { ...shape.look, ...shape.end };
+    const { size = usual.size, font = usual.font } = line ?? {};
+    const look = { ...usual, size, font };
     // What's kept looks as its paragraph does now, but for what it says itself.
     const plain = lifted(look);
     const apart = this.apart(p);
@@ -713,21 +714,41 @@ export class Looks {
   /** Letters in a paragraph that don't say what they look like, or say it of others: a browser has
    * put them in a box of its own once those they took the place of were gone, or beside a link. */
   strays(p: HTMLElement): Node[] {
-    const { size = 11, font } = this.of(p).look;
+    const { look } = this.of(p);
     const [, drawn] = /\* ([\d.]+)pt/.exec(p.style.fontSize) ?? [];
-    // Its lines may be drawn like its words, and not as it says itself.
+    // Its lines may be drawn like its words, and not as it says itself; and some of what it says is
+    // only seen of letters that are drawn so.
     const plain =
-      Number(drawn) === size && p.style.fontFamily === familyOf(font);
+      Number(drawn) === (look.size ?? 11) &&
+      p.style.fontFamily === familyOf(look.font) &&
+      !Object.keys(lifted(look)).length;
     return wholeOf(p)
       .flatMap((piece) => [...piecesOf(piece)])
       .filter(({ node, text }) => {
         const around = node.parentElement!;
         if (text === "\n" || isKept(node)) return false;
         const named = around.closest<HTMLElement>("[data-run]");
-        if (named) return isForeign(around, named) || this.isTorn(p, named);
-        return around.tagName !== "P" || !plain;
+        if (!named) return around.tagName !== "P" || !plain;
+        return (
+          isForeign(around, named) ||
+          this.isTorn(p, named) ||
+          this.isWide(p, named, text, around)
+        );
       })
       .map(({ node }) => node);
+  }
+
+  /** Whether some letters are to be wider or narrower than they are, and were typed where they're
+   * not drawn so: each word by itself is, and what's between them isn't. */
+  private isWide(
+    p: HTMLElement,
+    named: HTMLElement,
+    text: string,
+    around: Element,
+  ) {
+    const word = around.closest(".word-wide");
+    if (word) return /\s/.test(word.textContent!);
+    return !!text.trim() && !!this.inked(p, nameOf(named)).wide;
   }
 
   /** Whether some of a box's look has been taken off it: what was typed over a selection can be put

@@ -2673,6 +2673,16 @@ html[data-glide] .brief > [data-slot="collapsible-content"] {
   }
 }
 
+/* The line between two columns, not when the mouse only goes over it. */
+.column-line::after {
+  animation: column-line 140ms 70ms ease-out both;
+}
+@keyframes column-line {
+  from {
+    opacity: 0;
+  }
+}
+
 /* The corners a picture is pulled by. */
 .picture-frame > span::after {
   transition: transform 120ms var(--ease-out);

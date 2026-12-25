@@ -20,6 +20,7 @@ type Block = {
   type: string;
   runs?: { text?: string }[];
   rows?: { cells: { blocks: Block[] }[] }[];
+  widths?: number[];
 };
 const say = ({ runs }: Block) => runs!.map((run) => run.text ?? "").join("");
 /** What a table says, cell by cell: in the file, and on the page. */
@@ -238,6 +239,56 @@ test("cells over several rows or columns go on being that", async ({
   ]);
 });
 
+test("columns are made wider and narrower by the line between them", async ({
+  page,
+  request,
+}) => {
+  const { reader, ref } = await open(page, request);
+  const cell = (text: string) =>
+    reader.locator(".word-cell", { hasText: text }).first();
+  const line = reader.locator(".column-line");
+  const pull = async (of: Locator, by: number) => {
+    await of.scrollIntoViewIfNeeded();
+    const { x, y, width, height } = (await of.boundingBox())!;
+    const [edge, middle] = [x + width, y + height / 2];
+    await page.mouse.move(edge - 40, middle);
+    await expect(line).toHaveCount(0);
+    await page.mouse.move(edge - 2, middle);
+    await expect(line).toBeVisible();
+    await page.mouse.down();
+    await page.mouse.move(edge + by, middle, { steps: 4 });
+    await expect(line.locator("output")).toHaveText(/ in$/);
+    await page.mouse.up();
+    await expect(line).toHaveCount(0);
+  };
+  const widths = async () => {
+    const blocks = await saved<Block>(reader, request, ref);
+    return blocks.find((block) => block.rows)!.widths!;
+  };
+  // What one gives up, the next one has.
+  await pull(cell("North"), -60);
+  const [first, second] = await widths();
+  expect(first).toBeLessThan(115);
+  expect(first! + second!).toBeCloseTo(300, 0);
+  // The last one goes on up to the margin.
+  await pull(cell("What"), 900);
+  const [same, last] = await widths();
+  expect(same).toBe(first);
+  expect(same! + last!).toBeCloseTo(468, 0);
+  // Let go with Escape, all is as it was.
+  const { x, y, width, height } = (await cell("North").boundingBox())!;
+  await page.mouse.move(x + width - 2, y + height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x + width + 90, y + height / 2, { steps: 4 });
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(line).toHaveCount(0);
+  const undo = tool(reader, "Undo");
+  for (let times = 0; times < 2; times++) await undo.click();
+  await expect(undo).toBeDisabled();
+  expect(await widths()).toEqual([150, 150]);
+});
+
 test("on a phone a table is made with a finger, and Tab stays in the text", async ({
   page,
   request,
@@ -257,8 +308,9 @@ test("on a phone a table is made with a finger, and Tab stays in the text", asyn
   await page.keyboard.type("What");
   // In a table the same button is for its rows and columns.
   if (!(await panel.isVisible())) await tool(reader, "Insert").click();
+  // Rows and columns, and what can stand in a cell.
   const things = panel.locator(".word-things button");
-  await expect(things).toHaveCount(7);
+  await expect(things).toHaveCount(9);
   for (const one of await things.all())
     expect((await one.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await settle(page);

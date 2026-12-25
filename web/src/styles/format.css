@@ -548,9 +548,33 @@
   height: 100%;
   opacity: 0.8;
 }
-.picture-frame > output {
+@media (hover: hover) {
+  .picture-frame > span:hover::after {
+    transform: scale(1.25);
+  }
+}
+
+/* ---------- Columns ---------- */
+
+/* The line between two columns, where the mouse is on it. */
+.column-line {
   position: absolute;
-  bottom: 8px;
+  width: 11px;
+  margin-left: -5.5px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.column-line::after {
+  content: "";
+  position: absolute;
+  inset: 0 4.5px;
+  border-radius: 1px;
+  background: var(--brand);
+}
+.picture-frame > output,
+.column-line > output {
+  position: absolute;
+  z-index: 1;
   left: 50%;
   padding: 3px 9px;
   border-radius: 99px;
@@ -562,10 +586,11 @@
   white-space: nowrap;
   transform: translateX(-50%);
 }
-@media (hover: hover) {
-  .picture-frame > span:hover::after {
-    transform: scale(1.25);
-  }
+.picture-frame > output {
+  bottom: 8px;
+}
+.column-line > output {
+  top: -30px;
 }
 
 /* What a link is made of, while its address is written. */
@@ -692,8 +717,10 @@
 .word-panel .word-things + .word-things {
   margin-top: 8px;
 }
-.word-panel .word-things:has(+ .word-new) {
+.word-panel .word-things[aria-label="Insert"] {
   grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+}
+.word-panel .word-things:has(+ .word-new) {
   margin-bottom: 16px;
 }
 .word-panel .word-things button {

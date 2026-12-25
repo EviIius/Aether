@@ -44,8 +44,9 @@ import { wholeOf } from "./looks";
 import { Pill } from "./Pill";
 import { rangeIn } from "./lines";
 import { useSteps } from "./steps";
-import { cellsOf, laid } from "./tables";
+import { cellsOf, laid, widen } from "./tables";
 import { useTools } from "./tools";
+import { WordColumns } from "./WordColumns";
 import { WordLink } from "./WordLink";
 import { WordPicture } from "./WordPicture";
 import { WordPanel, WordTools } from "./WordTools";
@@ -318,6 +319,8 @@ export default function WordView({
   /** The card of a link goes when something is typed. */
   const gone = useRef(() => {});
   const written = useRef(new Set<HTMLElement>());
+  /** What was changed without the caret being there. */
+  const elsewhere = useRef<Element | null>(null);
   const typed = () => {
     onDirty(true);
     gone.current();
@@ -330,12 +333,13 @@ export default function WordView({
       const made = pages.current;
       if (!made) return;
       for (const text of made.texts) {
-        forgetTurns(text);
+        forgetTurns(text, elsewhere.current);
         tidy(text);
         for (const p of written.current)
           if (text.contains(p)) refit(p, text, made.looks);
       }
       written.current.clear();
+      elsewhere.current = null;
       const others = made.reconcile();
       lay.current();
       if (frame.current) follow(frame.current);
@@ -697,6 +701,18 @@ export default function WordView({
             if (over(event)) void putIn([...event.dataTransfer.files]);
           }}
         />
+        {editable && !reflow && (
+          <WordColumns
+            frame={frame}
+            scale={scale}
+            room={(table) => pages.current?.roomOf(table) ?? 0}
+            onPull={(table, widths) => {
+              whole("table", () => widen(table, widths, true));
+              elsewhere.current = table;
+              typed();
+            }}
+          />
+        )}
         <WordPicture
           picture={(editable && tools.now?.picture) || null}
           frame={frame}
