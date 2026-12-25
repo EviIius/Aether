@@ -229,7 +229,10 @@ export class Flow {
     this.unpush(this.pushes);
     this.shorten();
     // Where words changed, there may be room again.
-    for (const box of this.text.querySelectorAll(".word-columns")) {
+    for (const box of this.text.querySelectorAll<HTMLElement>(
+      ".word-columns",
+    )) {
+      this.loosen(box);
       if (this.held.get(box) === box.textContent) continue;
       this.asked.delete(box);
       const before = this.runs.before(box);
@@ -1034,11 +1037,18 @@ export class Flow {
       box.style.height = px(high);
       box.dataset.full = "";
     }
-    if (moved && box !== element && box.dataset.fill === undefined) {
-      box.style.height = "";
-      delete box.dataset.full;
-    }
+    if (moved) this.loosen(box);
     return moved;
+  }
+
+  /** Columns with nothing that goes on after them are no higher than their words want, unless
+   * their section fills its page. */
+  private loosen(box: HTMLElement) {
+    const { full, fill } = box.dataset;
+    if (full === undefined || fill !== undefined) return;
+    if (this.runs.after(box)?.dataset.goes !== undefined) return;
+    box.style.height = "";
+    delete box.dataset.full;
   }
 
   /** Keeps the words in columns off what lies on their page. */
@@ -1184,9 +1194,13 @@ export class Flow {
     const column = ((end.left + 2 - box.left) * columns) / box.width;
     if (column < columns - 1) return true;
     const line = parseFloat(getComputedStyle(first).lineHeight) || 18;
-    // Two lines at least, and of three none is left alone.
+    // Two lines at least, and of three none is left alone. Of a paragraph that began here, one.
     const count = Math.round(first.offsetHeight / line) || 1;
-    const least = (count < 4 ? count : 2) * line + this.above(first);
+    const goes =
+      first.dataset.rest && first.dataset.rest === last.dataset.parted;
+    const least = goes
+      ? (count < 3 ? count : 1) * line
+      : (count < 4 ? count : 2) * line + this.above(first);
     // Letters may be a little higher or lower than their line.
     return (box.bottom - end.bottom) / scale > least - line / 3;
   }
