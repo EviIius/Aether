@@ -221,7 +221,7 @@
   background: var(--brand-fill);
 }
 .tick > input:focus-visible {
-  outline: 2px solid var(--ring-select);
+  outline: 2px solid var(--brand);
   outline-offset: 2px;
 }
 .tick > svg {
@@ -331,7 +331,7 @@
   display: none;
 }
 .edit-rows:focus-visible {
-  outline: 2px solid var(--ring-select);
+  outline: 2px solid var(--brand);
   outline-offset: 2px;
 }
 /* More to the side: the rows run on past the card's edge. */

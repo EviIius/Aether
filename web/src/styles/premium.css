@@ -526,7 +526,7 @@
   color: inherit;
 }
 .answer-file-open:focus-visible {
-  outline: 2px solid var(--ring-select);
+  outline: 2px solid var(--brand);
   outline-offset: 2px;
 }
 .answer-file:active {
@@ -2056,7 +2056,7 @@
   }
 }
 .files-new-card:focus-visible {
-  outline: 2px solid var(--ring-select, var(--brand));
+  outline: 2px solid var(--brand);
   outline-offset: 3px;
 }
 .files-new-card:disabled {
@@ -2150,7 +2150,7 @@
   border-radius: 6px;
 }
 .files-open:focus-visible {
-  outline: 2px solid var(--ring-select, var(--brand));
+  outline: 2px solid var(--brand);
   outline-offset: 2px;
 }
 .files-name {
@@ -2259,7 +2259,7 @@
   object-fit: cover;
 }
 .image-tile-picture:focus-visible {
-  outline: 2px solid var(--ring-select, var(--brand));
+  outline: 2px solid var(--brand);
   outline-offset: 3px;
 }
 .image-tile-prompt {
