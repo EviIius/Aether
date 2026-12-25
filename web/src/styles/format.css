@@ -76,9 +76,8 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-[data-idle] > .word-tools-row > :is(.word-more, .word-style) {
+:is(.word-more, .word-style):disabled {
   opacity: 0.5;
-  pointer-events: none;
 }
 /* The line under the letter is in the color what's typed will have. */
 .word-tone > path:first-child {
@@ -89,7 +88,7 @@
   background: color-mix(in srgb, var(--text) 9%, transparent);
 }
 @media (hover: hover) {
-  :is(.word-more, .word-style):hover {
+  :is(.word-more, .word-style):not(:disabled):hover {
     background: color-mix(in srgb, var(--text) 6%, transparent);
   }
 }

@@ -350,12 +350,14 @@ function Menu({
   label,
   className,
   trigger,
+  disabled,
   wide,
   children,
 }: {
   label: string;
   className?: string;
   trigger: ReactNode;
+  disabled: boolean;
   wide?: boolean;
   children: (close: () => void) => ReactNode;
 }) {
@@ -368,6 +370,7 @@ function Menu({
           type="button"
           className={className}
           aria-label={label}
+          disabled={disabled}
           onPointerDown={() => (pressed.current = true)}
           onKeyDown={() => (pressed.current = false)}
         >
@@ -457,7 +460,6 @@ export function WordTools({
       className="reader-tools word-tools"
       role="toolbar"
       aria-label="Formatting"
-      data-idle={idle || undefined}
       // Whatever is pressed here, what's selected in the text stays.
       onMouseDown={(event) => event.preventDefault()}
     >
@@ -482,6 +484,7 @@ export function WordTools({
           <Menu
             label={`Style: ${style ? nameOf(style) : "several"}`}
             className="word-style"
+            disabled={idle}
             wide
             trigger={
               <span>{style ? nameOf(style) : now ? "Several" : "Style"}</span>
@@ -505,6 +508,7 @@ export function WordTools({
           <Menu
             label="Letters"
             className="word-more"
+            disabled={idle}
             trigger={
               <Baseline
                 aria-hidden
@@ -524,6 +528,7 @@ export function WordTools({
           <Menu
             label="Paragraph"
             className="word-more"
+            disabled={idle}
             trigger={
               Side ? <Side aria-hidden /> : <TextAlignStart aria-hidden />
             }
