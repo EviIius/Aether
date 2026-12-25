@@ -53,6 +53,7 @@ SPECIAL = {
 }  # fmt: skip
 BREAKS = {"page": "\f", "column": "\v"}  # Where a new page or column begins.
 CHANGES = {q(tag) for tag in ("ins", "del", "moveFrom", "moveTo")}
+HIDDEN = {q(tag) for tag in ("vanish", "specVanish", "webHidden")}
 SIGNS = {
     "\t": ("tab", ""), "\n": ("br", ""), "\f": ("br", "page"), "\v": ("br", "column"),
     "\u2011": ("noBreakHyphen", ""), "\u00ad": ("softHyphen", ""),
@@ -170,6 +171,8 @@ class Writer:
                 node.remove(child)
         if one.runs and not any(said_in(run) for run in one.runs):
             self.finish(one, style_look)
+        elif (end := node.find(f"{q('pPr')}/{q('rPr')}")) is not None:
+            show(end)  # Word has words go on in the next paragraph where one ends hidden.
         group: ET.Element | None = None
         group_key = ""
         at = 0
@@ -280,6 +283,7 @@ class Writer:
 
     def run_props(self, base: ET.Element | None, style: Said, item: dict[str, Any]) -> ET.Element:
         rpr = copy.deepcopy(base) if base is not None else ET.Element(q("rPr"))
+        show(rpr)
         rstyle = val(rpr.find(q("rStyle")))
         effective = self.styles.letters_in(rstyle, style) if rstyle else style
         for key, tags in FLAGS.items():
@@ -326,6 +330,12 @@ def inked(key: str, value: object) -> list[ET.Element]:
             return [made("highlight", val=name)]
         return [made("shd", val="clear", color="auto", fill=colour)]
     raise AppError("bad_input", "Letters can't look like that.", 422)
+
+
+def show(rpr: ET.Element) -> None:
+    """What's typed is seen, also beside something hidden."""
+    for found in [child for child in rpr if child.tag in HIDDEN]:
+        rpr.remove(found)
 
 
 def link_key(link: ET.Element) -> str:

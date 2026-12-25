@@ -243,6 +243,17 @@ def test_plain_words_look_as_their_paragraph_does() -> None:
     ]
 
 
+def test_words_typed_beside_something_hidden_are_seen() -> None:
+    data = paper(p("Rake") + p("", '<w:rPr><w:vanish/><w:sz w:val="24"/></w:rPr>') + p("Hoe"))
+    typed = [{"text": "Spade", "as": "-"}]
+    new = {"op": "insert", "id": "n1", "after": "p1", "like": "p1", "runs": typed}
+    blocks, xml = edited(data, {"op": "set", "id": "p1", "runs": typed}, new)
+    said = ["".join(run["text"] for run in block["runs"]) for block in blocks]
+    assert said == ["Rake", "Spade", "Spade", "Hoe"] and blocks[1]["runs"][0]["size"] == 12
+    # Its end isn't hidden either: Word would have the next paragraph go on behind it.
+    assert "vanish" not in xml
+
+
 def test_names_of_words_that_never_were_say_nothing() -> None:
     data = document(p("Beds"))
     for name in ("p0:99", "p7:0", "p0", ":", "p0:x", "", 7):
