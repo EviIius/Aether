@@ -84,6 +84,37 @@ test("words are made a link, sent somewhere else, and words again @smoke", async
   await expect(links(reader)).toHaveCount(0);
 });
 
+test("what's selected right before the keys for a link is what gets it", async ({
+  page,
+  request,
+}) => {
+  const { reader, ref } = await open(page, request);
+  const line = words(reader, "Sow indoors");
+  await select(page, line, 0, 3);
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => done(null))),
+  );
+  // Before the next frame, when the tools look at what's selected.
+  await line.evaluate((p) => {
+    const words = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+    getSelection()!.setBaseAndExtent(
+      words.nextNode()!,
+      0,
+      words.currentNode,
+      11,
+    );
+    const held = { ctrlKey: true, bubbles: true, cancelable: true };
+    p.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ...held }));
+  });
+  await expect(
+    box(page).getByRole("textbox", { name: "Address" }),
+  ).toBeFocused();
+  await page.keyboard.type("larch.example/shed");
+  await page.keyboard.press("Enter");
+  const [first] = told(await saved(reader, request, ref), "Sow indoors")!;
+  expect(first).toEqual(["Sow indoors", SHED]);
+});
+
 test("an address that's typed or pasted is a link", async ({
   page,
   request,

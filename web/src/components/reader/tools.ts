@@ -75,15 +75,22 @@ export function useTools({
     live.current = { typed };
   });
 
-  const look = useCallback(() => {
-    const made = pages.current;
-    const text = made?.texts.find((one) => rangeIn(one));
-    if (!text) return;
+  /** The text the caret is in, which is kept in mind. */
+  const here = useCallback(() => {
+    const text = pages.current?.texts.find((one) => rangeIn(one));
+    if (!text) return null;
     const range = rangeIn(text)!;
     last.current = [
       ...([range.startContainer, range.startOffset] as const),
       ...([range.endContainer, range.endOffset] as const),
     ];
+    return text;
+  }, [pages]);
+
+  const look = useCallback(() => {
+    const made = pages.current;
+    const text = here();
+    if (!text) return;
     // A picture that's selected by itself has a ring: the browser shows only words that are.
     const one = pickedIn(text);
     if (picked.current !== one) delete picked.current?.dataset.picked;
@@ -95,7 +102,7 @@ export function useTools({
     setNow((old) =>
       JSON.stringify(old) === JSON.stringify(next) ? old : next,
     );
-  }, [pages]);
+  }, [here, pages]);
 
   // Wherever the caret goes, the tools show how it looks there.
   useEffect(() => {
@@ -114,9 +121,9 @@ export function useTools({
 
   /** The text the caret is in, or was in before a menu was opened. */
   const back = useCallback((): HTMLElement | null => {
+    const now = here();
+    if (now) return now;
     const texts = pages.current?.texts ?? [];
-    const here = texts.find((one) => rangeIn(one));
-    if (here) return here;
     const [from, start, to, end] = last.current ?? [];
     const text = texts.find((one) => from && one.contains(from));
     if (!text || !to || !text.contains(to)) return null;
@@ -124,7 +131,7 @@ export function useTools({
       text.focus({ preventScroll: true });
     getSelection()!.setBaseAndExtent(from!, start!, to, end!);
     return text;
-  }, [pages]);
+  }, [here, pages]);
 
   const acts = useMemo((): Acts => {
     const act = (
