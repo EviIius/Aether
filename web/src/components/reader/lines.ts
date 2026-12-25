@@ -25,10 +25,11 @@ export const forgetLines = () => void (whole = new WeakMap());
 /** What stands on a line as one piece, whatever is in it. */
 const PIECE = ".word-thing, .word-math";
 
-/** Where the words of a paragraph are, and what stands among them. */
+/** Where the words of a paragraph are, and what stands among them. A range alone says of a picture
+ * only how high the letters around it are. */
 export function* rectsOf(element: HTMLElement): Generator<DOMRect> {
   const range = document.createRange();
-  if (!element.querySelector(PIECE)) {
+  if (!element.querySelector(`${PIECE}, img`)) {
     range.selectNodeContents(element);
     yield* range.getClientRects();
     return;

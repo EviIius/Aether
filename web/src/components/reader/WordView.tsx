@@ -845,7 +845,8 @@ function* headingsIn(paper: HTMLElement) {
 }
 
 /** Selects something that's kept among the words when it's pressed: it's one thing. A browser that's
- * asked again goes somewhere else after this, so it's seen to then. */
+ * asked again goes somewhere else after this, so it's seen to then, unless a key has already gone
+ * somewhere else on purpose. */
 function pick(at: HTMLElement) {
   const kept = at.closest<HTMLElement>("[data-kept]");
   if (!kept?.parentElement?.isContentEditable) return;
@@ -856,7 +857,12 @@ function pick(at: HTMLElement) {
     getSelection()!.setBaseAndExtent(box, place, box, place + 1);
   };
   choose();
-  requestAnimationFrame(choose);
+  const leave = () => cancelAnimationFrame(coming);
+  const coming = requestAnimationFrame(() => {
+    removeEventListener("keydown", leave, true);
+    choose();
+  });
+  addEventListener("keydown", leave, { capture: true, once: true });
 }
 
 /** The place in the words that's under a point on the screen. */

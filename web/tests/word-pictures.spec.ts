@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { test, expect, type Locator, type Page } from "@playwright/test";
-import { emptied, open, phone, saved, tool, words } from "./document";
+import { emptied, open, phone, saved, show, tool, words } from "./document";
 
 // Pictures in a document: chosen, pasted and dropped, made larger and smaller, described, and taken
 // out. What's shown is drawn here.
@@ -172,6 +172,37 @@ test("a picture is pasted, dropped, and pulled larger by a corner", async ({
   expect(last!.width! / last!.height!).toBeCloseTo(2, 1);
   expect(last!.width!).toBeGreaterThan(170);
   expect(last!.width!).toBeLessThan(200);
+});
+
+test("what a picture moves to the next page is there when it's opened again, too", async ({
+  page,
+  request,
+}) => {
+  const { reader, ref } = await open(page, request);
+  const where = () =>
+    reader.locator(".word-paper").evaluate((paper) => {
+      const { top } = paper.getBoundingClientRect();
+      return [...paper.querySelectorAll(".word-run p")].map((p) => {
+        const box = p.getBoundingClientRect();
+        return [box.top - top, box.height].map(Math.round);
+      });
+    });
+  // Among the words of a line, and in a cell.
+  const all = reader.locator(".word-run p", { hasText: /\w{4}.*\w{4}.*\w{4}/ });
+  const [cell] = [reader.locator(".word-cell p", { hasText: /\w/ }).last()];
+  for (const p of [all.nth(1), all.nth(3), cell]) {
+    await p.click();
+    await page.keyboard.press("Home");
+    for (let n = 0; n < 4; n++) await page.keyboard.press("ArrowRight");
+    const { length } = await shown(reader).all();
+    await choose(page, reader, await drawn(page, 1200, 700, "bed.png"));
+    await expect(shown(reader)).toHaveCount(length + 1);
+  }
+  await saved(reader, request, ref);
+  const now = await where();
+  await page.reload();
+  await expect(shown(await show(page))).toHaveCount(3);
+  await expect.poll(where).toEqual(now);
 });
 
 test("what isn't a picture is said so, and leaves nothing behind", async ({

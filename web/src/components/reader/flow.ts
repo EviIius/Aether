@@ -52,9 +52,19 @@ const create = (tag: string, name = "") => {
 };
 const px = (value: number) => `${+value.toFixed(2)}px`;
 const near = (a: number, b: number) => Math.abs(a - b) < 0.75;
+const imagesIn = (box: Element) => [
+  ...box.querySelectorAll<HTMLElement>("img"),
+];
 /** What's in something, to know whether that has changed. */
 const heldIn = (box: Element) =>
-  `${box.querySelectorAll("p").length} ${box.textContent}`;
+  [
+    box.querySelectorAll("p").length,
+    ...imagesIn(box).map((one) => one.style.width),
+    box.textContent,
+  ].join(" ");
+/** How high the pictures in something are, which make it higher without a letter more. */
+const drawnIn = (box: Element) =>
+  imagesIn(box).reduce((sum, one) => sum + one.offsetHeight, 0);
 /** Whether there are several rows in one piece of a table. */
 const several = (rows: Element) => rows.children.length > 1;
 
@@ -137,8 +147,13 @@ export class Flow {
   /** The page each thing was on from round to round, and the paragraphs that go to the next page
    * because of what hangs from them. */
   private homes = new Map<Element, number[]>();
-  /** How high rows are in one piece, with so many letters in them. */
-  private usual = new WeakMap<Element, { height: number; letters: number }>();
+  /** How high rows are in one piece, with so many letters and such pictures in them. */
+  private usual = new WeakMap<
+    Element,
+    { height: number; letters: number; drawn: number }
+  >();
+  /** The rows that stay in one piece because of what was in them. */
+  private stiff = new WeakMap<Element, string>();
   /** What columns held each time they were asked for room. */
   private asked = new WeakMap<Element, Map<string, number>>();
   /** What was in them, and in rows that go on on another page, when they were laid last. */
@@ -655,11 +670,20 @@ export class Flow {
       // Parted, one gets a little higher. If it's much, something in it doesn't fit on any page:
       // unless there's that much more in it than there was.
       const letters = rows.textContent!.length;
-      const usual = this.usual.get(rows) ?? { height, letters };
+      const drawn = drawnIn(rows);
+      const usual = this.usual.get(rows) ?? { height, letters, drawn };
       const more = Math.max(1, (letters + 1) / (usual.letters + 1));
-      if (!pieces.length) this.usual.set(rows, { height, letters });
-      else if (height > usual.height * more + pieces.length * this.height * 0.5)
+      const most = usual.height * more + Math.max(0, drawn - usual.drawn);
+      const stiff = this.stiff.get(rows);
+      if (stiff !== undefined && stiff !== heldIn(rows)) {
+        this.stiff.delete(rows);
+        delete rows.dataset.whole;
+      }
+      if (!pieces.length) this.usual.set(rows, { height, letters, drawn });
+      else if (height > most + pieces.length * this.height * 0.5) {
         rows.dataset.whole = "";
+        this.stiff.set(rows, heldIn(rows));
+      }
       headers &&= rows.dataset.header !== undefined;
       const atom: Atom = {
         ...{ height, above, section: this.section(table) },

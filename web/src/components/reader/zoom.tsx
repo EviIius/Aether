@@ -149,23 +149,31 @@ export function useSize(
         : value > most
           ? most * (value / most) ** 0.2
           : Math.max(value, least);
-    const pinch = (value: number, x: number, y: number) => {
-      const rect = element.getBoundingClientRect();
-      const at: Spot = [x - rect.left, y - rect.top];
-      const old = now.current;
+    /** What the fingers ask for, until it's drawn: a page that's slow draws only some of it, but
+     * always the last. */
+    let asked: { value: number; at: Spot } | null = null;
+    const draw = () => {
+      cancelAnimationFrame(waiting);
+      waiting = 0;
+      if (!asked) return;
+      const { value, at } = asked;
+      asked = null;
       const zoomed = Math.round(given(value) * 100) / 100;
-      if (zoomed === old || waiting) return;
+      if (zoomed === now.current) return;
       if (hold.current) hold.current.at = at;
       else keep(at);
-      waiting = requestAnimationFrame(() => {
-        waiting = 0;
-        flushSync(() => set.current(zoomed, at));
-      });
+      flushSync(() => set.current(zoomed, at));
+    };
+    const pinch = (value: number, x: number, y: number) => {
+      const rect = element.getBoundingClientRect();
+      asked = { value, at: [x - rect.left, y - rect.top] };
+      waiting ||= requestAnimationFrame(draw);
     };
     const stop = () => {
       cancelAnimationFrame(going.current);
       goal.current = null;
       hold.current = null;
+      asked = null;
     };
     let pause: ReturnType<typeof setTimeout>;
     let rolling = false;
@@ -175,7 +183,11 @@ export function useSize(
       if (!rolling) stop();
       rolling = true;
       pinch(
-        clamp(now.current * Math.exp(-event.deltaY / 180), least, most),
+        clamp(
+          (asked?.value ?? now.current) * Math.exp(-event.deltaY / 180),
+          least,
+          most,
+        ),
         event.clientX,
         event.clientY,
       );
@@ -192,8 +204,7 @@ export function useSize(
       if (event.touches.length !== 2) {
         if (!first) return;
         first = null;
-        cancelAnimationFrame(waiting);
-        waiting = 0;
+        draw();
         const at = hold.current?.at;
         hold.current = null;
         const back = clamp(now.current, Math.max(rest, least), most);

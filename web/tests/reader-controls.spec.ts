@@ -476,6 +476,34 @@ test.describe("on a phone", () => {
     await expect
       .poll(async () => Math.abs((await wide()) - usual))
       .toBeLessThan(2);
+    // Fingers that are quicker than the page is drawn count as well.
+    await stage.evaluate((on) => {
+      const { left, top, width } = on.getBoundingClientRect();
+      const fingers = (apart: number) =>
+        [-1, 1].map(
+          (side, identifier) =>
+            new Touch({
+              identifier,
+              target: on,
+              clientX: left + width / 2 + (side * apart) / 2,
+              clientY: top + 200,
+            }),
+        );
+      for (const [type, touches] of [
+        ["touchstart", fingers(100)],
+        ["touchmove", fingers(150)],
+        ["touchmove", fingers(200)],
+        ["touchend", []],
+      ] as const)
+        on.dispatchEvent(
+          new TouchEvent(type, { bubbles: true, touches: [...touches] }),
+        );
+    });
+    await expect.poll(wide).toBeGreaterThan(usual * 1.7);
+    await pinch(page, stage, 300, 60);
+    await expect
+      .poll(async () => Math.abs((await wide()) - usual))
+      .toBeLessThan(2);
 
     const { field, count } = finder(reader);
     await pill.getByRole("button", { name: "Find" }).click();
