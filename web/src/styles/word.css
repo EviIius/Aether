@@ -320,6 +320,13 @@ u .word-tab::before {
   transform-origin: 0 0.335em;
 }
 
+/* What's kept as it is among the words, selected by itself. */
+.word-kept[data-picked] :is(img, .word-thing) {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+  border-radius: 1px;
+}
+
 .word-math {
   font-family:
     "Cambria Math", "STIX Two Math", "Latin Modern Math", math, serif;

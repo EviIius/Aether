@@ -50,6 +50,21 @@ export type Inks = {
   dress: (span: HTMLElement, run: WordRun) => void;
 };
 
+/** What stands for something in a paragraph's text that's kept as it is among the words. */
+export const KEPT = "\ufffc";
+
+/** What's in a link, in that. */
+function linked(node: Node, run: WordRun): Node {
+  if (!run.link && !run.rid && !run.anchor) return node;
+  const link = document.createElement("a");
+  if (run.link && /^(https?:|mailto:|#)/.test(run.link))
+    link.setAttribute("href", run.link);
+  if (run.rid) link.dataset.rid = run.rid;
+  if (run.anchor) link.dataset.anchor = run.anchor;
+  link.append(node);
+  return link;
+}
+
 /** Runs as DOM: <b>, <i>, <u> and <s> for the marks Aether writes back, a styled span for
  * the rest, <a data-rid> for links and <img> for pictures. */
 export function drawRuns(
@@ -62,7 +77,7 @@ export function drawRuns(
   for (const run of runs) {
     const other = inks?.other(run);
     if (other) {
-      out.append(other);
+      out.append(run.kept ? linked(other, run) : other);
       continue;
     }
     if ("image" in run && run.image !== undefined) {
@@ -113,16 +128,7 @@ export function drawRuns(
         node = wrap;
       }
     }
-    if (run.link || run.rid || run.anchor) {
-      const link = document.createElement("a");
-      if (run.link && /^(https?:|mailto:|#)/.test(run.link))
-        link.setAttribute("href", run.link);
-      if (run.rid) link.dataset.rid = run.rid;
-      if (run.anchor) link.dataset.anchor = run.anchor;
-      link.append(node);
-      node = link;
-    }
-    out.append(node);
+    out.append(linked(node, run));
   }
   return out;
 }
@@ -148,7 +154,8 @@ function drawWide(text: string, wide: number): DocumentFragment {
 }
 
 /** A page gives a paragraph without words no height, nor the empty line after a last line
- * break: both need one more break, which `readRuns` leaves out again. */
+ * break: both need one more break, which `readRuns` leaves out again. So does something that's
+ * kept, for a caret to stand behind it. */
 export function lastLine(paragraph: HTMLElement, runs: WordRun[]) {
   const last = runs.filter((run) => run.text || run.image).pop();
   // Where Word last began a page, or a comment hangs, there's nothing on the line.
@@ -156,7 +163,7 @@ export function lastLine(paragraph: HTMLElement, runs: WordRun[]) {
     ({ text, image, thing, rule, math, field, note }) =>
       text || image !== undefined || thing || rule || math || field || note,
   );
-  if (bare || last?.text?.endsWith("\n"))
+  if (bare || last?.kept || last?.text?.endsWith("\n"))
     paragraph.append(document.createElement("br"));
 }
 
@@ -225,12 +232,17 @@ function marksOf(node: Node, stop: HTMLElement): Marks {
 export const lengthOf = (text: string) =>
   /[\ud800-\udbff]/.test(text) ? [...text].length : text.length;
 
-/** The words of a paragraph, piece by piece, and the breaks among them. */
+/** What's kept as it is among the words. */
+export const isKept = (node: Node): node is HTMLElement =>
+  node instanceof HTMLElement && node.dataset.kept !== undefined;
+
+/** The words of a paragraph, piece by piece, and the breaks among them and what's kept there. */
 export function* piecesOf(
   root: Node,
-): Generator<{ node: Text | HTMLBRElement; text: string }> {
+): Generator<{ node: Text | HTMLElement; text: string }> {
   for (const node of Array.from(root.childNodes)) {
     if (node instanceof Text) yield { node, text: node.data };
+    else if (isKept(node)) yield { node, text: KEPT };
     else if (node instanceof HTMLBRElement) {
       const kind = node.parentElement?.dataset.break ?? "";
       yield { node, text: BREAKS[kind] ?? "\n" };
@@ -272,15 +284,20 @@ export function readRuns(
   for (const piece of [paragraph, ...rest])
     for (const { node, text } of piecesOf(piece)) {
       if (!text) continue;
-      const marks = marksOf(node, piece);
       const run: WordRun = { text };
+      if (isKept(node)) run.kept = node.dataset.kept;
+      const marks = marksOf(node, piece);
       for (const key of ["b", "i", "u", "s"] as const)
-        if (marks[key]) run[key] = true;
+        if (marks[key] && !run.kept) run[key] = true;
       const around = node.parentElement!;
       const link = around.closest("a");
       if (link && piece.contains(link)) {
         if (link.dataset.rid) run.rid = link.dataset.rid;
         if (link.dataset.anchor) run.anchor = link.dataset.anchor;
+      }
+      if (run.kept) {
+        runs.push(run);
+        continue;
       }
       const named = around.closest<HTMLElement>("[data-run]");
       if (named && piece.contains(named)) {
@@ -311,6 +328,7 @@ function same(a: WordRun, b: WordRun) {
     !!a.s === !!b.s &&
     (a.rid ?? "") === (b.rid ?? "") &&
     (a.anchor ?? "") === (b.anchor ?? "") &&
+    a.kept === b.kept &&
     JSON.stringify(a.set) === JSON.stringify(b.set)
   );
 }
@@ -327,13 +345,16 @@ export function normalize(
   for (const run of runs) {
     if (run.image !== undefined || !run.text) continue;
     const item: WordRun = { text: run.text };
-    if (run.b ?? base.b) item.b = true;
-    if (run.i ?? base.i) item.i = true;
-    if (run.u) item.u = true;
-    if (run.s) item.s = true;
     if (run.rid) item.rid = run.rid;
     if (run.anchor) item.anchor = run.anchor;
-    if (id) item.as = `${id}:${at}`;
+    if (run.kept) item.kept = run.kept;
+    else {
+      if (run.b ?? base.b) item.b = true;
+      if (run.i ?? base.i) item.i = true;
+      if (run.u) item.u = true;
+      if (run.s) item.s = true;
+      if (id) item.as = `${id}:${at}`;
+    }
     at += lengthOf(run.text);
     out.push(item);
   }

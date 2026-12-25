@@ -6,6 +6,7 @@ that. The documents are made here, each of only the parts it's about."""
 from __future__ import annotations
 
 import io
+import re
 import warnings
 import zipfile
 from typing import Any
@@ -14,6 +15,7 @@ from xml.etree import ElementTree as ET
 import pytest
 
 from app.files.word import Word
+from app.files.word_runs import seen
 from tests.papers import (
     END,
     START,
@@ -238,7 +240,8 @@ def test_notes_are_numbered_as_their_signs_come() -> None:
     assert [note["mark"] for note in model["notes"]] == ["1", "2"]
     assert [words(note["blocks"][0]) for note in model["notes"]] == ["1 First.", "2 Second."]
     peat = model["blocks"][0]
-    assert peat["locked"] and peat["runs"][-1]["note"] == 0 and peat["runs"][-1]["text"] == "1"
+    (sign,) = peat["runs"][-1]["held"]
+    assert not peat["locked"] and sign["note"] == 0 and sign["text"] == "1"
     # The page counts them again when one goes: it's told how, and which of its words is the sign.
     assert model["counting"] == {"foot": "decimal", "end": "lowerRoman"}
     assert [run.get("noted") for run in model["notes"][0]["blocks"][0]["runs"]] == [True, None]
@@ -271,8 +274,10 @@ def test_tracked_changes_show_who_changed_what() -> None:
         + p("Stays", f"<w:rPr><w:del {by}/></w:rPr>")
     )
     change, away, stays = model["blocks"]
-    assert [run.get("new", run.get("gone")) is not None for run in change["runs"]] == [False, True, True]  # fmt: skip
-    assert change["locked"] and model["people"] == ["Casey"]
+    assert [[one.get("new"), one.get("gone")] for one in seen(change["runs"])] == [
+        [None, None], [True, None], [None, True],
+    ]  # fmt: skip
+    assert not change["locked"] and model["people"] == ["Casey"]
     # One whose end was taken out with all its words isn't there without the changes.
     assert away["gone"] and "gone" not in stays
 
@@ -287,13 +292,13 @@ def test_equations_come_as_mathml_and_as_words() -> None:
         "<m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup></m:e></m:rad></m:den></m:f></m:oMath></m:oMathPara>"
     )  # fmt: skip
     (block,) = read(p(runs=math))["blocks"]
-    (run,) = [one for one in block["runs"] if one.get("math")]
+    (run,) = seen(block["runs"])
     head, _, *held = run["math"]
     assert head == "math" and [one[0] for one in held] == ["mi", "mo", "mfrac"]
     top, under = held[2][2:]
     assert top == ["mn", {}, "1"]
     assert under[0] == "msqrt" and under[2][0] == "msup"
-    assert run["text"] == "x=1y2" and block["locked"]
+    assert run["text"] == "x=1y2" and not block["locked"]
 
 
 def test_what_floats_says_where_it_lies_and_holds_its_own_words() -> None:
@@ -484,12 +489,30 @@ def test_a_cell_always_ends_with_a_paragraph() -> None:
     assert left(p("a") + inner + p(""), "p2") == "p tbl p"
     # Nor with a control: the last of several that are in one comes out of it.
     assert left(held.format(p("a") + p("b")) + p("c"), "p2") == "sdt p"
-    assert left(held.format(p("a")) + p("b"), "p1") == "p"
-    assert left(held.format(held.format(p("a"))) + p("b"), "p1") == "p"
     assert left(held.format(p("a")), "p0") == "sdt"
     # A control goes with its words.
     assert left(p("a") + held.format(p("b")) + p("c"), "p1") == "p p"
     assert left(p("a") + held.format(held.format(p("b"))), "p1") == "p"
+
+
+def test_a_control_goes_around_the_words_of_a_cells_last_paragraph() -> None:
+    named = (
+        '<w:sdt><w:sdtPr><w:alias w:val="Title"/></w:sdtPr><w:sdtContent>{}</w:sdtContent></w:sdt>'
+    )
+    outer = named.replace("Title", "Cover")
+    ops: list[dict[str, Any]] = [
+        {"op": "set", "id": "p0", "runs": [{"text": "Garden plan", "as": "p0:0"}]},
+        {"op": "delete", "id": "p1"},
+    ]
+    for held, names in ((named, ["Title"]), (outer.format(named), ["Cover", "Title"])):
+        inside = held.format(p("Garden", '<w:jc w:val="center"/>')) + p("")
+        after, xml = edited(paper(table([f"<w:tc><w:tcPr/>{inside}</w:tc>"])), ops)
+        (block,) = after.model()["blocks"]
+        (one,) = block["rows"][0]["cells"][0]["blocks"]
+        assert words(one) == "Garden plan" and one["align"] == "center" and not one["locked"]
+        # What it's called is still there, within the paragraph now.
+        assert re.findall(r'w:alias w:val="(\w+)"', xml) == names
+        assert re.search(r"<w:p>(<w:pPr>.*?</w:pPr>)?<w:sdt>", xml)
 
 
 def test_a_row_whose_cells_go_on_below_stays() -> None:

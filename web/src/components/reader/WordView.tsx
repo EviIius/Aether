@@ -20,16 +20,16 @@ import {
   type WordRun,
 } from "@/lib/files";
 import type { EditorProps } from "./views";
-import { diffParagraphs, normalize, piecesOf } from "./paragraphs";
+import { diffParagraphs, isKept, normalize, piecesOf } from "./paragraphs";
 import { begun } from "./format";
 import { markParagraphs, useLookedAt } from "./marks";
 import { Pages } from "./pages";
 import { holdTop, useKeptPlace } from "./place";
 import { RemarkCard, type OpenRemark } from "./Remarks";
 import { PT } from "./tabs";
-import { level, put, refit, reshape } from "./shape";
+import { level, paragraphAt, put, refit, reshape } from "./shape";
 import { forgetTurns, standing, tidy, toCell } from "./typed";
-import { drawAgain } from "./word";
+import { drawAgain, flat } from "./word";
 import { useFind, usePageFinder } from "./FindBar";
 import { wholeOf } from "./looks";
 import { Pill } from "./Pill";
@@ -263,8 +263,14 @@ export default function WordView({
 
   const coming = useRef(0);
   const composing = useRef(false);
+  const written = useRef(new Set<HTMLElement>());
   const typed = () => {
     onDirty(true);
+    // The caret may be somewhere else by the time that's seen to.
+    for (const text of pages.current?.texts ?? []) {
+      const p = paragraphAt(text);
+      if (p) written.current.add(p);
+    }
     if (composing.current) return;
     cancelAnimationFrame(coming.current);
     coming.current = requestAnimationFrame(() => {
@@ -273,8 +279,10 @@ export default function WordView({
       for (const text of made.texts) {
         forgetTurns(text);
         tidy(text);
-        refit(text, made.looks);
+        for (const p of written.current)
+          if (text.contains(p)) refit(p, text, made.looks);
       }
+      written.current.clear();
       made.reconcile();
       lay.current();
       if (frame.current) follow(frame.current);
@@ -503,6 +511,7 @@ export default function WordView({
             );
             if (words && getSelection()?.isCollapsed !== false)
               showRemark(Number(words.dataset.remark), false);
+            else if (editable) pick(event.target as HTMLElement);
           }}
           onPaste={(event) => {
             const text = (event.target as Element).closest<HTMLElement>(PAPER);
@@ -612,7 +621,7 @@ function read(model: WordModel) {
         blocks.set(block.id, block);
         original.set(block.id, normalize(block.runs, block.look, block.id));
         if (block.locked) locked.add(block.id);
-        tracked ||= block.runs.some((run) => run.new || run.gone);
+        tracked ||= flat(block.runs).some((run) => run.new || run.gone);
       } else
         for (const row of block.rows)
           // What only goes on from the cell above isn't drawn.
@@ -633,7 +642,7 @@ function* headingsIn(paper: HTMLElement) {
     if (element.dataset.rest !== undefined) continue;
     const said = wholeOf(element).flatMap((piece) => [...piecesOf(piece)]);
     const words = said
-      .map(({ node, text }) => (node.parentElement!.closest("del") ? "" : text))
+      .map(({ node, text }) => (isKept(node) ? saidBy(node) : text))
       .join("")
       .replace(/\s+/g, " ")
       .trim();
@@ -645,6 +654,19 @@ function* headingsIn(paper: HTMLElement) {
     yield { element, level: Number(heading), words: told };
   }
 }
+
+/** Selects something that's kept among the words when it's pressed: it's one thing. */
+function pick(at: HTMLElement) {
+  const kept = at.closest<HTMLElement>("[data-kept]");
+  const box = kept?.parentElement;
+  if (!box?.isContentEditable || getSelection()?.isCollapsed === false) return;
+  const place = [...box.childNodes].indexOf(kept!);
+  getSelection()!.setBaseAndExtent(box, place, box, place + 1);
+}
+
+/** What's said of something that's kept: not what was taken out, nor the sign of a note. */
+const saidBy = (kept: HTMLElement) =>
+  kept.querySelector("del, [data-note]") ? "" : kept.textContent!;
 
 /** Keeps the caret in view: what's typed may have gone on on the next page. Or a paragraph that
  * has changed without one. */

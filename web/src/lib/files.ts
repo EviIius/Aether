@@ -253,6 +253,10 @@ export type WordRun = Look & {
   as?: string;
   /** And what's been set of it since. */
   set?: Inked;
+  /** Something among the words that can't be typed in and is kept as it is, by its paragraph and
+   * its place in there ("p5#2"). It counts as one letter, and what's seen of it is `held`. */
+  kept?: string;
+  held?: WordRun[];
   /** An equation, and the side it stands at when it's on a line of its own. */
   math?: MathTree;
   block?: "left" | "center" | "right";

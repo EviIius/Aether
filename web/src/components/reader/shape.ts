@@ -1,7 +1,7 @@
 import type { WordRun } from "@/lib/files";
 import { rangeIn } from "./lines";
 import { blocksIn, cellAround, wholeOf, type Looks } from "./looks";
-import { isLocked, lengthOf, piecesOf, saidOf } from "./paragraphs";
+import { isKept, isLocked, lengthOf, piecesOf, saidOf } from "./paragraphs";
 
 /** What Enter, Backspace, Delete and Tab do to the paragraphs of a Word document. A browser knows
  * paragraphs as boxes with words in them, and leaves each as it was drawn; here they get the look
@@ -84,32 +84,59 @@ export function placeOf(node: Node, offset: number): Place | null {
   return p && { p, at: lettersTo(p, node, offset) };
 }
 
-/** Puts right what the browser made of what was typed: letters look like those that were there, in
- * lines as high as they ask for, and so does a line that has none left. */
-export function refit(text: HTMLElement, looks: Looks) {
+/** The paragraph the caret is in. */
+export function paragraphAt(text: HTMLElement) {
   const range = rangeIn(text);
-  const p = range && paragraphOf(range.startContainer);
-  if (!p || !isFree(p)) return;
+  return range && paragraphOf(range.startContainer);
+}
+
+/** What's selected, if it's one thing that's kept among the words and nothing else. */
+export function pickedIn(text: HTMLElement): HTMLElement | null {
+  const range = rangeIn(text);
+  if (!range || range.collapsed) return null;
+  const from = placeOf(range.startContainer, range.startOffset);
+  const to = placeOf(range.endContainer, range.endOffset);
+  if (!from || from.p !== to?.p || to.at - from.at !== 1) return null;
+  let left = from.at;
+  for (const piece of wholeOf(from.p))
+    for (const { node, text } of piecesOf(piece)) {
+      if (!left && isKept(node)) return node;
+      left -= lengthOf(text);
+      if (left < 0) return null;
+    }
+  return null;
+}
+
+/** Puts right what the browser made of what was typed in a paragraph, wherever the caret is by
+ * now: letters look like those that were there, in lines as high as they ask for, and so does a
+ * line that has none left. */
+export function refit(p: HTMLElement, text: HTMLElement, looks: Looks) {
+  if (!isFree(p)) return;
   if (lengthIn(p)) {
+    const last = wholeOf(p).at(-1)!;
+    // A caret stands behind something that's kept only if there's a break after it.
+    if (isKept([...piecesOf(last)].at(-1)!.node))
+      last.append(document.createElement("br"));
     const strays = looks.strays(p);
     if (!strays.length && looks.fits(p)) return;
     holding(text, () => {
       looks.adopt(p, strays);
       looks.draw(p, looks.words(p));
     });
-  } else if (looks.near?.p === p && !p.querySelector("[data-run]")) {
-    const { run } = looks.near;
-    if (!run) return;
-    looks.draw(p, [{ ...run, text: "" }]);
-    goTo({ p, at: 0 });
+    return;
   }
+  const run = looks.near.get(p);
+  if (!run || p.querySelector("[data-run]")) return;
+  const here = paragraphAt(text) === p;
+  looks.draw(p, [{ ...run, text: "" }]);
+  if (here) goTo({ p, at: 0 });
 }
 
 /** How what's typed at a letter will look: like what's before it, if that isn't a link. */
 export const besideIn = (words: WordRun[], at: number) => {
   if (words.length === 1 && !words[0]!.text) return words[0];
   const [head, tail] = parted(words, at);
-  const plain = ({ rid, anchor }: WordRun) => !rid && !anchor;
+  const plain = ({ rid, anchor, kept }: WordRun) => !rid && !anchor && !kept;
   return head.filter(plain).at(-1) ?? tail.find(plain);
 };
 
@@ -150,7 +177,9 @@ function gone(one: HTMLElement) {
   }
   for (const piece of isTable(one) ? [one] : wholeOf(one)) {
     const box = piece.parentElement!;
-    piece.remove();
+    // On a phone a table is in a box of its own, to be moved sideways.
+    if (box.classList.contains("word-scroll")) box.remove();
+    else piece.remove();
     if (box.classList.contains("word-columns")) unbox(box);
   }
 }
@@ -193,7 +222,7 @@ export function reshape(
     const first = place.at + (at.collapsed ? 0 : 1);
     const run = besideIn(looks.words(place.p), first);
     // One that's just been emptied goes on looking as it did.
-    if (run || looks.near?.p !== place.p) looks.near = { p: place.p, run };
+    if (run) looks.near.set(place.p, run);
   }
   if (type === "insertParagraph") {
     if (!at.collapsed) cut(text, looks, true);
@@ -347,10 +376,37 @@ export function put(text: HTMLElement, looks: Looks, words: string) {
 
 /* Backspace and Delete, where a paragraph begins and ends. */
 
+/** Takes out the letter beside a caret where that's something that's kept, or the next one if
+ * that isn't seen. Says whether it has been done, or else where the caret is without counting what
+ * isn't seen. */
+function nip(
+  { p, at }: Place,
+  step: 1 | -1,
+  text: HTMLElement,
+  looks: Looks,
+): number | true {
+  if (!wholeOf(p).some((one) => one.querySelector("[data-kept]"))) return at;
+  const words = looks.words(p);
+  const letter = (at: number) =>
+    at < 0 ? undefined : parted(parted(words, at)[1], 1)[0][0];
+  const from = step < 0 ? at - 1 : at;
+  let place = from;
+  while (letter(place)?.kept && !letter(place)!.held?.length) place += step;
+  const run = letter(place);
+  if (run && (run.kept || place !== from)) {
+    goTo({ p, at: place }, { p, at: place + 1 });
+    cut(text, looks);
+    return true;
+  }
+  return step < 0 ? place + 1 : place;
+}
+
 function back(text: HTMLElement, looks: Looks): boolean {
   const range = rangeIn(text)!;
   const place = placeOf(range.startContainer, range.startOffset);
-  if (!place || place.at) return false;
+  if (!place) return false;
+  const at = isLocked(place.p) ? place.at : nip(place, -1, text, looks);
+  if (at) return at === true;
   const { p } = place;
   const shape = looks.of(p);
   // First its sign goes, then how far in it is, and then what parts it from the one before.
@@ -371,7 +427,9 @@ function back(text: HTMLElement, looks: Looks): boolean {
 function ahead(text: HTMLElement, looks: Looks): boolean {
   const range = rangeIn(text)!;
   const place = placeOf(range.startContainer, range.startOffset);
-  if (!place || place.at < lengthIn(place.p)) return false;
+  if (!place) return false;
+  const at = isLocked(place.p) ? place.at : nip(place, 1, text, looks);
+  if (at === true || at < lengthIn(place.p)) return at === true;
   const all = besides(place.p);
   const next = all[all.indexOf(place.p) + 1];
   if (next && !isTable(next)) join(place.p, next, looks);

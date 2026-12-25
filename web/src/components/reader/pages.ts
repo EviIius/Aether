@@ -59,7 +59,7 @@ export class Pages {
     picture: (part: string) => string,
   ) {
     const { adds, people } = model;
-    this.kit = { picture, things: new Map(), adds, people };
+    this.kit = { picture, things: new Map(), kept: new Map(), adds, people };
     this.looks = new Looks(model, this.kit);
     this.sections = model.sections ?? [
       { to: model.blocks.length, page: model.page },

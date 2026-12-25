@@ -367,7 +367,7 @@ class Styles:
         self.by_id: dict[str, Style] = {}
         self.defaults: dict[str, str] = {}  # The style of each kind for all that name none.
         self.letters: Said = {"size": 11.0, "font": self.theme.minor or "Calibri"}
-        self.paragraph: Said = {"after": 8.0, "line": 1.08}
+        self.paragraph: Said = {"after": 8.0, "line": 259 / 240}
         self.looks: dict[tuple[Any, ...], Look] = {}
         self.said: dict[str, tuple[Said, Said]] = {}
         self.chains: dict[str, list[tuple[str, Style]]] = {}

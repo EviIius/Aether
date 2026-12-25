@@ -8,6 +8,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Any
 
+from ..files.word_runs import seen
 from .marks import Run, show
 
 SHORT = 60
@@ -106,10 +107,11 @@ def text_line(n: int, text: str) -> Line:
 
 
 def runs_of(paragraph: dict[str, Any]) -> list[Run]:
-    """Its words: not those a tracked change took out, nor the signs of notes."""
+    """Its words, and what's seen of what's kept among them: not what a tracked change took out,
+    nor the signs of notes."""
     return [
         run
-        for run in paragraph["runs"]
+        for run in seen(paragraph["runs"])
         if run.get("text") and not run.get("gone") and run.get("note") is None
     ]
 
@@ -142,7 +144,8 @@ def word(
             "".join(run["text"] for run in runs),
             runs,
             tag,
-            bool(block["locked"]),
+            # What's kept among its words would be lost with a model's.
+            bool(block["locked"]) or any("kept" in run for run in block["runs"]),
             heading=0 if row else int(block["heading"]),
             listed=bool(marker),
             row=row,

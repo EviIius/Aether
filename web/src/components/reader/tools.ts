@@ -22,7 +22,7 @@ import { rangeIn } from "./lines";
 import { blocksIn, type Looks } from "./looks";
 import { mark, markOf } from "./paragraphs";
 import type { Pages } from "./pages";
-import { goTo, isFree } from "./shape";
+import { goTo, isFree, pickedIn } from "./shape";
 import { MARKS, type Acts, type Mark, type Now } from "./WordTools";
 
 /** What the tools over a document know of what's selected in it, and how they get at it: also when
@@ -53,6 +53,7 @@ export function useTools({
   const [panel, setPanel] = useState(false);
   /** What was selected last. */
   const last = useRef<Spot | null>(null);
+  const picked = useRef<HTMLElement | null>(null);
   const live = useRef({ typed });
   useLayoutEffect(() => {
     live.current = { typed };
@@ -67,6 +68,11 @@ export function useTools({
       ...([range.startContainer, range.startOffset] as const),
       ...([range.endContainer, range.endOffset] as const),
     ];
+    // A picture that's selected by itself has a ring: the browser shows only words that are.
+    const one = pickedIn(text);
+    if (picked.current !== one) delete picked.current?.dataset.picked;
+    if (one) one.dataset.picked = "";
+    picked.current = one;
     const shown = shownIn(text, made!.looks);
     const marks = (Object.keys(MARKS) as Mark[]).filter((name) =>
       document.queryCommandState(name),

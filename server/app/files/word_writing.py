@@ -3,13 +3,14 @@ in the file, letter by letter: a run that was there, moved or not, says which le
 document it looks like, and one that doesn't say is compared with what was there. Bold, italic,
 underline and strikethrough are written only where they differ from the paragraph's style; the
 size, font and colour as they've been set. What stands between the letters (bookmarks, comments,
-what floats) stays with those it was beside."""
+what floats) stays with those it was beside, what's kept among them goes where the page has it,
+and links, controls and tags go around the words they were around."""
 
 from __future__ import annotations
 
 import copy
 from collections.abc import Callable, Iterable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from itertools import groupby
 from typing import Any
 from xml.etree import ElementTree as ET
@@ -19,13 +20,14 @@ from .drawing import R
 from .ooxml import fit
 from .word_dress import PPR_ORDER, properties, put
 from .word_looks import HEX, HIGHLIGHT, Said, Styles, Under, letters, q, val
-from .word_things import loose
+from .word_pieces import KEPT, Letter, Pieces, link_key, shell
 from .word_usual import made
-from .words import Dressed, origins
+from .words import origins
 
 XML_SPACE = "{http://www.w3.org/XML/1998/namespace}space"
 MAX_RUNS = 2000
 Trace = tuple[str, int]  # A letter of the opened document: its paragraph, and its place in there.
+Look = tuple[str, ET.Element | None, tuple[ET.Element, ...]]  # Words, how they look, what's around.
 
 # The order Word requires inside w:rPr (CT_RPr); new elements go in their place.
 RPR_ORDER = [
@@ -41,19 +43,12 @@ INKS = {
     "size": ("sz", "szCs"), "color": ("color",), "hl": ("highlight", "shd"), "font": ("rFonts",),
 }  # fmt: skip
 MARKERS = {colour: name for name, colour in HIGHLIGHT.items()}
-
-
-# What marks a stretch of a paragraph (bookmarks, comments, permissions) keeps marking it.
-OPENING = {q("bookmarkStart"), q("commentRangeStart"), q("permStart")}
-CLOSING = {q("bookmarkEnd"), q("commentRangeEnd"), q("permEnd")}
-MARKS = {*OPENING, *CLOSING, q("proofErr")}
-SPECIAL = {
-    q("tab"): "\t", q("br"): "\n", q("cr"): "\n", q("noBreakHyphen"): "\u2011",
-    q("softHyphen"): "\u00ad",
-}  # fmt: skip
-BREAKS = {"page": "\f", "column": "\v"}  # Where a new page or column begins.
 CHANGES = {q(tag) for tag in ("ins", "del", "moveFrom", "moveTo")}
 HIDDEN = {q(tag) for tag in ("vanish", "specVanish", "webHidden")}
+# What letters say for themselves only.
+LINES = {
+    q(tag) for tag in ("u", "strike", "dstrike", "vertAlign", "position", "highlight", "shd")
+}  # fmt: skip
 SIGNS = {
     "\t": ("tab", ""), "\n": ("br", ""), "\f": ("br", "page"), "\v": ("br", "column"),
     "\u2011": ("noBreakHyphen", ""), "\u00ad": ("softHyphen", ""),
@@ -64,9 +59,62 @@ class Source:
     """A paragraph as it was opened."""
 
     def __init__(self, node: ET.Element) -> None:
-        self.letters = looks(node)
-        self.text = "".join(letter[0] for letter in self.letters)
-        self.marks = standing(node)
+        held = Pieces(node)
+        self.letters, self.marks, self.text = held.letters, held.marks, held.text
+        # What's kept in it, by the place it has among the letters.
+        self.kept = [at for at, letter in enumerate(self.letters) if letter.kept]
+
+
+@dataclass
+class Nest:
+    """What's written into: a paragraph, and the links, controls and tags in it that are open.
+    `known` are those that have been written already, here or in another paragraph."""
+
+    node: ET.Element
+    known: set[ET.Element]
+    open: list[tuple[object, ET.Element, ET.Element]] = field(default_factory=list)
+    # What was made of each of those that were there, and what's written in it.
+    made: dict[ET.Element, list[ET.Element]] = field(default_factory=dict)
+    said: dict[ET.Element, str] = field(default_factory=dict)
+
+    def write(self, nodes: Iterable[ET.Element], text: str = "") -> None:
+        (self.open[-1][1] if self.open else self.node).extend(nodes)
+        for _, _, one in self.open:
+            self.said[one] += text
+
+    def enter(self, around: tuple[ET.Element, ...], link: ET.Element | None, key: str) -> None:
+        """Opens what words are to be in, as far as it isn't open already. A `link` they have by
+        its `key` is one of those around them, or goes inside them all."""
+        wanted: list[tuple[object, ET.Element]] = []
+        for one in around:
+            if one.tag != q("hyperlink"):
+                wanted.append((one, one))
+            elif link is not None and link_key(one) == key:
+                wanted.append((key, one))
+                link = None
+        if link is not None:
+            wanted.append((key, link))
+        same = 0
+        while same < min(len(self.open), len(wanted)) and self.open[same][0] == wanted[same][0]:
+            same += 1
+        del self.open[same:]
+        for name, one in wanted[same:]:
+            outside, inside = shell(one, one in self.known)
+            self.known.add(one)
+            self.write([outside])
+            self.open.append((name, inside, one))
+            self.made.setdefault(one, []).append(outside)
+            self.said.setdefault(one, "")
+
+    def close(self) -> None:
+        """A control that something was typed into doesn't ask for it any more."""
+        for one, all_ in self.made.items():
+            content = one.find(q("sdtContent"))
+            if content is None or self.said[one] == Pieces(content).text:
+                continue
+            for said in [said for each in all_ for said in each.findall(q("sdtPr"))]:
+                for asks in said.findall(q("showingPlcHdr")):
+                    said.remove(asks)
 
 
 @dataclass
@@ -95,6 +143,8 @@ class Writer:
         self.body, self.styles, self.rels, self.around = body, styles, rels, around
         self.sources: dict[str, Source] = {}
         self.gone: set[str] = set()
+        self.taken: set[int] = set()  # What's kept is written once,
+        self.enclosed: set[ET.Element] = set()  # and what's around words has one name.
 
     def style_of(self, node: ET.Element) -> str:
         return self.styles.known(val(node.find(f"{q('pPr')}/{q('pStyle')}")))
@@ -120,7 +170,20 @@ class Writer:
             fresh = "".join(said_in(run) for _, run in group)
             was = origins(self.sources[source].text, fresh) if source in self.sources else []
             found += [(source, at) for at in was] if was else [None] * len(fresh)
+        at = 0
+        for run in one.runs:
+            if run.get("kept"):
+                found[at] = self.named(str(run["kept"]))
+            at += len(said_in(run))
         return found
+
+    def named(self, name: str) -> Trace:
+        """Which letter of the opened document something is that's kept: "p5#2" is the third."""
+        ident, _, index = name.rpartition("#")
+        source = self.sources.get(ident)
+        if source is None or not index.isdigit() or int(index) >= len(source.kept):
+            raise AppError("file_changed", "The document changed since it was opened.", 409)
+        return ident, source.kept[int(index)]
 
     def placed(
         self, waiting: list[Writing], traces: list[list[Trace | None]]
@@ -162,10 +225,12 @@ class Writer:
     ) -> None:
         node = one.node
         style_look = self.styles.look(self.style_of(node), self.around(node)).letters
-        link_props: dict[str, ET.Element | None] = {}
-        for link in node.findall(q("hyperlink")):
-            first = link.find(q("r"))
-            link_props[link_key(link)] = first.find(q("rPr")) if first is not None else None
+        links = {link_key(link): link for link in node.iter(q("hyperlink"))}
+        link_props = {
+            key: first.find(q("rPr"))
+            for key, link in links.items()
+            if (first := link.find(q("r"))) is not None
+        }
         for child in list(node):
             if child.tag != q("pPr"):
                 node.remove(child)
@@ -173,45 +238,48 @@ class Writer:
             self.finish(one, style_look)
         elif (end := node.find(f"{q('pPr')}/{q('rPr')}")) is not None:
             show(end)  # Word has words go on in the next paragraph where one ends hidden.
-        group: ET.Element | None = None
-        group_key = ""
+        nest = Nest(node, self.enclosed)
         at = 0
         for text, item in parted([(said_in(run), run) for run in one.runs], marks):
-            for mark in marks.pop(at, []):
-                (node if group is None else group).append(mark)
+            nest.write(marks.pop(at, []))
             key = str(item.get("rid") or item.get("anchor") or "")
+            link = None
+            if key and (item.get("rid") in self.rels or item.get("anchor")):
+                link = links.get(key)
+                if link is None:
+                    link = ET.Element(q("hyperlink"))
+                    link.set(q("id", R) if item.get("rid") else q("anchor"), key)
+            traces = trace[at : at + len(text)]
+            at += len(text)
+            if item.get("kept"):
+                held = self.letter(traces[0]) if traces and traces[0] else None
+                if held and held.kept and id(held.kept) not in self.taken:
+                    self.taken.add(id(held.kept))
+                    nest.enter(held.around, link, key)
+                    nest.write(held.kept.out(), KEPT)
+                continue
             plain = link_props.get(key, one.base) if key else one.base
             if is_plain(item):
                 plain = self.bare(one)
-            for piece, props in self.dressed(text, trace[at : at + len(text)], item, key, plain):
+            for piece, props, around in self.dressed(text, traces, item, key, plain):
                 run = ET.Element(q("r"))
                 rpr = self.run_props(props, style_look, item)
                 if len(rpr):
                     run.append(rpr)
                 add_text(run, piece)
-                if key and (item.get("rid") in self.rels or item.get("anchor")):
-                    if group is None or group_key != key:
-                        group = ET.SubElement(node, q("hyperlink"))
-                        group_key = key
-                        if item.get("rid"):
-                            group.set(q("id", R), str(item["rid"]))
-                        else:
-                            group.set(q("anchor"), str(item["anchor"]))
-                    group.append(run)
-                else:
-                    group, group_key = None, ""
-                    node.append(run)
-            at += len(text)
+                nest.enter(around, link, key)
+                nest.write([run], piece)
         for _, left in sorted(marks.items()):
             node.extend(left)
+        nest.close()
 
     def finish(self, one: Writing, style: Said) -> None:
         """Has a paragraph without any words end as those looked that it had: it's as high as that,
         and what's written in it later looks so."""
         item = one.runs[0]
         letter = self.letter(named) if (named := name_of(item)) else None
-        if letter and not letter[2]:
-            base = letter[1]
+        if letter and not letter.link and not letter.kept:
+            base = letter.props
         elif is_plain(item) and item.get("set"):
             base = self.bare(one)
         else:
@@ -230,42 +298,50 @@ class Writer:
             one.node.remove(props)
 
     def dressed(self, text: str, trace: list[Trace | None], item: dict[str, Any], key: str,
-                plain: ET.Element | None) -> list[tuple[str, ET.Element | None]]:  # fmt: skip
-        """A run's words in pieces with the same properties: those each letter had. Where that's
-        not how the page showed the run, it's as the letter that the run was drawn like. Letters
-        from another link, or from nowhere, are `plain`."""
-        shown = plain
-        if is_plain(item):
-            return [(text, shown)] if text else []
-        named = name_of(item)
-        if named and (letter := self.letter(named)) and letter[2] == key:
-            shown = letter[1]
+                plain: ET.Element | None) -> list[Look]:  # fmt: skip
+        """A run's words in pieces with the same properties, and the same around them: those each
+        letter had. Where that's not how the page showed the run, it's as the letter that the run
+        was drawn like. Letters from another link, or from nowhere, are `plain`."""
+        shown, bare = plain, is_plain(item)
+        named = None if bare else name_of(item)
+        if named and (letter := self.letter(named)) and not letter.kept and letter.link == key:
+            shown = letter.props
         else:
             named = None
-        out: list[tuple[str, ET.Element | None]] = []
+        out: list[Look] = []
         fits: dict[int, bool] = {}
         for at, char in enumerate(text):
             props, was = shown, trace[at] if at < len(trace) else None
             letter = self.letter(was) if was else None
-            if letter and letter[2] == key:
-                own = letter[1]
+            around = letter.around if letter else ()
+            if letter and not bare and not letter.kept and letter.link == key:
+                own = letter.props
                 if named and id(own) not in fits:
                     fits[id(own)] = self.alike(own, shown)
                 if not named or fits[id(own)]:
                     props = own
-            if out and out[-1][1] is props:
-                out[-1] = (out[-1][0] + char, props)
+            if out and out[-1][1] is props and out[-1][2] == around:
+                out[-1] = (out[-1][0] + char, props, around)
             else:
-                out.append((char, props))
+                out.append((char, props, around))
         return out
 
     def bare(self, one: Writing) -> ET.Element | None:
-        """What letters say that look as their paragraph: nothing, but in one that was empty, which
-        is drawn as its end looks."""
+        """What letters say that look as their paragraph: nothing, but in one that had no words,
+        which is drawn as its end looks. Beside something that's kept there, it's only that in
+        what a paragraph can say for all of them."""
         was = self.sources.get(one.own or one.like)
-        return first_run_props(one.node) if was and not was.letters else None
+        if was is None or any(not letter.kept or letter.kept.said for letter in was.letters):
+            return None
+        props = first_run_props(one.node)
+        for found in [
+            child for child in (props if props is not None else ()) if child.tag in LINES
+        ]:
+            if was.letters and props is not None:
+                props.remove(found)
+        return props
 
-    def letter(self, at: Trace) -> Dressed | None:
+    def letter(self, at: Trace) -> Letter | None:
         held = self.sources.get(at[0])
         return held.letters[at[1]] if held and 0 <= at[1] < len(held.letters) else None
 
@@ -338,51 +414,8 @@ def show(rpr: ET.Element) -> None:
         rpr.remove(found)
 
 
-def link_key(link: ET.Element) -> str:
-    return link.get(q("id", R)) or link.get(q("anchor")) or ""
-
-
-def looks(paragraph: ET.Element) -> list[Dressed]:
-    """Every character of a paragraph's text with the properties of the run it's in."""
-    return [one for child in paragraph for one in said(child)]
-
-
-def said(child: ET.Element) -> list[Dressed]:
-    """The same of one run, or of a link."""
-    found: list[Dressed] = []
-    link = child.tag == q("hyperlink")
-    for run in child if link else [child]:
-        if run.tag != q("r"):
-            continue
-        props = run.find(q("rPr"))
-        for part in run:
-            text = part.text or "" if part.tag == q("t") else SPECIAL.get(part.tag, "")
-            if part.tag == q("br"):
-                text = BREAKS.get(val(part, "type") or "", text)
-            found.extend((char, props, link_key(child) if link else "") for char in text)
-    return found
-
-
-def standing(paragraph: ET.Element) -> list[tuple[str, int, ET.Element]]:
-    """What isn't text in a paragraph: where a bookmark or a comment opens and closes, and what
-    hangs from it. Each with how many letters are before it."""
-    found: list[tuple[str, int, ET.Element]] = []
-    old = 0
-    for child in paragraph:
-        sign = child.tag == q("r") and loose(child)
-        if child.tag in OPENING:
-            found.append(("opens", old, child))
-        elif child.tag in CLOSING or (sign and child.find(q("commentReference")) is not None):
-            found.append(("closes", old, child))
-        elif sign:
-            found.append(("hangs", 0, child))
-        else:
-            old += len(said(child))
-    return found
-
-
 def said_in(run: dict[str, Any]) -> str:
-    return str(run.get("text") or "")[:20_000]
+    return KEPT if run.get("kept") else str(run.get("text") or "")[:20_000]
 
 
 def is_plain(run: dict[str, Any]) -> bool:

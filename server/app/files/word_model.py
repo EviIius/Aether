@@ -38,10 +38,11 @@ from .word_looks import (
     twips,
     val,
 )
+from .word_pieces import MARKS, WORDS, Pieces, unseen
 from .word_remarks import Remarks
-from .word_runs import Runs, Story, bare, merged
+from .word_runs import Runs, Story, bare, merged, seen
 from .word_tables import Cell, Table, cells_of, row_props, rows_of
-from .word_things import Things, loose, reader_for
+from .word_things import Things, reader_for
 from .word_usual import PATTERNS, Usual, pattern
 
 MAX_DEPTH = 50  # Tables in tables.
@@ -150,9 +151,11 @@ class Model:
     """One document, read for the page."""
 
     def __init__(self, package: Package, part: str, root: ET.Element, styles: Styles,
-                 names: dict[ET.Element, str]) -> None:  # fmt: skip
+                 names: dict[ET.Element, str], fields: set[ET.Element]) -> None:  # fmt: skip
+        """`names` are those of the paragraphs that can be changed, but for the ones that `fields`
+        go through."""
         self.package, self.part, self.root = package, part, root
-        self.styles, self.names = styles, names
+        self.styles, self.names, self.fields = styles, names, fields
         body = root.find(q("body"))
         self.body: ET.Element = body if body is not None else ET.Element(q("body"))
         self.reader = reader_for(package)
@@ -389,7 +392,16 @@ class Model:
         style, look, base, plain = self.dressed(ident, ppr, place)
         runs: list[dict[str, Any]] = []
         things: list[dict[str, Any]] = []
-        Runs(self, story, base, plain, runs, things).read(node)
+        name, kept = self.names.get(node, ""), {}
+        locked = not name or node in self.fields
+        if not locked and mixed(node):
+            held = Pieces(node)
+            locked = not held.whole
+            if not locked:
+                kept = {
+                    each: f"{name}#{n}" for n, one in enumerate(held.kept) for each in one.nodes
+                }
+        Runs(self, story, base, plain, runs, things, kept).read(node)
         if not styles.wants("ulTrailSpace"):
             bare(runs)
         mark = self.ending(ppr.find(q("rPr")) if ppr is not None else None, base)
@@ -399,16 +411,16 @@ class Model:
                 self.enlisted[look["list"]] = None
         sign = styles.lists.sign(look) if look.get("list") else None
         # An empty paragraph is as high as the letters of its mark.
-        own = base if any(run.get("text") for run in runs) else {**base, **mark}
+        own = base if any(run.get("text") for run in seen(runs)) else {**base, **mark}
         found: Block = {
             "type": "p",
-            "id": self.names.get(node, ""),
+            "id": name,
             **self.shape(ident, style, look, own),
             "runs": merged(runs),
-            "locked": node not in self.names or fixed(node),
+            "locked": locked,
         }
         ended = ppr.find(f"{q('rPr')}/{q('del')}") if ppr is not None else None
-        if ended is not None and all(run.get("gone") for run in found["runs"] if run.get("text")):
+        if ended is not None and all(run.get("gone") for run in seen(runs) if run.get("text")):
             found["gone"] = True  # Its end was taken out with all its words.
         if sign is not None:
             self.signed(found, sign, look, {**base, **mark}, base)
@@ -612,39 +624,16 @@ def framed(node: ET.Element) -> dict[str, Any] | None:
 
 # What an edit can write back
 
-PLAIN_PARTS = {
-    q(tag)
-    for tag in (
-        "rPr", "t", "tab", "br", "cr", "noBreakHyphen", "softHyphen", "lastRenderedPageBreak",
-    )
-}  # fmt: skip
-PASSED = {
-    q(tag)
-    for tag in (
-        "pPr", "proofErr", "bookmarkStart", "bookmarkEnd", "permStart", "permEnd",
-        "commentRangeStart", "commentRangeEnd",
-    )
-}  # fmt: skip
 
-
-def fixed(node: ET.Element) -> bool:
-    """Whether a paragraph holds anything Aether couldn't write back as it was: a field, a note's
-    sign, a tracked change, a picture among its words."""
+def mixed(node: ET.Element) -> bool:
+    """Whether a paragraph has more in it than its letters and what marks them."""
     for one in node:
-        if one.tag in PASSED:
-            continue
         if one.tag == q("hyperlink"):
-            if fixed(one):
+            if mixed(one):
                 return True
-        elif one.tag != q("r"):
+        elif one.tag == q("r"):
+            if any(part.tag not in WORDS for part in one) or unseen(one.find(q("rPr"))):
+                return True
+        elif one.tag != q("pPr") and one.tag not in MARKS:
             return True
-        elif not loose(one):
-            rpr = one.find(q("rPr"))
-            fonts = rpr.find(q("rFonts")) if rpr is not None else None
-            if any(part.tag not in PLAIN_PARTS for part in one):
-                return True
-            if rpr is not None and on(rpr.find(q("vanish"))):
-                return True  # Hidden text: kept, not shown, not editable around.
-            if symbols(val(fonts, "ascii") or ""):
-                return True
     return False

@@ -8,6 +8,7 @@ import copy
 import re
 from collections.abc import Iterator
 from xml.etree import ElementTree as ET
+from xml.sax.saxutils import escape
 
 from ..errors import AppError
 from .ooxml import CONTENT_TYPES, Package, resolve, serialize
@@ -16,6 +17,16 @@ from .word_looks import KINDS, LEVELS, Lists, Style, Styles, W, q, val
 RELATED = "http://schemas.openxmlformats.org/package/2006/relationships"
 TYPED = "http://schemas.openxmlformats.org/package/2006/content-types"
 PART = "application/vnd.openxmlformats-officedocument.wordprocessingml.{}+xml"
+QUOTE = {'"': "&quot;"}
+# What a document that says nothing of styles looks like, said once it has some.
+BARE = (
+    f'<w:styles xmlns:w="{W}"><w:docDefaults><w:rPrDefault><w:rPr>'
+    '<w:rFonts w:ascii="{0}" w:hAnsi="{0}"/><w:sz w:val="22"/><w:szCs w:val="22"/>'
+    "</w:rPr></w:rPrDefault><w:pPrDefault><w:pPr>"
+    '<w:spacing w:after="160" w:line="259" w:lineRule="auto"/></w:pPr></w:pPrDefault>'
+    '</w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal">'
+    '<w:name w:val="Normal"/><w:qFormat/></w:style></w:styles>'
+)
 EMPTY = f'<w:{{}} xmlns:w="{W}">'
 # A list that's asked for by a name of the page's own: the second new one with numbers ("number.2"),
 # or one like list 5 that begins anew ("5.1").
@@ -255,7 +266,7 @@ class Usual:
         if self.taken:
             root = self.styles.part("styles")
             if root is None:
-                root = ET.Element(q("styles"))
+                root = ET.fromstring(BARE.format(escape(self.styles.letters["font"], QUOTE)))
             root.extend(self.taken)
             self.write("styles", root)
         if self.lists and self.numbering is not None:

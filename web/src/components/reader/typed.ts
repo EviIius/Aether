@@ -60,7 +60,7 @@ const filled = (range: Range) =>
   /[^\n]/.test(range.toString()) ||
   !!range
     .cloneContents()
-    .querySelector("img, .word-thing, .word-math, .word-anchor");
+    .querySelector("img, .word-thing, .word-math, .word-anchor, .word-kept");
 
 const paragraphOf = (node: Node) =>
   (node instanceof Element ? node : node.parentElement!).closest("p");

@@ -59,12 +59,20 @@ def test_a_document_is_given_a_style_when_it_s_used() -> None:
     blocks, parts = saved(data, look("p0", style="Heading2"), look("p1", align="center"))
     assert [block["heading"] for block in blocks] == [2, 0] and blocks[0]["look"]["size"] == 13
     # With what says that there's a part with styles now, and nothing in it that isn't used.
-    assert re.findall(r'w:styleId="(\w+)"', parts["word/styles.xml"]) == ["Heading2"]
+    assert re.findall(r'w:styleId="(\w+)"', parts["word/styles.xml"]) == ["Normal", "Heading2"]
     assert 'PartName="/word/styles.xml"' in parts["[Content_Types].xml"]
     assert 'Target="styles.xml"' in parts["word/_rels/document.xml.rels"]
     # A document that's as it was has none.
     _, parts = saved(data, look("p1", align="center"))
     assert "word/styles.xml" not in parts
+
+
+def test_a_document_without_styles_looks_the_same_once_it_has_one() -> None:
+    data = paper(p("Rake") + p("Hoe"))
+    before = Word(data).model()["blocks"][0]
+    blocks, parts = saved(data, look("p1", style="Quote"))
+    assert blocks[0] == before and before["look"] == {"font": "Calibri", "size": 11}
+    assert "docDefaults" in parts["word/styles.xml"]
 
 
 def test_a_heading_that_isn_t_there_is_like_the_one_above_it() -> None:
@@ -168,19 +176,24 @@ def test_a_look_can_be_taken_back_from_letters() -> None:
 
 
 def test_a_style_can_take_what_locked_letters_said() -> None:
-    """A paragraph with a field in it isn't written anew: what goes of its letters' look is said
-    with the style."""
+    """A paragraph that a field goes on from isn't written anew: what goes of its letters' look is
+    said with the style."""
     size = '<w:sz w:val="24"/><w:rFonts w:ascii="Arial"/>'
     link = f'<w:hyperlink w:anchor="shed">{r("shed", size)}</w:hyperlink>'
-    field = f'<w:fldSimple w:instr="PAGE">{r("3", size)}</w:fldSimple>'
-    data = paper("<w:p>" + r("Tools on page ", "<w:b/>" + size) + field + link + "</w:p>")
-    (block,) = Word(data).model()["blocks"]
-    assert block["locked"]
+    field = (
+        '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>REF a</w:instrText></w:r>'
+    )
+    field += '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' + r("3", size)
+    ends = '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
+    data = paper(
+        "<w:p>" + r("Tools on page ", "<w:b/>" + size) + field + link + "</w:p>" + p(runs=ends)
+    )
+    assert [block["locked"] for block in Word(data).model()["blocks"]] == [True, True]
     blocks, parts = saved(data, look("p0", style="Heading1", plain=["size", "font", "b"]))
     runs = blocks[0]["runs"]
-    assert [run.get("size") for run in runs] == [None, None, 12]  # Links keep theirs.
+    assert [run.get("size") for run in runs] == [None, 12]  # Links keep theirs.
     assert parts["word/document.xml"].count("w:sz ") == 1
-    assert [run["text"] for run in runs] == ["Tools on page ", "3", "shed"]
+    assert [run["text"] for run in runs] == ["Tools on page 3", "shed"]
     with pytest.raises(AppError):
         saved(data, look("p0", plain=["shadow"]))
 

@@ -216,21 +216,22 @@ def test_word_reads_as_a_page_and_edits_by_paragraph() -> None:
     assert root.search(rewritten).group(0) == root.search(original).group(0)  # type: ignore[union-attr]
 
 
-def test_word_locks_what_it_cant_write_back() -> None:
+def test_a_picture_among_words_stays_as_it_is() -> None:
     flow = "# Plan\n\n```flow\nsteps: Plan\n- Dig\n- Plant\n```\n\nAfter the figure.\n"
     document = Word(docx.build(flow, "Plan"))
     model = document.model()
-    picture = next(
-        run for b in paragraphs(model) for run in b["runs"] if "image" in run and run["image"]
-    )
+    held = [(b, one) for b in paragraphs(model) for run in b["runs"] for one in run.get("held", ())]
+    holder, picture = next((b, one) for b, one in held if one.get("image"))
     assert picture["image"].startswith("word/media/") and picture["width"] > 100
     assert document.image(picture["image"]).startswith(b"\x89PNG")
     with pytest.raises(Exception):  # noqa: B017 - an AppError, 404.
         document.image("word/document.xml")
-    holder = next(b for b in paragraphs(model) if any("image" in r for r in b["runs"]))
-    assert holder["locked"] is True
-    with pytest.raises(Exception, match="can't be edited"):
-        document.apply([{"op": "set", "id": holder["id"], "runs": [{"text": "x"}]}])
+    # Words can be typed beside it, and its file stays the same.
+    runs = [{"text": "Beds: "}, {"text": "", "kept": holder["runs"][0]["kept"]}]
+    after = Word(document.apply([{"op": "set", "id": holder["id"], "runs": runs}]))
+    beside = next(b for b in paragraphs(after.model()) if b["id"] == holder["id"])
+    assert beside["runs"][0]["text"] == "Beds: "
+    assert beside["runs"][1]["held"][0]["image"] == picture["image"]
 
 
 def test_workbook_cells_formats_and_edits() -> None:

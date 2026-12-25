@@ -1,8 +1,9 @@
 """Word documents (.docx) in Aether's file reader: read into what the app draws as pages
 (word_model.py), and edited by paragraph, keeping the rest of the document exactly as it was.
 
-A paragraph holding anything Aether can't write back faithfully (fields like page numbers,
-tracked changes, pictures among its words, equations, footnote marks) is shown but locked.
+What stands among a paragraph's words and isn't typed (pictures, fields, equations, the signs of
+notes, tracked changes; word_pieces.py) stays as it is, wherever the page has it. Paragraphs that
+a field goes on through, as a table of contents does, are shown but locked.
 
 Edits are operations on paragraphs by id: set its text and runs, insert one after another (that
 looks like it, or like any other), or delete one; and on the table row a paragraph stands in:
@@ -24,11 +25,11 @@ from .ooxml import Package, damaged, relationships, serialize
 from .pictures import held
 from .word_dress import dress
 from .word_looks import NOTHING, Styles, Under, on, q, val
-from .word_model import MAX_DEPTH, Model, fixed, walked
+from .word_model import MAX_DEPTH, Model, walked
+from .word_pieces import MARKS, Pieces, across
 from .word_tables import Table, cells_of, rows_of
 from .word_usual import Usual
 from .word_writing import (
-    MARKS,
     Source,
     Writer,
     Writing,
@@ -63,16 +64,19 @@ class Word:
         self.paragraphs: dict[str, ET.Element] = {}
         self.names: dict[ET.Element, str] = {}  # The same, the other way round.
         self.parents: dict[ET.Element, ET.Element] = {}
+        self.fields: set[ET.Element] = set()  # Those that a field goes through.
         self.tables: dict[ET.Element, dict[ET.Element, Under]] = {}
         self.usual = Usual(self.styles)
         self.writer = Writer(body, self.styles, self.rels, self.around)
         self.likes: dict[str, ET.Element] = {}
+        self.within: list[tuple[ET.Element, ET.Element]] = []  # Controls that go around words.
 
     # Reading
 
     def model(self) -> dict[str, Any]:
         self.index()
-        return Model(self.package, self.part, self.root, self.styles, self.names).read()
+        read = Model(self.package, self.part, self.root, self.styles, self.names, self.fields)
+        return read.read()
 
     def index(self) -> None:
         self.paragraphs.clear()
@@ -82,6 +86,7 @@ class Word:
                 raise AppError("file_too_large", "This document is too long to open here.", 413)
             self.paragraphs[f"p{count}"] = node
         self.names = {node: ident for ident, node in self.paragraphs.items()}
+        self.fields = across(self.paragraphs.values())
 
     def image(self, name: str) -> bytes:
         return held(self.package, name, "word/media/", "document")
@@ -110,7 +115,7 @@ class Word:
             kind, ident = op.get("op"), str(op.get("id"))
             if kind == "set":
                 node = find(ident)
-                if fixed(node):
+                if node in self.fields or not Pieces(node).whole:
                     raise AppError("paragraph_locked", "That paragraph can't be edited here.", 422)
                 waiting.append(
                     Writing(node, op.get("runs") or [], first_run_props(node), ident,
@@ -131,6 +136,7 @@ class Word:
             else:
                 raise AppError("bad_input", "That edit isn't one Aether knows.", 422)
         self.writer.compose(waiting)
+        self.enclose()
         self.package.put(self.part, serialize(self.raw, self.root))
         self.usual.keep()
         return self.package.save()
@@ -164,7 +170,9 @@ class Word:
     def gather(self, ops: list[dict[str, Any]]) -> None:
         """The paragraphs as they were opened that words of the edits come from, and those that
         new ones look like."""
-        named = {name[0] for op in ops for run in op.get("runs") or [] if (name := name_of(run))}
+        runs = [run for op in ops for run in op.get("runs") or []]
+        named = {name[0] for run in runs if (name := name_of(run))}
+        named |= {str(run["kept"]).rpartition("#")[0] for run in runs if run.get("kept")}
         named |= {str(ident) for op in ops for ident in op.get("holds") or ()}
         kept = {str(op.get("id")) for op in ops if op.get("op") == "set"}
         likes = {str(op.get("like")) for op in ops if op.get("like")}
@@ -217,7 +225,7 @@ class Word:
 
     def let_out(self, control: ET.Element) -> ET.Element:
         """The last of the paragraphs in a control, put after it: a cell can end with that. When
-        it's the only one, there's no control any more."""
+        it's the only one, the control goes around its words instead."""
         content = control.find(q("sdtContent")) if control.tag == q("sdt") else None
         if content is None or not len(content):
             return control
@@ -229,7 +237,21 @@ class Word:
         self.parents[last] = holder
         if not len(content):
             holder.remove(control)
+            self.within.append((control, last))
         return last
+
+    def enclose(self) -> None:
+        """Puts controls around the words of what was let out of them, once those are written."""
+        for control, node in self.within:
+            content = control.find(q("sdtContent"))
+            words = [one for one in node if one.tag != q("pPr")]
+            if content is None or not words:
+                continue
+            for one in words:
+                node.remove(one)
+            content.extend(words)
+            node.append(control)
+        self.within.clear()
 
     def leave(self, node: ET.Element) -> None:
         """A section goes with its last paragraph. The next one has its headers, where it doesn't

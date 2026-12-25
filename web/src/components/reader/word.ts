@@ -31,6 +31,8 @@ export type Kit = {
   adds?: boolean;
   /** Who commented or changed something. */
   people?: string[];
+  /** What's kept as it is among the words, by its name. */
+  kept: Map<string, WordRun>;
 };
 
 /** Paragraphs that look like boxes and are longer than this go over page ends like others. */
@@ -167,7 +169,7 @@ function write(p: HTMLElement, block: WordParagraph, kit: Kit): Inks {
   const { style } = p;
   const { look } = block;
   const own = look.size ?? 11;
-  const words = block.runs.filter((run) => run.text && run.text.trim());
+  const words = flat(block.runs).filter((run) => run.text?.trim());
   const size = sizeOf(
     words.map((run) => run.size ?? own),
     own,
@@ -198,14 +200,9 @@ function write(p: HTMLElement, block: WordParagraph, kit: Kit): Inks {
   };
   style.lineHeight = high({ size, font });
   let at = 0;
-  const inks: Inks = {
-    other: (run) => other(run, kit, inks),
+  const held: Inks = {
+    other: (run) => other(run, kit, held),
     dress: (span, run) => {
-      // Which letters of the opened document it looks like, wherever its words go.
-      const name = run.as ?? (block.id && !block.locked && `${block.id}:${at}`);
-      if (name) span.dataset.run = name;
-      if (run.set) span.dataset.set = JSON.stringify(run.set);
-      at += lengthOf(run.text ?? "");
       if (size !== own || run.size !== undefined)
         span.style.fontSize = letters(run.size ?? own);
       if (font !== look.font && run.font === undefined)
@@ -222,8 +219,31 @@ function write(p: HTMLElement, block: WordParagraph, kit: Kit): Inks {
       span.dataset.remark = String(run.remark);
     },
   };
+  const inks: Inks = {
+    other: (run) => {
+      if (!run.kept) return other(run, kit, inks);
+      at++;
+      const box = create("span", "word-kept");
+      box.contentEditable = "false";
+      box.dataset.kept = run.kept;
+      box.append(drawRuns(run.held ?? [], kit.picture, 1, held));
+      return box;
+    },
+    dress: (span, run) => {
+      // Which letters of the opened document it looks like, wherever its words go.
+      const name = run.as ?? (block.id && !block.locked && `${block.id}:${at}`);
+      if (name) span.dataset.run = name;
+      if (run.set) span.dataset.set = JSON.stringify(run.set);
+      at += lengthOf(run.text ?? "");
+      held.dress(span, run);
+    },
+  };
   return inks;
 }
+
+/** Some runs with what's seen of what's kept among them. */
+export const flat = (runs: WordRun[]) =>
+  runs.flatMap((run) => run.held ?? [run]);
 
 /** What a paragraph has to say to each of its runs. */
 export const inksOf = (block: WordParagraph, kit: Kit) =>

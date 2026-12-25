@@ -15,6 +15,7 @@ import { fontStack } from "./fonts";
 import { gapOf, Signs } from "./lists";
 import { among, type Among } from "./neighbours";
 import {
+  isKept,
   isLocked,
   lengthOf,
   piecesOf,
@@ -120,10 +121,19 @@ export function dyed(run: WordRun, change: Inked): WordRun {
   return { ...now, set };
 }
 
+const OWN = ["b", "i", "u", "s", "va", "hl", "raised"] as const;
+
+/** A run without what it only has from its paragraph. */
+function unsaid(run: WordRun, look: Look): WordRun {
+  const now = { ...run };
+  for (const key of OWN) if (now[key] === look[key]) delete now[key];
+  return now;
+}
+
 /** What most of these letters say of their look. With another style that goes, as in Word: only
  * a few of them stand out from the rest. */
 function common(words: WordRun[]): Plain[] {
-  const own = words.filter((run) => !run.rid && !run.anchor);
+  const own = words.filter((run) => !run.rid && !run.anchor && !run.kept);
   const long = (some: WordRun[]) =>
     some.reduce((sum, { text = "" }) => sum + lengthOf(text), 0);
   return PLAINS.filter(
@@ -136,11 +146,18 @@ function plainer(words: WordRun[], keys: Plain[]): WordRun[] {
   const inks = INKS.filter((key) => (keys as string[]).includes(key));
   const plain = Object.fromEntries(inks.map((key) => [key, null]));
   return words.map((run) => {
-    if (run.rid || run.anchor) return run;
+    if (run.rid || run.anchor || run.kept) return run;
     const now = { ...run };
     for (const key of keys) delete now[key];
     return inks.length ? dyed(now, plain) : now;
   });
+}
+
+/** Whether a browser gave letters a look of its own, in a box within one that says another. */
+function isForeign(around: HTMLElement, named: Element) {
+  for (let at = around; at !== named; at = at.parentElement!)
+    if (at.style.color || at.style.fontSize || at.style.fontFamily) return true;
+  return false;
 }
 
 export class Looks {
@@ -182,6 +199,11 @@ export class Looks {
       for (const block of blocks)
         if (block.type === "p") {
           this.blocks.set(block.id, block);
+          for (const run of block.runs)
+            if (run.kept) {
+              const held = run.held!.map((one) => unsaid(one, block.look));
+              kit.kept.set(run.kept, { ...run, held });
+            }
           const { list, level, marker, style } = block;
           const of = list && this.lists[list]?.of;
           if (!list || of === undefined) continue;
@@ -370,8 +392,11 @@ export class Looks {
     const [first, ...rest] = wholeOf(p);
     const { look } = this.of(first!);
     return readRuns(first!, rest).map(({ b, i, ...run }) => {
-      const from: WordRun =
-        run.as === PLAIN ? lifted(look) : (this.named(run.as) ?? {});
+      const from: WordRun = run.kept
+        ? (this.kit.kept.get(run.kept) ?? {})
+        : run.as === PLAIN
+          ? lifted(look)
+          : (this.named(run.as) ?? {});
       const { text: _, ...own } = from;
       for (const key of ["b", "i", "u", "s"] as const) delete own[key];
       if (!run.u) {
@@ -380,6 +405,7 @@ export class Looks {
       }
       if (!run.rid && !run.anchor)
         for (const key of ["link", "rid", "anchor"] as const) delete own[key];
+      if (run.kept) return { ...own, ...run };
       const all: WordRun = {
         ...own,
         ...run,
@@ -406,7 +432,14 @@ export class Looks {
     // It's as high as they'll be.
     const { size = shape.look.size, font = shape.look.font } = line ?? {};
     const look = { ...shape.look, size, font };
-    const block = { ...shape, type, id, locked, look, runs: line ? [] : runs };
+    // What's kept looks as its paragraph does now, but for what it says itself.
+    const plain = lifted(look);
+    const all = runs.map((run) =>
+      run.held
+        ? { ...run, held: run.held.map((one) => ({ ...plain, ...one })) }
+        : run,
+    );
+    const block = { ...shape, type, id, locked, look, runs: line ? [] : all };
     const fresh = drawParagraph({ ...block, things: undefined }, own, this.kit);
     if (line)
       fresh.replaceChildren(emptyLine(line, inksOf(block, this.kit), this.kit));
@@ -428,6 +461,7 @@ export class Looks {
   say(p: HTMLElement, more: Dress, words?: WordRun[]) {
     const { align, left, first, ...old } = saidOf(p) ?? {};
     const own = words ?? this.said(p);
+    const was = lifted(this.of(p).look);
     // Another style leaves nothing of the rest but its side, and a list has indents of its own.
     const now: Dress =
       more.style !== undefined
@@ -436,7 +470,15 @@ export class Looks {
           ? { ...old, align, ...more }
           : { ...old, align, left, first, ...more };
     p.dataset.look = JSON.stringify(now);
-    this.draw(p, isLocked(p) ? this.said(p) : own);
+    if (isLocked(p)) return this.draw(p, this.said(p));
+    // Letters that look as their paragraph does go on doing that.
+    const is = lifted(this.of(p).look);
+    this.draw(
+      p,
+      own.map((run) =>
+        run.as === PLAIN ? { ...unsaid(run, was), ...is } : run,
+      ),
+    );
   }
 
   /** Its words. One that can't be typed in has those it was opened with. */
@@ -517,13 +559,13 @@ export class Looks {
     return p;
   }
 
-  /** How letters look where something is just being typed, and in which paragraph. */
-  near?: { p: HTMLElement; run?: WordRun };
+  /** How letters look where something was typed last, in each paragraph. */
+  readonly near = new WeakMap<HTMLElement, WordRun>();
   /** A look that was set with nothing selected: what's typed there next will have it. */
   typing?: { p: HTMLElement; at: number; run: WordRun };
 
-  /** Letters in a paragraph that don't say what they look like: a browser has put them in a box
-   * of its own once those they took the place of were gone, or beside a link. */
+  /** Letters in a paragraph that don't say what they look like, or say it of others: a browser has
+   * put them in a box of its own once those they took the place of were gone, or beside a link. */
   strays(p: HTMLElement): Node[] {
     const { size = 11, font } = this.of(p).look;
     const [, drawn] = /\* ([\d.]+)pt/.exec(p.style.fontSize) ?? [];
@@ -534,10 +576,24 @@ export class Looks {
       .flatMap((piece) => [...piecesOf(piece)])
       .filter(({ node, text }) => {
         const around = node.parentElement!;
-        if (text === "\n" || around.closest("[data-run]")) return false;
+        if (text === "\n" || isKept(node)) return false;
+        const named = around.closest<HTMLElement>("[data-run]");
+        if (named) return isForeign(around, named) || this.isTorn(named);
         return around.tagName !== "P" || !plain;
       })
       .map(({ node }) => node);
+  }
+
+  /** Whether some of a box's look has been taken off it: what was typed over a selection can be put
+   * at the start of what's after that, and a browser parts that then. */
+  private isTorn(box: HTMLElement) {
+    const { color, size, font } = this.inked(nameOf(box));
+    const { style } = box;
+    return (
+      (!!color && !style.color) ||
+      (!!size && !style.fontSize) ||
+      (!!font && !style.fontFamily)
+    );
   }
 
   /** Has such letters look like those they took the place of, or like some beside them. */
@@ -549,7 +605,7 @@ export class Looks {
     const beside = [...p.querySelectorAll<HTMLElement>("[data-run]")]
       .filter((one) => !one.closest("a"))
       .map(nameOf);
-    const near = this.near?.p === p && this.near.run;
+    const near = this.near.get(p);
     const names = [...(near ? [near] : []), ...beside, { as: PLAIN }];
     for (const node of strays) {
       const around = node.parentElement!;
@@ -576,9 +632,13 @@ export class Looks {
    * ones may have come or gone, or others. */
   fits(p: HTMLElement) {
     const { size = 11, font } = this.of(p).look;
-    const runs = [...p.querySelectorAll<HTMLElement>("[data-run]")]
+    const written = [...p.querySelectorAll<HTMLElement>("[data-run]")]
       .filter((one) => one.textContent!.trim())
-      .map((one) => ({ size, font, ...this.inked(nameOf(one)) }));
+      .map((one) => this.inked(nameOf(one)));
+    const kept = [...p.querySelectorAll<HTMLElement>("[data-kept]")]
+      .flatMap((one) => this.kit.kept.get(one.dataset.kept!)?.held ?? [])
+      .filter((run) => run.text?.trim());
+    const runs = [...written, ...kept].map((run) => ({ size, font, ...run }));
     const probe = document.createElement("p");
     probe.style.fontSize = letters(
       sizeOf(

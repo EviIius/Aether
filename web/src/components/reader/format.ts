@@ -139,7 +139,8 @@ function redo(
       }
       const [head, rest] = parted(looks.words(one), from);
       const [own, tail] = parted(rest, to - from);
-      if (own.length) looks.draw(one, [...head, ...own.map(change), ...tail]);
+      const now = own.map((run) => (run.kept ? run : change(run)));
+      if (own.length) looks.draw(one, [...head, ...now, ...tail]);
     }
   });
 }

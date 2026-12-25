@@ -261,3 +261,44 @@ def plan() -> bytes:
         f"<w:sectPr>{PAGE}</w:sectPr>",
     ]
     return paper("".join(body), styles=styles, numbering=LISTS)
+
+
+def letter() -> bytes:
+    """A page with something in each paragraph that isn't typed: the sign of a note, a field, a
+    drawing, an equation, tracked changes, and a list to choose from."""
+    who = 'w:id="1" w:author="Casey" w:date="2026-11-04T10:00:00Z"'
+    note = '<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteReference w:id="{0}"/></w:r>'
+    turn = '<w:r><w:fldChar w:fldCharType="{0}"/></w:r>'
+    field = (
+        turn.format("begin") + "<w:r><w:instrText> REF bed </w:instrText></w:r>"
+        + turn.format("separate") + r("Bed 4", "<w:b/>") + turn.format("end")
+    )  # fmt: skip
+    drawing = (
+        '<w:r><w:drawing><wp:inline><wp:extent cx="1828800" cy="457200"/><wp:docPr id="4" name="Bed"/>'
+        '<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:spPr>'
+        '<a:prstGeom prst="rect"/><a:solidFill><a:srgbClr val="CFE3D6"/></a:solidFill></wps:spPr><wps:bodyPr/></wps:wsp>'
+        "</a:graphicData></a:graphic></wp:inline></w:drawing></w:r>"
+    )
+    equation = "<m:oMath><m:r><m:t>x=4</m:t></m:r></m:oMath>"
+    changed = f"<w:del {who}><w:r><w:delText>all</w:delText></w:r></w:del><w:ins {who}>{r('the sharp')}</w:ins>"
+    choice = (
+        '<w:sdt><w:sdtPr><w:dropDownList><w:listItem w:value="North"/></w:dropDownList></w:sdtPr>'
+        "<w:sdtContent><w:r><w:t>North</w:t></w:r></w:sdtContent></w:sdt>"
+    )
+    body = [
+        p("Dear Avery", '<w:pStyle w:val="Title"/><w:spacing w:before="0"/>'),
+        p("Frost ends late", runs=note.format(2) + r(" here.") + note.format(3)),
+        p("See ", runs=field + r(" for the beans.")),
+        p(runs=drawing),
+        p("It takes ", runs=equation + r(" cans a day.")),
+        p("Keep ", runs=changed + r(" tools dry.")),
+        p("Yours is the ", runs=choice + r(" bed.")),
+    ]
+    return paper(
+        "".join(body) + f"<w:sectPr>{PAGE}</w:sectPr>",
+        styles=STYLES,
+        footnotes="".join(
+            f'<w:footnote w:id="{n}"><w:p><w:r><w:footnoteRef/></w:r>{r(f" {text}")}</w:p></w:footnote>'
+            for n, text in ((2, "Around April 20."), (3, "On the hill, later."))
+        ),
+    )

@@ -32,7 +32,9 @@ type Step = {
 };
 
 /** What the reader itself notes on the words it shows. */
-const ASIDE = new Set(["data-open", "data-found", "inputmode"]);
+const ASIDE = new Set([
+  ...["data-open", "data-found", "data-picked", "inputmode"],
+]);
 
 /** What goes together in one step when it's done without a pause. */
 const KINDS: [string, RegExp][] = [

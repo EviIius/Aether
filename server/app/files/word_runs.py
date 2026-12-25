@@ -5,6 +5,8 @@ in or took out."""
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 from xml.etree import ElementTree as ET
@@ -13,6 +15,7 @@ from .drawing import R, local, number
 from .symbols import signed, symbols
 from .word_looks import Said, letters, look_json, on, q, val
 from .word_math import equation, m, words
+from .word_pieces import KEPT
 from .word_things import Things
 
 if TYPE_CHECKING:
@@ -75,19 +78,40 @@ class Story:
 
 
 class Runs:
-    """The runs of a paragraph, in the order they're read."""
+    """The runs of a paragraph, in the order they're read. `kept` has the names of what can't be
+    typed in among its words: that's a run of its own, with what's seen of it in `held`."""
 
     def __init__(self, model: Model, story: Story, base: Said, plain: str,
-                 runs: list[dict[str, Any]], things: list[dict[str, Any]]) -> None:  # fmt: skip
+                 runs: list[dict[str, Any]], things: list[dict[str, Any]],
+                 kept: dict[ET.Element, str]) -> None:  # fmt: skip
         self.model, self.story, self.styles = model, story, model.styles
         self.base, self.plain, self.runs, self.things = base, plain, runs, things
+        self.kept = kept
         self.same = look_json(base)
 
-    def read(self, container: ET.Element, link: dict[str, str] | None = None,
+    @contextmanager
+    def holding(self, name: str, link: dict[str, str] | None) -> Iterator[None]:
+        """What's read meanwhile is seen of what's kept by this name."""
+        last = self.runs[-1] if self.runs else {}
+        if last.get("kept") != name:
+            last = {"text": KEPT, "kept": name, "held": [], **going(link)}
+            self.runs.append(last)
+        outside, self.runs = self.runs, last["held"]
+        names, self.kept = self.kept, {}
+        try:
+            yield
+        finally:
+            self.runs, self.kept = outside, names
+
+    def read(self, container: Iterable[ET.Element], link: dict[str, str] | None = None,
              mark: Said | None = None) -> None:  # fmt: skip
         """`mark` says "new" for what tracked changes put in, "gone" for what they took out, and
         whose they are."""
         for one in container:
+            if name := self.kept.get(one):
+                with self.holding(name, link):
+                    self.read([one], None, mark)
+                continue
             name = local(one)
             if one.tag == q("r"):
                 self.run(one, link, mark)
@@ -156,7 +180,25 @@ class Runs:
                 found[key] = usual
         return found
 
+    def taken_apart(self, node: ET.Element, link: dict[str, str] | None, mark: Said | None) -> None:
+        """A run with something among its letters that's kept, part by part."""
+        props, about = node.find(q("rPr")), self.model.remarks.about
+        for part in node:
+            if part is props:
+                continue
+            alone = ET.Element(q("r"))
+            alone.extend([part] if props is None else [props, part])
+            if node in about:
+                about[alone] = about[node]
+            if name := self.kept.get(part):
+                with self.holding(name, link):
+                    self.run(alone, None, mark)
+            else:
+                self.run(alone, link, mark)
+
     def run(self, node: ET.Element, link: dict[str, str] | None, mark: Said | None) -> None:
+        if self.kept and any(part in self.kept for part in node):
+            return self.taken_apart(node, link, mark)
         rpr, look = node.find(q("rPr")), self.base
         if rpr is not None and len(rpr):
             style = val(rpr.find(q("rStyle")))
@@ -256,12 +298,7 @@ class Runs:
             one.given = True
             if one.link and not link:
                 item["link"] = one.link["href"]
-        if link:
-            item["link"] = link["href"]
-            for key in ("rid", "anchor"):
-                if link[key]:
-                    item[key] = link[key]
-        self.runs.append({**item, **(mark or {})})
+        self.runs.append({**item, **going(link), **(mark or {})})
 
     def turn(self, node: ET.Element) -> None:
         """A field begins, gives its result, or ends."""
@@ -287,6 +324,19 @@ class Runs:
             else:  # One that nobody sees has its room all the same.
                 kept = {key: thing[key] for key in ("w", "h", "shapes")}
                 self.runs.append(picture(thing) or {"thing": kept})
+
+
+def going(link: dict[str, str] | None) -> dict[str, str]:
+    """What a run says of the link it's in."""
+    if not link:
+        return {}
+    return {"link": link["href"], **{key: link[key] for key in ("rid", "anchor") if link[key]}}
+
+
+def seen(runs: list[dict[str, Any]]) -> Iterator[dict[str, Any]]:
+    """The runs as they're read, with what's seen of what's kept among them."""
+    for run in runs:
+        yield from run["held"] if "held" in run else [run]
 
 
 def bare(runs: list[dict[str, Any]]) -> None:
@@ -340,11 +390,14 @@ def merged(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Neighbouring runs that look the same, as one (Word splits text for spelling marks)."""
     out: list[dict[str, Any]] = []
     for run in runs:
+        if "held" in run:
+            out.append({**run, "held": merged(run["held"])})
+            continue
         last = out[-1] if out else {}
         if (
             "text" in run
             and "text" in last
-            and not ({"note", "noted", "field", "stop", "math"} & {*run, *last})
+            and not ({"note", "noted", "field", "stop", "math", "held"} & {*run, *last})
             and {**run, "text": ""} == {**last, "text": ""}
         ):
             out[-1] = {**last, "text": last["text"] + run["text"]}
