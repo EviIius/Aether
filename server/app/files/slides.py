@@ -2,8 +2,9 @@
 and slides added, removed and moved. How a slide looks is read in slide_model.py.
 
 Editing rewrites a paragraph's runs, and every word that was there keeps its size, colour, font
-and link, with bold, italic and underline as asked; a paragraph with a field (a slide number, a
-date) is shown but locked. Charts, video and what a layout or master draws are left as they are.
+and link, with bold, italic and underline as asked (slide_writing.py); a paragraph with a field (a
+slide number, a date) is shown but locked. Charts, video and what a layout or master draws are left
+as they are.
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ from .drawing import EMU, A, R, a, points
 from .ooxml import Package, damaged, fit, relationships, resolve, serialize
 from .pictures import held
 from .slide_model import LAYOUT, MASTER, NOTES, P, Reader, p
-from .words import Dressed, dressed, origins
+from .slide_writing import Pen, first_props
 
 OFFICE_DOCUMENT = (
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument"
@@ -34,7 +35,6 @@ STRUCTURE = {"add_slide", "delete_slide", "move_slide"}
 # Placeholders a new slide leaves to the master (dates, footers, slide numbers).
 FURNITURE = {"dt", "ftr", "sldNum", "hdr"}
 MAX_SLIDES = 400
-NOTHING = (False, False)  # Neither bold nor italic.
 
 
 class Deck:
@@ -63,12 +63,18 @@ class Deck:
     # Reading
 
     def model(self) -> dict[str, Any]:
-        reader = Reader(self.package, self.part)
+        reader = self.reader()
         return {
             "kind": "slides",
             "size": {"width": self.width, "height": self.height},
             "slides": [reader.slide(index, part) for index, part in enumerate(self.slides)],
+            "levels": reader.sets,
         }
+
+    def reader(self) -> Reader:
+        reader = Reader(self.package, self.part)
+        reader.order = self.slides
+        return reader
 
     def image(self, name: str) -> bytes:
         return held(self.package, name, "ppt/media/", "deck")
@@ -88,10 +94,10 @@ class Deck:
 
     def edit_text(self, ops: list[dict[str, Any]]) -> None:
         # The same walk that gave the paragraphs their ids says which element each one is.
-        reader = Reader(self.package, self.part)
+        reader = self.reader()
         for number, part in enumerate(self.slides):
             reader.slide(number, part)
-        index_of, bold = reader.places, reader.marked
+        pen, texts = Pen(self.package, reader, ops), dict(reader.texts)
         changed: set[str] = set()
         made: dict[str, tuple[str, ET.Element, ET.Element]] = {}
         for op in ops[:5000]:
@@ -104,37 +110,41 @@ class Deck:
                 )
                 or ""
             )
-            found = made.get(ident) or index_of.get(ident)
+            found = made.get(ident) or reader.places.get(ident)
             if found is None:
                 raise AppError("file_changed", "The deck changed since it was opened.", 409)
             part, body, para = found
             if kind == "set":
                 if not self.editable(para):
                     raise AppError("paragraph_locked", "That text can't be edited here.", 422)
-                self.write(para, op.get("runs") or [], marked=bold.get(ident, NOTHING))
+                pen.write(part, para, op.get("runs") or [], texts.get(ident))
+            elif kind == "look":
+                pen.dress(para, ident, op.get("look") or {})
             elif kind == "insert":
                 like = str(op.get("like") or "")
-                if like not in made and like not in index_of:
+                if like not in made and like not in reader.places:
                     like = ident
-                model = (made.get(like) or index_of.get(like) or found)[2]
-                fresh = ET.Element(a("p"))
-                props = model.find(a("pPr"))
-                if props is not None:
+                model = (made.get(like) or reader.places.get(like) or found)[2]
+                fresh, name = ET.Element(a("p")), str(op.get("id"))
+                if like in reader.places:  # As that was, and with what's said of this one.
+                    pen.dress(fresh, like, op.get("look") or {})
+                elif (props := model.find(a("pPr"))) is not None:
                     fresh.append(copy.deepcopy(props))
-                look = bold.get(like, NOTHING)
-                self.write(fresh, op.get("runs") or [], base=first_props(model), marked=look)
+                if like in texts:
+                    texts[name] = texts[like]
+                runs = op.get("runs") or []
+                pen.write(part, fresh, runs, texts.get(like), base=first_props(model))
                 children = list(body)
                 body.insert(children.index(para) + (0 if op.get("before") else 1), fresh)
-                made[str(op.get("id"))] = (part, body, fresh)
-                bold[str(op.get("id"))] = look
+                made[name] = (part, body, fresh)
             elif kind == "delete":
                 paragraphs = body.findall(a("p"))
                 if len(paragraphs) <= 1:
-                    self.write(para, [])
+                    pen.write(part, para, [])
                 else:
                     body.remove(para)
             elif kind == "add_row":
-                body, fresh = self.add_row(reader, part, body, op.get("cells") or [])
+                body, fresh = self.add_row(reader, pen, part, body, op.get("cells") or [])
                 made[str(op.get("id"))] = (part, body, fresh)
             elif kind == "delete_row":
                 self.delete_row(reader.roots[part], body)
@@ -160,7 +170,12 @@ class Deck:
         raise AppError("bad_input", "That isn't in a table.", 422)
 
     def add_row(
-        self, reader: Reader, part: str, body: ET.Element, cells: list[list[dict[str, Any]]]
+        self,
+        reader: Reader,
+        pen: Pen,
+        part: str,
+        body: ET.Element,
+        cells: list[list[dict[str, Any]]],
     ) -> tuple[ET.Element, ET.Element]:
         """A row after the one these words stand in, which it looks like; after the first one it
         looks like the row below."""
@@ -170,7 +185,7 @@ class Deck:
         model = rows[1] if at == 0 and len(rows) > 1 else row
         if model is not row:
             self.row_of(reader.roots[part], first_body(model))
-        looks = {id(one[2]): reader.marked[ident] for ident, one in reader.places.items()}
+        texts = {id(one[2]): reader.texts[ident] for ident, one in reader.places.items()}
         fresh = copy.deepcopy(model)
         places = fresh.findall(a("tc"))
         if len(cells) > len(places):
@@ -182,8 +197,8 @@ class Deck:
             first, *others = words.findall(a("p"))
             for other in others:
                 words.remove(other)
-            look = looks.get(id(was.find(a("p"))), NOTHING)
-            self.write(first, cells[index] if index < len(cells) else [], marked=look)
+            text = texts.get(id(was.find(a("p"))))
+            pen.write(part, first, cells[index] if index < len(cells) else [], text)
         for mark in fresh.iter():
             if mark.tag.endswith("}rowId"):  # PowerPoint wants these to be unlike any other.
                 mark.set("val", str(secrets.randbelow(2**32)))
@@ -395,62 +410,6 @@ class Deck:
     def editable(self, para: ET.Element) -> bool:
         return all(child.tag in (a("pPr"), a("r"), a("br"), a("endParaRPr")) for child in para)
 
-    def write(
-        self,
-        para: ET.Element,
-        runs: list[dict[str, Any]],
-        base: ET.Element | None = None,
-        marked: tuple[bool, bool] = NOTHING,
-    ) -> None:
-        """Replace a paragraph's text, keeping the look of every word that was there. `marked`:
-        whether its words are bold and italic when they say nothing."""
-        there = looks(para)
-        if base is None:
-            base = first_props(para)
-        end = para.find(a("endParaRPr"))
-        for child in list(para):
-            if child.tag not in (a("pPr"), a("endParaRPr")):
-                para.remove(child)
-        if end is not None:
-            para.remove(end)
-        wanted = [(str(item.get("text") or "")[:20_000], item) for item in runs[:2000]]
-        was = origins("".join(char for char, _, _ in there), "".join(text for text, _ in wanted))
-        at = 0
-        for text, item in wanted:
-            for piece, props in dressed(text, was[at : at + len(text)], there, "", base):
-                for number, line in enumerate(piece.split("\n")):
-                    if number:
-                        para.append(ET.Element(a("br")))
-                    if line:
-                        para.append(self.run(line, props, item, marked))
-            at += len(text)
-        if end is not None:
-            para.append(end)
-
-    def run(
-        self,
-        text: str,
-        base: ET.Element | None,
-        item: dict[str, Any],
-        marked: tuple[bool, bool] = NOTHING,
-    ) -> ET.Element:
-        run = ET.Element(a("r"))
-        props = copy.deepcopy(base) if base is not None else ET.Element(a("rPr"), {"lang": "en-US"})
-        for key, already in zip(("b", "i"), marked, strict=True):
-            if bool(item.get(key)) == already:  # As it is when nothing is said.
-                if props.get(key) not in (None, "1" if already else "0"):
-                    props.set(key, "1" if already else "0")
-            else:
-                props.set(key, "1" if item.get(key) else "0")
-        if item.get("u"):
-            props.set("u", "sng")
-        elif props.get("u") not in (None, "none"):
-            props.set("u", "none")
-        run.append(props)
-        node = ET.SubElement(run, a("t"))
-        node.text = fit(text)
-        return run
-
 
 def first_body(row: ET.Element) -> ET.Element:
     found = next(row.iter(a("txBody")), None)
@@ -478,30 +437,3 @@ def body_of(lines: list[str]) -> str:
         )
     empty = '<a:p><a:endParaRPr lang="en-US" dirty="0"/></a:p>'
     return "<p:txBody><a:bodyPr/><a:lstStyle/>" + ("".join(paragraphs) or empty) + "</p:txBody>"
-
-
-def looks(para: ET.Element) -> list[Dressed]:
-    """Every character of a paragraph's text with the properties of the run it's in."""
-    found: list[Dressed] = []
-    for child in para:
-        if child.tag == a("r"):
-            text = "".join(t.text or "" for t in child.findall(a("t")))
-        elif child.tag == a("br"):
-            text = "\n"
-        else:
-            continue
-        found.extend((char, child.find(a("rPr")), "") for char in text)
-    return found
-
-
-def first_props(para: ET.Element) -> ET.Element | None:
-    for run in para.findall(a("r")):
-        props = run.find(a("rPr"))
-        if props is not None:
-            return copy.deepcopy(props)
-    end = para.find(a("endParaRPr"))
-    if end is not None:
-        props = copy.deepcopy(end)
-        props.tag = a("rPr")
-        return props
-    return None

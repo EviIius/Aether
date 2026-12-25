@@ -1,6 +1,8 @@
 """The files on /design's previews of the reader, made by the server's own readers and its own
 drafts of changes from invented files, so that they're drawn from what the app really gets:
-web/src/design/fixtures/reader.json and edits.json.
+web/src/design/fixtures/reader.json and edits.json. The deck in talk.json isn't shown: the page
+works out how a paragraph on a slide looks once more while it's typed into, and its tests hold
+that against what the server says (slide-looks.test.ts).
 
     cd server && uv run python ../scripts/make_reader_preview.py [--check]
 """
@@ -96,6 +98,11 @@ def reader() -> dict[str, Any]:
     return found
 
 
+def talk() -> dict[str, Any]:
+    data = (FIXTURES / "documents/talk.pptx").read_bytes()
+    return model_of(opened("talk", "talk.pptx", data))
+
+
 def drafts() -> dict[str, Any]:
     """A draft of changes to each kind of file, and the file with them."""
     house = Workbook(xlsx.build(HOUSEHOLD, "Household", AT)).apply(
@@ -152,7 +159,9 @@ def made(kind: str, name: str, data: bytes, asked: list[Any]) -> dict[str, Any]:
 
 
 if __name__ == "__main__":
-    for name, held in (("reader.json", reader()), ("edits.json", drafts())):
+    made_of = {"reader.json": reader, "edits.json": drafts, "talk.json": talk}
+    for name, make in made_of.items():
+        held = make()
         words = json.dumps(held, ensure_ascii=False, separators=(",", ":")) + "\n"
         if "--check" not in sys.argv:
             (OUT / name).write_text(words, encoding="utf-8")

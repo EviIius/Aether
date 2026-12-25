@@ -110,6 +110,10 @@ class Styles:
                 look = self.cell(style, wants, r, c, len(listed), len(cols), walk.theme)
                 own = cell.find(a("tcPr"))
                 made = self.dressed(look, own, walk)
+                if walk.editable:
+                    made["levels"] = walk.reader.leveled(levels, walk.theme)
+                    if look["run"]:
+                        made["base"] = look["run"]
                 made["paragraphs"] = walk.paragraphs(
                     cell.find(a("txBody")), levels, "t", base=look["run"]
                 )

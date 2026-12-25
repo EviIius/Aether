@@ -1,25 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import {
-  ArrowDown,
-  ArrowUp,
-  Bold,
-  ChevronDown,
-  Italic,
-  Plus,
-  Redo2,
-  Trash2,
-  Underline,
-  Undo2,
-} from "lucide-react";
-import { IconButton } from "@/components/app/IconButton";
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import {
   files,
@@ -29,34 +9,82 @@ import {
   type SlidesModel,
   type WordRun,
 } from "@/lib/files";
-import { ask } from "@/lib/ask";
 import type { EditorProps } from "./views";
-import { drawRuns, mark, markOf, normalize, plainPaste } from "./paragraphs";
+import { drawRuns, normalize } from "./paragraphs";
 import { diffParagraphs } from "./changes";
+import { fontsOn } from "./fonts";
+import { begun } from "./format";
+import { useLinks } from "./linked";
+import { pasteLink } from "./links";
 import { markParagraphs, useLookedAt } from "./marks";
 import { useFind, usePageFinder } from "./FindBar";
 import { Pill } from "./Pill";
-import { useKeptPlace } from "./place";
-import { drawSlide, firsts, PT, recount } from "./slide";
+import { follow, useKeptPlace } from "./place";
+import { level, paragraphsAt, put, refit } from "./shape";
+import { drawSlide, PT, recount } from "./slide";
+import { SlideLooks } from "./slide-looks";
+import { colorsOf, SlidePanel, SlideTools } from "./SlideTools";
 import { useSteps } from "./steps";
-import { kept, sheltered } from "./typed";
+import { tidyIn } from "./typed";
+import { typist } from "./typist";
+import { useTools, type Typing } from "./tools";
+import { WordLink } from "./WordLink";
 import { near, useSize, Zoom } from "./zoom";
 
 /** The slide to show after the deck reloads (a slide just added or moved). */
 let showNext: number | null = null;
 /** What can be typed into: a text box, or a cell of a table. */
 const WORDS = ":is(.slide-text, .slide-cell)";
+const OPEN = `${WORDS}[contenteditable=true]`;
 
-/** A PowerPoint deck, slide under slide, each drawn as PowerPoint lays it out and scaled to
- * the space. Click into a text box or a table and type; bold, italic and underline from the
- * bar or the keyboard. Speaker notes show under each slide. */
+/** Puts right what the browser made of what was typed in a box, and what hangs on its words: the
+ * numbers in front of its paragraphs, and whether it says what it's for. */
+function settle(
+  box: HTMLElement,
+  looks: SlideLooks,
+  written: Set<HTMLElement>,
+) {
+  tidyIn(box);
+  for (const p of written) if (box.contains(p)) refit(p, box, looks);
+  recount(box);
+  if (box.dataset.prompt)
+    box.toggleAttribute("data-empty", !box.textContent?.trim());
+  // An empty paragraph shows no sign in front of it.
+  for (const p of box.querySelectorAll("p"))
+    p.toggleAttribute("data-blank", !p.textContent);
+}
+
+/** Goes to the next cell of a table, or the one before, or from box to box on a slide. Says
+ * whether there's one. */
+function toBox(box: HTMLElement, step: 1 | -1) {
+  const all = [
+    ...box
+      .closest(box.matches(".slide-cell") ? "table" : ".slide-surface")!
+      .querySelectorAll<HTMLElement>(OPEN),
+  ];
+  const next = all[all.indexOf(box) + step];
+  if (!next) return false;
+  next.focus();
+  const range = document.createRange();
+  range.selectNodeContents(next);
+  if (!range.toString()) range.collapse(true);
+  const selection = getSelection()!;
+  selection.removeAllRanges();
+  selection.addRange(range);
+  next.scrollIntoView({ block: "nearest" });
+  return true;
+}
+
+/** A PowerPoint deck, slide under slide, each drawn as PowerPoint lays it out and scaled to the
+ * space. Click into a text box or a table and type; what the words look like, lists and links are
+ * in the tools over it (SlideTools.tsx) and on the keyboard. Speaker notes show under each
+ * slide. */
 export default function SlidesView({
   model,
   ref_,
   onDirty,
   register,
   change,
-  info,
   marks,
 }: EditorProps<SlidesModel>) {
   const frame = useRef<HTMLDivElement>(null);
@@ -84,9 +112,17 @@ export default function SlidesView({
     const runs = new Map<string, WordRun[]>();
     const locked = new Set<string>();
     for (const paragraph of model.slides.flatMap(paragraphsOf)) {
-      runs.set(paragraph.id, paragraph.runs);
-      original.set(paragraph.id, normalize(paragraph.runs));
-      if (paragraph.locked) locked.add(paragraph.id);
+      const { id, end } = paragraph;
+      runs.set(id, paragraph.runs);
+      // A line without words may say how those will look that come.
+      const bare = end && !paragraph.runs.some((run) => run.text);
+      original.set(
+        id,
+        bare
+          ? [{ text: "", as: `${id}:0` }]
+          : normalize(paragraph.runs, {}, id),
+      );
+      if (paragraph.locked) locked.add(id);
     }
     return { original, locked, runs };
   }, [model]);
@@ -100,29 +136,72 @@ export default function SlidesView({
     return () => observer.disconnect();
   }, []);
 
+  /** What can be typed into, and how that looks. */
+  const typing = useRef<Typing<SlideLooks> | null>(null);
   const steps = useSteps(
     deck,
-    () => [
-      ...deck.current!.querySelectorAll<HTMLElement>("[contenteditable=true]"),
-    ],
+    () => typing.current?.texts ?? [],
     (where) => {
       where?.scrollIntoView({ block: "nearest" });
       finding.again();
       onDirty(true);
+      tools.look();
     },
   );
   const { forget, rest, whole } = steps;
 
-  // A box keeps its paragraph when the last word goes, as a cell on a page does.
+  const composing = useRef(false);
+  const written = useRef(new Set<HTMLElement>());
+  const typed = () => {
+    onDirty(true);
+    links.close();
+    const { texts = [], looks } = typing.current ?? {};
+    // What's written letter by letter, as Japanese is, is the browser's until it's done.
+    for (const box of texts)
+      for (const p of paragraphsAt(box)) written.current.add(p);
+    if (composing.current || !looks) return;
+    const boxes = new Set(
+      [...written.current].map((p) => p.closest<HTMLElement>(WORDS)),
+    );
+    for (const box of texts) {
+      const bare =
+        !box.querySelector("p") ||
+        box.contains(getSelection()?.anchorNode ?? null);
+      if (boxes.has(box) || bare) settle(box, looks, written.current);
+    }
+    written.current.clear();
+    rest();
+    finding.again();
+    if (frame.current) follow(frame.current);
+    tools.look();
+  };
+  const now = useRef(typed);
+  useLayoutEffect(() => {
+    now.current = typed;
+  });
+  const phone = useMediaQuery("(max-width: 639px)");
+  const tools = useTools({
+    ...{ pages: typing, frame, whole, typed, follow, phone },
+    editable: !marks,
+  });
+  const links = useLinks({
+    ...{ pages: typing, root: ".slides-deck" },
+    ...{ acts: tools.acts, back: tools.back },
+    placeOf: (a) => slideOf(a),
+    toPlace: (figure) => toSlide(Number(figure.dataset.index)),
+  });
+
   useEffect(() => {
     const element = deck.current;
     if (!element) return;
+    const sees = typist({
+      ...{ whole, typed: () => now.current() },
+      signs: { insertText: begun },
+    });
     const before = (event: InputEvent) => {
       const box = (event.target as Element).closest<HTMLElement>(WORDS);
-      if (!box || event.isComposing) return;
-      whole(event.inputType, () => {
-        if (kept(event, box)) event.preventDefault();
-      });
+      const { looks } = typing.current ?? {};
+      if (box && looks) sees(event, box, looks);
     };
     element.addEventListener("beforeinput", before);
     return () => element.removeEventListener("beforeinput", before);
@@ -133,6 +212,12 @@ export default function SlidesView({
     const element = deck.current;
     if (!element) return;
     const picture = (part: string) => files.picture(ref_, part);
+    typing.current = {
+      looks: new SlideLooks(model, picture),
+      get texts() {
+        return [...element.querySelectorAll<HTMLElement>(OPEN)];
+      },
+    };
     element.replaceChildren(
       ...model.slides.map((slide) => {
         const figure = document.createElement("figure");
@@ -180,7 +265,7 @@ export default function SlidesView({
 
   // The slide being worked on: the one clicked or typed in, else the one most in view.
   const settling = useRef(0);
-  const follow = () => {
+  const seen = () => {
     const box = frame.current;
     const element = deck.current;
     if (!box || !element || performance.now() < settling.current) return;
@@ -219,6 +304,21 @@ export default function SlidesView({
     });
   };
 
+  /** The slide that a link goes to which stays in the deck. */
+  const slideOf = (a: HTMLElement) => {
+    const said = /^#(slide-(\d+)|next|previous|first|last)$/.exec(
+      a.getAttribute("href") ?? "",
+    );
+    if (!said) return null;
+    const here = Number(a.closest<HTMLElement>(".slide")?.dataset.index);
+    const goes = { next: here + 1, previous: here - 1, first: 0 };
+    const at = said[2]
+      ? Number(said[2]) - 1
+      : (goes[said[1] as keyof typeof goes] ?? count - 1);
+    const figure = `.slide[data-index="${at}"]`;
+    return deck.current?.querySelector<HTMLElement>(figure);
+  };
+
   const restructure = async (op: SlideOp, next: number) => {
     setBusy(true);
     showNext = next;
@@ -248,129 +348,39 @@ export default function SlidesView({
     return () => register(null);
   }, [register, original, locked, ref_, model.version]);
 
+  const slide = {
+    ...{ slide: current, count, busy },
+    onSlide: (op: SlideOp, next: number) => void restructure(op, next),
+  };
+  const fonts = useMemo(() => fontsOn(model), [model]);
+  const colors = colorsOf(model.slides[current]?.palette);
+
   return (
-    <div className="slides" data-slot="slides-view">
+    <div
+      className="slides"
+      data-slot="slides-view"
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || !tools.panel) return;
+        event.preventDefault();
+        tools.toggle();
+      }}
+    >
       {finding.bar}
       {!marks && !finding.bar && (
-        <div
-          className="reader-tools"
-          role="toolbar"
-          aria-label="Formatting"
-          // Whatever is pressed here, what's selected in the text stays.
-          onMouseDown={(event) => event.preventDefault()}
-        >
-          {(
-            [
-              ["Bold", "bold", Bold],
-              ["Italic", "italic", Italic],
-              ["Underline", "underline", Underline],
-            ] as const
-          ).map(([label, command, Icon]) => (
-            <IconButton
-              key={command}
-              label={label}
-              onClick={() => {
-                whole(command, () => mark(command));
-                onDirty(true);
-              }}
-            >
-              <Icon />
-            </IconButton>
-          ))}
-          {info.editable && (
-            <>
-              <span className="reader-tools-rule" aria-hidden />
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="slide-menu"
-                    disabled={busy}
-                  >
-                    Slide {current + 1}
-                    <ChevronDown aria-hidden />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start">
-                  <DropdownMenuItem
-                    onSelect={() =>
-                      void restructure(
-                        { op: "add_slide", after: current },
-                        current + 1,
-                      )
-                    }
-                  >
-                    <Plus aria-hidden /> New slide after it
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    disabled={current === 0}
-                    onSelect={() =>
-                      void restructure(
-                        { op: "move_slide", slide: current, to: current - 1 },
-                        current - 1,
-                      )
-                    }
-                  >
-                    <ArrowUp aria-hidden /> Move up
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    disabled={current >= count - 1}
-                    onSelect={() =>
-                      void restructure(
-                        { op: "move_slide", slide: current, to: current + 1 },
-                        current + 1,
-                      )
-                    }
-                  >
-                    <ArrowDown aria-hidden /> Move down
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    variant="destructive"
-                    disabled={count <= 1}
-                    onSelect={async () => {
-                      if (
-                        !(await ask({
-                          title: `Delete slide ${current + 1}?`,
-                          confirm: "Delete",
-                          danger: true,
-                        }))
-                      )
-                        return;
-                      void restructure(
-                        { op: "delete_slide", slide: current },
-                        Math.max(0, current - 1),
-                      );
-                    }}
-                  >
-                    <Trash2 aria-hidden /> Delete slide {current + 1}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </>
-          )}
-          <span className="reader-tools-gap" />
-          <IconButton
-            label="Undo"
-            disabled={!steps.can.undo}
-            onClick={() => steps.turn("undo")}
-          >
-            <Undo2 />
-          </IconButton>
-          <IconButton
-            label="Redo"
-            disabled={!steps.can.redo}
-            onClick={() => steps.turn("redo")}
-          >
-            <Redo2 />
-          </IconButton>
-        </div>
+        <SlideTools
+          {...{ now: tools.now, fonts, colors, acts: tools.acts, phone }}
+          at={slide}
+          panel={tools.panel}
+          onPanel={tools.toggle}
+          can={steps.can}
+          turn={steps.turn}
+          onLink={links.write}
+        />
       )}
       <div
         ref={frame}
         className="slides-frame"
-        onScroll={follow}
+        onScroll={seen}
         tabIndex={marks ? 0 : undefined}
       >
         <div
@@ -383,32 +393,64 @@ export default function SlidesView({
             );
             if (figure) setCurrent(Number(figure.dataset.index));
           }}
-          onInput={(event) => {
-            const box = (event.target as HTMLElement).closest<HTMLElement>(
-              WORDS,
-            );
-            const first = box && firsts.get(box);
-            if (first) sheltered(box, first);
-            if (box) recount(box);
-            if (box?.matches(".slide-text"))
-              box.toggleAttribute("data-empty", !box.textContent?.trim());
-            // An empty paragraph shows no sign in front of it.
-            for (const paragraph of box?.querySelectorAll("p") ?? [])
-              paragraph.toggleAttribute("data-blank", !paragraph.textContent);
-            rest();
-            onDirty(true);
-            finding.again();
+          onInput={typed}
+          onCompositionStart={() => (composing.current = true)}
+          onCompositionEnd={() => {
+            composing.current = false;
+            typed();
           }}
+          onClick={(event) => void links.press(event)}
           onPaste={(event) => {
-            whole("insertFromPaste", () => plainPaste(event));
-            onDirty(true);
+            const box = (event.target as Element).closest<HTMLElement>(WORDS);
+            const { looks } = typing.current ?? {};
+            if (!box || !looks) return;
+            event.preventDefault();
+            const words = event.clipboardData.getData("text/plain");
+            if (!words) return;
+            whole(
+              "insertFromPaste",
+              () => pasteLink(box, looks, words) || put(box, looks, words),
+            );
+            typed();
           }}
           onKeyDown={(event) => {
-            const what = markOf(event);
-            if (!what) return;
+            const box = (event.target as Element).closest<HTMLElement>(OPEN);
+            const { looks } = typing.current ?? {};
+            const key = event.key.toLowerCase();
+            const held = event.metaKey || event.ctrlKey;
+            if (!box || !looks) return;
+            if (key === "tab" && !event.altKey && !held) {
+              const step = event.shiftKey ? -1 : 1;
+              let leveled = false;
+              if (!box.matches(".slide-cell"))
+                whole("formatIndent", () => {
+                  leveled = level(box, looks, step);
+                });
+              // From cell to cell in a table. Elsewhere Shift and Tab leave the box.
+              const moved =
+                leveled || (box.matches(".slide-cell") && toBox(box, step));
+              if (!moved && (event.shiftKey || box.matches(".slide-cell")))
+                return;
+              event.preventDefault();
+              event.stopPropagation();
+              if (leveled) return typed();
+              if (moved) return;
+              return whole("insertText", () =>
+                document.execCommand("insertText", false, "\t"),
+              );
+            }
+            // As in PowerPoint, to the next box.
+            if (key === "enter" && held && !event.altKey) {
+              event.preventDefault();
+              return void toBox(box, event.shiftKey ? -1 : 1);
+            }
+            if (key === "enter" && event.altKey && !held && links.follow())
+              return event.preventDefault();
+            const asked =
+              key === "k" && held ? links.write : tools.keyed(event);
+            if (!asked) return;
             event.preventDefault();
-            whole(what, () => mark(what));
-            onDirty(true);
+            asked();
           }}
         />
       </div>
@@ -447,6 +489,16 @@ export default function SlidesView({
           onBack={() => size.to(zoom === undefined ? 1 : fit)}
         />
       </Pill>
+      {tools.panel && (
+        <SlidePanel
+          {...{ now: tools.now, fonts, colors, acts: tools.acts }}
+          which={tools.panel}
+          at={slide}
+          onLink={links.write}
+          onClose={() => tools.toggle()}
+        />
+      )}
+      <WordLink {...links.shown} phone={phone} />
     </div>
   );
 }

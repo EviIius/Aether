@@ -11,7 +11,13 @@ import type {
 import { drawChart } from "./chart";
 import { fontStack } from "./fonts";
 import { counted } from "./lists";
-import { drawRuns, lastLine } from "./paragraphs";
+import {
+  drawRuns,
+  emptyLine,
+  lastLine,
+  lengthOf,
+  type Inks,
+} from "./paragraphs";
 
 /** A slide as the page shows it, from what the server read of it (slide_model.py): every shape
  * where PowerPoint has it, with its outline, fill and line, its words in place to type into. */
@@ -459,18 +465,30 @@ function write(
     box.setAttribute("aria-label", name);
   }
   for (const paragraph of paragraphs)
-    box.append(drawParagraph(paragraph, picture, scale));
-  const first = box.querySelector("p:not([data-locked])");
-  if (first) firsts.set(box, first.cloneNode(false) as HTMLElement);
+    box.append(drawParagraph(paragraph, picture, scale, editable));
+  const first = paragraphs.find((one) => one.id);
+  if (editable && first) box.dataset.first = first.id;
 }
 
-/** How the first paragraph of each text box and cell looks, for when all of it is taken out. */
-export const firsts = new WeakMap<Element, HTMLElement>();
+/** Which letter of the opened deck each looks like, for a paragraph that's typed into: by its name
+ * and their place in there, unless they say it themselves. */
+function namesOf(id: string): Inks {
+  let at = 0;
+  return {
+    other: () => null,
+    dress: ({ dataset }, run) => {
+      dataset.run = run.as ?? `${id}:${at}`;
+      if (run.set) dataset.set = JSON.stringify(run.set);
+      at += lengthOf(run.text ?? "");
+    },
+  };
+}
 
-function drawParagraph(
+export function drawParagraph(
   paragraph: SlideParagraph,
   picture: Picture,
   scale: number,
+  editable = false,
 ) {
   const p = document.createElement("p");
   if (paragraph.id) p.dataset.id = paragraph.id;
@@ -515,8 +533,15 @@ function drawParagraph(
   if (paragraph.caps === "all") style.textTransform = "uppercase";
   if (paragraph.caps === "small") style.fontVariantCaps = "small-caps";
   if (paragraph.spacing) style.letterSpacing = pt(paragraph.spacing);
-  p.append(drawRuns(paragraph.runs, picture, scale));
-  lastLine(p, paragraph.runs);
+  const { runs, end, id } = paragraph;
+  const inks = editable && !paragraph.locked ? namesOf(id) : undefined;
+  // What's typed on a line without words looks as that says.
+  const line = runs.some((run) => run.text) ? undefined : (runs[0] ?? end);
+  if (inks && line) p.append(emptyLine(line, picture, scale, inks));
+  else {
+    p.append(drawRuns(runs, picture, scale, inks));
+    lastLine(p, runs);
+  }
   p.toggleAttribute("data-blank", !p.textContent);
   return p;
 }

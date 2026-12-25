@@ -168,6 +168,19 @@ export function lastLine(paragraph: HTMLElement, runs: WordRun[]) {
     paragraph.append(document.createElement("br"));
 }
 
+/** A line that has no words yet: what's typed there will look like this. */
+export function emptyLine(
+  run: WordRun,
+  picture: (part: string) => string,
+  scale: number,
+  inks: Inks,
+) {
+  const line = drawRuns([{ ...run, text: "x" }], picture, scale, inks);
+  const walk = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+  (walk.nextNode() as Text).replaceWith(document.createElement("br"));
+  return line;
+}
+
 /** What isn't a letter in a text: breaks of a line, a page or a column, and tabs, which are
  * put in an element each so that they can be made as wide as they should be. */
 const SIGNS = /([\n\f\v\t])/;
@@ -252,6 +265,8 @@ export function* piecesOf(
 
 /** What a run says that looks just as its paragraph does. */
 export const PLAIN = "-";
+/** Where letters say what they look like: on the pages of a document, and on slides. */
+const TYPED = ".word-page, .slide-text, .slide-cell";
 
 /** Whether letters look as those of their paragraph, but for their marks. */
 function isPlain(around: Element, paragraph: Element) {
@@ -299,8 +314,7 @@ export function readRuns(
       if (named && piece.contains(named)) {
         run.as = named.dataset.run;
         if (named.dataset.set) run.set = JSON.parse(named.dataset.set);
-      } else if (piece.closest(".word-page") && isPlain(around, piece))
-        run.as = PLAIN;
+      } else if (piece.closest(TYPED) && isPlain(around, piece)) run.as = PLAIN;
       const last = runs.at(-1);
       if (last && last.as === run.as && same(last, run)) last.text += text;
       else runs.push(run);

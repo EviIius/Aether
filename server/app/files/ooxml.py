@@ -30,6 +30,9 @@ UNFIT = re.compile("[\x00-\x08\x0b-\x1f\ud800-\udfff\ufffe\uffff]")
 PREFIXES = threading.Lock()
 STAND_IN = "aethermain"
 CONTENT_TYPES = "[Content_Types].xml"
+RELATED = "http://schemas.openxmlformats.org/package/2006/relationships"
+# Where a link can go: to a page, or to somebody.
+ADDRESS = re.compile(r"(https?://|mailto:|tel:)[^\s<>\"]+", re.I)
 # What older Office files are kept in, and today's when they're locked with a password.
 OLDER = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 LOCKED = "EncryptedPackage".encode("utf-16-le")
@@ -223,6 +226,25 @@ def relationships(package: Package, part: str) -> dict[str, tuple[str, str, bool
             target = package.at(resolve(folder, target))
         found[item.get("Id") or ""] = (item.get("Type") or "", target, external)
     return found
+
+
+def related(package: Package, part: str, target: str, kind: str, outside: bool = False) -> str:
+    """Says in one part of a package that there's another, or an address outside, and by which name
+    it knows that."""
+    folder, _, leaf = part.rpartition("/")
+    name = f"{folder}/_rels/{leaf}.rels".lstrip("/")
+    raw = package.read(name) if package.has(name) else b""
+    root = ET.fromstring(raw) if raw else ET.Element(f"{{{RELATED}}}Relationships")
+    taken = [
+        int(one.get("Id", "")[3:]) for one in root if re.fullmatch(r"rId\d+", one.get("Id", ""))
+    ]
+    ident = f"rId{max([0, *taken]) + 1}"
+    said = {"Id": ident, "Type": kind, "Target": target}
+    if outside:
+        said["TargetMode"] = "External"
+    ET.SubElement(root, f"{{{RELATED}}}Relationship", said)
+    package.put(name, serialize(raw, root, default=RELATED))
+    return ident
 
 
 def resolve(folder: str, target: str) -> str:

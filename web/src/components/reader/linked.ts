@@ -7,33 +7,36 @@ import {
   type RefObject,
 } from "react";
 import { flushSync } from "react-dom";
-import type { WordModel } from "@/lib/files";
 import { rangeIn } from "./lines";
 import { linkAt } from "./links";
 import { isLocked, KEPT } from "./paragraphs";
-import type { Pages } from "./pages";
 import { paragraphAt } from "./shape";
-import type { Acts } from "./WordTools";
+import type { Typing } from "./tools";
+import type { Acts } from "./Tools";
 import type { OpenLink } from "./WordLink";
 
 /** What's lit while a link is made of it: the browser shows no selection once a field has the
  * focus. */
 const LIT = "linking";
 
-/** The link of a document that's open: one that was pressed, or one that's being written. */
+/** The link of a file that's open: one that was pressed, or one that's being written. */
 export function useLinks({
   pages,
-  places = {},
+  root,
   acts,
   back,
+  placeOf = () => null,
   toPlace,
 }: {
-  pages: RefObject<Pages | null>;
-  places: WordModel["places"];
+  pages: RefObject<Typing | null>;
+  /** What its links are in. */
+  root: string;
   acts: Acts;
   /** The text the caret is in, or was in last, with it there again. */
   back: () => HTMLElement | null;
-  toPlace: (paragraph: HTMLElement) => void;
+  /** Where a link goes that stays in the file, and going there. */
+  placeOf?: (a: HTMLElement) => HTMLElement | null | undefined;
+  toPlace?: (paragraph: HTMLElement) => void;
 }) {
   const [link, setLink] = useState<OpenLink | null>(null);
   const count = useRef(0);
@@ -44,18 +47,12 @@ export function useLinks({
     setLink(null);
   }, []);
 
-  /** The paragraph that a link goes to in the document. */
-  const placeOf = ({ dataset: { anchor = "" } }: HTMLElement) => {
-    const id = places[anchor];
-    const at = `.word-page p[data-id="${CSS.escape(id ?? "")}"]`;
-    return id ? pages.current?.paper.querySelector<HTMLElement>(at) : null;
-  };
   const saidAt = (a: HTMLElement) =>
     placeOf(a)?.textContent?.trim().slice(0, 80);
   const visit = (a: HTMLElement) => {
     const place = placeOf(a);
     const address = a.getAttribute("href") ?? "";
-    if (place) toPlace(place);
+    if (place) toPlace?.(place);
     else if (/^(https?:|mailto:|tel:)/i.test(address))
       window.open(address, "_blank", "noopener,noreferrer");
   };
@@ -63,7 +60,7 @@ export function useLinks({
   /** A place on the page was pressed. Says whether that was a link: with the key that opens links
    * elsewhere, or where nothing can be typed, it's gone to at once. */
   const press = (event: MouseEvent) => {
-    const a = (event.target as Element).closest<HTMLElement>(".word-paper a");
+    const a = (event.target as Element).closest<HTMLElement>(`${root} a`);
     if (!a) return false;
     event.preventDefault();
     if (!a.isContentEditable || event.metaKey || event.ctrlKey) {
@@ -89,7 +86,7 @@ export function useLinks({
   const at = () => {
     const node = getSelection()?.anchorNode;
     const near = node instanceof Element ? node : node?.parentElement;
-    return near?.closest<HTMLElement>(".word-paper a") ?? null;
+    return near?.closest<HTMLElement>(`${root} a`) ?? null;
   };
 
   /** Has a link be written: the one the caret is in, or a new one. */

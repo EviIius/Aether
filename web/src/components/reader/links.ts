@@ -1,6 +1,6 @@
 import type { WordRun } from "@/lib/files";
 import { rangeIn } from "./lines";
-import type { Looks } from "./looks";
+import type { Dressing } from "./dressing";
 import { relook } from "./format";
 import { isLocked, lengthOf, PLAIN } from "./paragraphs";
 import {
@@ -48,7 +48,7 @@ export type Linked = Place & {
 };
 
 /** The link that the caret is in, or that all of what's selected is in. */
-export function linkAt(text: HTMLElement, looks: Looks): Linked | null {
+export function linkAt(text: HTMLElement, looks: Dressing): Linked | null {
   const range = rangeIn(text);
   const from = range && placeOf(range.startContainer, range.startOffset);
   const to = range && placeOf(range.endContainer, range.endOffset);
@@ -82,7 +82,7 @@ export function linkAt(text: HTMLElement, looks: Looks): Linked | null {
 }
 
 /** Letters in a link to an address. Those that weren't in one look now as links do. */
-function linked(run: WordRun, address: string, looks: Looks): WordRun {
+function linked(run: WordRun, address: string, looks: Dressing): WordRun {
   const { anchor, ...own } = run;
   const to = { rid: `+${address}`, link: address };
   if (run.kept || run.rid || anchor) return { ...own, ...to };
@@ -94,7 +94,7 @@ function linked(run: WordRun, address: string, looks: Looks): WordRun {
  * selected `words` are put in as one, and they take the place of those the link had. */
 export function setLink(
   text: HTMLElement,
-  looks: Looks,
+  looks: Dressing,
   address: string,
   words = "",
 ) {
@@ -118,7 +118,7 @@ export function setLink(
 /** Puts words in where the caret is that are a link. */
 function putLink(
   text: HTMLElement,
-  looks: Looks,
+  looks: Dressing,
   address: string,
   words: string,
 ) {
@@ -134,7 +134,7 @@ function putLink(
 }
 
 /** Has the words of the link there is be words like those beside them. */
-export function unlink(text: HTMLElement, looks: Looks) {
+export function unlink(text: HTMLElement, looks: Dressing) {
   const here = linkAt(text, looks);
   if (!here) return;
   holding(text, () =>
@@ -174,7 +174,7 @@ export function lastAddress(words: string) {
 /** What a space or Enter makes of an address that was typed before it: a link. */
 export function typedLink(
   text: HTMLElement,
-  looks: Looks,
+  looks: Dressing,
 ): (() => void) | null {
   const range = rangeIn(text);
   const place = range?.collapsed
@@ -199,7 +199,7 @@ export function typedLink(
 
 /** An address that's pasted is a link: of the words that are selected, or it's put in as one. Says
  * whether it was one. */
-export function pasteLink(text: HTMLElement, looks: Looks, pasted: string) {
+export function pasteLink(text: HTMLElement, looks: Dressing, pasted: string) {
   const said = pasted.trim();
   if (!/^https?:\/\/\S+$/i.test(said) || !addressOf(said)) return false;
   const range = rangeIn(text);

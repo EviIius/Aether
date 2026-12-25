@@ -284,19 +284,27 @@ function housed(text: HTMLElement) {
   own?.();
 }
 
-/** The same for a text box on a slide: there's always a paragraph in it, like the first one was. */
-export function sheltered(box: HTMLElement, first: HTMLElement) {
+/** The same for a box on a slide: there's always a paragraph in it, like the first one was. */
+export function housedIn(box: HTMLElement) {
   if (box.querySelector("p") && ![...box.childNodes].some(loose)) return;
   const own = selected(box);
-  const { id = "" } = first.dataset;
-  const p = first.cloneNode(false) as HTMLElement;
-  if (box.querySelector(`[data-id="${CSS.escape(id)}"]`)) delete p.dataset.id;
   const stray = [...box.childNodes].filter((node) => node.nodeName !== "P");
+  const p = document.createElement("p");
+  const { first = "" } = box.dataset;
+  const there = box.querySelector(`[data-id="${CSS.escape(first)}"]`);
+  p.dataset[there ? "like" : "id"] = first;
   box.insertBefore(p, stray[0] ?? box.firstChild);
   p.append(...stray);
   if (!p.textContent && !p.querySelector("br"))
     p.append(document.createElement("br"));
   own?.();
+}
+
+/** Puts right what typing left behind in a box on a slide. */
+export function tidyIn(box: HTMLElement) {
+  housedIn(box);
+  tabs(box);
+  links(box);
 }
 
 /** Words, or a line break, that stand in no paragraph; or in a box the browser made for them. */

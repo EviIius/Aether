@@ -102,7 +102,7 @@ def office() -> None:
     from datetime import UTC, datetime
 
     from app.office import docx, xlsx
-    from tests.decks import season, steps
+    from tests.decks import season, steps, talk
     from tests.papers import handbook, letter, plan, rota, visits
     from tests.test_files import NOTES, deck
 
@@ -112,6 +112,7 @@ def office() -> None:
     (ROOT / "garden.pptx").write_bytes(deck())
     (ROOT / "season.pptx").write_bytes(season())
     (ROOT / "steps.pptx").write_bytes(steps())
+    (ROOT / "talk.pptx").write_bytes(talk())
     (ROOT / "handbook.docx").write_bytes(handbook())
     (ROOT / "plan.docx").write_bytes(plan())
     (ROOT / "letter.docx").write_bytes(letter())

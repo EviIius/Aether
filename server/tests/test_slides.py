@@ -270,7 +270,12 @@ def test_links_have_their_own_colour() -> None:
     assert box["paragraphs"][0]["color"] == "#000000"
     assert box["paragraphs"][0]["runs"] == [
         {"text": "Order at "},
-        {"text": "the seed shop", "color": "#0563C1", "link": "https://seeds.example/orders"},
+        {
+            "text": "the seed shop",
+            "color": "#0563C1",
+            "rid": "rId20",
+            "link": "https://seeds.example/orders",
+        },
     ]
     # Typing beside a link leaves it a link.
     runs = [{"text": "Order early at "}, {"text": "the seed shop"}]

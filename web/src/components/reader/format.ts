@@ -1,5 +1,5 @@
 import type { Dress, Inked, Look, WordRun } from "@/lib/files";
-import { dyed, type Kind, type Looks } from "./looks";
+import { dyed, type Dressing, type Kind } from "./dressing";
 import { rangeIn } from "./lines";
 import { PLAIN } from "./paragraphs";
 import {
@@ -47,9 +47,6 @@ export const sizeAfter = (size: number, step: 1 | -1) =>
   step > 0
     ? (SIZES.find((one) => one > size) ?? size)
     : (SIZES.filter((one) => one < size).at(-1) ?? size);
-/** How far a paragraph goes in at a time. */
-const INWARD = 36;
-
 /** The paragraphs that are selected, with their letters. One where the selection only ends isn't
  * of them: that's how a whole paragraph before it is selected. */
 function selected(text: HTMLElement): Part[] {
@@ -67,7 +64,7 @@ function selected(text: HTMLElement): Part[] {
 }
 
 /** How what's selected looks. */
-export function shownIn(text: HTMLElement, looks: Looks): Shown | null {
+export function shownIn(text: HTMLElement, looks: Dressing): Shown | null {
   const parts = selected(text).slice(0, MANY);
   if (!parts.length) return null;
   const all = parts.map((part): Shown => {
@@ -112,7 +109,7 @@ function shared(all: Shown[]): Shown {
 
 /** The runs that are selected of a paragraph. With no letters, what's typed there would look like
  * this. */
-function lettersOf({ one, from, to }: Part, looks: Looks): WordRun[] {
+function lettersOf({ one, from, to }: Part, looks: Dressing): WordRun[] {
   const words = looks.words(one);
   if (from < to) return parted(parted(words, from)[1], to - from)[0];
   const { typing } = looks;
@@ -126,7 +123,7 @@ function lettersOf({ one, from, to }: Part, looks: Looks): WordRun[] {
  * selected, it's for what's typed next. */
 export function relook(
   text: HTMLElement,
-  looks: Looks,
+  looks: Dressing,
   change: (run: WordRun, look: Look) => WordRun,
   kept = false,
 ) {
@@ -174,7 +171,7 @@ const has = (run: WordRun, mark: Mark, look: Look) => {
 };
 
 /** The marks that all of the letters have that are selected. */
-function marksIn(parts: Part[], looks: Looks): Mark[] {
+function marksIn(parts: Part[], looks: Dressing): Mark[] {
   const all = parts
     .filter(({ one, from, to }) => isFree(one) && from < to)
     .flatMap((part) => {
@@ -190,7 +187,7 @@ function marksIn(parts: Part[], looks: Looks): Mark[] {
 
 /** Makes the letters that are selected bold, say, or not any more if they all are. A browser does
  * that too, but takes minutes for a long document. */
-export function stroke(text: HTMLElement, looks: Looks, mark: Mark) {
+export function stroke(text: HTMLElement, looks: Dressing, mark: Mark) {
   const on = !marksIn(selected(text), looks).includes(mark);
   const key = SAID[mark];
   relook(text, looks, (run, look) => {
@@ -205,11 +202,11 @@ export function stroke(text: HTMLElement, looks: Looks, mark: Mark) {
 }
 
 /** Sets their size, their font, their colour, or what's behind them. */
-export const ink = (text: HTMLElement, looks: Looks, change: Inked) =>
+export const ink = (text: HTMLElement, looks: Dressing, change: Inked) =>
   relook(text, looks, (run) => dyed(run, change));
 
 /** Has them look as their paragraph does, whatever was said of them. A link stays one. */
-export const plain = (text: HTMLElement, looks: Looks) =>
+export const plain = (text: HTMLElement, looks: Dressing) =>
   relook(text, looks, (run) =>
     run.rid || run.anchor ? run : { text: run.text, as: PLAIN },
   );
@@ -226,26 +223,19 @@ const each = (
   });
 };
 
-export const restyle = (text: HTMLElement, looks: Looks, style: string) =>
+export const restyle = (text: HTMLElement, looks: Dressing, style: string) =>
   each(text, (p) => looks.restyle(p, style));
 
-export const dress = (text: HTMLElement, looks: Looks, more: Dress) =>
+export const dress = (text: HTMLElement, looks: Dressing, more: Dress) =>
   each(text, (p) => looks.say(p, more));
 
-/** Further in, or out: an item of a list by a level, others by half an inch. */
-export const indent = (text: HTMLElement, looks: Looks, step: 1 | -1) =>
-  each(text, (p) => {
-    const { list, level, left } = looks.of(p);
-    if (!list) {
-      const now = Math.max(0, left + step * INWARD);
-      if (now !== left) looks.say(p, { left: now });
-    } else if (looks.levelOf({ list, level: level + step }))
-      looks.say(p, { list: [list, level + step] });
-  });
+/** Further in, or out. */
+export const indent = (text: HTMLElement, looks: Dressing, step: 1 | -1) =>
+  each(text, (p) => looks.deeper(p, step));
 
 /** Makes a list of what's selected, or text again if it all was one. Beside a list of the kind
  * it's in that one. */
-export function enlist(text: HTMLElement, looks: Looks, kind: Kind) {
+export function enlist(text: HTMLElement, looks: Dressing, kind: Kind) {
   const all = selected(text).map(({ one }) => one);
   if (!all.length) return;
   const is = (p?: HTMLElement) =>
@@ -265,7 +255,7 @@ export function enlist(text: HTMLElement, looks: Looks, kind: Kind) {
 /** What a sign at the start of a paragraph makes of it, once there's a space after it: "-" or "*" a
  * list, "1." one with numbers, "#" a heading. Nothing if it's no such sign, or the paragraph is
  * more than text. */
-export function begun(text: HTMLElement, looks: Looks): (() => void) | null {
+export function begun(text: HTMLElement, looks: Dressing): (() => void) | null {
   const range = rangeIn(text);
   const place = range?.collapsed
     ? placeOf(range.startContainer, range.startOffset)
@@ -295,7 +285,7 @@ export function begun(text: HTMLElement, looks: Looks): (() => void) | null {
 }
 
 /** Whether a list begins with a number here, or goes on with it. */
-function follows(p: HTMLElement, looks: Looks, number?: string) {
+function follows(p: HTMLElement, looks: Dressing, number?: string) {
   if (!number || Number(number) === 1) return !!number;
   const around = besides(p);
   const before = around[around.indexOf(p) - 1];

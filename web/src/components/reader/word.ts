@@ -10,7 +10,14 @@ import type {
 import { fontStack, lineOf } from "./fonts";
 import { drawMath } from "./equations";
 import { among, type Among } from "./neighbours";
-import { drawRuns, lastLine, lengthOf, PLAIN, type Inks } from "./paragraphs";
+import {
+  drawRuns,
+  emptyLine,
+  lastLine,
+  lengthOf,
+  PLAIN,
+  type Inks,
+} from "./paragraphs";
 import { drawThing } from "./slide";
 import { drawTable } from "./tables";
 import { setApart } from "./tabs";
@@ -115,7 +122,7 @@ export function drawParagraph(
   const above = lifted(block.look);
   if (words || block.locked || !Object.keys(above).length)
     lastLine(p, block.runs);
-  else p.append(emptyLine({ ...above, as: PLAIN }, inks, kit));
+  else p.append(emptyLine({ ...above, as: PLAIN }, kit.picture, 1, inks));
   // As the page numbers in a list of contents, beyond where its words end.
   if (block.tabs?.at(-1)?.[1] === "right") setApart(p);
   if (turns) p.querySelector<HTMLElement>("[data-break]")!.hidden = true;
@@ -139,14 +146,6 @@ export const lifted = ({ va, hl, raised, u, s }: Look): Look =>
   Object.fromEntries(
     Object.entries({ va, hl, raised, u, s }).filter(([, value]) => value),
   );
-
-/** A line that has no words yet: what's typed there will look like this. */
-export function emptyLine(run: WordRun, inks: Inks, kit: Kit) {
-  const line = drawRuns([{ ...run, text: "x" }], kit.picture, 1, inks);
-  const walk = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
-  (walk.nextNode() as Text).replaceWith(document.createElement("br"));
-  return line;
-}
 
 /** How small the letters of a paragraph are for the height of its lines, among all sizes there are
  * in it. */

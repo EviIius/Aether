@@ -9,11 +9,17 @@ is on every slide, under its own shapes.
 Every paragraph that can be typed into has an id, and `places` knows which element it is, so
 that an edit finds the one that was read. Text boxes count s0p0, s0p1, …; the cells of tables
 s0t0, s0t1, …
+
+While it's typed into, a paragraph can go to another level or say something else of its look, and
+the page has to show that by itself. So it also gets what the nine levels of its text say
+(`levels`, each set of them once in a deck), and what the paragraph (`own`) and its runs (`own`)
+say themselves.
 """
 
 from __future__ import annotations
 
 import io
+import json
 import math
 import re
 from collections.abc import Callable, Iterable, Iterator
@@ -55,6 +61,8 @@ IMAGE, NOTES, CHART = KINDS + "image", KINDS + "notesSlide", KINDS + "chart"
 DIAGRAM = "http://schemas.microsoft.com/office/2007/relationships/diagramDrawing"
 FURNITURE = {"dt", "ftr", "sldNum", "hdr"}
 TITLES = {"title", "ctrTitle"}
+# The colours there are to choose from on a slide, by what its theme calls them.
+PALETTE = ("bg1", "tx1", "bg2", "tx2", *(f"accent{n}" for n in range(1, 7)))
 ALIGN = {"ctr": "center", "r": "right", "just": "justify", "dist": "justify"}
 ANCHOR = {"ctr": "middle", "b": "bottom"}
 Frame = tuple[float, float, float, float]  # Where a group's children land: x, y and scale.
@@ -120,6 +128,18 @@ def chosen(node: ET.Element) -> ET.Element | None:
     return other if other is not None and len(other) else node.find(f"{{{MC}}}Choice")
 
 
+@dataclass
+class Text:
+    """What a paragraph's words look like when they say nothing: what each of the nine levels
+    says, and over that a table's style."""
+
+    levels: list[dict[str, Any]]
+    base: dict[str, Any]
+
+    def letters(self, level: int) -> dict[str, Any]:
+        return {**self.levels[level]["run"], **self.base}
+
+
 class Reader:
     """A deck's parts, or (with a `root` in the deck's stead) those that shapes on a sheet need."""
 
@@ -132,7 +152,11 @@ class Reader:
         self.fresh: Callable[[ET.Element], None] | None = None
         self.layers: dict[str, Layer] = {}
         self.places: dict[str, tuple[str, ET.Element, ET.Element]] = {}
-        self.marked: dict[str, tuple[bool, bool]] = {}  # Bold and italic by themselves.
+        self.texts: dict[str, Text] = {}
+        self.tones: dict[str, dict[str, str]] = {}  # What its theme calls a slide's colours.
+        self.order: list[str] = []  # Its slides, where they may lead to each other.
+        self.sets: list[list[dict[str, Any]]] = []  # What the page gets of their levels.
+        self.known: dict[str, int] = {}
         self.roots: dict[str, ET.Element] = {}
         self.looks: dict[tuple[Any, ...], tuple[list[dict[str, Any]], tuple[Any, ...]]] = {}
         self.sizes: dict[str, tuple[float, float]] = {}
@@ -244,6 +268,11 @@ class Reader:
             slide |= placed(back_ground["node"], w, h, lambda: self.measured(image))
         if layer.root.get("show") == "0":
             slide["hidden"] = True
+        tones = {name: layer.theme.tone(name) for name in PALETTE}
+        self.tones[part] = {tone: name for name, tone in reversed(tones.items())}
+        slide["links"] = layer.theme.tone("hlink")
+        slide["major"] = layer.theme.major
+        slide["palette"] = list(tones.values())
         return slide
 
     def background(self, layers: list[Layer]) -> dict[str, Any]:
@@ -312,6 +341,16 @@ class Reader:
             return shared
         return [merged([one, level(own, at)]) for at, one in enumerate(shared, 1)]
 
+    def leveled(self, levels: list[dict[str, Any]], theme: Theme) -> int:
+        """Which of the deck's sets these levels are."""
+        ink = {"color": theme.tone("tx1")}
+        said = [told_of({**one, "run": {**ink, **one["run"]}}) for one in levels]
+        name = json.dumps(said, sort_keys=True)
+        if name not in self.known:
+            self.known[name] = len(self.sets)
+            self.sets.append(said)
+        return self.known[name]
+
     def measured(self, part: str) -> tuple[float, float]:
         """A picture's own size in points."""
         if part not in self.sizes:
@@ -325,6 +364,22 @@ class Reader:
         return self.sizes[part]
 
 
+ALIKE = ("b", "i", "u", "size")  # What a run looks like without saying so, as told to the page.
+
+
+def same(one: Any, other: Any) -> bool:
+    return bool(one == (other or (False if isinstance(one, bool) else 18.0)))
+
+
+def level_of(props: ET.Element | None) -> int:
+    return min(8, max(0, int(number(props.get("lvl") if props is not None else None))))
+
+
+def link_name(click: ET.Element) -> str:
+    """What a link is called: by its place in the slide's relations, or by what it does."""
+    return click.get(f"{{{R}}}id") or click.get("action") or "-"
+
+
 def merged(looks: Any) -> dict[str, Any]:
     out: dict[str, Any] = {"run": {}}
     for one in looks:
@@ -332,6 +387,18 @@ def merged(looks: Any) -> dict[str, Any]:
             run = {**out["run"], **one.get("run", {})}
             out = {**out, **one, "run": run}
     return out
+
+
+def told_of(one: dict[str, Any], font: str = "") -> dict[str, Any]:
+    """What a level or a paragraph says of its look, as the page gets it: with signs that any font
+    has. `font` is the one its sign is in when it doesn't say."""
+    said = {key: value for key, value in one.items() if key != "run" or value}
+    own = one.get("bullet_font") or ""
+    if "char" in (sign := one.get("bullet") or {}):
+        said["bullet"] = {"char": signed(sign["char"], own or font)}
+    if symbols(own):
+        said["bullet_font"] = None
+    return said
 
 
 FOLLOWS = {"buClrTx": "bullet_color", "buSzTx": "bullet_size", "buFontTx": "bullet_font"}
@@ -582,6 +649,8 @@ class Walk:
         if fitted is not None:
             shape["scale"] = round(number(fitted.get("fontScale"), 100_000) / 100_000, 3)
             tighter = number(fitted.get("lnSpcReduction")) / 100_000
+            if tighter:
+                shape["tighter"] = tighter
         style = child(node, "style")
         letters = style.find(a("fontRef")) if style is not None else None
         named = {
@@ -593,6 +662,8 @@ class Walk:
         levels = self.reader.levels(
             self.layer, node, seat, {key: value for key, value in named.items() if value}
         )
+        if self.editable:
+            shape["levels"] = self.reader.leveled(levels, self.theme)
         shape["paragraphs"] = self.paragraphs(
             child(node, "txBody"), levels, "p", title=seat == "title", tighter=tighter
         )
@@ -616,7 +687,7 @@ class Walk:
             if self.editable and body is not None:
                 one["id"] = ident
                 self.reader.places[ident] = (self.layer.part, body, para)
-                self.reader.marked[ident] = ("bold" in one, "italic" in one)
+                self.reader.texts[ident] = Text(levels, base or {})
             else:
                 one["id"], one["locked"] = "", True
             found.append(one)
@@ -632,8 +703,9 @@ class Walk:
         counted: dict[int, int],
     ) -> dict[str, Any]:
         props = node.find(a("pPr"))
-        level = min(8, int(number(props.get("lvl") if props is not None else None)))
-        said = merged([levels[level], look(props, self.theme)])
+        level = level_of(props)
+        own_look = look(props, self.theme)
+        said = merged([levels[level], own_look])
         shared: dict[str, Any] = {"color": self.theme.tone("tx1"), **said["run"], **base}
         runs: list[dict[str, Any]] = []
         locked = False
@@ -656,16 +728,21 @@ class Walk:
                     runs.append({"text": "\n", **({"size": size} if size else {})})
             elif name not in ("pPr", "endParaRPr"):
                 locked = True
+        end = node.find(a("endParaRPr"))
+        if not runs and end is not None and end.get("sz"):
+            shared["size"] = number(end.get("sz")) / 100
+        usual = shared.get("size", 18.0)
+        if self.editable:
+            for run in runs:
+                alike = [key for key in ALIKE if key in run and same(run[key], shared.get(key))]
+                if alike:
+                    run["own"] = alike
         for key in ("b", "i", "u"):  # Every run says whether it's bold, by itself or not.
             for run in runs:
                 if shared.get(key):
                     run.setdefault(key, True)
                 elif not run.get(key):
                     run.pop(key, None)
-        end = node.find(a("endParaRPr"))
-        if not runs and end is not None and end.get("sz"):
-            shared["size"] = number(end.get("sz")) / 100
-        usual = shared.get("size", 18.0)
         # Lines are as high as their largest words, whatever the paragraph would have.
         size = max([run.get("size", usual) for run in runs if run["text"].strip()] or [usual])
         if size != usual:
@@ -686,6 +763,11 @@ class Walk:
         }
         if said.get("rtl"):
             found["rtl"] = True
+        if self.editable:
+            if own_look:
+                found["own"] = told_of(own_look, levels[level].get("bullet_font") or "")
+            if not runs and (ends := run_look(end, self.theme)):
+                found["end"] = ends
         for key in ("before", "after"):
             space = said.get(key) or {}
             found[key] = round(space.get("points", space.get("share", 0) * size * 1.2), 1)
@@ -698,15 +780,23 @@ class Walk:
         return found
 
     def linked(self, own: ET.Element | None) -> dict[str, str]:
-        """The colour of a link, and where it goes if that's a page on the web."""
+        """The colour of a link, and where it goes: a page on the web, or another slide."""
         click = own.find(a("hlinkClick")) if own is not None else None
         if click is None:
             return {}
         plain = any(local(one) == "hlinkClr" and one.get("val") == "tx" for one in click.iter())
         found = {} if plain else {"color": self.theme.tone("hlink")}
-        _, target, external = self.layer.rels.get(click.get(f"{{{R}}}id") or "", ("", "", False))
-        if external and re.match(r"(https?|mailto):", target):
+        name = click.get(f"{{{R}}}id") or ""
+        _, target, external = self.layer.rels.get(name, ("", "", False))
+        if external and re.match(r"(https?|mailto|tel):", target):
             found["link"] = target
+        if self.editable:
+            found["rid"] = link_name(click)
+            jump = re.search(r"jump=(next|previous|first|last)slide", click.get("action") or "")
+            if target in self.reader.order:
+                found["link"] = f"#slide-{self.reader.order.index(target) + 1}"
+            elif jump:
+                found["link"] = f"#{jump[1]}"
         return found
 
     def bullet(

@@ -14,12 +14,12 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { Cells } from "./grid";
-import type { Acts } from "./WordTools";
+import type { WordActs } from "./word-acts";
 
 /** What can be put into a document, and what's done to the rows and columns of a table: in menus
  * over it on a computer, and in a phone's panel where the keyboard was. */
 
-type Entry<Name> = readonly [Name, string, LucideIcon];
+export type Entry<Name> = readonly [Name, string, LucideIcon];
 
 const ADDS: Entry<Cells>[] = [
   ["above", "Row above", BetweenHorizontalEnd],
@@ -70,7 +70,7 @@ export function NewThings({
   onPicture,
   within,
 }: {
-  onChoose: (put: (acts: Acts) => void) => void;
+  onChoose: (put: (acts: WordActs) => void) => void;
   onLink: () => void;
   onPicture: () => void;
   /** The caret is in a cell. */
@@ -97,17 +97,20 @@ export function NewThings({
 }
 
 /** Some things to choose from: below each other in a menu, beside each other in the panel. */
-function Things<Name extends string>({
+export function Things<Name extends string>({
   label,
   all,
   onChoose,
   lasting,
+  off = [],
 }: {
   label: string;
   all: Entry<Name>[];
   onChoose: (name: Name) => void;
   /** They take something away. */
   lasting?: boolean;
+  /** Those that can't be chosen now. */
+  off?: Name[];
 }) {
   return (
     <ul
@@ -117,7 +120,11 @@ function Things<Name extends string>({
     >
       {all.map(([name, title, Icon]) => (
         <li key={name}>
-          <button type="button" onClick={() => onChoose(name)}>
+          <button
+            type="button"
+            disabled={off.includes(name)}
+            onClick={() => onChoose(name)}
+          >
             <Icon aria-hidden />
             <span>{title}</span>
           </button>

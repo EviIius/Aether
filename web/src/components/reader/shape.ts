@@ -1,6 +1,7 @@
 import type { Dress, WordRun } from "@/lib/files";
 import { rangeIn } from "./lines";
-import { blocksIn, cellAround, wholeOf, type Looks } from "./looks";
+import type { Dressing } from "./dressing";
+import { blocksIn, cellAround, wholeOf } from "./looks";
 import { isKept, isLocked, lengthOf, piecesOf, saidOf } from "./paragraphs";
 
 /** What Enter, Backspace, Delete and Tab do to the paragraphs of a Word document. A browser knows
@@ -119,7 +120,7 @@ export function pickedIn(text: HTMLElement): HTMLElement | null {
 /** Puts right what the browser made of what was typed in a paragraph, wherever the caret is by
  * now: letters look like those that were there, in lines as high as they ask for, and so does a
  * line that has none left. */
-export function refit(p: HTMLElement, text: HTMLElement, looks: Looks) {
+export function refit(p: HTMLElement, text: HTMLElement, looks: Dressing) {
   if (!isFree(p)) return;
   if (lengthIn(p)) {
     const last = wholeOf(p).at(-1)!;
@@ -162,7 +163,7 @@ export const emptied = (run?: WordRun) => (run ? [{ ...run, text: "" }] : []);
 export function reword(
   { p, at }: Place,
   to: number,
-  looks: Looks,
+  looks: Dressing,
   change: (runs: WordRun[], all: WordRun[]) => WordRun[],
 ) {
   const all = looks.words(p);
@@ -186,8 +187,11 @@ export function parted(runs: WordRun[], at: number): [WordRun[], WordRun[]] {
   return [before, after];
 }
 
-/** The paragraphs and tables beside something, in the same cell or outside of all. */
+/** The paragraphs and tables beside something, in the same cell or outside of all. On a slide each
+ * box is by itself. */
 export function besides(one: HTMLElement) {
+  const box = one.closest<HTMLElement>(".slide-text, .slide-cell");
+  if (box) return blocksIn(box);
   const cell = cellAround(one);
   const root = one.closest(".word-paper")!;
   const all = [...root.querySelectorAll<HTMLElement>(".word-page")];
@@ -233,7 +237,7 @@ function unbox(box: HTMLElement) {
 export function reshape(
   event: InputEvent,
   text: HTMLElement,
-  looks: Looks,
+  looks: Dressing,
 ): boolean {
   const { inputType: type, data } = event;
   if (type === "insertFromDrop") {
@@ -275,7 +279,7 @@ export function reshape(
 
 /** Types the first letters of those that a look was set for. The ones after them are typed beside
  * them, and look like them. Says whether there was one for this place. */
-function typeAs({ p, at }: Place, data: string, looks: Looks) {
+function typeAs({ p, at }: Place, data: string, looks: Dressing) {
   const { typing } = looks;
   looks.typing = undefined;
   if (typing?.p !== p || typing.at !== at || !getSelection()!.isCollapsed)
@@ -298,7 +302,7 @@ function typeAs({ p, at }: Place, data: string, looks: Looks) {
 }
 
 /** What's dropped on a text comes as words only, as what's pasted does. */
-export function drop(event: InputEvent, text: HTMLElement, looks: Looks) {
+export function drop(event: InputEvent, text: HTMLElement, looks: Dressing) {
   const [at] = event.getTargetRanges();
   const words = event.dataTransfer?.getData("text/plain");
   if (!at || !words || !text.contains(at.startContainer)) return;
@@ -323,7 +327,7 @@ function several(at: Range, out: boolean) {
  * this one now. */
 export function precede(
   p: HTMLElement,
-  looks: Looks,
+  looks: Dressing,
   runs: WordRun[],
   what: { like?: string; look?: Dress },
 ): HTMLElement {
@@ -338,7 +342,7 @@ const MARKS = ["bold", "italic", "underline", "strikeThrough"];
 export const marked = () =>
   MARKS.filter((name) => document.queryCommandState(name));
 
-export function enter(text: HTMLElement, looks: Looks): boolean {
+export function enter(text: HTMLElement, looks: Dressing): boolean {
   const range = rangeIn(text);
   const place = range && placeOf(range.startContainer, range.startOffset);
   if (!place || isLocked(place.p)) return false;
@@ -348,8 +352,7 @@ export function enter(text: HTMLElement, looks: Looks): boolean {
   const length = lengthIn(p);
   if (shape.list && !length) {
     // Nothing in it: the list ends here, or goes on a level further out.
-    if (shape.level) looks.say(p, { list: [shape.list, shape.level - 1] });
-    else looks.say(p, looks.unlisted(p));
+    if (!looks.deeper(p, -1)) looks.say(p, looks.unlisted(p));
     goTo({ p, at: 0 });
     return true;
   }
@@ -382,7 +385,7 @@ const LINES = /\r\n?|[\n\f\v\u2028\u2029]/;
 
 /** Puts words where the caret is, or in place of what's selected. Each line of them is a paragraph,
  * as if Enter had been pressed after the one before. */
-export function put(text: HTMLElement, looks: Looks, words: string) {
+export function put(text: HTMLElement, looks: Dressing, words: string) {
   const [first = "", ...lines] = words.split(LINES);
   cut(text, looks, true);
   const range = rangeIn(text);
@@ -423,7 +426,7 @@ function nip(
   { p, at }: Place,
   step: 1 | -1,
   text: HTMLElement,
-  looks: Looks,
+  looks: Dressing,
 ): number | true {
   const special = "[data-kept], [data-break]";
   if (!wholeOf(p).some((one) => one.querySelector(special))) return at;
@@ -442,7 +445,7 @@ function nip(
   return step < 0 ? place + 1 : place;
 }
 
-function back(text: HTMLElement, looks: Looks): boolean {
+function back(text: HTMLElement, looks: Dressing): boolean {
   const range = rangeIn(text)!;
   const place = placeOf(range.startContainer, range.startOffset);
   if (!place) return false;
@@ -466,7 +469,7 @@ function back(text: HTMLElement, looks: Looks): boolean {
   return true;
 }
 
-function ahead(text: HTMLElement, looks: Looks): boolean {
+function ahead(text: HTMLElement, looks: Dressing): boolean {
   const range = rangeIn(text)!;
   const place = placeOf(range.startContainer, range.startOffset);
   if (!place) return false;
@@ -483,7 +486,7 @@ const BREAK = /[\f\v]$/;
 
 /** Takes the end of a page out of a paragraph that ends with it, and all of one that's nothing
  * else. Says whether there was one. */
-function unbroken(p: HTMLElement, looks: Looks) {
+function unbroken(p: HTMLElement, looks: Dressing) {
   if (isLocked(p)) return false;
   const words = looks.words(p);
   if (!BREAK.test(words.at(-1)?.text ?? "")) return false;
@@ -496,7 +499,7 @@ function unbroken(p: HTMLElement, looks: Looks) {
 
 /** Makes one paragraph of two. It looks like the first, unless there's nothing in that. One that
  * can't be typed in is selected, to be taken out if that's wanted. */
-function join(one: HTMLElement, other: HTMLElement, looks: Looks) {
+function join(one: HTMLElement, other: HTMLElement, looks: Dressing) {
   const [locked, open] = isLocked(one) ? [one, other] : [other, one];
   if (isLocked(locked)) {
     if (!lengthIn(open)) gone(open);
@@ -567,7 +570,7 @@ function around(all: Range, table: HTMLElement) {
 
 /** Takes out what's selected, from each cell by itself so that they stay. When something is to be
  * `typed` in its place, there's a paragraph for that. */
-export function cut(text: HTMLElement, looks: Looks, typed = false) {
+export function cut(text: HTMLElement, looks: Dressing, typed = false) {
   const all = rangeIn(text);
   if (!all || all.collapsed) return;
   let place: Place | undefined;
@@ -578,7 +581,7 @@ export function cut(text: HTMLElement, looks: Looks, typed = false) {
 
 function takeOut(
   group: Part[],
-  looks: Looks,
+  looks: Dressing,
   typed: boolean,
 ): Place | undefined {
   const beside = besides(group[0]!.one);
@@ -634,10 +637,10 @@ function takeOut(
 
 /** Whether something is a paragraph that can be typed in. */
 export const isFree = (one: HTMLElement) => !isTable(one) && !isLocked(one);
-const wordsOf = ({ one }: Part, looks: Looks) =>
+const wordsOf = ({ one }: Part, looks: Dressing) =>
   isFree(one) ? looks.words(one) : [];
 /** A line without words that goes on looking like those it had. */
-const lineOf = (part: Part, looks: Looks) =>
+const lineOf = (part: Part, looks: Dressing) =>
   emptied(besideIn(wordsOf(part, looks), part.from + 1));
 const hangingFrom = (p: HTMLElement) => p.querySelectorAll(".word-anchor");
 const count = (sum: number, run: WordRun) => sum + lengthOf(run.text ?? "");
@@ -646,22 +649,22 @@ const count = (sum: number, run: WordRun) => sum + lengthOf(run.text ?? "");
 
 /** Has the items of a list that are selected go in or out by a level. A tab within the words of
  * one is a tab. Says whether it was about that. */
-export function level(text: HTMLElement, looks: Looks, step: 1 | -1): boolean {
+export function level(
+  text: HTMLElement,
+  looks: Dressing,
+  step: 1 | -1,
+): boolean {
   const range = rangeIn(text);
   const from = range && placeOf(range.startContainer, range.startOffset);
   const to = range && placeOf(range.endContainer, range.endOffset);
   if (!from || !to || cellAround(from.p) || (from.p === to.p && from.at))
     return false;
   const items = blocksIn(text).filter(
-    (one) => range.intersectsNode(one) && isFree(one) && looks.of(one).list,
+    (one) => range.intersectsNode(one) && isFree(one) && looks.leveled(one),
   );
   if (!items.length) return false;
   holding(text, () => {
-    for (const p of items) {
-      const { list, level } = looks.of(p);
-      const to: [string, number] = [list!, level + step];
-      if (looks.levelOf({ list, level: to[1] })) looks.say(p, { list: to });
-    }
+    for (const p of items) looks.deeper(p, step);
   });
   return true;
 }

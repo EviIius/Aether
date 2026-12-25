@@ -129,11 +129,15 @@
 .slide-surface b {
   font-weight: 700;
 }
-/* PowerPoint leaves no space over the first paragraph. */
+/* The line under a link is in the colour of its letters. */
 :is(.slide-text, .slide-cell) a {
   color: inherit;
+  text-decoration: none;
+}
+:is(.slide-text, .slide-cell) a span {
   text-decoration: underline;
 }
+/* PowerPoint leaves no space over the first paragraph. */
 :is(.slide-text, .slide-cell) > p:first-child {
   margin-top: 0 !important;
 }

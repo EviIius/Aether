@@ -26,27 +26,28 @@ import { diffParagraphs } from "./changes";
 import { isKept, normalize, piecesOf } from "./paragraphs";
 import { ruled } from "./breaks";
 import { useLinks } from "./linked";
-import { pasteLink, typedLink } from "./links";
+import { pasteLink } from "./links";
 import { fontsFor } from "./fonts";
 import { begun } from "./format";
 import { cellsIn, dressed, exactly } from "./grid";
 import { markParagraphs, useLookedAt } from "./marks";
 import { Pages } from "./pages";
-import { isPhoto, Photos } from "./photos";
+import { isPhoto, Photos, type Size } from "./photos";
 import { dropPicture } from "./pictures";
-import { holdTop, useKeptPlace } from "./place";
+import { follow, holdTop, useKeptPlace } from "./place";
 import { RemarkCard, type OpenRemark } from "./Remarks";
 import { PT } from "./tabs";
-import { holding, level, paragraphsAt, put, refit, reshape } from "./shape";
+import { holding, level, paragraphsAt, put, refit } from "./shape";
 import { forgetTurns, standing, tidy, toCell } from "./typed";
+import { typist } from "./typist";
 import { drawAgain, flat } from "./word";
 import { useFind, usePageFinder } from "./FindBar";
 import { wholeOf } from "./looks";
 import { Pill } from "./Pill";
-import { rangeIn } from "./lines";
 import { useSteps } from "./steps";
 import { cellsOf, laid, widen } from "./tables";
 import { useTools } from "./tools";
+import { WORD, wordKey } from "./word-acts";
 import { WordColumns } from "./WordColumns";
 import { WordLink } from "./WordLink";
 import { WordPicture } from "./WordPicture";
@@ -358,9 +359,22 @@ export default function WordView({
   const phone = useMediaQuery("(max-width: 639px)");
   const tools = useTools({
     ...{ pages, frame, whole, typed, follow, phone, editable },
+    extras: WORD,
   });
+  /** How much room there is for the picture that's selected. */
+  const room = useCallback((): Size => {
+    const p = tools.picked.current?.closest("p");
+    const made = pages.current;
+    return p && made ? made.roomFor(wholeOf(p)[0]!) : [468, 624];
+  }, [tools.picked]);
   const links = useLinks({
-    ...{ pages, places: model.places, acts: tools.acts, back: tools.back },
+    ...{ pages, root: ".word-paper", acts: tools.acts, back: tools.back },
+    /** The paragraph that a link goes to in the document. */
+    placeOf: ({ dataset: { anchor = "" } }) => {
+      const id = model.places?.[anchor];
+      const at = `.word-page p[data-id="${CSS.escape(id ?? "")}"]`;
+      return id ? paper.current?.querySelector<HTMLElement>(at) : null;
+    },
     toPlace: (paragraph) => toPlace(paragraph),
   });
   useLayoutEffect(() => {
@@ -418,32 +432,14 @@ export default function WordView({
   useEffect(() => {
     const element = desk.current;
     if (!element || !editable) return;
-    let within = false;
+    const typing = typist({
+      ...{ whole, typed: () => now.current() },
+      signs: { insertText: begun, insertParagraph: ruled },
+    });
     const before = (event: InputEvent) => {
       const text = (event.target as Element).closest<HTMLElement>(PAPER);
       const { looks } = pages.current ?? {};
-      if (!text || !looks || event.isComposing) return;
-      const { inputType: type, data } = event;
-      const makes = { insertText: begun, insertParagraph: ruled }[type];
-      const sign =
-        !within &&
-        (data ?? " ") === " " &&
-        (makes?.(text, looks) ?? (makes && typedLink(text, looks)));
-      if (sign) {
-        // First what's typed is there. Then it's a list, a line across the page or a link, and that
-        // can be taken back by itself.
-        event.preventDefault();
-        within = true;
-        whole(type, () => document.execCommand(type, false, data ?? undefined));
-        within = false;
-        whole("format", sign);
-        return now.current();
-      }
-      whole(type, () => {
-        if (!reshape(event, text, looks)) return;
-        event.preventDefault();
-        now.current();
-      });
+      if (text && looks) typing(event, text, looks);
     };
     element.addEventListener("beforeinput", before);
     return () => element.removeEventListener("beforeinput", before);
@@ -696,7 +692,9 @@ export default function WordView({
             if (key === "enter" && event.altKey && !held && links.follow())
               return event.preventDefault();
             const asked =
-              key === "k" && held && text ? links.write : tools.keyed(event);
+              key === "k" && held && text
+                ? links.write
+                : (wordKey(event, tools.acts, looks) ?? tools.keyed(event));
             if (!asked) return;
             event.preventDefault();
             asked();
@@ -724,7 +722,7 @@ export default function WordView({
           frame={frame}
           scale={reflow ? null : scale}
           phone={phone}
-          room={tools.room}
+          room={room}
           onSize={(box) => tools.acts.pictured({ box })}
           onWords={(alt) => tools.acts.pictured({ alt })}
           onDelete={tools.acts.takeOut}
@@ -883,27 +881,3 @@ function spotUnder(x: number, y: number): [Node, number] | null {
 /** What's said of something that's kept: not what was taken out, nor the sign of a note. */
 const saidBy = (kept: HTMLElement) =>
   kept.querySelector("del, [data-note]") ? "" : kept.textContent!;
-
-/** Keeps the caret in view: what's typed may have gone on on the next page. Or a paragraph that
- * has changed without one. */
-function follow(frame: HTMLElement, where?: Element | null) {
-  const rect = where?.isConnected
-    ? where.getBoundingClientRect()
-    : caretIn(frame);
-  if (!rect) return;
-  const box = frame.getBoundingClientRect();
-  const { top } = rect;
-  const bottom = where ? Math.min(rect.bottom, top + 48) : rect.bottom;
-  if (bottom > box.bottom - 56) frame.scrollTop += bottom - box.bottom + 96;
-  else if (top < box.top + 8) frame.scrollTop += top - box.top - 48;
-}
-
-function caretIn(frame: HTMLElement) {
-  const range = rangeIn(frame);
-  if (!range) return null;
-  const { startContainer: at, startOffset: offset } = range;
-  // Between two things rather than in words, it's at the one after it.
-  const near = at.childNodes[offset] ?? at.lastChild ?? at;
-  const element = near instanceof Element ? near : near.parentElement!;
-  return range.getClientRects()[0] ?? element.getBoundingClientRect();
-}

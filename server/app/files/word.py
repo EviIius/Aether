@@ -16,14 +16,13 @@ from the paragraph's style.
 from __future__ import annotations
 
 import copy
-import re
 from collections.abc import Callable, Iterator
 from itertools import islice, product
 from typing import Any
 from xml.etree import ElementTree as ET
 
 from ..errors import AppError
-from .ooxml import Package, damaged, relationships, serialize
+from .ooxml import ADDRESS, Package, damaged, related, relationships, serialize
 from .pictures import held
 from .word_dress import dress
 from .word_grid import Grids, new_table
@@ -32,7 +31,7 @@ from .word_model import FRAME, MAX_DEPTH, Model, tables_in, walked
 from .word_pictures import Pictures
 from .word_pieces import MARKS, Pieces, across
 from .word_tables import Table, cells_of, rows_of
-from .word_usual import Usual, related
+from .word_usual import Usual
 from .word_writing import (
     Source,
     Writer,
@@ -46,8 +45,6 @@ OFFICE_DOCUMENT = (
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument"
 )
 MAX_PARAGRAPHS = 20_000
-# Where a link can go: to a page, or to somebody.
-ADDRESS = re.compile(r"(https?://|mailto:|tel:)[^\s<>\"]+", re.I)
 
 
 class Word:

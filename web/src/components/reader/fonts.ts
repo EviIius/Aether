@@ -1,4 +1,4 @@
-import type { WordBlock } from "@/lib/files";
+import { paragraphsOf, type SlidesModel, type WordBlock } from "@/lib/files";
 
 /** Office's fonts on a machine that has few of them. */
 
@@ -50,28 +50,49 @@ const USUAL = [
   "Verdana",
 ];
 
-/** The fonts to choose from: the document's own, those with the most letters first, and then the
- * others. `own` is how many are its own. */
-export function fontsFor(blocks: WordBlock[], usual?: string) {
-  const letters = new Map<string, number>(usual ? [[usual, 1]] : []);
-  const visit = (all: WordBlock[]) => {
-    for (const block of all)
-      if (block.type === "p")
-        for (const { font = block.look.font, text } of block.runs) {
-          if (!font || !text?.trim()) continue;
-          letters.set(font, (letters.get(font) ?? 0) + text.length);
-        }
-      else
-        for (const row of block.rows)
-          for (const cell of row.cells) visit(cell.blocks);
-  };
-  visit(blocks);
+/** The fonts to choose from: a file's own, those with the most letters first, and then the others.
+ * `own` is how many are its own. */
+export type Fonts = { all: string[]; own: number };
+
+function offered(said: Iterable<[font?: string, text?: string]>): Fonts {
+  const letters = new Map<string, number>();
+  for (const [font, text] of said)
+    if (font && text?.trim())
+      letters.set(font, (letters.get(font) ?? 0) + text.length);
   const own = [...letters]
     .sort(([, one], [, other]) => other - one)
     .slice(0, 8)
     .map(([name]) => name);
   const others = USUAL.filter((name) => !own.includes(name));
   return { all: [...own, ...others], own: own.length };
+}
+
+/** For a document, whose words have this font if they don't say another. */
+export function fontsFor(blocks: WordBlock[], usual?: string) {
+  function* said(all: WordBlock[]): Generator<[string?, string?]> {
+    for (const block of all)
+      if (block.type === "p")
+        for (const { font = block.look.font, text } of block.runs)
+          yield [font, text];
+      else
+        for (const row of block.rows)
+          for (const cell of row.cells) yield* said(cell.blocks);
+  }
+  return offered([[usual, "."], ...said(blocks)]);
+}
+
+/** And for a deck. */
+export function fontsOn({ slides }: SlidesModel) {
+  const all = slides.flatMap(paragraphsOf);
+  return offered([
+    ...all.map((one): [string?, string?] => [one.font, "."]),
+    ...all.flatMap((one) =>
+      one.runs.map((run): [string?, string?] => [
+        run.font ?? one.font,
+        run.text,
+      ]),
+    ),
+  ]);
 }
 
 const SERIF = /roman|serif|garamond|baskerville|bodoni|caslon|didot|palatino/i;

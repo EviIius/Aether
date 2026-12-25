@@ -1,6 +1,5 @@
 import type {
   Dress,
-  Inked,
   Look,
   Plain,
   WordBlock,
@@ -12,21 +11,28 @@ import type {
   WordShape,
   WordStyle,
 } from "@/lib/files";
+import {
+  dyed,
+  nameOf,
+  Typed,
+  type Dressing,
+  type Kind,
+  type Named,
+  type Sample,
+} from "./dressing";
 import { fontStack } from "./fonts";
 import { gapOf, Signs } from "./lists";
 import { among, type Among } from "./neighbours";
 import {
-  isKept,
+  emptyLine,
   isLocked,
   lengthOf,
-  piecesOf,
   PLAIN,
   readRuns,
   saidOf,
 } from "./paragraphs";
 import {
   drawParagraph,
-  emptyLine,
   fontOf,
   indent,
   inksOf,
@@ -48,11 +54,6 @@ import {
  * between them: the room, the box they're in, the numbers of a list. */
 
 type Said = Block & Pick<WordParagraph, "end">;
-/** What a list has in front of its items. */
-export type Kind = "bullet" | "number";
-/** One item's list, and the style it has. */
-type Sample = { list: string; style?: string };
-
 /** A line across the page: the lower edge of a paragraph without words. */
 const RULE = { w: 0.75, color: "#A6A6A6", space: 1 };
 const ASIDE = ".word-anchor, .word-thing";
@@ -70,6 +71,8 @@ const EDGES = [
 /** How a paragraph is laid, which a style can't be given without losing it. */
 const LAID = ["before", "after", "line", "leading", "exact", "fill"] as const;
 const WHITE = "#FFFFFF";
+/** How far a paragraph goes in at a time. */
+const INWARD = 36;
 
 /** The paragraphs and tables of a text, in their order, each once however many pieces it's in. */
 export const blocksIn = (text: ParentNode) =>
@@ -99,30 +102,8 @@ export function wholeOf(p: HTMLElement): HTMLElement[] {
   return all.slice(first, last + 1);
 }
 
-/** Which letter of the opened document some look like, and what's been set of them since. */
-type Named = Pick<WordRun, "as" | "set">;
-const nameOf = ({ dataset }: HTMLElement): Named => ({
-  as: dataset.run,
-  ...(dataset.set && { set: JSON.parse(dataset.set) }),
-});
-
 const INKS = ["size", "font", "color", "hl"] as const;
 const PLAINS: Plain[] = ["b", "i", "u", "s", "size", "font", "color"];
-
-/** Letters with something set of them, in place of what they said of it. */
-export function dyed(run: WordRun, change: Inked): WordRun {
-  const now: WordRun = { ...run };
-  const set: Inked = {};
-  // Always in the same order: what's the same is told alike.
-  for (const key of INKS) {
-    const value = change[key] === undefined ? run.set?.[key] : change[key];
-    if (value === undefined) continue;
-    Object.assign(set, { [key]: value });
-    if (value === null) delete now[key];
-    else Object.assign(now, { [key]: value });
-  }
-  return { ...now, set };
-}
 
 const OWN = ["b", "i", "u", "s", "va", "hl", "raised"] as const;
 /** What a paragraph's look says for its letters. */
@@ -183,17 +164,7 @@ function plainer(words: WordRun[], keys: Plain[]): WordRun[] {
   });
 }
 
-/** Whether a browser gave letters a look of its own, in a box within one that says another. Beside
- * a tab they'd have to stay on one line. */
-function isForeign(around: HTMLElement, named: Element) {
-  for (let at = around; at !== named; at = at.parentElement!) {
-    const { color, fontSize, fontFamily, whiteSpace } = at.style;
-    if (color || fontSize || fontFamily || whiteSpace) return true;
-  }
-  return false;
-}
-
-export class Looks {
+export class Looks extends Typed implements Dressing {
   /** Its lists and what they look like, with those that were begun here. */
   readonly lists: Record<string, WordList>;
   readonly levels: (WordLevel | null)[][];
@@ -218,6 +189,7 @@ export class Looks {
     readonly model: WordModel,
     readonly kit: Kit,
   ) {
+    super();
     this.lists = { ...model.lists };
     this.levels = [...(model.levels ?? [])];
     const [usual, ...others] = model.styles ?? [];
@@ -469,7 +441,7 @@ export class Looks {
   }
 
   /** How letters look that say so, in a paragraph. */
-  private inked(p: HTMLElement, { as, set }: Named): WordRun {
+  protected inked(p: HTMLElement, { as, set }: Named): WordRun {
     const run =
       as === PLAIN ? {} : { ...this.apart(p), ...(this.named(as) ?? {}) };
     return set ? dyed(run, set) : run;
@@ -572,7 +544,9 @@ export class Looks {
     const block = { ...shape, type, id, locked, look, runs: line ? [] : all };
     const fresh = drawParagraph({ ...block, things: undefined }, own, this.kit);
     if (line)
-      fresh.replaceChildren(emptyLine(line, inksOf(block, this.kit), this.kit));
+      fresh.replaceChildren(
+        emptyLine(line, this.kit.picture, 1, inksOf(block, this.kit)),
+      );
     for (const name of LOOKS) note(p, name, fresh.dataset[name]);
     if (shape.rtl) p.dir = "rtl";
     else p.removeAttribute("dir");
@@ -672,6 +646,23 @@ export class Looks {
     this.say(p, { ...(listed && { style }), list: [list, level] });
   }
 
+  /** An item of a list goes by its levels, and others by half an inch. */
+  leveled(p: HTMLElement) {
+    return !!this.of(p).list;
+  }
+  deeper(p: HTMLElement, step: 1 | -1) {
+    const { list, level, left } = this.of(p);
+    if (!list) {
+      const now = Math.max(0, left + step * INWARD);
+      if (now === left) return false;
+      this.say(p, { left: now });
+      return true;
+    }
+    if (!this.levelOf({ list, level: level + step })) return false;
+    this.say(p, { list: [list, level + step] });
+    return true;
+  }
+
   /** How far in the style of a paragraph has it. */
   indents(p: HTMLElement) {
     const { style } = this.of(p);
@@ -706,93 +697,34 @@ export class Looks {
     return p;
   }
 
-  /** How letters look where something was typed last, in each paragraph. */
-  readonly near = new WeakMap<HTMLElement, WordRun>();
-  /** A look that was set with nothing selected: what's typed there next will have it. */
-  typing?: { p: HTMLElement; at: number; run: WordRun };
+  protected piecesOf = wholeOf;
 
-  /** Letters in a paragraph that don't say what they look like, or say it of others: a browser has
-   * put them in a box of its own once those they took the place of were gone, or beside a link. */
-  strays(p: HTMLElement): Node[] {
-    const { look } = this.of(p);
+  protected sizes(p: HTMLElement) {
     const [, drawn] = /\* ([\d.]+)pt/.exec(p.style.fontSize) ?? [];
-    // Its lines may be drawn like its words, and not as it says itself; and some of what it says is
-    // only seen of letters that are drawn so.
-    const plain =
-      Number(drawn) === (look.size ?? 11) &&
-      p.style.fontFamily === familyOf(look.font) &&
-      !Object.keys(lifted(look)).length;
-    return wholeOf(p)
-      .flatMap((piece) => [...piecesOf(piece)])
-      .filter(({ node, text }) => {
-        const around = node.parentElement!;
-        if (text === "\n" || isKept(node)) return false;
-        const named = around.closest<HTMLElement>("[data-run]");
-        if (!named) return around.tagName !== "P" || !plain;
-        return (
-          isForeign(around, named) ||
-          this.isTorn(p, named) ||
-          this.isWide(p, named, text, around)
-        );
-      })
-      .map(({ node }) => node);
+    return { own: this.of(p).look.size ?? 11, drawn: Number(drawn) };
   }
 
-  /** Whether some letters are to be wider or narrower than they are, and were typed where they're
+  protected isPlain(p: HTMLElement) {
+    const { look } = this.of(p);
+    const { own, drawn } = this.sizes(p);
+    return (
+      drawn === own &&
+      p.style.fontFamily === familyOf(look.font) &&
+      !Object.keys(lifted(look)).length
+    );
+  }
+
+  /** Some letters are to be wider or narrower than they are, and may have been typed where they're
    * not drawn so: each word by itself is, and what's between them isn't. */
-  private isWide(
+  protected isRight(
     p: HTMLElement,
     named: HTMLElement,
     text: string,
     around: Element,
   ) {
     const word = around.closest(".word-wide");
-    if (word) return /\s/.test(word.textContent!);
-    return !!text.trim() && !!this.inked(p, nameOf(named)).wide;
-  }
-
-  /** Whether some of a box's look has been taken off it: what was typed over a selection can be put
-   * at the start of what's after that, and a browser parts that then. */
-  private isTorn(p: HTMLElement, box: HTMLElement) {
-    const { color, size, font } = this.inked(p, nameOf(box));
-    const { style } = box;
-    return (
-      (!!color && !style.color) ||
-      (!!size && !style.fontSize) ||
-      (!!font && !style.fontFamily)
-    );
-  }
-
-  /** Has such letters look like those they took the place of, or like some beside them. */
-  adopt(p: HTMLElement, strays: Node[]) {
-    const { look } = this.of(p);
-    const own = look.size ?? 11;
-    const [, drawn] = /\* ([\d.]+)pt/.exec(p.style.fontSize) ?? [];
-    const whole = getComputedStyle(p);
-    const beside = [...p.querySelectorAll<HTMLElement>("[data-run]")]
-      .filter((one) => !one.closest("a"))
-      .map(nameOf);
-    const near = this.near.get(p);
-    const names = [...(near ? [near] : []), ...beside, { as: PLAIN }];
-    for (const node of strays) {
-      const around = node.parentElement!;
-      const css = getComputedStyle(around);
-      const size =
-        (parseFloat(css.fontSize) / parseFloat(whole.fontSize)) * Number(drawn);
-      const like = names.find((name) => {
-        const run = this.inked(p, name);
-        return (
-          Math.abs((run.size ?? own) - size) < 0.2 &&
-          rgb(run.color ?? look.color ?? whole.color) === css.color
-        );
-      });
-      const box = document.createElement("span");
-      const { as = PLAIN, set } = like ?? names[0]!;
-      box.dataset.run = as;
-      if (set) box.dataset.set = JSON.stringify(set);
-      (node as ChildNode).replaceWith(box);
-      box.append(node);
-    }
+    if (word) return !/\s/.test(word.textContent!);
+    return !text.trim() || !this.inked(p, nameOf(named)).wide;
   }
 
   /** Whether the lines of a paragraph are as the letters that are in it ask for: larger or smaller
@@ -925,14 +857,6 @@ function familyOf(font?: string) {
   const { style } = document.createElement("p");
   style.fontFamily = fontStack(font);
   return style.fontFamily;
-}
-
-/** A colour as a browser tells it. */
-function rgb(colour: string) {
-  const parts = /^#(..)(..)(..)$/.exec(colour)?.slice(1);
-  return parts
-    ? `rgb(${parts.map((part) => parseInt(part, 16)).join(", ")})`
-    : colour;
 }
 
 const room = (above: number) => (above ? `${+above.toFixed(2)}pt` : "");

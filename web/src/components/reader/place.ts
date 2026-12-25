@@ -145,3 +145,27 @@ export function holdTop(frame: HTMLElement, page: HTMLElement) {
   }
   return null;
 }
+
+/** Keeps the caret in view: what's typed may have gone on on the next page. Or a paragraph that
+ * has changed without one. */
+export function follow(frame: HTMLElement, where?: Element | null) {
+  const rect = where?.isConnected
+    ? where.getBoundingClientRect()
+    : caretRect(frame);
+  if (!rect) return;
+  const box = frame.getBoundingClientRect();
+  const { top } = rect;
+  const bottom = where ? Math.min(rect.bottom, top + 48) : rect.bottom;
+  if (bottom > box.bottom - 56) frame.scrollTop += bottom - box.bottom + 96;
+  else if (top < box.top + 8) frame.scrollTop += top - box.top - 48;
+}
+
+function caretRect(frame: HTMLElement) {
+  const range = rangeIn(frame);
+  if (!range) return null;
+  const { startContainer: at, startOffset: offset } = range;
+  // Between two things rather than in words, it's at the one after it.
+  const near = at.childNodes[offset] ?? at.lastChild ?? at;
+  const element = near instanceof Element ? near : near.parentElement!;
+  return range.getClientRects()[0] ?? element.getBoundingClientRect();
+}

@@ -382,6 +382,9 @@
   line-height: 1.25;
   text-align: left;
 }
+.word-things button:disabled {
+  opacity: 0.4;
+}
 .word-things svg {
   flex: none;
   width: 16px;
@@ -389,7 +392,7 @@
   color: var(--text-2);
 }
 @media (hover: hover) {
-  .word-things button:hover {
+  .word-things button:not(:disabled):hover {
     background: color-mix(in srgb, var(--text) 6%, transparent);
   }
 }
@@ -727,7 +730,7 @@
   background: var(--surface);
   box-shadow: 0 -8px 30px rgb(0 0 0 / 0.1);
 }
-.word:has(.word-panel) .reader-pill {
+:is(.word, .slides):has(.word-panel) .reader-pill {
   display: none;
 }
 /* The styles are beside each other, and go under the button that closes it. */

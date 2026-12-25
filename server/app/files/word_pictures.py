@@ -11,10 +11,10 @@ from xml.etree import ElementTree as ET
 
 from ..errors import AppError
 from .drawing import EMU, A, R, a
-from .ooxml import Package
+from .ooxml import Package, related
 from .word_looks import KINDS, W
 from .word_things import WP, wp
-from .word_usual import ended, related
+from .word_usual import ended
 
 PIC = "http://schemas.openxmlformats.org/drawingml/2006/picture"
 MOST = 1584  # Points: the longest side of Word's largest page.

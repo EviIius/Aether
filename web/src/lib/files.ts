@@ -661,6 +661,27 @@ export type SheetModel = {
 };
 
 /** Sizes on a slide are in points, spaces before and after a paragraph too. */
+/** So many points, or so much of a line. */
+export type SlideSpace = { points?: number; share?: number };
+
+/** What a level of a text on a slide says of its paragraphs, or one of those itself: only what it
+ * does say. Something of its sign that's nothing (null) is as the first words after it have it. */
+export type SlideSaid = {
+  align?: string;
+  rtl?: boolean;
+  left?: number;
+  indent?: number;
+  line?: SlideSpace;
+  before?: SlideSpace;
+  after?: SlideSpace;
+  /** None at all if it's empty. */
+  bullet?: { char?: string; count?: string; from?: number };
+  bullet_font?: string | null;
+  bullet_color?: string | null;
+  bullet_size?: number | null;
+  run?: Look;
+};
+
 export type SlideParagraph = {
   /** Without one it belongs to the deck's design and can't be typed into. */
   id: string;
@@ -678,8 +699,11 @@ export type SlideParagraph = {
   rtl?: boolean;
   size: number;
   title: boolean;
-  runs: (Look & { text: string })[];
+  runs: (WordRun & { text: string })[];
   locked: boolean;
+  /** What it says itself, and how the words will look that come to one without any. */
+  own?: SlideSaid;
+  end?: Look;
   left: number;
   indent: number;
   before: number;
@@ -714,8 +738,13 @@ export type SlideWords = {
   /** Left, top, right, bottom. */
   insets: number[];
   paragraphs: SlideParagraph[];
-  /** Made smaller by PowerPoint to fit. */
+  /** Made smaller by PowerPoint to fit, and its lines moved together by so much. */
   scale?: number;
+  tighter?: number;
+  /** Which of the deck's sets of levels its paragraphs are at, and what a table's style says of
+   * the words in a cell besides. */
+  levels?: number;
+  base?: Look;
   /** Degrees, for words written upwards or downwards. */
   turned?: number;
   wrap?: boolean;
@@ -877,7 +906,14 @@ export type SlidesModel = {
     hidden?: boolean;
     shapes: SlideShape[];
     notes: string;
+    /** The colour of its links; the font of its titles, which numbers have, too; and the colours
+     * of its theme: of its ground and its words, twice, and six to accent things with. */
+    links?: string;
+    major?: string;
+    palette?: string[];
   })[];
+  /** What the nine levels say that its texts have, each set of them once. */
+  levels?: SlideSaid[][];
 };
 
 /** The paragraphs of a slide that can be typed into, in text boxes and in tables. */
@@ -919,6 +955,17 @@ export type Dress = {
   rule?: boolean;
 };
 
+/** The same on a slide: the level it's at, the sign it has itself, or none, and how far in it
+ * begins. Nothing (null) is as its level has it. */
+export type SlideDress = {
+  level?: number;
+  sign?: "bullet" | "number" | "" | null;
+  left?: number | null;
+  first?: number | null;
+  align?: string;
+  line?: number;
+};
+
 /** A row or a cell of a table that's there, by its name ("t3.0.1"), or a new one like another. */
 type GridCell = {
   is?: string;
@@ -952,7 +999,7 @@ export type ParagraphOp =
   | TableOp
   /** `holds` are paragraphs that were joined to this one: what floats beside them hangs from it. */
   | { op: "set"; id: string; runs: WordRun[]; holds?: string[] }
-  | { op: "look"; id: string; look: Dress }
+  | { op: "look"; id: string; look: Dress | SlideDress }
   | {
       op: "insert";
       /** None of both where a document had nothing in it. */
@@ -964,7 +1011,7 @@ export type ParagraphOp =
       into?: string;
       /** It looks as this one does in everything, even if that's a heading. */
       like?: string;
-      look?: Dress;
+      look?: Dress | SlideDress;
       holds?: string[];
       id: string;
       runs: WordRun[];

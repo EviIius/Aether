@@ -11,10 +11,9 @@ from xml.etree import ElementTree as ET
 from xml.sax.saxutils import escape
 
 from ..errors import AppError
-from .ooxml import CONTENT_TYPES, Package, resolve, serialize
+from .ooxml import CONTENT_TYPES, Package, related, resolve, serialize
 from .word_looks import KINDS, LEVELS, Lists, Style, Styles, W, q, val
 
-RELATED = "http://schemas.openxmlformats.org/package/2006/relationships"
 TYPED = "http://schemas.openxmlformats.org/package/2006/content-types"
 PART = "application/vnd.openxmlformats-officedocument.wordprocessingml.{}+xml"
 QUOTE = {'"': "&quot;"}
@@ -341,25 +340,6 @@ def after_patterns(root: ET.Element) -> int:
     """Where one more pattern goes: Word wants them before the lists made of them."""
     before = {q("numPicBullet"), q("abstractNum")}
     return sum(1 for one in root if one.tag in before)
-
-
-def related(package: Package, part: str, target: str, kind: str, outside: bool = False) -> str:
-    """Says in one part of a package that there's another, or an address outside, and by which name
-    it knows that."""
-    folder, _, leaf = part.rpartition("/")
-    name = f"{folder}/_rels/{leaf}.rels".lstrip("/")
-    raw = package.read(name) if package.has(name) else b""
-    root = ET.fromstring(raw) if raw else ET.Element(f"{{{RELATED}}}Relationships")
-    taken = [
-        int(one.get("Id", "")[3:]) for one in root if re.fullmatch(r"rId\d+", one.get("Id", ""))
-    ]
-    ident = f"rId{max([0, *taken]) + 1}"
-    said = {"Id": ident, "Type": kind, "Target": target}
-    if outside:
-        said["TargetMode"] = "External"
-    ET.SubElement(root, f"{{{RELATED}}}Relationship", said)
-    package.put(name, serialize(raw, root, default=RELATED))
-    return ident
 
 
 def ended(package: Package, ending: str, kind: str) -> None:

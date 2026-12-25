@@ -210,11 +210,13 @@ def made(
     more: Sequence[tuple[str, str, str | bytes]] = (),
     beside: dict[str, str] | None = None,
     slide_flags: str = "",
+    usual: bool = False,
 ) -> bytes:
     """A deck of these slides. `design`: shapes of the master, seen on each slide, and `layout`
     those of the layout; `ground`: the master's background; `charts` are the parts rId11, rId12, …
     of every slide; `links` the addresses its slides may go to; `more` other parts they have, each
-    with its kind and name (rId31, rId32, …); `beside` parts of the parts."""
+    with its kind and name (rId31, rId32, …); `beside` parts of the parts; `usual`: it says how
+    text boxes look, as PowerPoint's own do."""
     tree = (
         '<p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>'
         "<p:grpSpPr/>{}</p:spTree>"
@@ -233,6 +235,13 @@ def made(
         for n, size in ((1, 2800), (2, 2400))
     )
     ids = [f'<p:sldId id="{256 + n}" r:id="rId{10 + n}"/>' for n in range(len(slides))]
+    boxes = "".join(
+        f'<a:lvl{n}pPr marL="{457200 * (n - 1)}" algn="l"><a:defRPr sz="1800"><a:solidFill>'
+        '<a:schemeClr val="tx1"/></a:solidFill><a:latin typeface="+mn-lt"/></a:defRPr>'
+        f"</a:lvl{n}pPr>"
+        for n in range(1, 10)
+    )
+    boxes = f"<p:defaultTextStyle>{boxes}</p:defaultTextStyle>" if usual else ""
     parts: dict[str, str | bytes] = {
         "[Content_Types].xml": (
             '<?xml version="1.0" encoding="UTF-8"?><Types '
@@ -247,7 +256,7 @@ def made(
         "ppt/presentation.xml": (
             f'<p:presentation {NS}><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/>'
             f"</p:sldMasterIdLst><p:sldIdLst>{''.join(ids)}</p:sldIdLst>"
-            '<p:sldSz cx="12192000" cy="6858000"/></p:presentation>'
+            f'<p:sldSz cx="12192000" cy="6858000"/>{boxes}</p:presentation>'
         ),
         "ppt/_rels/presentation.xml.rels": rels(
             ("rId1", "slideMaster", "slideMasters/slideMaster1.xml"),
@@ -355,4 +364,46 @@ def steps() -> bytes:
     return made(
         shape((1, 0.4, 8, 0.7), "What to do", text="", name="Heading")
         + shape((1, 1.5, 9, 4), text="".join(listed), name="Steps")
+    )
+
+
+BODY = '<p:ph idx="1"/>'
+SHED = "https://larch.example/shed"
+
+
+def said(words: str, look: str = "", inside: str = "") -> str:
+    """A run of a paragraph."""
+    return f'<a:r><a:rPr lang="en-US"{look}>{inside}</a:rPr><a:t>{escape(words)}</a:t></a:r>'
+
+
+def para(*runs: str, props: str = "", end: str = "") -> str:
+    return f"<a:p>{props}{''.join(runs)}{end}</a:p>"
+
+
+def talk() -> bytes:
+    """A slide with points in two levels as its master has them, a text box, and a rota: what the
+    tools over a deck are tried on."""
+    font = '<a:latin typeface="Georgia"/><a:cs typeface="Georgia"/>'
+    points = [
+        para(said("Sow the beans in May")),
+        para(said("Two seeds to a pot"), props='<a:pPr lvl="1"/>'),
+        para(said("Water them "), said("early", ' b="1"'), said(" in the day")),
+    ]
+    notes = [
+        para(said("Bring gloves", ' sz="2400"', solid("accent2") + font)),
+        para(
+            said("Ask at the "),
+            said("shed", "", '<a:hlinkClick r:id="rId20"/>'),
+            said("."),
+        ),
+        para(end='<a:endParaRPr lang="en-US" sz="1400" i="1"/>'),
+    ]
+    return made(
+        shape((1, 0.4, 11, 0.9), "Spring at the co-op", seat='<p:ph type="title"/>', name="Title")
+        + shape((1, 1.6, 6, 3), text="".join(points), seat=BODY, name="Points")
+        + shape((7.6, 1.6, 5, 2), text="".join(notes), name="Notes")
+        + table(ROTA, at=(1, 5.2), wide=3, high=0.5),
+        shape((1, 0.4, 11, 0.9), "What we need", seat='<p:ph type="title"/>', name="Title"),
+        links={"rId20": SHED},
+        usual=True,
     )

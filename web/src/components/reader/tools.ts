@@ -8,45 +8,53 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from "react";
+import type { Dressing } from "./dressing";
 import {
   dress,
   enlist,
   indent,
   ink,
   plain,
-  restyle,
   shownIn,
   sizeAfter,
   stroke,
 } from "./format";
-import { endPage, putLine } from "./breaks";
-import { cellsIn, change, newTable } from "./grid";
 import { rangeIn } from "./lines";
 import { setLink, unlink } from "./links";
-import { blocksIn, wholeOf, type Looks } from "./looks";
-import { isLocked, mark, markOf } from "./paragraphs";
-import type { Pages } from "./pages";
-import type { Size } from "./photos";
-import { changePicture, fitted, pictureIn, putPicture } from "./pictures";
-import {
-  besides,
-  cut,
-  goTo,
-  isFree,
-  isTable,
-  paragraphAt,
-  pickedIn,
-} from "./shape";
-import type { Acts, Now } from "./WordTools";
+import { blocksIn } from "./looks";
+import { mark, markOf } from "./paragraphs";
+import { goTo, isFree, pickedIn } from "./shape";
+import type { Acts, Now } from "./Tools";
 
-/** What the tools over a document know of what's selected in it, and how they get at it: also when
- * a menu or a phone's panel has the focus, and the caret is still meant to be in the text. */
+/** What the tools over a text know of what's selected in it, and how they get at it: also when a
+ * menu or a phone's panel has the focus, and the caret is still meant to be in the text. A
+ * document has more of them than a deck (word-acts.ts). */
 
 type Spot = [Node, number, Node, number];
 /** What a phone's panel has: how it all looks, or what there is to put in. */
 export type Panel = "format" | "insert";
 
-export function useTools({
+/** What can be typed into (the pages of a document, or the boxes on slides), and how it looks. */
+export type Typing<L extends Dressing = Dressing> = {
+  texts: HTMLElement[];
+  looks: L;
+};
+/** Does something to the text the caret is in, as one step. */
+export type Act<L extends Dressing> = (
+  type: string,
+  work: (text: HTMLElement, looks: L) => void,
+) => void;
+/** What only one kind of file has: more to do, and to know of what's selected. */
+export type Extras<T extends Typing, More> = {
+  acts: (act: Act<T["looks"]>, pages: RefObject<T | null>) => More;
+  seen: (
+    text: HTMLElement,
+    looks: T["looks"],
+    picked: HTMLElement | null,
+  ) => Partial<Now>;
+};
+
+export function useTools<T extends Typing, More = unknown>({
   pages,
   frame,
   whole,
@@ -54,8 +62,9 @@ export function useTools({
   follow,
   phone,
   editable,
+  extras,
 }: {
-  pages: RefObject<Pages | null>;
+  pages: RefObject<T | null>;
   frame: RefObject<HTMLElement | null>;
   whole: (type: string, work: () => void) => void;
   /** The text has changed. */
@@ -64,6 +73,8 @@ export function useTools({
   follow: (frame: HTMLElement) => void;
   phone: boolean;
   editable: boolean;
+  /** Always the same. */
+  extras?: Extras<T, More>;
 }) {
   const [now, setNow] = useState<Now | null>(null);
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -96,13 +107,13 @@ export function useTools({
     if (picked.current !== one) delete picked.current?.dataset.picked;
     if (one) one.dataset.picked = "";
     picked.current = one;
-    const shown = shownIn(text, made!.looks);
-    const picture = one && pictureIn(text, made!.looks);
-    const next = shown && { ...shown, cells: cellsIn(text), picture };
+    const { looks } = made!;
+    const shown = shownIn(text, looks);
+    const next = shown && { ...shown, ...extras?.seen(text, looks, one) };
     setNow((old) =>
       JSON.stringify(old) === JSON.stringify(next) ? old : next,
     );
-  }, [here, pages]);
+  }, [extras, here, pages]);
 
   // Wherever the caret goes, the tools show how it looks there.
   useEffect(() => {
@@ -133,17 +144,14 @@ export function useTools({
     return text;
   }, [here, pages]);
 
-  const acts = useMemo((): Acts => {
-    const act = (
-      type: string,
-      work: (text: HTMLElement, looks: Looks) => void,
-    ) => {
+  const acts = useMemo((): Acts & More => {
+    const act: Act<T["looks"]> = (type, work) => {
       const text = back();
       if (!text) return;
       whole(type, () => work(text, pages.current!.looks));
       live.current.typed();
     };
-    return {
+    const usual: Acts = {
       // With nothing selected it's for what's typed next, which the browser sees to.
       mark: (name) =>
         act(name, (text, looks) =>
@@ -151,7 +159,6 @@ export function useTools({
         ),
       ink: (change) => act("ink", (text, looks) => ink(text, looks, change)),
       plain: () => act("ink", plain),
-      style: (id) => act("style", (text, looks) => restyle(text, looks, id)),
       list: (kind) => act("list", (text, looks) => enlist(text, looks, kind)),
       align: (align) =>
         act("align", (text, looks) => dress(text, looks, { align })),
@@ -159,55 +166,21 @@ export function useTools({
         act("indent", (text, looks) => indent(text, looks, step)),
       line: (line) =>
         act("line", (text, looks) => dress(text, looks, { line })),
-      cells: (what) => act("table", (text, looks) => change(text, looks, what)),
-      table: (size) =>
-        act("table", (text, looks) => {
-          const p = placeFor(text);
-          if (p) newTable(p, size, pages.current!.roomAt(p), looks);
-        }),
-      page: () => act("page", endPage),
-      rule: () => act("rule", putLine),
       link: (address, words) =>
         act("link", (text, looks) => setLink(text, looks, address, words)),
       unlink: () => act("link", unlink),
-      picture: (name, size) =>
-        act("picture", (text, looks) => {
-          const p = paragraphAt(text);
-          if (!p) return;
-          const room = pages.current!.roomFor(p);
-          putPicture(text, looks, name, fitted(size, room));
-        }),
-      pictured: (more) =>
-        act("picture", (text, looks) => changePicture(text, looks, more)),
-      takeOut: () => act("picture", cut),
     };
-  }, [back, pages, whole]);
-
-  /** How much room there is for the picture that's selected. */
-  const room = useCallback((): Size => {
-    const p = picked.current?.closest("p");
-    const made = pages.current;
-    return p && made ? made.roomFor(wholeOf(p)[0]!) : [468, 624];
-  }, [pages]);
+    return { ...usual, ...extras?.acts(act, pages) } as Acts & More;
+  }, [back, extras, pages, whole]);
 
   /** What a key does, if it's one of theirs: those of Word and of Google Docs. */
   const keyed = (event: KeyboardEvent): (() => void) | null => {
     const what = markOf(event);
     if (what) return () => acts.mark(what);
-    if (!(event.metaKey || event.ctrlKey)) return null;
-    if (event.key === "Enter" && !event.altKey && !event.shiftKey)
-      return acts.page;
-    const { looks } = pages.current ?? {};
-    const digit = Number(/^Digit(\d)$/.exec(event.code)?.[1] ?? NaN);
-    if (event.altKey && !event.shiftKey) {
-      if (!(digit >= 0 && digit <= 6)) return null;
-      const id = digit ? looks?.heading(digit) : looks?.style()?.id;
-      return id === undefined ? null : () => acts.style(id);
-    }
-    if (event.altKey) return null;
+    if (!(event.metaKey || event.ctrlKey) || event.altKey) return null;
     if (event.shiftKey) {
-      if (digit === 7) return () => acts.list("number");
-      if (digit === 8) return () => acts.list("bullet");
+      if (event.code === "Digit7") return () => acts.list("number");
+      if (event.code === "Digit8") return () => acts.list("bullet");
       const side = { l: "left", e: "center", r: "right", j: "justify" }[
         event.key.toLowerCase()
       ];
@@ -249,21 +222,11 @@ export function useTools({
     for (const text of pages.current?.texts ?? []) text.inputMode = "";
   }, [shown, pages, frame, follow]);
 
-  return { now, acts, look, back, keyed, room, panel: shown, toggle };
-}
-
-/** The paragraph that something new is put after. Not one that a field goes on in, as a table of
- * contents does: the one after that. */
-function placeFor(text: HTMLElement) {
-  const p = paragraphAt(text);
-  if (!p || !isLocked(p)) return p;
-  const all = besides(p);
-  const next = all.slice(all.indexOf(p)).find((one) => !isLocked(one));
-  return next && !isTable(next) ? next : p;
+  return { now, acts, look, back, keyed, picked, panel: shown, toggle };
 }
 
 /** Puts the caret in the first paragraph that's in view, when it's nowhere yet. */
-function begin(made: Pages, frame: HTMLElement) {
+function begin(made: Typing, frame: HTMLElement) {
   const { top } = frame.getBoundingClientRect();
   for (const text of made.texts)
     for (const p of blocksIn(text)) {
