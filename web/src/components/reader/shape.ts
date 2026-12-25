@@ -1,5 +1,5 @@
 import type { Dress, WordRun } from "@/lib/files";
-import { rangeIn } from "./lines";
+import { isMeant, rangeIn } from "./lines";
 import type { Dressing } from "./dressing";
 import { blocksIn, cellAround, wholeOf } from "./looks";
 import { isKept, isLocked, lengthOf, piecesOf, saidOf } from "./paragraphs";
@@ -70,6 +70,7 @@ export function goTo(from: Place, to = from) {
 
 /** Does something to paragraphs, with the same letters selected after it as before. */
 export function holding(text: HTMLElement, work: () => void) {
+  if (isMeant(text)) return work();
   const range = rangeIn(text);
   const places = range && [
     placeOf(range.startContainer, range.startOffset),

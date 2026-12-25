@@ -206,6 +206,8 @@ const SHOWN = ["level", "count", "bullet", "sign", "blank"];
 export class SlideLooks extends Typed implements Dressing {
   private blocks = new Map<string, SlideParagraph>();
   private texts = new Map<string, Text>();
+  /** How a new text box looks on each slide. */
+  private plain: Text[];
 
   constructor(
     model: SlidesModel,
@@ -213,6 +215,10 @@ export class SlideLooks extends Typed implements Dressing {
   ) {
     super();
     const { levels = [] } = model;
+    this.plain = model.slides.map(({ plain = -1, links = "", major = "" }) => ({
+      ...{ levels: levels[plain] ?? [{}], base: {}, scale: 1, tighter: 0 },
+      ...{ title: false, links, major },
+    }));
     for (const { shapes, links = "", major = "" } of model.slides) {
       const learn = (words: Partial<SlideWords>) => {
         const { paragraphs = [], scale = 1, tighter = 0, base = {} } = words;
@@ -231,6 +237,13 @@ export class SlideLooks extends Typed implements Dressing {
         for (const { cells } of shape.rows ?? []) cells.forEach(learn);
       }
     }
+  }
+
+  /** The first paragraph of a new text box, that's known by a name from now on. */
+  fresh(name: string, slide: number): SlideParagraph {
+    const text = this.plain[slide]!;
+    this.texts.set(name, text);
+    return shaped(text.levels[0] ?? {}, 0, [], text);
   }
 
   /** The paragraph it was, or that it's like, what it now says itself, and at which level. */

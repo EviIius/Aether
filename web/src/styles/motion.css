@@ -2688,6 +2688,19 @@ html[data-glide] .brief > [data-slot="collapsible-content"] {
   transition: transform 120ms var(--ease-out);
 }
 
+/* The handles of what's chosen on a slide come out as it is, and back when it's been pulled. */
+.thing-frame[data-whole]
+  > :is([data-grip="corner"], [data-grip="x"], [data-grip="y"])::after,
+.thing-frame[data-whole] > [data-grip="turn"] {
+  animation: thing-grip 170ms var(--ease-out) both;
+}
+@keyframes thing-grip {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+}
+
 /* A heading of a document that was gone to. */
 .word-page p[data-found]::after {
   content: "";

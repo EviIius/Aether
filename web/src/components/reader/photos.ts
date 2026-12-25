@@ -1,7 +1,7 @@
 import { files, type FilePicture, type ParagraphOp } from "@/lib/files";
 
-/** Pictures that are put into a document. One is on the page at once, by a name of its own ("+1"),
- * while the server takes it in. What's saved then names it as the server does. */
+/** Pictures that are put into a document or on a slide. One is on the page at once, by a name of its
+ * own ("+1"), while the server takes it in. What's saved then names it as the server does. */
 
 /** What can be put in: what a page shows, and what cameras make. */
 const KINDS = /^image\/(png|jpeg|gif|webp|bmp|tiff|heic|heif)$/;
@@ -55,6 +55,11 @@ export class Photos {
   /** Where the page finds one. */
   url(name: string) {
     return this.held.get(name)?.url;
+  }
+
+  /** What the server calls one, once it has it. */
+  nameOf(name: string) {
+    return this.held.get(name)?.name;
   }
 
   /** All of them have been taken in, or couldn't be. */

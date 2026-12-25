@@ -640,6 +640,7 @@
   background: var(--brand);
 }
 .picture-frame > output,
+.thing-size,
 .column-line > output {
   position: absolute;
   z-index: 1;

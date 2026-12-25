@@ -48,7 +48,8 @@
 
 /* ---------- Shapes ---------- */
 
-.slide-shape {
+.slide-shape,
+.slide-group {
   position: absolute;
 }
 /* The deck's own design lies under everything and isn't in the way. */
@@ -60,6 +61,16 @@
   inset: 0;
   overflow: visible;
   pointer-events: none;
+}
+/* A line isn't in the way of what's beside it. */
+.slide-shape[data-kind="line"] {
+  pointer-events: none;
+}
+.slide-near {
+  fill: none;
+  stroke: transparent;
+  stroke-width: calc(11px / var(--shown, 1));
+  pointer-events: stroke;
 }
 .slide-crop {
   position: absolute;
@@ -120,6 +131,10 @@
 }
 .slide-cell[contenteditable="true"]:focus {
   outline-offset: -3px;
+}
+/* What's chosen has a frame of its own (things.css). */
+.slides-deck[data-edits] .slide-text:focus {
+  outline: none;
 }
 :is(.slide-text, .slide-cell) p {
   position: relative;

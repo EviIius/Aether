@@ -862,6 +862,13 @@ export type SlideShape = Partial<SlideWords> &
     flip?: string;
     /** Drawn by the slide's layout or master. */
     fixed?: boolean;
+    /** What it is or is part of that stands on the slide by itself. */
+    thing?: string;
+    /** It's as high as its words. */
+    grows?: boolean;
+    /** What a line holds on to where it begins and where it ends. */
+    start?: string;
+    end?: string;
     placeholder?: string;
     fill?: string;
     gradient?: {
@@ -895,6 +902,17 @@ export type SlideShape = Partial<SlideWords> &
     bold?: boolean;
   };
 
+/** Something on a slide of more than one shape, with the box around them, or that not everything
+ * can be done to: its shapes stay as they are (`stiff`), it isn't to be moved (`still`), or there
+ * can't be another like it (`once`). */
+export type SlideThing = {
+  id: string;
+  box?: Pick<SlideShape, "x" | "y" | "w" | "h" | "rotate" | "flip">;
+  stiff?: boolean;
+  still?: boolean;
+  once?: boolean;
+};
+
 export type SlidesModel = {
   kind: "slides";
   version: string;
@@ -910,6 +928,9 @@ export type SlidesModel = {
      * of its theme: of its ground and its words, twice, and six to accent things with. */
     links?: string;
     major?: string;
+    /** More of some that stand on it, and the set of levels that a new text box has. */
+    things?: SlideThing[];
+    plain?: number;
     palette?: string[];
   })[];
   /** What the nine levels say that its texts have, each set of them once. */
@@ -1014,9 +1035,33 @@ export type ParagraphOp =
       look?: Dress | SlideDress;
       holds?: string[];
       id: string;
-      runs: WordRun[];
+      /** Without any it's in all as the one it's like. */
+      runs?: WordRun[];
     }
   | { op: "delete"; id: string };
+
+/** What stands on a slide: moved, made larger or turned; put there, by itself or like another; laid
+ * over the others, from the lowest; and taken away. New ones are named by the page ("+1"). */
+export type ThingOp =
+  | ({ op: "put_thing"; id: string } & Stand)
+  | ({
+      op: "add_thing";
+      id: string;
+      slide: number;
+      like?: string;
+      picture?: string;
+    } & Stand)
+  | { op: "order_things"; slide: number; all: string[] }
+  | { op: "drop_thing"; id: string };
+type Stand = {
+  /** x, y, width and height. */
+  box?: number[];
+  turn?: number;
+  flip?: string;
+  alt?: string;
+  /** The ends of a line that hold on to nothing any more. */
+  loose?: ("st" | "end")[];
+};
 
 const q = (ref: string) => `ref=${encodeURIComponent(ref)}`;
 
@@ -1027,7 +1072,7 @@ export const files = {
     ref: string,
     version: string,
     change: {
-      ops?: (ParagraphOp | SlideOp)[];
+      ops?: (ParagraphOp | SlideOp | ThingOp)[];
       edits?: unknown[];
       text?: string;
       base?: string;
@@ -1042,6 +1087,9 @@ export const files = {
     ref: string,
     asked: { base: string; ops: ParagraphOp[]; table: number },
   ) => api<TableLooks>("/files/table", { ref, ...asked }),
+  /** How the shapes of things on slides will look, by the names of those: nothing is saved. */
+  things: (ref: string, asked: { base: string; ops: ThingOp[] }) =>
+    api<Record<string, SlideShape[]>>("/files/things", { ref, ...asked }),
   revert: (ref: string) =>
     api<FileInfo>(`/files/edits?${q(ref)}`, undefined, "DELETE"),
   content: (ref: string, version?: string) =>

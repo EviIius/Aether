@@ -7,13 +7,11 @@ import {
   useState,
 } from "react";
 import { Diff, MessageSquareText } from "lucide-react";
-import { toast } from "sonner";
 import { IconButton } from "@/components/app/IconButton";
 import { Choices } from "@/components/settings/rows";
 import { Button } from "@/components/ui/button";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
-import { ApiError } from "@/lib/api";
 import {
   files,
   readerState,
@@ -33,8 +31,10 @@ import { cellsIn, dressed, exactly } from "./grid";
 import { markParagraphs, useLookedAt } from "./marks";
 import { Pages } from "./pages";
 import { isPhoto, Photos, type Size } from "./photos";
+import { putPictures } from "./putting";
 import { dropPicture } from "./pictures";
 import { follow, holdTop, useKeptPlace } from "./place";
+import { spotUnder } from "./pointing";
 import { RemarkCard, type OpenRemark } from "./Remarks";
 import { PT } from "./tabs";
 import { holding, level, paragraphsAt, put, refit } from "./shape";
@@ -387,33 +387,21 @@ export default function WordView({
   const chooser = useRef<HTMLInputElement>(null);
   /** Puts pictures in where the caret is. They're there at once, and gone again if the server can't
    * take them. */
-  const putIn = async (chosen: File[]) => {
+  const putIn = (chosen: File[]) => {
     const made = pages.current;
-    const wrong = (error: unknown) =>
-      toast.error(
-        error instanceof ApiError
-          ? error.message
-          : "That picture couldn’t be added.",
-      );
-    const lost = (name: string, error: unknown) => {
-      wrong(error);
-      const { texts = [], looks } = pages.current ?? {};
-      whole("picture", () => {
-        for (const text of texts) if (dropPicture(text, looks!, name)) break;
-      });
-      now.current();
-    };
-    const photographs = chosen.filter(isPhoto);
-    if (chosen.length && !photographs.length)
-      toast.error("Only pictures can be put into a document.");
-    for (const file of photographs)
-      try {
-        const { name, size } = await photos.add(file, lost);
-        if (pages.current !== made) return;
-        tools.acts.picture(name, size);
-      } catch (error) {
-        wrong(error);
-      }
+    return putPictures(photos, chosen, {
+      where: "into a document",
+      put: (name, size) => {
+        if (pages.current === made) tools.acts.picture(name, size);
+      },
+      lost: (name) => {
+        const { texts = [], looks } = pages.current ?? {};
+        whole("picture", () => {
+          for (const text of texts) if (dropPicture(text, looks!, name)) break;
+        });
+        now.current();
+      },
+    });
   };
   /** Something dragged over the page: the caret says where it would go. */
   const over = (event: React.DragEvent) => {
@@ -868,14 +856,6 @@ function pick(at: HTMLElement) {
     choose();
   });
   addEventListener("keydown", leave, { capture: true, once: true });
-}
-
-/** The place in the words that's under a point on the screen. */
-function spotUnder(x: number, y: number): [Node, number] | null {
-  const at = document.caretPositionFromPoint?.(x, y);
-  if (at) return [at.offsetNode, at.offset];
-  const range = document.caretRangeFromPoint?.(x, y);
-  return range && [range.startContainer, range.startOffset];
 }
 
 /** What's said of something that's kept: not what was taken out, nor the sign of a note. */

@@ -98,14 +98,16 @@ export function shownIn(text: HTMLElement, looks: Dressing): Shown | null {
 }
 
 /** What some have in common. */
-function shared(all: Shown[]): Shown {
+export function shared(all: Shown[]): Shown {
   const [first, ...rest] = all;
   return Object.fromEntries(
     Object.entries(first ?? {}).filter(([key, value]) =>
-      rest.every((one) => one[key as keyof Shown] === value),
+      rest.every((one) => alike(one[key as keyof Shown], value)),
     ),
   );
 }
+const alike = (one: unknown, other: unknown) =>
+  one === other || (Array.isArray(one) && String(one) === String(other));
 
 /** The runs that are selected of a paragraph. With no letters, what's typed there would look like
  * this. */

@@ -168,6 +168,8 @@ export function diffParagraphs(
     // What was split off looks like what it was split from, or as it says itself.
     const own = like ?? id;
     const holds = heldBy(element);
+    // One in a copy on a slide that can't be typed into is as it was there.
+    const as = own && locked.has(own) && container.dataset.cell?.includes(":");
     const name = `n${++made}`;
     ops.push({
       op: "insert",
@@ -176,7 +178,7 @@ export function diffParagraphs(
       ...(look && { look }),
       ...(holds && { holds }),
       id: name,
-      runs: readRuns(element, rest),
+      ...(!as && { runs: readRuns(element, rest) }),
     });
   });
   for (const id of original.keys())

@@ -1,0 +1,197 @@
+/* What's chosen on a slide (ThingLayer.tsx): the frame around it, the handles it's pulled by, and the
+   lines it stands in with others. It lies over the slides, and is as large on the screen however
+   large those are shown. */
+
+.thing-layer {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 0;
+  overflow: clip;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.thing-slide,
+.thing-frame {
+  position: absolute;
+}
+.thing-frame {
+  outline: none;
+}
+.thing-frame::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border: 1.5px solid var(--brand);
+  border-radius: 1px;
+}
+/* Its words are typed into. */
+.thing-frame:not([data-whole])::before {
+  border-style: dashed;
+  opacity: 0.7;
+}
+.thing-frame[data-line]::before {
+  content: none;
+}
+.thing-frame[data-whole]:not([data-line]) {
+  pointer-events: auto;
+  cursor: move;
+  touch-action: none;
+}
+.thing-frame[data-still] {
+  cursor: default;
+}
+
+/* The edges of a text box that's typed into: it's moved by them. */
+.thing-frame > [data-edge] {
+  position: absolute;
+  pointer-events: auto;
+  cursor: move;
+  touch-action: none;
+}
+.thing-frame > [data-edge="x"] {
+  height: 12px;
+  margin-top: -6px;
+}
+.thing-frame > [data-edge="y"] {
+  width: 12px;
+  margin-left: -6px;
+}
+
+.thing-frame > [data-grip] {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  margin: -13px;
+  pointer-events: auto;
+  touch-action: none;
+}
+.thing-frame
+  > [data-grip]:is(
+    [data-grip="corner"],
+    [data-grip="x"],
+    [data-grip="y"]
+  )::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 11px;
+  height: 11px;
+  margin: auto;
+  border: 1.5px solid var(--brand);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
+}
+.thing-frame > [data-grip="x"]::after {
+  width: 20px;
+  height: 7px;
+  border-radius: 99px;
+}
+.thing-frame > [data-grip="y"]::after {
+  width: 7px;
+  height: 20px;
+  border-radius: 99px;
+}
+/* A line that's chosen, and room beside it for a finger. */
+.thing-frame > [data-grip="along"] {
+  height: 18px;
+  margin: -9px 0;
+  cursor: move;
+  transform-origin: 0 50%;
+}
+.slides-deck[data-edits] [data-chosen] .slide-near {
+  stroke: color-mix(in srgb, var(--brand) 30%, transparent);
+  stroke-width: calc(4px / var(--shown, 1));
+}
+
+/* What turns it, under it; on a phone, what moves it while it's typed into. */
+.thing-frame > :is([data-grip="turn"], [data-grip="move"]) {
+  top: calc(100% + 24px);
+  left: 50%;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 2px 8px rgb(0 0 0 / 0.16);
+  color: var(--text-2);
+  cursor: grab;
+}
+.thing-frame > :is([data-grip="turn"], [data-grip="move"]) > svg {
+  width: 14px;
+  height: 14px;
+}
+.thing-frame[data-pulled] > :is([data-grip], [data-edge]) {
+  visibility: hidden;
+}
+@media (hover: hover) {
+  .thing-frame > [data-grip]:hover::after {
+    background: var(--brand-soft);
+  }
+  .thing-frame > [data-grip="turn"]:hover {
+    color: var(--brand);
+  }
+}
+
+.thing-size {
+  margin-top: 12px;
+}
+
+/* The edges and the middles it stands in line with. */
+.thing-line {
+  position: absolute;
+  background: #ff3b6b;
+}
+.thing-line[data-way="x"] {
+  width: 1px;
+}
+.thing-line[data-way="y"] {
+  height: 1px;
+}
+
+.thing-card.thing-card {
+  gap: 2px;
+}
+
+/* What there is to choose, under the mouse. */
+.slides-deck[data-edits] [data-thing] {
+  cursor: default;
+}
+.slides-deck[data-edits][data-grab] :is([data-thing], [data-thing] *) {
+  cursor: move;
+}
+@media (hover: hover) {
+  .slides-deck[data-edits]:not([data-pulling])
+    [data-thing]:not([data-kind="line"]):hover {
+    outline: calc(1.5px / var(--shown, 1)) solid
+      color-mix(in srgb, var(--brand) 45%, transparent);
+  }
+}
+
+@media (max-width: 639px) {
+  .thing-frame > [data-grip] {
+    width: 40px;
+    height: 40px;
+    margin: -20px;
+  }
+  /* There's more of them for a finger than is seen. */
+  .thing-frame > :is([data-grip="turn"], [data-grip="move"]) {
+    top: calc(100% + 28px);
+    width: 32px;
+    height: 32px;
+    margin: -16px;
+  }
+  .thing-frame > :is([data-grip="turn"], [data-grip="move"])::before {
+    content: "";
+    position: absolute;
+    inset: -8px;
+  }
+  .thing-frame > :is([data-grip="turn"], [data-grip="move"]) > svg {
+    width: 16px;
+    height: 16px;
+  }
+}

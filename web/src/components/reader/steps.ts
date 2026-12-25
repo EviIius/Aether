@@ -2,13 +2,15 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type RefObject,
 } from "react";
 import { rangeIn } from "./lines";
 
-/** Undo and redo for text that's typed into where it's drawn (Word pages, slides). A browser has
+/** Undo and redo for text that's typed into where it's drawn (Word pages, slides), and for what
+ * stands on slides. A browser has
  * that too, but it only knows of what it did itself: once the words have been laid on other pages
  * they aren't where it left them, and it puts back less than it took. Here everything that changes
  * in the text is noted, what's typed as well as how it's laid, and gone back through from the last
@@ -33,7 +35,7 @@ type Step = {
 
 /** What the reader itself notes on the words it shows. */
 const ASIDE = new Set([
-  ...["data-open", "data-found", "data-picked", "inputmode"],
+  ...["data-open", "data-found", "data-picked", "data-chosen", "inputmode"],
 ]);
 
 /** What goes together in one step when it's done without a pause. */
@@ -44,6 +46,7 @@ const KINDS: [string, RegExp][] = [
   ],
   ["delete", /^delete.*(Backward|Forward)$/],
   ["drag", /^(deleteByDrag|insertFromDrop)$/],
+  ["nudge", /^nudge$/],
 ];
 const kindOf = (type: string) =>
   KINDS.find(([, types]) => types.test(type))?.[0];
@@ -152,6 +155,14 @@ export class Steps {
   release(type: string) {
     this.held = false;
     this.end(type);
+  }
+  /** What was being done isn't to be, after all. */
+  leave() {
+    this.take();
+    back(this.making?.changes ?? []);
+    this.watch?.takeRecords();
+    this.making = null;
+    this.held = false;
   }
 
   /** What's typed next is a step of its own. */
@@ -351,6 +362,19 @@ export function useSteps(
     [steps, tell],
   );
   const rest = useCallback(() => steps.rest(), [steps]);
+  /** One step that takes a while, as something is pulled across the page: until it's let go, or
+   * left as it was. */
+  const holding = useMemo(
+    () => ({
+      begin: () => steps.hold(),
+      end: (type?: string) => {
+        if (type) steps.release(type);
+        else steps.leave();
+        tell();
+      },
+    }),
+    [steps, tell],
+  );
 
   useEffect(() => {
     const element = root.current;
@@ -397,5 +421,5 @@ export function useSteps(
     return () => controller.abort();
   }, [root, steps, turn, tell]);
 
-  return { can, turn, whole, rest, forget };
+  return { can, turn, whole, rest, forget, holding };
 }

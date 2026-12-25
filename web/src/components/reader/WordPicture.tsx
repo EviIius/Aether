@@ -211,14 +211,14 @@ function seenIn(frame: HTMLElement | null) {
 }
 
 /** What a picture shows, for those who can't see it. */
-function WordsFor({
+export function WordsFor({
   picture,
   phone,
   open,
   onWords,
   onClose,
 }: {
-  picture: Picture;
+  picture: Pick<Picture, "alt">;
   phone: boolean;
   open: boolean;
   onWords: (alt: string) => void;

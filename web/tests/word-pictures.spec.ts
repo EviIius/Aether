@@ -1,6 +1,17 @@
 import AxeBuilder from "@axe-core/playwright";
 import { test, expect, type Locator, type Page } from "@playwright/test";
-import { emptied, open, phone, saved, show, tool, words } from "./document";
+import {
+  drawn,
+  emptied,
+  give,
+  open,
+  phone,
+  saved,
+  show,
+  tool,
+  words,
+  type Drawn,
+} from "./document";
 
 // Pictures in a document: chosen, pasted and dropped, made larger and smaller, described, and taken
 // out. What's shown is drawn here.
@@ -18,63 +29,12 @@ const kept = (blocks: Block[]) =>
 const card = (page: Page) => page.getByRole("dialog", { name: "Picture" });
 const shown = (reader: Locator) => reader.locator(".word-run [data-kept] img");
 
-/** A picture of so many pixels, as a file. */
-async function drawn(page: Page, wide: number, high: number, name: string) {
-  const url = await page.evaluate(
-    ([wide, high]) => {
-      const canvas = document.createElement("canvas");
-      [canvas.width, canvas.height] = [wide!, high!];
-      const pen = canvas.getContext("2d")!;
-      pen.fillStyle = "#8fbf9f";
-      pen.fillRect(0, 0, wide!, high!);
-      pen.fillStyle = "#e8b04a";
-      pen.fillRect(wide! / 3, high! / 3, wide! / 3, high! / 3);
-      return canvas.toDataURL("image/png");
-    },
-    [wide, high],
-  );
-  const buffer = Buffer.from(url.split(",")[1]!, "base64");
-  return { name, mimeType: "image/png", buffer };
-}
-type Drawn = Awaited<ReturnType<typeof drawn>>;
-
 async function choose(page: Page, reader: Locator, file: Drawn) {
   await tool(reader, "Insert").click();
   const chooser = page.waitForEvent("filechooser");
   await page.getByRole("button", { name: "Picture", exact: true }).click();
   await (await chooser).setFiles(file);
 }
-
-/** Pastes a file where the caret is, or drops it at a place on the page. */
-const give = (page: Page, file: Drawn, at?: { x: number; y: number }) =>
-  page.evaluate(
-    ({ name, type, held, at }) => {
-      const bytes = Uint8Array.from(atob(held), (one) => one.charCodeAt(0));
-      const data = new DataTransfer();
-      data.items.add(new File([bytes], name, { type }));
-      const said = { bubbles: true, cancelable: true };
-      if (!at) {
-        const paste = new ClipboardEvent("paste", {
-          ...said,
-          clipboardData: data,
-        });
-        getSelection()!.anchorNode!.parentElement!.dispatchEvent(paste);
-        return;
-      }
-      const under = document.elementFromPoint(at.x, at.y)!;
-      for (const type of ["dragenter", "dragover", "drop"])
-        under.dispatchEvent(
-          new DragEvent(type, {
-            ...{ ...said, dataTransfer: data },
-            ...{ clientX: at.x, clientY: at.y },
-          }),
-        );
-    },
-    {
-      ...{ name: file.name, type: file.mimeType, at },
-      held: file.buffer.toString("base64"),
-    },
-  );
 
 test("a picture is put in, made smaller, described and taken out @smoke", async ({
   page,

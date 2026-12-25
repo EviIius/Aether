@@ -70,3 +70,60 @@ export async function saved<Block>(
   const model = await request.get("/api/files/model", { params: { ref } });
   return (await model.json()).blocks;
 }
+
+/** A picture of so many pixels, as a file. */
+export async function drawn(
+  page: Page,
+  wide: number,
+  high: number,
+  name: string,
+) {
+  const url = await page.evaluate(
+    ([wide, high]) => {
+      const canvas = document.createElement("canvas");
+      [canvas.width, canvas.height] = [wide!, high!];
+      const pen = canvas.getContext("2d")!;
+      pen.fillStyle = "#8fbf9f";
+      pen.fillRect(0, 0, wide!, high!);
+      pen.fillStyle = "#e8b04a";
+      pen.fillRect(wide! / 3, high! / 3, wide! / 3, high! / 3);
+      return canvas.toDataURL("image/png");
+    },
+    [wide, high],
+  );
+  const buffer = Buffer.from(url.split(",")[1]!, "base64");
+  return { name, mimeType: "image/png", buffer };
+}
+export type Drawn = Awaited<ReturnType<typeof drawn>>;
+
+/** Pastes a file where the caret is, or drops it at a place on the page. */
+export const give = (page: Page, file: Drawn, at?: { x: number; y: number }) =>
+  page.evaluate(
+    ({ name, type, held, at }) => {
+      const bytes = Uint8Array.from(atob(held), (one) => one.charCodeAt(0));
+      const data = new DataTransfer();
+      data.items.add(new File([bytes], name, { type }));
+      const said = { bubbles: true, cancelable: true };
+      if (!at) {
+        const paste = new ClipboardEvent("paste", {
+          ...said,
+          clipboardData: data,
+        });
+        const at = getSelection()?.anchorNode?.parentElement;
+        (at ?? document.activeElement!).dispatchEvent(paste);
+        return;
+      }
+      const under = document.elementFromPoint(at.x, at.y)!;
+      for (const type of ["dragenter", "dragover", "drop"])
+        under.dispatchEvent(
+          new DragEvent(type, {
+            ...{ ...said, dataTransfer: data },
+            ...{ clientX: at.x, clientY: at.y },
+          }),
+        );
+    },
+    {
+      ...{ name: file.name, type: file.mimeType, at },
+      held: file.buffer.toString("base64"),
+    },
+  );

@@ -8,6 +8,7 @@ import "./styles/fonts.css";
 import "./styles/globals.css";
 import "./styles/premium.css";
 import "./styles/slides.css";
+import "./styles/things.css";
 import "./styles/word.css";
 import "./styles/sheet.css";
 import "./styles/reader.css";

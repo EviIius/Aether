@@ -206,7 +206,8 @@ test("words on a slide are made a link, and a link is gone to", async ({
   const address = box.getByRole("textbox", { name: "Address" });
   await said(reader, "Sow the beans").dblclick({ position: { x: 45, y: 12 } });
   expect(await page.evaluate(() => getSelection()!.toString())).toBe("Sow");
-  await tool(reader, "Link").click();
+  await tool(reader, "Insert").click();
+  await page.getByRole("button", { name: "Link" }).click();
   await expect(address).toBeFocused();
   await address.fill("larch.example/beans");
   await page.keyboard.press("Enter");

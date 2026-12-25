@@ -4,6 +4,7 @@ import type {
   SlideLine,
   SlideParagraph,
   SlideShape,
+  SlideThing,
   SlideWords,
   SlidesModel,
   WordBlock,
@@ -20,7 +21,9 @@ import {
 } from "./paragraphs";
 
 /** A slide as the page shows it, from what the server read of it (slide_model.py): every shape
- * where PowerPoint has it, with its outline, fill and line, its words in place to type into. */
+ * where PowerPoint has it, with its outline, fill and line, its words in place to type into. What
+ * stands on it by itself is an element of its own that says where it is (things.ts); the shapes of
+ * a group are in one. */
 
 /** Pixels to a point. */
 export const PT = 4 / 3;
@@ -54,9 +57,196 @@ export function drawSlide(
   if (slide.image)
     surface.style.background = covered(picture(slide.image), slide);
   surface.setAttribute("aria-label", `Slide ${slide.index + 1}`);
-  for (const shape of slide.shapes)
-    surface.append(drawShape(shape, picture, editable && !shape.fixed));
+  const about = new Map((slide.things ?? []).map((one) => [one.id, one]));
+  const drawn = new Map<string, HTMLElement>();
+  for (const shape of slide.shapes) {
+    const { thing: name, fixed } = shape;
+    const more: Partial<SlideThing> = about.get(name ?? "") ?? {};
+    const { box } = more;
+    const own = box
+      ? { ...shape, x: shape.x - box.x, y: shape.y - box.y }
+      : shape;
+    const element = drawShape(own, picture, editable && !fixed);
+    if (!name) {
+      surface.append(element);
+      continue;
+    }
+    let thing = drawn.get(name);
+    if (!thing) {
+      thing = box ? document.createElement("div") : element;
+      if (box) thing.className = "slide-group";
+      thing.dataset.thing = name;
+      for (const what of ["still", "stiff", "once"] as const)
+        thing.toggleAttribute(`data-${what}`, !!more[what]);
+      if (shape.start && !box) thing.dataset.start = shape.start;
+      if (shape.end && !box) thing.dataset.end = shape.end;
+      stand(thing, box ?? shape);
+      const { w, h } = box ?? shape;
+      told.set(thing, [{ w, h, shapes: [] }]);
+      drawn.set(name, thing);
+      surface.append(thing);
+    }
+    if (box) thing.append(element);
+    told.get(thing)![0]!.shapes.push(own);
+  }
   return surface;
+}
+
+/* What stands on a slide, at another size. */
+
+/** The shapes of a thing as the server told them, at the sizes it was asked about: where they are
+ * in it, if it's a group. */
+type Told = { w: number; h: number; shapes: SlideShape[] };
+const told = new WeakMap<HTMLElement, Told[]>();
+
+/** What else is known of something that looks like another. */
+export const alike = (thing: HTMLElement, other: HTMLElement) =>
+  void told.set(thing, told.get(other)!);
+
+/** How the shapes of a thing look at a size, now that the server has said so. */
+export function learn(thing: HTMLElement, one: Told) {
+  const all = told.get(thing);
+  if (all && !all.some((other) => isFor(other, one.w, one.h))) all.push(one);
+}
+
+const isFor = (one: Told, w: number, h: number) =>
+  Math.abs(one.w - w) < 0.06 && Math.abs(one.h - h) < 0.06;
+
+/** A straight line says only where it ends. */
+const STRAIGHT = /^M0 0 L[^MLCQAZ]*$/;
+
+/** Whether only the server knows how something looks at another size: an arrow's head doesn't grow
+ * with its shaft, round corners leave less room for words, and of a line that's bent nothing is
+ * seen while it's flat. */
+export const isAsked = (thing: HTMLElement, w: number, h: number) => {
+  const all = told.get(thing) ?? [];
+  if (all.some((one) => isFor(one, w, h))) return false;
+  return !!all[0]?.shapes.some(({ type, chart, radius, paths, w, h }) =>
+    type === "line"
+      ? !(w && h) && !paths?.every(({ d }) => STRAIGHT.test(d))
+      : chart || radius || paths,
+  );
+};
+
+/** A new thing on a slide: one shape, that's told as the server would. */
+export function drawNew(
+  name: string,
+  shape: SlideShape,
+  picture: Picture,
+): HTMLElement {
+  const thing = drawShape(shape, picture, true);
+  thing.dataset.thing = name;
+  stand(thing, shape);
+  told.set(thing, [{ w: shape.w, h: shape.h, shapes: [shape] }]);
+  return thing;
+}
+
+/** Says where a thing is, and puts it there. */
+export function stand(
+  thing: HTMLElement,
+  box: Pick<SlideShape, "x" | "y" | "w" | "h" | "rotate" | "flip">,
+) {
+  const { x, y, w, h, rotate, flip = "" } = box;
+  thing.dataset.box = [x, y, w, h, rotate].join(" ");
+  if (flip) thing.dataset.flip = flip;
+  else delete thing.dataset.flip;
+  setPlace(thing, box);
+}
+
+const setPlace = (
+  { style }: HTMLElement,
+  { x, y, w, h, rotate }: Parameters<typeof stand>[1],
+) => {
+  style.left = px(x);
+  style.top = px(y);
+  style.width = px(w);
+  style.height = px(h);
+  style.transform = rotate ? `rotate(${rotate}deg)` : "";
+};
+
+/** Draws the shapes of a thing as they are at another size, or the other way round. */
+export function redraw(
+  thing: HTMLElement,
+  { w, h, flip }: Pick<SlideShape, "w" | "h" | "flip">,
+  picture: Picture,
+) {
+  const all = told.get(thing);
+  if (!all) return;
+  const known = all.find((one) => isFor(one, w, h)) ?? all[0]!;
+  const across = known.w ? w / known.w : 1;
+  const down = known.h ? h / known.h : 1;
+  const single = thing.matches(".slide-shape");
+  const shapes = single
+    ? [thing]
+    : [...thing.querySelectorAll<HTMLElement>(":scope > .slide-shape")];
+  shapes.forEach((element, at) => {
+    const shape = known.shapes[at];
+    if (!shape) return;
+    // What's flat says nothing of how much higher it is.
+    const to = single ? [w, h] : [shape.w * across, shape.h * down];
+    const now = grown(shape, across, down, to as [number, number]);
+    if (single) now.flip = flip;
+    else setPlace(element, now);
+    if (now.type === "table") return setGrid(element, now);
+    const fresh = document.createElement("div");
+    drawLook(fresh, now, picture);
+    for (const old of [...element.children])
+      if (old.matches(".slide-ground, .slide-crop, .slide-chart")) old.remove();
+    element.prepend(...fresh.childNodes);
+    const words = element.querySelector<HTMLElement>(":scope > .slide-text");
+    if (words) setWords(words, now as SlideWords, now);
+  });
+}
+
+/** A shape so many times as wide and as high, which is `to`. */
+function grown(
+  shape: SlideShape,
+  across: number,
+  down: number,
+  to: [number, number],
+): SlideShape {
+  const { x, y, w, h, paths, radius, chart, cols, rows } = shape;
+  const boxed = (box?: number[]) =>
+    box?.map((one, at) => one * (at % 2 ? down : across));
+  const own = (d: string) =>
+    STRAIGHT.test(d) ? `M0 0 L${to[0]} ${to[1]}` : grownPath(d, across, down);
+  return {
+    ...shape,
+    ...{ x: x * across, y: y * down, w: to[0], h: to[1] },
+    ...(paths && { paths: paths.map((path) => ({ ...path, d: own(path.d) })) }),
+    ...(radius && {
+      radius: (radius * Math.min(...to)) / Math.min(w, h),
+    }),
+    ...(shape.put && !shape.tiles && { put: boxed(shape.put) }),
+    ...(chart && {
+      chart: {
+        ...chart,
+        ...(chart.inner && { inner: boxed(chart.inner) }),
+        ...(chart.outer && { outer: boxed(chart.outer) }),
+        ...(chart.legend_at && { legend_at: boxed(chart.legend_at) }),
+      },
+    }),
+    ...(cols && { cols: cols.map((col) => col * across) }),
+    ...(rows && { rows: rows.map((row) => ({ ...row, h: row.h * down })) }),
+  };
+}
+
+/** An outline so many times as wide and as high. An arc says its two sizes first, then three
+ * things that stay, and where it ends. */
+export function grownPath(d: string, across: number, down: number) {
+  return d.replace(/([MLCQA])([^MLCQAZ]*)/g, (_, step: string, sizes: string) =>
+    [
+      step,
+      (sizes.match(/-?[\d.]+(?:e-?\d+)?/g) ?? [])
+        .map((size, at) => {
+          if (step === "A" && at > 1 && at < 5) return size;
+          const own =
+            (step === "A" && at > 4 ? at - 1 : at) % 2 ? down : across;
+          return String(+(Number(size) * own).toFixed(2));
+        })
+        .join(" "),
+    ].join(""),
+  );
 }
 
 /** What lies on a sheet or in a document: a chart, a picture or shapes, in a box of their own.
@@ -97,33 +287,24 @@ function drawShape(
   const box = document.createElement("div");
   box.className = "slide-shape";
   box.dataset.kind = shape.type;
-  box.style.left = px(shape.x);
-  box.style.top = px(shape.y);
-  box.style.width = px(shape.w);
-  box.style.height = px(shape.h);
-  if (shape.rotate) box.style.transform = `rotate(${shape.rotate}deg)`;
+  setPlace(box, shape);
   if (shape.fixed) box.dataset.fixed = "";
   if (shape.type === "other") {
     box.dataset.label = shape.label ?? "";
-    return box;
-  }
-  if (shape.type === "chart" && shape.chart) {
-    drawGround(box, shape, picture);
-    box.append(drawChart(shape.chart, shape.w, shape.h));
     return box;
   }
   if (shape.type === "table") {
     box.append(drawTable(shape, picture, editable));
     return box;
   }
-  if (shape.type === "art") {
-    box.append(drawArt(shape));
-    return box;
-  }
   if (shape.fits && shape.blocks && words && !shape.paths && !shape.rotate)
     return drawFitting(box, shape, words(shape.blocks));
-  if (shape.type === "picture") drawPicture(box, shape, picture);
-  drawGround(box, shape, picture);
+  if (shape.type === "picture" && shape.shadow)
+    box.style.filter = `drop-shadow(${shape.shadow})`;
+  drawLook(box, shape, picture);
+  if (shape.type !== "text") return box;
+  if (shape.grows && editable)
+    box.dataset.grows = shape.wrap === false ? "both" : "down";
   if (shape.blocks && words) {
     const held = { ...shape, paragraphs: [] } as SlideShape & SlideWords;
     const inside = drawWords(held, shape, picture, false);
@@ -134,9 +315,18 @@ function drawShape(
     return box;
   }
   const said = shape.paragraphs?.some((one) => one.runs.some((r) => r.text));
-  if (shape.type === "text" && shape.paragraphs && (said || !shape.fixed))
+  if (shape.paragraphs && (said || !shape.fixed))
     box.append(drawWords(shape as SlideWords, shape, picture, editable));
   return box;
+}
+
+/** What a shape is without its words. */
+function drawLook(box: HTMLElement, shape: SlideShape, picture: Picture) {
+  if (shape.type === "art") return box.append(drawArt(shape));
+  if (shape.type === "picture") drawPicture(box, shape, picture);
+  drawGround(box, shape, picture);
+  if (shape.type === "chart" && shape.chart)
+    box.append(drawChart(shape.chart, shape.w, shape.h));
 }
 
 /** A text box that's as high as the words in it. */
@@ -245,6 +435,8 @@ function drawGround(box: HTMLElement, shape: SlideShape, picture: Picture) {
   svg.setAttribute("class", "slide-ground");
   svg.setAttribute("viewBox", `0 0 ${wide} ${tall}`);
   svg.setAttribute("aria-hidden", "true");
+  // Nothing's behind the words of a shape that's only a line around them.
+  if (!filled) svg.dataset.line = "";
   svg.style.width = px(wide);
   svg.style.height = px(tall);
   if (shape.flip)
@@ -269,6 +461,14 @@ function drawGround(box: HTMLElement, shape: SlideShape, picture: Picture) {
     }
     if (line && path.stroke) stroke(svg, svg.lastChild as SVGPathElement, line);
   }
+  if (shape.type === "line" && shape.thing)
+    for (const { d } of paths) {
+      // It's pressed as if it were wider.
+      const near = document.createElementNS(SVG, "path");
+      near.setAttribute("class", "slide-near");
+      near.setAttribute("d", d);
+      svg.append(near);
+    }
   box.append(svg);
 }
 
@@ -366,7 +566,6 @@ function drawPicture(box: HTMLElement, shape: SlideShape, picture: Picture) {
   const crop = document.createElement("div");
   crop.className = "slide-crop";
   if (shape.radius) crop.style.borderRadius = px(shape.radius);
-  if (shape.shadow) box.style.filter = `drop-shadow(${shape.shadow})`;
   const img = document.createElement("img");
   img.src = picture(shape.image);
   img.alt = shape.alt ?? shape.says?.join(" ").slice(0, 400) ?? "";
@@ -403,15 +602,8 @@ function drawPicture(box: HTMLElement, shape: SlideShape, picture: Picture) {
 
 /* Words. */
 
-function drawWords(
-  words: SlideWords,
-  shape: SlideShape,
-  picture: Picture,
-  editable: boolean,
-): HTMLElement {
-  const box = document.createElement("div");
-  box.className = "slide-text";
-  box.dataset.anchor = words.anchor;
+/** Where the words of a shape stand in it. */
+function setWords(box: HTMLElement, words: SlideWords, shape: SlideShape) {
   const [left, top, right, bottom] = words.insets;
   box.style.padding = [top, right, bottom, left].map(pt).join(" ");
   if (words.turned) {
@@ -426,6 +618,18 @@ function drawWords(
   }
   const turn = (words.turned ?? 0) + (shape.upright ?? 0);
   if (turn) box.style.transform = `rotate(${turn}deg)`;
+}
+
+function drawWords(
+  words: SlideWords,
+  shape: SlideShape,
+  picture: Picture,
+  editable: boolean,
+): HTMLElement {
+  const box = document.createElement("div");
+  box.className = "slide-text";
+  box.dataset.anchor = words.anchor;
+  setWords(box, words, shape);
   if (words.wrap === false) box.dataset.wrap = "no";
   if (words.columns) box.style.columns = String(words.columns);
   const { paragraphs } = words;
@@ -433,6 +637,7 @@ function drawWords(
   if (prompt && editable) {
     const [first] = paragraphs;
     box.dataset.prompt = prompt;
+    box.dataset.seat = shape.placeholder;
     if (paragraphs.every((one) => !one.runs.some((run) => run.text)))
       box.toggleAttribute("data-empty", true);
     box.style.fontSize = pt((first?.size ?? 18) * (words.scale ?? 1));
@@ -459,6 +664,7 @@ function write(
 ) {
   if (editable && paragraphs.some((paragraph) => !paragraph.locked)) {
     box.contentEditable = "true";
+    box.tabIndex = 0;
     box.spellcheck = true;
     box.setAttribute("role", "textbox");
     box.setAttribute("aria-multiline", "true");
@@ -466,8 +672,9 @@ function write(
   }
   for (const paragraph of paragraphs)
     box.append(drawParagraph(paragraph, picture, scale, editable));
+  // Each text is by itself, whatever lies over or under it.
   const first = paragraphs.find((one) => one.id);
-  if (editable && first) box.dataset.first = first.id;
+  if (editable && first) box.dataset.cell = box.dataset.first = first.id;
 }
 
 /** Which letter of the opened deck each looks like, for a paragraph that's typed into: by its name
@@ -587,17 +794,11 @@ function drawTable(
   const table = document.createElement("table");
   table.className = "slide-grid";
   const { cols = [], rows = [] } = shape;
-  table.style.width = px(cols.reduce((sum, col) => sum + col, 0));
   const widths = document.createElement("colgroup");
-  for (const col of cols) {
-    const one = document.createElement("col");
-    one.style.width = px(col);
-    widths.append(one);
-  }
+  widths.append(...cols.map(() => document.createElement("col")));
   const body = document.createElement("tbody");
   rows.forEach((row, r) => {
     const line = document.createElement("tr");
-    line.style.height = px(row.h);
     row.cells.forEach((cell, c) => {
       const box = document.createElement(shape.head && !r ? "th" : "td");
       drawCell(box, cell, picture);
@@ -607,7 +808,20 @@ function drawTable(
     body.append(line);
   });
   table.append(widths, body);
+  setGrid(table, shape);
   return table;
+}
+
+/** How wide the columns of a table are, and how high its rows at the least. */
+function setGrid(around: HTMLElement, { cols = [], rows = [] }: SlideShape) {
+  const table = around.closest("table") ?? around.querySelector("table")!;
+  table.style.width = px(cols.reduce((sum, col) => sum + col, 0));
+  table.querySelectorAll("col").forEach((col, at) => {
+    col.style.width = px(cols[at] ?? 0);
+  });
+  [...table.rows].forEach((row, at) => {
+    row.style.height = px(rows[at]?.h ?? 0);
+  });
 }
 
 function drawCell(

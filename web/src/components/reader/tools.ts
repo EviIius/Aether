@@ -15,11 +15,12 @@ import {
   indent,
   ink,
   plain,
+  shared,
   shownIn,
   sizeAfter,
   stroke,
 } from "./format";
-import { rangeIn } from "./lines";
+import { meaning, rangeIn } from "./lines";
 import { setLink, unlink } from "./links";
 import { blocksIn } from "./looks";
 import { mark, markOf } from "./paragraphs";
@@ -62,17 +63,21 @@ export function useTools<T extends Typing, More = unknown>({
   follow,
   phone,
   editable,
+  meant,
   extras,
 }: {
   pages: RefObject<T | null>;
   frame: RefObject<HTMLElement | null>;
   whole: (type: string, work: () => void) => void;
-  /** The text has changed. */
-  typed: () => void;
+  /** The text has changed, or all of some have. */
+  typed: (texts?: HTMLElement[]) => void;
   /** Keeps the caret in view. */
   follow: (frame: HTMLElement) => void;
   phone: boolean;
   editable: boolean;
+  /** The texts of something that's chosen as a whole: what the tools do is done to all of them.
+   * Always the same function. */
+  meant?: () => HTMLElement[] | undefined;
   /** Always the same. */
   extras?: Extras<T, More>;
 }) {
@@ -98,8 +103,22 @@ export function useTools<T extends Typing, More = unknown>({
     return text;
   }, [pages]);
 
+  const show = useCallback(
+    (next: Now | null) =>
+      setNow((old) =>
+        JSON.stringify(old) === JSON.stringify(next) ? old : next,
+      ),
+    [],
+  );
   const look = useCallback(() => {
     const made = pages.current;
+    const texts = meant?.();
+    if (texts && made) {
+      const all = texts.map((one) =>
+        meaning(one, () => shownIn(one, made.looks)),
+      );
+      return show(all.length ? shared(all.filter((one) => !!one)) : null);
+    }
     const text = here();
     if (!text) return;
     // A picture that's selected by itself has a ring: the browser shows only words that are.
@@ -109,11 +128,8 @@ export function useTools<T extends Typing, More = unknown>({
     picked.current = one;
     const { looks } = made!;
     const shown = shownIn(text, looks);
-    const next = shown && { ...shown, ...extras?.seen(text, looks, one) };
-    setNow((old) =>
-      JSON.stringify(old) === JSON.stringify(next) ? old : next,
-    );
-  }, [extras, here, pages]);
+    show(shown && { ...shown, ...extras?.seen(text, looks, one) });
+  }, [extras, here, meant, pages, show]);
 
   // Wherever the caret goes, the tools show how it looks there.
   useEffect(() => {
@@ -146,6 +162,14 @@ export function useTools<T extends Typing, More = unknown>({
 
   const acts = useMemo((): Acts & More => {
     const act: Act<T["looks"]> = (type, work) => {
+      const texts = meant?.();
+      if (texts) {
+        const { looks } = pages.current!;
+        whole(type, () => {
+          for (const one of texts) meaning(one, () => work(one, looks));
+        });
+        return live.current.typed(texts);
+      }
       const text = back();
       if (!text) return;
       whole(type, () => work(text, pages.current!.looks));
@@ -171,7 +195,7 @@ export function useTools<T extends Typing, More = unknown>({
       unlink: () => act("link", unlink),
     };
     return { ...usual, ...extras?.acts(act, pages) } as Acts & More;
-  }, [back, extras, pages, whole]);
+  }, [back, extras, meant, pages, whole]);
 
   /** What a key does, if it's one of theirs: those of Word and of Google Docs. */
   const keyed = (event: KeyboardEvent): (() => void) | null => {
@@ -201,10 +225,13 @@ export function useTools<T extends Typing, More = unknown>({
     const made = pages.current;
     if (!made) return;
     const next = which === panel ? null : which;
-    // A keyboard comes and goes with the focus: not from one panel to the other.
-    if (!next !== !panel) {
+    // A keyboard comes and goes with the focus: not from one panel to the other. Something that's
+    // chosen as a whole stays so.
+    if (!next !== !panel && !meant?.()) {
       for (const text of made.texts) text.inputMode = next ? "none" : "";
-      const text = back() ?? begin(made, frame.current!);
+      // On a slide, something can be put in without there being a caret.
+      const asks = !meant || which !== "insert";
+      const text = back() ?? (asks ? begin(made, frame.current!) : null);
       if (text) {
         look();
         text.blur();

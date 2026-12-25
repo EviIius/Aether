@@ -152,9 +152,27 @@ export function topmost(element: Element, root: HTMLElement) {
   return found;
 }
 
+/** A text that's meant as a whole, while something is asked of it or done to it: that of a box on a
+ * slide that's chosen itself, with nothing selected in it. */
+let meant: HTMLElement | null = null;
+export function meaning<T>(text: HTMLElement, work: () => T): T {
+  meant = text;
+  try {
+    return work();
+  } finally {
+    meant = null;
+  }
+}
+export const isMeant = (root: Node) => !!meant && root.contains(meant);
+
 /** What's selected, if that's in something. Once what a caret stood beside has gone, Safari has it
  * at the top of the whole page: it's at the end of where it was then. */
 export function rangeIn(root: Node): Range | null {
+  if (meant && isMeant(root)) {
+    const all = document.createRange();
+    all.selectNodeContents(meant);
+    return all;
+  }
   const selection = getSelection();
   const at = selection?.focusNode;
   if (!at || !selection.rangeCount || !root.contains(at)) return null;

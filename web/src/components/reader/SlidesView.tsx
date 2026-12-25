@@ -1,22 +1,29 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import {
   files,
-  paragraphsOf,
   readerState,
   type SlideOp,
   type SlidesModel,
-  type WordRun,
 } from "@/lib/files";
 import type { EditorProps } from "./views";
-import { drawRuns, normalize } from "./paragraphs";
-import { diffParagraphs } from "./changes";
+import { deckOps, openedAs } from "./deck";
+import { drawRuns } from "./paragraphs";
 import { fontsOn } from "./fonts";
 import { begun } from "./format";
 import { useLinks } from "./linked";
 import { pasteLink } from "./links";
 import { markParagraphs, useLookedAt } from "./marks";
+import { isPhoto, Photos } from "./photos";
+import { putPictures } from "./putting";
 import { useFind, usePageFinder } from "./FindBar";
 import { Pill } from "./Pill";
 import { follow, useKeptPlace } from "./place";
@@ -25,16 +32,17 @@ import { drawSlide, PT, recount } from "./slide";
 import { SlideLooks } from "./slide-looks";
 import { colorsOf, SlidePanel, SlideTools } from "./SlideTools";
 import { useSteps } from "./steps";
+import { ThingCard, ThingLayer } from "./ThingLayer";
+import { settled, textsIn, thingOf, WORDS } from "./things";
 import { tidyIn } from "./typed";
 import { typist } from "./typist";
 import { useTools, type Typing } from "./tools";
+import { useThings } from "./useThings";
 import { WordLink } from "./WordLink";
 import { near, useSize, Zoom } from "./zoom";
 
 /** The slide to show after the deck reloads (a slide just added or moved). */
 let showNext: number | null = null;
-/** What can be typed into: a text box, or a cell of a table. */
-const WORDS = ":is(.slide-text, .slide-cell)";
 const OPEN = `${WORDS}[contenteditable=true]`;
 
 /** Puts right what the browser made of what was typed in a box, and what hangs on its words: the
@@ -77,8 +85,8 @@ function toBox(box: HTMLElement, step: 1 | -1) {
 
 /** A PowerPoint deck, slide under slide, each drawn as PowerPoint lays it out and scaled to the
  * space. Click into a text box or a table and type; what the words look like, lists and links are
- * in the tools over it (SlideTools.tsx) and on the keyboard. Speaker notes show under each
- * slide. */
+ * in the tools over it (SlideTools.tsx) and on the keyboard. What stands on a slide is chosen and
+ * pulled (useThings.ts). Speaker notes show under each slide. */
 export default function SlidesView({
   model,
   ref_,
@@ -107,25 +115,15 @@ export default function SlidesView({
   }, [ref_, zoom]);
   const scale = zoom ?? fit;
 
-  const { original, locked, runs } = useMemo(() => {
-    const original = new Map<string, WordRun[]>();
-    const runs = new Map<string, WordRun[]>();
-    const locked = new Set<string>();
-    for (const paragraph of model.slides.flatMap(paragraphsOf)) {
-      const { id, end } = paragraph;
-      runs.set(id, paragraph.runs);
-      // A line without words may say how those will look that come.
-      const bare = end && !paragraph.runs.some((run) => run.text);
-      original.set(
-        id,
-        bare
-          ? [{ text: "", as: `${id}:0` }]
-          : normalize(paragraph.runs, {}, id),
-      );
-      if (paragraph.locked) locked.add(id);
-    }
-    return { original, locked, runs };
-  }, [model]);
+  const [photos] = useState(() => new Photos());
+  const picture = useCallback(
+    (part: string) => photos.url(part) ?? files.picture(ref_, part),
+    [photos, ref_],
+  );
+  const opened = useMemo(
+    () => ({ ref: ref_, version: model.version, ...openedAs(model) }),
+    [ref_, model],
+  );
 
   useLayoutEffect(() => {
     const element = frame.current;
@@ -140,25 +138,45 @@ export default function SlidesView({
   const typing = useRef<Typing<SlideLooks> | null>(null);
   const steps = useSteps(
     deck,
-    () => typing.current?.texts ?? [],
+    () => [
+      ...(deck.current?.querySelectorAll<HTMLElement>(".slide-surface") ?? []),
+    ],
     (where) => {
       where?.scrollIntoView({ block: "nearest" });
       finding.again();
       onDirty(true);
+      things.measure();
       tools.look();
     },
   );
-  const { forget, rest, whole } = steps;
+  const { forget, rest, whole, holding } = steps;
+  const things = useThings({
+    ...{ deck, frame, scale, size: model.size, opened, picture },
+    ...{ whole, holding, editable: !marks },
+    shown: setCurrent,
+    looks: () => typing.current?.looks,
+    changed: () => {
+      onDirty(true);
+      links.close();
+      rest();
+      finding.again();
+      things.measure();
+      tools.look();
+    },
+  });
+  const { measure } = things;
 
   const composing = useRef(false);
   const written = useRef(new Set<HTMLElement>());
-  const typed = () => {
+  const typed = (all?: HTMLElement[]) => {
     onDirty(true);
     links.close();
     const { texts = [], looks } = typing.current ?? {};
     // What's written letter by letter, as Japanese is, is the browser's until it's done.
     for (const box of texts)
       for (const p of paragraphsAt(box)) written.current.add(p);
+    for (const p of all?.flatMap((box) => [...box.querySelectorAll("p")]) ?? [])
+      written.current.add(p);
     if (composing.current || !looks) return;
     const boxes = new Set(
       [...written.current].map((p) => p.closest<HTMLElement>(WORDS)),
@@ -167,11 +185,15 @@ export default function SlidesView({
       const bare =
         !box.querySelector("p") ||
         box.contains(getSelection()?.anchorNode ?? null);
-      if (boxes.has(box) || bare) settle(box, looks, written.current);
+      if (boxes.has(box) || bare) {
+        settle(box, looks, written.current);
+        settled(thingOf(box)!, scale, picture);
+      }
     }
     written.current.clear();
     rest();
     finding.again();
+    measure();
     if (frame.current) follow(frame.current);
     tools.look();
   };
@@ -180,8 +202,14 @@ export default function SlidesView({
     now.current = typed;
   });
   const phone = useMediaQuery("(max-width: 639px)");
+  /** The texts of what's chosen as a whole. */
+  const { current: chosen } = things;
+  const meant = useCallback(() => {
+    const { thing, whole } = chosen.current ?? {};
+    return thing && whole ? textsIn(thing) : undefined;
+  }, [chosen]);
   const tools = useTools({
-    ...{ pages: typing, frame, whole, typed, follow, phone },
+    ...{ pages: typing, frame, whole, typed, follow, phone, meant },
     editable: !marks,
   });
   const links = useLinks({
@@ -211,7 +239,6 @@ export default function SlidesView({
   useLayoutEffect(() => {
     const element = deck.current;
     if (!element) return;
-    const picture = (part: string) => files.picture(ref_, part);
     typing.current = {
       looks: new SlideLooks(model, picture),
       get texts() {
@@ -236,10 +263,11 @@ export default function SlidesView({
       markParagraphs(
         element,
         drafted,
-        (id) => runs.get(id) ?? [],
+        (id) => opened.runs.get(id) ?? [],
         (some) => drawRuns(some, picture),
       );
     forget();
+    measure();
     document.execCommand("defaultParagraphSeparator", false, "p");
     if (showNext !== null) {
       const target = element.querySelector(`[data-index="${showNext}"]`);
@@ -248,7 +276,8 @@ export default function SlidesView({
       settling.current = performance.now() + 400;
       target?.scrollIntoView({ block: "center" });
     }
-  }, [model, ref_, drafted, runs, forget]);
+    return () => photos.forget();
+  }, [model, picture, photos, drafted, opened, forget, measure]);
   const size = useSize(
     frame,
     scale,
@@ -330,28 +359,73 @@ export default function SlidesView({
   useEffect(() => {
     register({
       save: async ({ version, base, over }) => {
+        await photos.ready();
         const element = deck.current;
         if (!element) return null;
-        const blocks = Array.from(
-          element.querySelectorAll<HTMLElement>(
-            `.slide-shape:not([data-fixed]) ${WORDS} p`,
-          ),
-        ).map((paragraph) => ({
-          element: paragraph,
-          container: paragraph.closest<HTMLElement>(WORDS) ?? element,
-        }));
-        const ops = diffParagraphs(blocks, original, locked);
+        const ops = deckOps(element, opened, (name) => photos.nameOf(name));
         if (!ops.length && version === model.version) return null;
         return files.edit(ref_, version, { ops, base, over });
       },
     });
     return () => register(null);
-  }, [register, original, locked, ref_, model.version]);
+  }, [register, opened, ref_, model.version, photos]);
 
+  const chooser = useRef<HTMLInputElement>(null);
+  /** Puts pictures on a slide. They're there at once, and gone again if the server can't take
+   * them. */
+  const putIn = (chosen: File[], point?: React.DragEvent) => {
+    const at = point && { clientX: point.clientX, clientY: point.clientY };
+    const under = (point?.target as Element | undefined)?.closest(".slide");
+    const slide = under ? [...deck.current!.children].indexOf(under) : current;
+    const first = deck.current?.firstChild;
+    void putPictures(photos, chosen, {
+      where: "on a slide",
+      put: (name, size) => {
+        // Not if the deck has been drawn anew.
+        if (deck.current?.firstChild === first)
+          things.addPicture(slide, name, size, at);
+      },
+      lost: things.dropPicture,
+    });
+  };
+  /** What's pasted comes where the caret is, as words only. With nothing to type into it's something
+   * new on the slide: a picture, or words in a box of their own. */
+  const paste = (event: ClipboardEvent) => {
+    const { clipboardData: data } = event;
+    const { looks } = typing.current ?? {};
+    if (marks || !data || !looks || event.defaultPrevented) return;
+    const box = (event.target as Element).closest<HTMLElement>(OPEN);
+    const words = data.getData("text/plain");
+    const pictures = [...data.files].filter(isPhoto);
+    if (!words && !pictures.length) return;
+    event.preventDefault();
+    if (!words) return putIn(pictures);
+    const text = box ?? things.addText(current);
+    if (!text) return;
+    whole(
+      "insertFromPaste",
+      () => pasteLink(text, looks, words) || put(text, looks, words),
+    );
+    typed();
+  };
+  const pasted = useRef(paste);
+  useLayoutEffect(() => {
+    pasted.current = paste;
+  });
+  // Also when nothing has the focus.
+  useEffect(() => {
+    const paste = (event: ClipboardEvent) =>
+      event.target === document.body && pasted.current(event);
+    addEventListener("paste", paste);
+    return () => removeEventListener("paste", paste);
+  }, []);
   const slide = {
     ...{ slide: current, count, busy },
+    onText: () => things.addText(current),
+    onPicture: () => chooser.current?.click(),
     onSlide: (op: SlideOp, next: number) => void restructure(op, next),
   };
+  const linking = !!tools.now && !things.chosen?.whole;
   const fonts = useMemo(() => fontsOn(model), [model]);
   const colors = colorsOf(model.slides[current]?.palette);
 
@@ -365,11 +439,24 @@ export default function SlidesView({
         tools.toggle();
       }}
     >
+      <input
+        ref={chooser}
+        type="file"
+        hidden
+        multiple
+        accept="image/*,.heic,.heif"
+        aria-label="Pictures to add"
+        onChange={(event) => {
+          putIn([...(event.target.files ?? [])]);
+          event.target.value = "";
+        }}
+      />
       {finding.bar}
       {!marks && !finding.bar && (
         <SlideTools
           {...{ now: tools.now, fonts, colors, acts: tools.acts, phone }}
           at={slide}
+          linking={linking}
           panel={tools.panel}
           onPanel={tools.toggle}
           can={steps.can}
@@ -382,43 +469,71 @@ export default function SlidesView({
         className="slides-frame"
         onScroll={seen}
         tabIndex={marks ? 0 : undefined}
+        onPointerDown={things.point}
+        onMouseDown={things.press}
+        onPaste={(event) => pasted.current(event.nativeEvent)}
+        onDragOver={(event) => {
+          if (marks || !event.dataTransfer.types.includes("Files")) return;
+          event.preventDefault();
+          event.stopPropagation();
+          event.dataTransfer.dropEffect = "copy";
+        }}
+        onDrop={(event) => {
+          const chosen = [...event.dataTransfer.files];
+          if (marks || !chosen.length) return;
+          event.preventDefault();
+          event.stopPropagation();
+          putIn(chosen, event);
+        }}
       >
         <div
           ref={deck}
           className="slides-deck"
-          style={{ zoom: scale, width: slidePx }}
+          data-edits={marks ? undefined : ""}
+          data-pulling={things.pulling ? "" : undefined}
+          style={
+            {
+              ...{ zoom: scale, width: slidePx },
+              "--shown": scale,
+            } as React.CSSProperties
+          }
+          onPointerMove={(event) => {
+            if (marks || event.pointerType !== "mouse" || event.buttons) return;
+            event.currentTarget.toggleAttribute(
+              "data-grab",
+              things.isGrip(event),
+            );
+          }}
           onFocus={(event) => {
+            things.typing(event.target);
             const figure = (event.target as HTMLElement).closest<HTMLElement>(
               ".slide",
             );
             if (figure) setCurrent(Number(figure.dataset.index));
           }}
-          onInput={typed}
+          onInput={() => typed()}
           onCompositionStart={() => (composing.current = true)}
           onCompositionEnd={() => {
             composing.current = false;
             typed();
           }}
           onClick={(event) => void links.press(event)}
-          onPaste={(event) => {
-            const box = (event.target as Element).closest<HTMLElement>(WORDS);
-            const { looks } = typing.current ?? {};
-            if (!box || !looks) return;
-            event.preventDefault();
-            const words = event.clipboardData.getData("text/plain");
-            if (!words) return;
-            whole(
-              "insertFromPaste",
-              () => pasteLink(box, looks, words) || put(box, looks, words),
-            );
-            typed();
-          }}
           onKeyDown={(event) => {
             const box = (event.target as Element).closest<HTMLElement>(OPEN);
             const { looks } = typing.current ?? {};
             const key = event.key.toLowerCase();
             const held = event.metaKey || event.ctrlKey;
             if (!box || !looks) return;
+            // Unless that closed a menu.
+            if (
+              key === "escape" &&
+              !tools.panel &&
+              !event.isDefaultPrevented()
+            ) {
+              event.preventDefault();
+              event.stopPropagation();
+              return things.choose(thingOf(box));
+            }
             if (key === "tab" && !event.altKey && !held) {
               const step = event.shiftKey ? -1 : 1;
               let leveled = false;
@@ -453,6 +568,18 @@ export default function SlidesView({
             asked();
           }}
         />
+        {!marks && (
+          <ThingLayer
+            {...{ things, phone }}
+            onKeyDown={(event) => {
+              const asked = things.keyed(event) ?? tools.keyed(event);
+              if (!asked) return;
+              event.preventDefault();
+              event.stopPropagation();
+              asked();
+            }}
+          />
+        )}
       </div>
       <Pill
         page={current + 1}
@@ -494,10 +621,12 @@ export default function SlidesView({
           {...{ now: tools.now, fonts, colors, acts: tools.acts }}
           which={tools.panel}
           at={slide}
+          linking={linking}
           onLink={links.write}
           onClose={() => tools.toggle()}
         />
       )}
+      {!marks && <ThingCard {...{ things, phone }} />}
       <WordLink {...links.shown} phone={phone} />
     </div>
   );
