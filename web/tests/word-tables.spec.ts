@@ -290,11 +290,14 @@ for (const theme of ["light", "dark"] as const)
     await page.emulateMedia({ colorScheme: theme });
     const { reader } = await open(page, request);
     await words(reader, "Then wait").click();
-    // With the keyboard, the arrows go over the pad.
+    // With the keyboard: Tab goes to the pad, and the arrows go over it.
     await expect(tool(reader, "Insert")).toBeEnabled();
     await tool(reader, "Insert").focus();
     await page.keyboard.press("Enter");
     const menu = page.getByRole("dialog", { name: "Insert" });
+    await expect(menu.getByRole("button").first()).toBeFocused();
+    const others = await menu.locator(".word-things button").count();
+    for (let at = 0; at < others; at++) await page.keyboard.press("Tab");
     await expect(
       menu.getByRole("button", { name: "1 column, 1 row", exact: true }),
     ).toBeFocused();
