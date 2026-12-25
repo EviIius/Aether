@@ -1,5 +1,6 @@
-"""PowerPoint decks (.pptx) in Aether's file reader: the text edited paragraph by paragraph,
-and slides added, removed and moved. How a slide looks is read in slide_model.py.
+"""PowerPoint decks (.pptx) in Aether's file reader: the text edited paragraph by paragraph, what
+stands on the slides moved, added and taken away (slide_things.py), and slides added, removed and
+moved. How a slide looks is read in slide_model.py.
 
 Editing rewrites a paragraph's runs, and every word that was there keeps its size, colour, font
 and link, with bold, italic and underline as asked (slide_writing.py); a paragraph with a field (a
@@ -13,6 +14,7 @@ import copy
 import posixpath
 import re
 import secrets
+from collections.abc import Callable
 from typing import Any
 from xml.etree import ElementTree as ET
 from xml.sax.saxutils import escape, quoteattr
@@ -22,7 +24,8 @@ from .drawing import EMU, A, R, a, points
 from .ooxml import Package, damaged, fit, relationships, resolve, serialize
 from .pictures import held
 from .slide_model import LAYOUT, MASTER, NOTES, P, Reader, p
-from .slide_writing import Pen, first_props
+from .slide_things import KINDS, Things
+from .slide_writing import Pen, changed, first_props
 
 OFFICE_DOCUMENT = (
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument"
@@ -38,8 +41,10 @@ MAX_SLIDES = 400
 
 
 class Deck:
-    def __init__(self, data: bytes) -> None:
-        self.package = Package(data, "presentation")
+    """`find` gives a picture's file by its name, for those that are put on a slide."""
+
+    def __init__(self, data: bytes, find: Callable[[str], bytes] | None = None) -> None:
+        self.package, self.find = Package(data, "presentation"), find
         self.part = ""
         for kind, target, _ in relationships(self.package, "").values():
             if kind == OFFICE_DOCUMENT:
@@ -82,77 +87,127 @@ class Deck:
     # Editing
 
     def apply(self, ops: list[dict[str, Any]]) -> bytes:
-        """Text edits by paragraph id first (ids are as the deck was read), then slides added,
-        removed or moved, in order."""
+        """What's on the slides first, by the names it had as the deck was read, then slides
+        added, removed or moved, in order."""
         text = [op for op in ops if op.get("op") not in STRUCTURE]
         slides = [op for op in ops if op.get("op") in STRUCTURE]
         if text:
-            self.edit_text(text)
+            self.edit(text)
         if slides:
             self.restructure(slides)
         return self.package.save()
 
-    def edit_text(self, ops: list[dict[str, Any]]) -> None:
-        # The same walk that gave the paragraphs their ids says which element each one is.
+    def edit(self, ops: list[dict[str, Any]]) -> None:
+        # The same walk that gave everything its name says which element that is.
         reader = self.reader()
         for number, part in enumerate(self.slides):
             reader.slide(number, part)
-        pen, texts = Pen(self.package, reader, ops), dict(reader.texts)
-        changed: set[str] = set()
+        pen, things = Pen(self.package, reader, ops), self.things(reader)
+        things.begin(ops)
+        texts = dict(reader.texts)
         made: dict[str, tuple[str, ET.Element, ET.Element]] = {}
-        for op in ops[:5000]:
-            kind = op.get("op")
-            ident = str(
-                (
-                    op.get("before") or op.get("after")
-                    if kind in ("insert", "add_row")
-                    else op.get("id")
-                )
-                or ""
-            )
-            found = made.get(ident) or reader.places.get(ident)
+
+        def find(name: object) -> tuple[str, ET.Element, ET.Element]:
+            found = made.get(str(name)) or reader.places.get(str(name))
             if found is None:
-                raise AppError("file_changed", "The deck changed since it was opened.", 409)
-            part, body, para = found
+                raise changed()
+            return found
+
+        for op in ops[:5000]:
+            kind, ident = op.get("op"), str(op.get("id") or "")
+            if kind in KINDS:
+                continue
+            if kind == "insert":
+                part, body, at = self.spot(op, find, things)
+                like = str(op.get("like") or op.get("before") or op.get("after") or op.get("into"))
+                model = (made.get(like) or reader.places.get(like) or (None, None, None))[2]
+                fresh = ET.Element(a("p"))
+                if like in reader.texts:  # As that was, and with what's said of this one.
+                    pen.dress(fresh, like, op.get("look") or {})
+                elif model is not None and (props := model.find(a("pPr"))) is not None:
+                    fresh.append(copy.deepcopy(props))
+                base = first_props(model) if model is not None else None
+                if "runs" not in op and model is not None:
+                    fresh = copy.deepcopy(model)  # One that can't be typed into.
+                else:
+                    pen.write(part, fresh, op.get("runs") or [], texts.get(like), base=base)
+                body.insert(at, fresh)
+                made[ident] = part, body, fresh
+                if like in texts:
+                    texts[ident] = texts[like]
+                things.touched.add(part)
+                continue
+            part, body, para = find(op.get("after") if kind == "add_row" else ident)
             if kind == "set":
                 if not self.editable(para):
                     raise AppError("paragraph_locked", "That text can't be edited here.", 422)
                 pen.write(part, para, op.get("runs") or [], texts.get(ident))
             elif kind == "look":
                 pen.dress(para, ident, op.get("look") or {})
-            elif kind == "insert":
-                like = str(op.get("like") or "")
-                if like not in made and like not in reader.places:
-                    like = ident
-                model = (made.get(like) or reader.places.get(like) or found)[2]
-                fresh, name = ET.Element(a("p")), str(op.get("id"))
-                if like in reader.places:  # As that was, and with what's said of this one.
-                    pen.dress(fresh, like, op.get("look") or {})
-                elif (props := model.find(a("pPr"))) is not None:
-                    fresh.append(copy.deepcopy(props))
-                if like in texts:
-                    texts[name] = texts[like]
-                runs = op.get("runs") or []
-                pen.write(part, fresh, runs, texts.get(like), base=first_props(model))
-                children = list(body)
-                body.insert(children.index(para) + (0 if op.get("before") else 1), fresh)
-                made[name] = (part, body, fresh)
             elif kind == "delete":
-                paragraphs = body.findall(a("p"))
-                if len(paragraphs) <= 1:
+                if len(body.findall(a("p"))) <= 1:
                     pen.write(part, para, [])
                 else:
                     body.remove(para)
             elif kind == "add_row":
                 body, fresh = self.add_row(reader, pen, part, body, op.get("cells") or [])
-                made[str(op.get("id"))] = (part, body, fresh)
+                made[ident] = part, body, fresh
             elif kind == "delete_row":
-                self.delete_row(reader.roots[part], body)
+                self.delete_row(reader.own[part].root, body)
             else:
                 raise AppError("bad_input", "That edit isn't one Aether knows.", 422)
-            changed.add(part)
-        for part in changed:
-            self.package.put(part, serialize(self.package.read(part), reader.roots[part]))
+            things.touched.add(part)
+        things.end(ops)
+        for part in things.touched:
+            root = reader.own[part].root
+            self.package.put(part, serialize(self.package.read(part), root))
+
+    def things(self, reader: Reader) -> Things:
+        return Things(self.package, reader, self.slides, self.find)
+
+    def looks(self, ops: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+        """How the shapes will look of what some edits put somewhere: an arrow that's made longer
+        has another outline, and a chart room for more marks. They aren't made."""
+        named = (
+            re.match(r"s(\d+)o", str(op.get(key) or "")) for op in ops for key in ("id", "like")
+        )
+        places = {int(one[1]) for one in named if one}
+        places |= {op["slide"] for op in ops if isinstance(op.get("slide"), int)}
+        wanted = [at for at in sorted(places) if 0 <= at < len(self.slides)]
+        reader = self.reader()
+        for at in wanted:
+            reader.slide(at, self.slides[at])
+        things = self.things(reader)
+        things.begin(ops)
+        for at in wanted:
+            part = self.slides[at]
+            self.package.put(part, serialize(self.package.read(part), reader.own[part].root))
+        fresh, found = self.reader(), {}
+        told = {at: fresh.slide(at, self.slides[at])["shapes"] for at in wanted}
+        for name in {str(op.get("id") or "") for op in ops if op.get("op") in KINDS[:2]}:
+            thing = things.known[name]
+            at = self.slides.index(thing.layer.part)
+            place = f"s{at}o{list(thing.tree).index(thing.node)}"
+            found[name] = [one for one in told[at] if one.get("thing") == place]
+        return found
+
+    def spot(
+        self,
+        op: dict[str, Any],
+        find: Callable[[object], tuple[str, ET.Element, ET.Element]],
+        things: Things,
+    ) -> tuple[str, ET.Element, int]:
+        """Where a new paragraph goes: beside another one, or as the first `into` something that's
+        new itself, in place of what's in there."""
+        if into := str(op.get("into") or ""):
+            if into not in things.bodies:
+                raise changed()
+            part, body = things.bodies[into]
+            for para in body.findall(a("p")):
+                body.remove(para)
+            return part, body, len(body)
+        part, body, beside = find(op.get("before") or op.get("after"))
+        return part, body, list(body).index(beside) + (0 if op.get("before") else 1)
 
     def row_of(self, root: ET.Element, body: ET.Element) -> tuple[ET.Element, ...]:
         """The frame, the table and the row a cell's words stand in."""
@@ -179,12 +234,12 @@ class Deck:
     ) -> tuple[ET.Element, ET.Element]:
         """A row after the one these words stand in, which it looks like; after the first one it
         looks like the row below."""
-        frame, table, row = self.row_of(reader.roots[part], body)
+        frame, table, row = self.row_of(reader.own[part].root, body)
         rows = table.findall(a("tr"))
         at = rows.index(row)
         model = rows[1] if at == 0 and len(rows) > 1 else row
         if model is not row:
-            self.row_of(reader.roots[part], first_body(model))
+            self.row_of(reader.own[part].root, first_body(model))
         texts = {id(one[2]): reader.texts[ident] for ident, one in reader.places.items()}
         fresh = copy.deepcopy(model)
         places = fresh.findall(a("tc"))

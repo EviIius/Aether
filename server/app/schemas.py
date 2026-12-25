@@ -1946,6 +1946,15 @@ class TableAsked(Input):
     table: int = Field(ge=0, le=20_000)
 
 
+class ThingsAsked(Input):
+    """What's moved, made larger or put on the slides of a deck: how that will look with the
+    changes to it so far, which are made to what the reader opened and aren't saved by this."""
+
+    ref: str = Field(min_length=3, max_length=120)
+    base: str = Field(min_length=8, max_length=64)
+    ops: list[dict[str, Any]] = Field(default_factory=list, max_length=2000)
+
+
 FileLook = Literal["", "heading", "bullet"]
 
 

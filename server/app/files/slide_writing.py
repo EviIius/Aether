@@ -70,8 +70,8 @@ class Pen:
         # How every link there is stands in the file, for words that come to one.
         self.links = {
             (part, link_name(click)): copy.deepcopy(click)
-            for part, root in reader.roots.items()
-            for click in root.iter(a("hlinkClick"))
+            for part, layer in reader.own.items()
+            for click in layer.root.iter(a("hlinkClick"))
         }
 
     # Paragraphs

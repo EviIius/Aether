@@ -7,6 +7,8 @@ from binascii import crc32
 from collections.abc import Sequence
 from xml.sax.saxutils import escape
 
+from PIL import Image
+
 P = "http://schemas.openxmlformats.org/presentationml/2006/main"
 A = "http://schemas.openxmlformats.org/drawingml/2006/main"
 C = "http://schemas.openxmlformats.org/drawingml/2006/chart"
@@ -405,5 +407,81 @@ def talk() -> bytes:
         + table(ROTA, at=(1, 5.2), wide=3, high=0.5),
         shape((1, 0.4, 11, 0.9), "What we need", seat='<p:ph type="title"/>', name="Title"),
         links={"rId20": SHED},
+        usual=True,
+    )
+
+
+def line(at: tuple[float, float, float, float], *held: int) -> str:
+    """A line with an arrow at its end, and what it holds on to, by the numbers of that."""
+    x, y, w, h = (emu(one) for one in at)
+    ends = "".join(
+        f'<a:{tag} id="{ident}" idx="{side}"/>'
+        for tag, side, ident in zip(("stCxn", "endCxn"), (3, 1), held, strict=False)
+    )
+    return (
+        '<p:cxnSp><p:nvCxnSpPr><p:cNvPr id="70" name="Line"/>'
+        f"<p:cNvCxnSpPr>{ends}</p:cNvCxnSpPr><p:nvPr/></p:nvCxnSpPr><p:spPr>"
+        f'<a:xfrm><a:off x="{x}" y="{y}"/><a:ext cx="{w}" cy="{h}"/></a:xfrm>'
+        '<a:prstGeom prst="straightConnector1"><a:avLst/></a:prstGeom>'
+        f'<a:ln w="25400">{solid("tx1")}<a:tailEnd type="triangle"/></a:ln></p:spPr></p:cxnSp>'
+    )
+
+
+def group(at: tuple[float, float, float, float], *inner: str, turn: int = 0) -> str:
+    """Some shapes that stand on a slide as one, half as large as they say themselves."""
+    x, y, w, h = (emu(one) for one in at)
+    turned = f' rot="{turn * 60_000}"' if turn else ""
+    return (
+        '<p:grpSp><p:nvGrpSpPr><p:cNvPr id="60" name="Group"/><p:cNvGrpSpPr/><p:nvPr/>'
+        f'</p:nvGrpSpPr><p:grpSpPr><a:xfrm{turned}><a:off x="{x}" y="{y}"/>'
+        f'<a:ext cx="{w}" cy="{h}"/><a:chOff x="0" y="0"/><a:chExt cx="{2 * w}" cy="{2 * h}"/>'
+        f"</a:xfrm></p:grpSpPr>{''.join(inner)}</p:grpSp>"
+    )
+
+
+def photo(at: tuple[float, float, float, float], rid: str, words: str) -> str:
+    x, y, w, h = (emu(one) for one in at)
+    return (
+        f'<p:pic><p:nvPicPr><p:cNvPr id="80" name="Picture" descr="{words}"/><p:cNvPicPr/><p:nvPr/>'
+        f'</p:nvPicPr><p:blipFill><a:blip r:embed="{rid}"/><a:stretch><a:fillRect/></a:stretch>'
+        f'</p:blipFill><p:spPr><a:xfrm><a:off x="{x}" y="{y}"/><a:ext cx="{w}" cy="{h}"/></a:xfrm>'
+        '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>'
+    )
+
+
+def drawn(size: tuple[int, int] = (240, 120), colour: str = "#70AD47") -> bytes:
+    out = io.BytesIO()
+    Image.new("RGB", size, colour).save(out, "PNG")
+    return out.getvalue()
+
+
+def beds() -> bytes:
+    """What stands on a slide: two boxes with a line from one to the other, an arrow, a group, a
+    picture, and a text box that's as high as its words; and a slide with a place that nothing is
+    in yet. The browser tests move them about."""
+    sort = shape(
+        *((1, 1.5, 2.5, 1), "Sort the seeds"), kind="roundRect", look=solid("accent1"), name="Sort"
+    )
+    sow = shape((6, 1.5, 2.5, 1), "Sow in trays", look=solid("accent6"), name="Sow")
+    held = [int(one.partition('cNvPr id="')[2].partition('"')[0]) for one in (sort, sow)]
+    pots = [
+        shape((4 * n, 0, 2, 2), kind="ellipse", look=solid("accent4"), name=f"Pot {n}")
+        for n in range(2)
+    ]
+    grows = shape((9.5, 4, 3, 0.4), "Ask Avery", body=' wrap="square"', name="Note").replace(
+        '<a:bodyPr wrap="square"/>', '<a:bodyPr wrap="square"><a:spAutoFit/></a:bodyPr>'
+    )
+    return made(
+        shape((0.6, 0.3, 8, 0.7), "Where the beds go", name="Heading")
+        + sort
+        + sow
+        + line((3.5, 2, 2.5, 0), *held)
+        + shape((1, 3.5, 2, 1), kind="rightArrow", look=solid("accent2"), name="Arrow")
+        + group((5, 3.5, 3, 1), *pots)
+        + photo((9.5, 1.5, 2.4, 1.2), "rId31", "The gate")
+        + grows,
+        shape((0.6, 0.3, 8, 0.7), "What it looks like", name="Heading")
+        + shape((1, 1.5, 6, 4), seat='<p:ph type="body" idx="1"/>', name="Place"),
+        more=[("image", "media/image1.png", drawn())],
         usual=True,
     )

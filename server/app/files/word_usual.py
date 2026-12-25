@@ -11,10 +11,9 @@ from xml.etree import ElementTree as ET
 from xml.sax.saxutils import escape
 
 from ..errors import AppError
-from .ooxml import CONTENT_TYPES, Package, related, resolve, serialize
+from .ooxml import related, serialize, typed
 from .word_looks import KINDS, LEVELS, Lists, Style, Styles, W, q, val
 
-TYPED = "http://schemas.openxmlformats.org/package/2006/content-types"
 PART = "application/vnd.openxmlformats-officedocument.wordprocessingml.{}+xml"
 QUOTE = {'"': "&quot;"}
 # What a document that says nothing of styles looks like, said once it has some.
@@ -340,25 +339,3 @@ def after_patterns(root: ET.Element) -> int:
     """Where one more pattern goes: Word wants them before the lists made of them."""
     before = {q("numPicBullet"), q("abstractNum")}
     return sum(1 for one in root if one.tag in before)
-
-
-def ended(package: Package, ending: str, kind: str) -> None:
-    """Says what the parts with an ending are."""
-    raw = package.read(CONTENT_TYPES)
-    root = ET.fromstring(raw)
-    if ending in {(one.get("Extension") or "").lower() for one in root}:
-        return
-    said = {"Extension": ending, "ContentType": kind}
-    root.insert(0, ET.Element(f"{{{TYPED}}}Default", said))
-    package.put(CONTENT_TYPES, serialize(raw, root, default=TYPED))
-
-
-def typed(package: Package, name: str, kind: str) -> None:
-    """Says what a new part is."""
-    raw = package.read(CONTENT_TYPES)
-    root = ET.fromstring(raw)
-    for one in list(root):  # What's said of a part that isn't there any more.
-        if resolve("", one.get("PartName") or "") == name:
-            root.remove(one)
-    ET.SubElement(root, f"{{{TYPED}}}Override", {"PartName": f"/{name}", "ContentType": kind})
-    package.put(CONTENT_TYPES, serialize(raw, root, default=TYPED))

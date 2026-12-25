@@ -611,6 +611,28 @@ def test_slides_keep_looks_and_come_with_text() -> None:
     assert len(again["slides"]) == 3
 
 
+async def test_a_picture_comes_onto_a_slide_and_something_grows(chat_app: Client) -> None:  # noqa: F811
+    _, client, _ = chat_app
+    ref = await attach(client, "Co-op.pptx", deck())
+    model = (await client.get("/api/files/model", params={"ref": ref})).json()
+    taken = await client.post("/api/files/pictures", files={"file": ("plot.png", png())})
+    name = taken.json()["name"]
+    add = {"op": "add_thing", "id": "+1", "slide": 0, "picture": name, "box": [10, 20, 90, 60]}
+    asked = {"ref": ref, "base": model["version"], "ops": [add]}
+    [shown] = (await client.post("/api/files/things", json=asked)).json()["+1"]
+    assert shown["type"] == "picture" and (shown["w"], shown["h"]) == (90, 60)
+    # That was only asked. Now it's there.
+    edit = {"ref": ref, "version": model["version"], "ops": [add]}
+    assert (await client.post("/api/files/edit", json=edit)).status_code == 200
+    fresh = (await client.get("/api/files/model", params={"ref": ref})).json()
+    [*_, last] = fresh["slides"][0]["shapes"]
+    seen = await client.get("/api/files/picture", params={"ref": ref, "name": last["image"]})
+    assert seen.content == (await client.get(f"/api/files/pictures/{name}")).content
+    notes = await attach(client, "notes.md", b"# Notes")
+    wrong = await client.post("/api/files/things", json={**asked, "ref": notes})
+    assert wrong.status_code == 422
+
+
 def test_the_previews_files_are_of_todays_kind() -> None:
     """/design draws the reader from what the server made of these files. When what it makes
     changes, that has to be made again (scripts/make_reader_preview.py)."""

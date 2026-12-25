@@ -4,7 +4,6 @@ package once however often they're there."""
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable, Iterable
 from typing import Any
 from xml.etree import ElementTree as ET
@@ -12,13 +11,12 @@ from xml.etree import ElementTree as ET
 from ..errors import AppError
 from .drawing import EMU, A, R, a
 from .ooxml import Package, related
+from .pictures import put
 from .word_looks import KINDS, W
 from .word_things import WP, wp
-from .word_usual import ended
 
 PIC = "http://schemas.openxmlformats.org/drawingml/2006/picture"
 MOST = 1584  # Points: the longest side of Word's largest page.
-TYPES = {"png": "image/png", "jpg": "image/jpeg"}
 # As Word calls them, in a document that had none.
 for prefix, uri in (("a", A), ("pic", PIC), ("wp", WP), ("r", R)):
     ET.register_namespace(prefix, uri)
@@ -67,15 +65,9 @@ class Pictures:
         """Puts its file into the package, and says what the document calls that."""
         if self.find is None:
             raise AppError("not_found", "That picture isn't here any more. Add it again.", 404)
-        data, ending = self.find(name), name.rpartition(".")[2]
-        folder = self.main.rpartition("/")[0]
-        media = re.compile(re.escape(f"{folder}/media/image".lstrip("/")) + r"(\d+)\.\w+", re.I)
-        parts = (*self.package.infos, *self.package.changed)
-        taken = [int(found[1]) for part in parts if (found := media.fullmatch(part))]
-        leaf = f"media/image{max(taken, default=0) + 1}.{ending}"
-        self.package.put(f"{folder}/{leaf}".lstrip("/"), data)
-        ended(self.package, ending, TYPES[ending])
-        return related(self.package, self.main, leaf, KINDS + "image")
+        folder, _, _ = self.main.rpartition("/")
+        part = put(self.package, folder, name, self.find(name))
+        return related(self.package, self.main, part[len(folder) :].lstrip("/"), KINDS + "image")
 
 
 def change(nodes: Iterable[ET.Element], item: dict[str, Any]) -> None:

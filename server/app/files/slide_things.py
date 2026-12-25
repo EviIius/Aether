@@ -1,0 +1,318 @@
+"""What stands on a slide, taken as a whole: a text box, a picture, a table, a group. It's put
+somewhere else, made larger or smaller, turned, described, laid over the others or under them,
+copied and taken away. New text boxes and pictures are put there, too.
+
+What was there when the deck was read has a name from then ("s2o5", slide_model.py), and what an
+edit puts there gets one from the page, with a plus before it ("+1"). Where the words of something
+new go is called the same; of a copy each text is named by the first paragraph of the one that it's
+like ("+2:s0p3")."""
+
+from __future__ import annotations
+
+import copy
+import posixpath
+from collections.abc import Callable, Iterator
+from typing import Any
+from xml.etree import ElementTree as ET
+
+from ..errors import AppError
+from .drawing import EMU, A, R, a, local, number
+from .ooxml import Package, related, relationships
+from .pictures import put
+from .slide_copies import freed
+from .slide_model import IMAGE, Layer, P, Reader, Text, Thing, child, holder, p
+from .slide_timing import forget
+from .slide_writing import changed
+
+KINDS = ("add_thing", "put_thing", "order_things", "drop_thing")
+FARTHEST = 40_000  # Points. A slide is at most 4032 wide.
+SAME = 0.06  # The page is told of places to a tenth of a point.
+XFRM = '<a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></a:xfrm>'
+RECT = '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>'
+SPACES = f'xmlns:p="{P}" xmlns:a="{A}" xmlns:r="{R}"'
+WORDS = (
+    f'<p:sp {SPACES}><p:nvSpPr><p:cNvPr/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>'
+    f"<p:spPr>{XFRM}{RECT}<a:noFill/></p:spPr>"
+    '<p:txBody><a:bodyPr wrap="square" rtlCol="0"><a:spAutoFit/></a:bodyPr><a:lstStyle/>'
+    '<a:p><a:endParaRPr lang="en-US"/></a:p></p:txBody></p:sp>'
+)
+PICTURE = (
+    f"<p:pic {SPACES}><p:nvPicPr><p:cNvPr/>"
+    '<p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>'
+    "<p:blipFill><a:blip/><a:stretch><a:fillRect/></a:stretch></p:blipFill>"
+    f"<p:spPr>{XFRM}{RECT}</p:spPr></p:pic>"
+)
+
+
+class Things:
+    """What's done to those of a deck. `slides` are its parts in their order, and `find` gives a
+    picture's file by its name."""
+
+    def __init__(
+        self,
+        package: Package,
+        reader: Reader,
+        slides: list[str],
+        find: Callable[[str], bytes] | None = None,
+    ) -> None:
+        self.package, self.reader, self.slides, self.find = package, reader, slides, find
+        self.known = dict(reader.things)
+        self.bodies: dict[str, tuple[str, ET.Element]] = {}  # Where the words of new ones go.
+        self.media: dict[str, str] = {}  # The parts of new pictures, by their names.
+        self.touched: set[str] = set()
+
+    def begin(self, ops: list[dict[str, Any]]) -> None:
+        """Before anything is written: what's copied is as it was when the deck was read."""
+        for op in ops:
+            if op.get("op") == "add_thing":
+                self.add(op)
+        for op in ops:
+            if op.get("op") == "put_thing":
+                self.stand(self.thing(op), op)
+
+    def end(self, ops: list[dict[str, Any]]) -> None:
+        for op in ops:
+            if op.get("op") == "order_things":
+                self.order([str(name) for name in op.get("all") or []])
+        for op in ops:
+            if op.get("op") == "drop_thing":
+                self.drop(self.thing(op))
+
+    def thing(self, op: dict[str, Any]) -> Thing:
+        found = self.known.get(str(op.get("id") or ""))
+        if found is None:
+            raise changed()
+        self.touched.add(found.layer.part)
+        return found
+
+    # Where it stands
+
+    def stand(self, thing: Thing, said: dict[str, Any]) -> None:
+        """Puts something where it's to be: `box` is x, y, width and height, `turn` by how many
+        degrees it's turned, `flip` which way a line goes, and `loose` the ends of one that hold
+        on to nothing any more. What isn't another than it was stays as the file has it, to the
+        last digit."""
+        now = thing.box
+        asked = {key: float(now.get(key, 0)) for key in ("x", "y", "w", "h", "rotate")}
+        if "box" in said:
+            sides = [within(one) for one in said["box"]]
+            if len(sides) != 4 or min(sides[2:]) < 0:
+                raise AppError("bad_input", "That can't be of that size.", 422)
+            asked |= dict(zip("xywh", sides, strict=True))
+        if "turn" in said:
+            asked["rotate"] = within(said["turn"]) % 360
+        moved = {key: value for key, value in asked.items() if abs(value - now.get(key, 0)) > SAME}
+        flips = str(said.get("flip", now.get("flip", "")))
+        for node in thing.nodes():
+            if moved or flips != now.get("flip", ""):
+                self.move(thing, node, moved, flips)
+            if "alt" in said:
+                describe(node, str(said["alt"]))
+            if ends := said.get("loose"):
+                loose(node, tuple(f"{end}Cxn" for end in ("st", "end") if end in ends))
+
+    def move(self, thing: Thing, node: ET.Element, moved: dict[str, float], flips: str) -> None:
+        xfrm, now = self.place(thing, node), thing.box
+        for tag, names in (("off", {"x": "x", "y": "y"}), ("ext", {"cx": "w", "cy": "h"})):
+            for one in xfrm.findall(a(tag)):
+                for name, key in names.items():
+                    if key in moved:
+                        one.set(name, str(round(moved[key] * EMU)))
+        if "rotate" in moved:
+            turned(xfrm, moved["rotate"])
+        for side, name in (("h", "flipH"), ("v", "flipV")):
+            if (side in flips) != (side in now.get("flip", "")):
+                xfrm.attrib.pop(name, None)
+                if side in flips:
+                    xfrm.set(name, "1")
+        for table in node.iter(a("tbl")):  # As wide as its columns, and as high as its rows.
+            for tag, name, key in (("gridCol", "w", "w"), ("tr", "h", "h")):
+                for one in table.iter(a(tag)) if key in moved and now[key] else ():
+                    share = moved[key] / now[key]
+                    one.set(name, str(round(number(one.get(name)) * share)))
+
+    def place(self, thing: Thing, node: ET.Element) -> ET.Element:
+        """What says where something is. A placeholder that's where its layout has it says it
+        itself from now on, and a group that says nothing is as large as what's in it."""
+        kind = local(node)
+        props = (
+            node
+            if kind == "graphicFrame"
+            else child(node, "spPr" if kind != "grpSp" else "grpSpPr")
+        )
+        if props is None:
+            raise AppError("bad_input", "That can only be moved in PowerPoint.", 422)
+        tag = p("xfrm") if props is node else a("xfrm")
+        found = props.find(tag)
+        if (
+            found is not None
+            and found.find(a("off")) is not None
+            and found.find(a("ext")) is not None
+        ):
+            return found
+        if found is not None:
+            props.remove(found)
+        x, y, w, h = (str(round(thing.box[key] * EMU)) for key in "xywh")
+        found = ET.Element(tag)
+        ET.SubElement(found, a("off"), {"x": x, "y": y})
+        ET.SubElement(found, a("ext"), {"cx": w, "cy": h})
+        if kind == "grpSp":
+            ET.SubElement(found, a("chOff"), {"x": x, "y": y})
+            ET.SubElement(found, a("chExt"), {"cx": w, "cy": h})
+        turned(found, thing.box.get("rotate", 0))
+        props.insert(int(props is node), found)
+        return found
+
+    # What's put there
+
+    def add(self, op: dict[str, Any]) -> None:
+        """A new text box or picture, or one like another, over all that's there."""
+        name, at = str(op.get("id") or ""), op.get("slide")
+        if not isinstance(at, int) or not 0 <= at < len(self.slides) or not name.startswith("+"):
+            raise changed()
+        layer = self.reader.own[self.slides[at]]
+        tree = layer.root.find(f"{p('cSld')}/{p('spTree')}")
+        if tree is None:
+            raise changed()
+        box: dict[str, Any] = {"x": 0, "y": 0, "w": 0, "h": 0}
+        if like := str(op.get("like") or ""):
+            if like not in self.reader.things:
+                raise changed()
+            box = dict(self.reader.things[like].box)
+            node = self.copied(self.reader.things[like], name, layer)
+        elif op.get("picture"):
+            node = ET.fromstring(PICTURE)
+            for one in node.iter(a("blip")):
+                one.set(f"{{{R}}}embed", self.picture(layer.part, str(op["picture"])))
+        else:
+            node = ET.fromstring(WORDS)
+            for body in node.iter(p("txBody")):
+                self.bodies[name] = layer.part, body
+            self.reader.texts[name] = Text(self.reader.levels(layer, None, "", {}), {})
+        numbered(node, layer.root, "" if like else "Picture" if op.get("picture") else "TextBox")
+        last = len(tree) - (len(tree) > 0 and local(tree[-1]) == "extLst")
+        tree.insert(last, node)
+        self.known[name] = Thing(layer, tree, node, box)
+        self.stand(self.known[name], op)
+        self.touched.add(layer.part)
+
+    def picture(self, part: str, name: str) -> str:
+        """Puts its file into the deck, once, and says what a slide calls it."""
+        if self.find is None:
+            raise AppError("not_found", "That picture isn't here any more. Add it again.", 404)
+        if name not in self.media:
+            self.media[name] = put(self.package, "ppt", name, self.find(name))
+        return known_as(self.package, part, IMAGE, self.media[name])
+
+    def copied(self, thing: Thing, name: str, layer: Layer) -> ET.Element:
+        """One like another, for the same slide or another one."""
+        if thing.once:
+            raise AppError("bad_input", "That can only be copied in PowerPoint.", 422)
+        fresh = copy.deepcopy(thing.node)
+        twins = dict(zip(thing.node.iter(), fresh.iter(), strict=True))
+        seen: set[ET.Element] = set()
+        for ident, (_, body, _) in self.reader.places.items():
+            if body in twins and body not in seen:
+                self.bodies[f"{name}:{ident}"] = layer.part, twins[body]
+                seen.add(body)
+        for old, one in twins.items():
+            for key, value in one.attrib.items() if layer.part != thing.layer.part else ():
+                if key.startswith(f"{{{R}}}") and value:
+                    kind, target, outside = thing.layer.rels.get(value, ("", "", False))
+                    one.set(key, known_as(self.package, layer.part, kind, target, outside))
+            if local(one) in ("sp", "pic", "graphicFrame") and holder(one) is not None:
+                self.place(thing, one)
+                freed(self.reader, thing.layer, old, one)
+            for own in [own for own in one if local(own) == "ext" and local_in(own, "creationId")]:
+                one.remove(own)
+            for own in [own for own in one if local(own) == "extLst" and not len(own)]:
+                one.remove(own)
+        if local(fresh) == "cxnSp":  # A line by itself holds on to nothing.
+            loose(fresh)
+        return fresh
+
+    # Over the others, and away
+
+    def order(self, names: list[str]) -> None:
+        """Lays those of a slide over each other, from the lowest. What the page doesn't know of
+        stays where it is among them."""
+        things = [self.known[name] for name in dict.fromkeys(names) if name in self.known]
+        if len(things) != len(names) or len({id(one.tree) for one in things}) != 1:
+            raise changed()
+        tree, nodes = things[0].tree, {id(one.node) for one in things}
+        places = [at for at, one in enumerate(tree) if id(one) in nodes]
+        for at, thing in zip(places, things, strict=True):
+            tree[at] = thing.node
+        self.touched.add(things[0].layer.part)
+
+    def drop(self, thing: Thing) -> None:
+        gone = {one.get("id") or "" for one in named(thing.node)}
+        thing.tree.remove(thing.node)
+        forget(thing.layer.root, gone)
+        loose(thing.tree, gone=gone)
+
+
+def within(value: object) -> float:
+    if isinstance(value, bool) or not isinstance(value, int | float) or abs(value) > FARTHEST:
+        raise AppError("bad_input", "That can't stand there.", 422)
+    return float(value)
+
+
+def turned(xfrm: ET.Element, degrees: float) -> None:
+    xfrm.attrib.pop("rot", None)
+    if turn := round(degrees * 60_000):
+        xfrm.set("rot", str(turn))
+
+
+def named(node: ET.Element) -> Iterator[ET.Element]:
+    """What says how the shapes in something are called, and their numbers."""
+    return (one for one in node.iter() if local(one) == "cNvPr")
+
+
+def local_in(node: ET.Element, name: str) -> bool:
+    return any(local(one) == name for one in node)
+
+
+def numbered(node: ET.Element, root: ET.Element, kind: str) -> None:
+    """Gives something new the next numbers of its slide. Lines within a group go on holding on to
+    what's in it."""
+    last = max((int(number(one.get("id"))) for one in named(root)), default=1)
+    made: dict[str, str] = {}
+    for ident, one in enumerate(named(node), last + 1):
+        made[one.get("id") or ""] = str(ident)
+        one.set("id", str(ident))
+        if kind:
+            one.set("name", f"{kind} {ident - 1}")
+    for one in node.iter():
+        if local(one) in ENDS and one.get("id") in made:
+            one.set("id", made[one.get("id") or ""])
+
+
+ENDS = ("stCxn", "endCxn")
+
+
+def loose(node: ET.Element, ends: tuple[str, ...] = ENDS, gone: set[str] | None = None) -> None:
+    """Has lines let go of what they hold on to, or of what's gone."""
+    for one in node.iter():
+        for end in [end for end in one if local(end) in ends]:
+            if gone is None or end.get("id") in gone:
+                one.remove(end)
+
+
+def describe(node: ET.Element, words: str) -> None:
+    """Says what something shows, for those who can't see it."""
+    about = next(named(node), None)
+    if about is not None:
+        about.attrib.pop("descr", None)
+        if said := " ".join(words.split())[:1000]:
+            about.set("descr", said)
+
+
+def known_as(package: Package, part: str, kind: str, target: str, outside: bool = False) -> str:
+    """What a slide calls another part or an address."""
+    for ident, one in relationships(package, part).items():
+        if one == (kind, target, outside):
+            return ident
+    if not outside:
+        target = posixpath.relpath(target, posixpath.dirname(part))
+    return related(package, part, target, kind, outside)

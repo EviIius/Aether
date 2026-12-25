@@ -356,6 +356,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/files/things": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Things
+         * @description How what stands on slides looks once it's been made larger, by its name. Nothing is
+         *     saved.
+         */
+        post: operations["things_api_files_things_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/files/pictures": {
         parameters: {
             query?: never;
@@ -7064,6 +7085,21 @@ export interface components {
              */
             broke_in: boolean;
         };
+        /**
+         * ThingsAsked
+         * @description What's moved, made larger or put on the slides of a deck: how that will look with the
+         *     changes to it so far, which are made to what the reader opened and aren't saved by this.
+         */
+        ThingsAsked: {
+            /** Ref */
+            ref: string;
+            /** Base */
+            base: string;
+            /** Ops */
+            ops?: {
+                [key: string]: unknown;
+            }[];
+        };
         /** TitleData */
         TitleData: {
             /** Chat Id */
@@ -8058,6 +8094,43 @@ export interface operations {
                 content: {
                     "application/json": {
                         [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    things_api_files_things_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ThingsAsked"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: {
+                            [key: string]: unknown;
+                        }[];
                     };
                 };
             };

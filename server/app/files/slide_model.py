@@ -14,6 +14,9 @@ While it's typed into, a paragraph can go to another level or say something else
 the page has to show that by itself. So it also gets what the nine levels of its text say
 (`levels`, each set of them once in a deck), and what the paragraph (`own`) and its runs (`own`)
 say themselves.
+
+What stands on a slide by itself has a name too (`thing`: s0o3), which all shapes of a group share:
+it's what is moved, copied or taken away (slide_things.py).
 """
 
 from __future__ import annotations
@@ -58,7 +61,9 @@ VML, VML_OFFICE = "urn:schemas-microsoft-com:vml", "urn:schemas-microsoft-com:of
 KINDS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/"
 LAYOUT, MASTER, THEME = KINDS + "slideLayout", KINDS + "slideMaster", KINDS + "theme"
 IMAGE, NOTES, CHART = KINDS + "image", KINDS + "notesSlide", KINDS + "chart"
+SLIDE, HYPERLINK = KINDS + "slide", KINDS + "hyperlink"
 DIAGRAM = "http://schemas.microsoft.com/office/2007/relationships/diagramDrawing"
+SHARED = (IMAGE, SLIDE, HYPERLINK, "")  # Parts that more than one thing can lean on.
 FURNITURE = {"dt", "ftr", "sldNum", "hdr"}
 TITLES = {"title", "ctrTitle"}
 # The colours there are to choose from on a slide, by what its theme calls them.
@@ -66,6 +71,9 @@ PALETTE = ("bg1", "tx1", "bg2", "tx2", *(f"accent{n}" for n in range(1, 7)))
 ALIGN = {"ctr": "center", "r": "right", "just": "justify", "dist": "justify"}
 ANCHOR = {"ctr": "middle", "b": "bottom"}
 Frame = tuple[float, float, float, float]  # Where a group's children land: x, y and scale.
+WHOLE: Frame = (0.0, 0.0, 1.0, 1.0)  # On the slide itself.
+PLACE = ("x", "y", "w", "h", "rotate", "flip")
+FITS = ("normAutofit", "spAutoFit", "noAutofit")
 Place = tuple["Layer", ET.Element]  # A shape and the layer it's in.
 
 
@@ -122,6 +130,10 @@ def child(node: ET.Element | None, name: str) -> ET.Element | None:
     return None
 
 
+def two_ways(node: ET.Element) -> bool:
+    return local(node) == "AlternateContent"
+
+
 def chosen(node: ET.Element) -> ET.Element | None:
     """Something newer than most programs, or only a Mac's: what they show in its place."""
     other = node.find(f"{{{MC}}}Fallback")
@@ -140,6 +152,25 @@ class Text:
         return {**self.levels[level]["run"], **self.base}
 
 
+@dataclass
+class Thing:
+    """What stands on a slide by itself: a shape, a picture, a table, a group with all that's in
+    it."""
+
+    layer: Layer
+    tree: ET.Element  # What it's in, beside the others.
+    node: ET.Element
+    box: dict[str, Any]  # Where it is, as the page was told.
+    once: bool = False  # There can't be another like it.
+
+    def nodes(self) -> list[ET.Element]:
+        """Something newer than most programs is there more than once: as it is, and as they show
+        it."""
+        if not two_ways(self.node):
+            return [self.node]
+        return [one for branch in self.node for one in branch]
+
+
 class Reader:
     """A deck's parts, or (with a `root` in the deck's stead) those that shapes on a sheet need."""
 
@@ -153,11 +184,12 @@ class Reader:
         self.layers: dict[str, Layer] = {}
         self.places: dict[str, tuple[str, ET.Element, ET.Element]] = {}
         self.texts: dict[str, Text] = {}
+        self.things: dict[str, Thing] = {}
         self.tones: dict[str, dict[str, str]] = {}  # What its theme calls a slide's colours.
         self.order: list[str] = []  # Its slides, where they may lead to each other.
         self.sets: list[list[dict[str, Any]]] = []  # What the page gets of their levels.
         self.known: dict[str, int] = {}
-        self.roots: dict[str, ET.Element] = {}
+        self.own: dict[str, Layer] = {}  # The slides themselves, by their parts.
         self.looks: dict[tuple[Any, ...], tuple[list[dict[str, Any]], tuple[Any, ...]]] = {}
         self.sizes: dict[str, tuple[float, float]] = {}
         styles = next(
@@ -239,7 +271,7 @@ class Reader:
 
     def slide(self, index: int, part: str) -> dict[str, Any]:
         layer = self.layer(part, kept=False)
-        self.roots[part] = layer.root
+        self.own[part] = layer
         shapes: list[dict[str, Any]] = []
         layers = list(layer.chain())
         for number_, one in enumerate(layers[1:], 1):  # What stands behind: the layout, the master.
@@ -249,12 +281,15 @@ class Reader:
             back.tree(one.root.find(f"{p('cSld')}/{p('spTree')}"))
             shapes = back.shapes + shapes
         own = Walk(self, layer, layer.theme, index, editable=True)
-        own.tree(layer.root.find(f"{p('cSld')}/{p('spTree')}"))
+        things = own.things(layer.root.find(f"{p('cSld')}/{p('spTree')}"))
         slide: dict[str, Any] = {
             "index": index,
             "background": "#FFFFFF",
             "shapes": shapes + own.shapes,
+            "things": things,
             "notes": self.notes(layer),
+            # What a new text box is like.
+            "plain": self.leveled(self.levels(layer, None, "", {}), layer.theme),
         }
         back_ground = self.background(layers)
         if "css" in back_ground:
@@ -309,12 +344,10 @@ class Reader:
 
     # How text looks when it doesn't say
 
-    def levels(
-        self, layer: Layer, shape: ET.Element | None, seat: str, style: dict[str, Any]
-    ) -> list[dict[str, Any]]:
-        """The nine levels of a text: what the deck says, the master's style for titles, bodies
-        or the rest, then the placeholder's in the master and the layout, the letters of the
-        shape's `style`, then what it says itself."""
+    def sources(self, layer: Layer, shape: ET.Element | None, seat: str) -> list[ET.Element]:
+        """What says how the nine levels of a text look, from the farthest to the nearest: the
+        master's style for titles, bodies or the rest, what the deck says, then the placeholder's
+        in the master and the layout."""
         master = list(layer.chain())[-1]
         styles = master.root.find(p("txStyles"))
         name = {"title": "titleStyle", "body": "bodyStyle"}.get(seat, "otherStyle")
@@ -323,7 +356,14 @@ class Reader:
             sources.append(self.presentation.find(p("defaultTextStyle")))
         above = [] if shape is None else self.inherited(layer, holder(shape))
         sources += [child(child(one, "txBody"), "lstStyle") for _, one in reversed(above)]
-        said = [one for one in sources if one is not None and len(one)]
+        return [one for one in sources if one is not None and len(one)]
+
+    def levels(
+        self, layer: Layer, shape: ET.Element | None, seat: str, style: dict[str, Any]
+    ) -> list[dict[str, Any]]:
+        """The nine levels of a text: those above it, the letters of the shape's `style`, then
+        what it says itself."""
+        said = self.sources(layer, shape, seat)
 
         def level(source: ET.Element, at: int) -> dict[str, Any]:
             return look(source.find(a(f"lvl{at}pPr")), layer.theme)
@@ -499,8 +539,77 @@ class Walk:
         self.design = layer.root.tag in (p("sldLayout"), p("sldMaster"))
         self.shapes: list[dict[str, Any]] = []
         self.counts = {"p": 0, "t": 0}
+        self.thing = ""  # What the shapes that are read now are, or are part of.
 
-    def tree(self, node: Iterable[ET.Element] | None, frame: Frame = (0.0, 0.0, 1.0, 1.0)) -> None:
+    def things(self, tree: ET.Element | None) -> list[dict[str, Any]]:
+        """All that stands on the slide itself, each under its name. Says of those that are more
+        than a shape where they are, and what can't be done to one."""
+        said = []
+        for at, node in enumerate(listed(tree)):
+            before = len(self.shapes)
+            self.thing = f"s{self.index}o{at}"
+            self.tree([node])
+            shapes = self.shapes[before:]
+            if tree is None or not shapes:
+                continue
+            thing: dict[str, Any] = {}
+            diagram = "fixed" in shapes[0]  # Nothing else on the slide itself is.
+            if diagram or len(shapes) > 1 or local(node) == "grpSp":
+                box = self.whole(node)
+                thing["box"] = box or union(shapes)
+                # Its shapes stay as large as they are.
+                if diagram or not box or not box["w"] or not box["h"]:
+                    thing["stiff"] = True
+            if any(
+                local(one).endswith("Locks") and one.get("noMove") == "1" for one in node.iter()
+            ):
+                thing["still"] = True
+            if once := not self.alone(node):
+                thing["once"] = True
+            if thing:
+                said.append({"id": self.thing, **thing})
+            place = {key: shapes[0][key] for key in PLACE if key in shapes[0]}
+            box = thing.get("box") or place
+            self.reader.things[self.thing] = Thing(self.layer, tree, node, box, once)
+        self.thing = ""
+        self.held()
+        return said
+
+    def held(self) -> None:
+        """Says of the lines what they hold on to at either end: where that goes they go too."""
+        names = {
+            one.get("id"): name
+            for name, thing in self.reader.things.items()
+            if thing.layer is self.layer
+            for one in thing.node.iter()
+            if local(one) == "cNvPr"
+        }
+        for shape in self.shapes:
+            thing = self.reader.things.get(shape.get("thing", ""))
+            if shape["type"] != "line" or thing is None or local(thing.node) != "cxnSp":
+                continue
+            for one in thing.node.iter():
+                if one.tag in (a("stCxn"), a("endCxn")) and one.get("id") in names:
+                    shape["start" if one.tag == a("stCxn") else "end"] = names[one.get("id")]
+
+    def whole(self, node: ET.Element) -> dict[str, Any] | None:
+        """Where a group or a diagram is."""
+        shown = next(iter(listed(chosen(node))), None) if two_ways(node) else node
+        props = child(shown, "grpSpPr")
+        return box_of(child(props if props is not None else shown, "xfrm"), WHOLE)
+
+    def alone(self, node: ET.Element) -> bool:
+        """Whether something needs nothing but pictures beside it, so that there can be another
+        like it. A chart has its numbers in a file of its own."""
+        named = (
+            value
+            for one in node.iter()
+            for key, value in one.attrib.items()
+            if key.startswith(f"{{{R}}}") and value
+        )
+        return all(self.layer.rels.get(name, ("",))[0] in SHARED for name in named)
+
+    def tree(self, node: Iterable[ET.Element] | None, frame: Frame = WHOLE) -> None:
         for one in node if node is not None else ():
             name = local(one)
             if name == "grpSp":
@@ -514,10 +623,12 @@ class Walk:
                 self.picture(one, frame)
             elif name == "graphicFrame":
                 self.framed(one, frame)
-            elif name == "AlternateContent":
+            elif two_ways(one):
                 self.tree(chosen(one), frame)
 
     def add(self, shape: dict[str, Any]) -> None:
+        if self.thing:
+            shape["thing"] = self.thing
         if not self.editable:
             shape["fixed"] = True
             if self.design:
@@ -631,8 +742,7 @@ class Walk:
             if own is None:
                 continue
             said |= dict(own.attrib)
-            if any(local(c).endswith("Autofit") or local(c) == "noAutofit" for c in own):
-                fitted = child(own, "normAutofit")
+            fitted = next((one for one in own if local(one) in FITS), fitted)
         shape["anchor"] = ANCHOR.get(said.get("anchor") or "", "top")
         insets = [
             points(said.get(side), default)
@@ -646,7 +756,9 @@ class Walk:
         if int(number(said.get("numCol"), 1)) > 1:
             shape["columns"] = int(number(said.get("numCol")))
         tighter = 0.0
-        if fitted is not None:
+        if fitted is not None and local(fitted) == "spAutoFit":
+            shape["grows"] = True  # It's as high as its words.
+        if fitted is not None and local(fitted) == "normAutofit":
             shape["scale"] = round(number(fitted.get("fontScale"), 100_000) / 100_000, 3)
             tighter = number(fitted.get("lnSpcReduction")) / 100_000
             if tighter:
@@ -989,6 +1101,7 @@ class Walk:
         shape: dict[str, Any] = {
             "type": "text",
             **box,
+            "thing": self.thing,
             "fill": "rgba(127, 127, 127, 0.1)",
             "anchor": "middle",
             "insets": [14.4, 7.2, 14.4, 7.2],
@@ -1017,7 +1130,7 @@ class Walk:
         if not walk.shapes:
             return False
         for shape in walk.shapes:
-            shape["diagram"] = before + 1
+            shape |= {"diagram": before + 1, "thing": self.thing}
         # One mark for each diagram is enough to count them by.
         for shape in walk.shapes[1:]:
             shape.pop("diagram")
@@ -1115,6 +1228,22 @@ def box_of(xfrm: ET.Element | None, frame: Frame) -> dict[str, Any] | None:
         side for side, key in (("h", "flipH"), ("v", "flipV")) if xfrm.get(key) in ("1", "true")
     )
     return {**found, "flip": flipped} if flipped else found
+
+
+def union(shapes: list[dict[str, Any]]) -> dict[str, Any]:
+    """The box around some shapes."""
+    left, top = min(one["x"] for one in shapes), min(one["y"] for one in shapes)
+    right, bottom = (
+        max(one["x"] + one["w"] for one in shapes),
+        max(one["y"] + one["h"] for one in shapes),
+    )
+    return {
+        "x": left,
+        "y": top,
+        "w": round(right - left, 1),
+        "h": round(bottom - top, 1),
+        "rotate": 0,
+    }
 
 
 def group_frame(xfrm: ET.Element, frame: Frame) -> Frame:

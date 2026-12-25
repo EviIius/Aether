@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import gzip
 import io
+import re
 import struct
 from functools import lru_cache
 
 from ..errors import AppError
 from .emf import Emf
 from .metafile import NotDrawn
-from .ooxml import Package
+from .ooxml import Package, ended
 from .wmf import PLACED, Wmf
 
 TYPES = {
@@ -56,6 +57,20 @@ def held(package: Package, name: str, folder: str, place: str) -> bytes:
         if kind_of(name, data) in PICTURES:
             return data
     raise AppError("not_found", f"That picture isn't in this {place}.", 404)
+
+
+def put(package: Package, folder: str, name: str, data: bytes) -> str:
+    """Puts a picture's file into a package, beside those there are, and says which part it is."""
+    media, ending = (
+        re.compile(re.escape(f"{folder}/media/image".lstrip("/")) + r"(\d+)\.\w+", re.I),
+        name[name.rfind(".") + 1 :],
+    )
+    parts = (*package.infos, *package.changed)
+    taken = [int(found[1]) for part in parts if (found := media.fullmatch(part))]
+    part = f"{folder}/media/image{max(taken, default=0) + 1}.{ending}".lstrip("/")
+    package.put(part, data)
+    ended(package, ending, TYPES[f".{ending}"])
+    return part
 
 
 @lru_cache(maxsize=16)

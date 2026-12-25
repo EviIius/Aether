@@ -41,6 +41,7 @@ from ..schemas import (
     FileInfo,
     FilePicture,
     TableAsked,
+    ThingsAsked,
 )
 
 router = APIRouter(prefix="/api/files")
@@ -67,12 +68,12 @@ def checked(opened: Opened, wanted: str) -> None:
 
 
 def edited(opened: Opened, body: FileEdit, find: Callable[[str], bytes]) -> bytes:
-    """`find` gives the file of a picture that's put into a document."""
+    """`find` gives the file of a picture that's put into a document or on a slide."""
     kind = opened.kind
     if kind == "word":
         return word.Word(opened.data, find).apply(body.ops)
     if kind == "slides":
-        return slides.Deck(opened.data).apply(body.ops)
+        return slides.Deck(opened.data, find).apply(body.ops)
     if kind == "sheet":
         ext = suffix(opened.name)
         if ext in (".csv", ".tsv"):
@@ -144,6 +145,19 @@ async def table(body: TableAsked, request: Request) -> dict[str, Any]:
     return await asyncio.to_thread(
         word.framed, source.data, body.ops, body.table, store.photos.read
     )
+
+
+@router.post("/things", response_model=dict[str, list[dict[str, Any]]])
+async def things(body: ThingsAsked, request: Request) -> dict[str, list[dict[str, Any]]]:
+    """How what stands on slides looks once it's been made larger, by its name. Nothing is
+    saved."""
+    store = files(request)
+    opened = await store.open(body.ref)
+    if opened.kind != "slides":
+        raise AppError("not_editable", "Only a deck has things like that.", 422)
+    source = await store.built_on(opened, body.base)
+    deck = slides.Deck(source.data, store.photos.read)
+    return await asyncio.to_thread(deck.looks, body.ops)
 
 
 @router.post("/pictures", status_code=201)
