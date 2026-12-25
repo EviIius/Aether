@@ -122,7 +122,8 @@ class Word:
                             holds=op.get("holds") or ())
                 )  # fmt: skip
             elif kind == "look":
-                dress(find(ident), op.get("look") or {}, self.usual)
+                node = find(ident)
+                dress(node, op.get("look") or {}, self.usual, self.around(node))
             elif kind == "insert":
                 made[ident] = self.insert(op, find, waiting)
             elif kind == "add_row":
@@ -160,9 +161,9 @@ class Word:
         style_of = self.writer.style_of
         alike = model is not None and style_of(fresh) == style_of(model)
         base = main_run_props(model) if model is not None and alike else None
-        if look:
-            dress(fresh, look, self.usual)
         self.put(fresh, beside, bool(before), out)
+        if look:
+            dress(fresh, look, self.usual, self.around(fresh))
         holds = op.get("holds") or ()
         waiting.append(Writing(fresh, op.get("runs") or [], base, like=like, holds=holds))
         return fresh

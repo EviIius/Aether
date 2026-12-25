@@ -4,14 +4,15 @@ then says is no more than what its style and its list don't say already."""
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Any
 from xml.etree import ElementTree as ET
 
 from ..errors import AppError
-from .word_looks import LEVELS, Said, Styles, paragraph_look, q, val
+from .word_looks import LEVELS, NOTHING, Said, Under, paragraph_look, q, val
 from .word_usual import Usual, made
 
+Seen = Callable[[], Said]
 # The order Word requires inside w:pPr (CT_PPr).
 PPR_ORDER = [
     "pStyle", "keepNext", "keepLines", "pageBreakBefore", "framePr", "widowControl", "numPr",
@@ -57,20 +58,29 @@ def properties(node: ET.Element) -> ET.Element:
     return props
 
 
-def dress(node: ET.Element, look: dict[str, Any], usual: Usual) -> None:
-    props, styles = properties(node), usual.styles
+def dress(node: ET.Element, look: dict[str, Any], usual: Usual, under: Under = NOTHING) -> None:
+    """`under` is what the table it stands in says of it, before all else."""
+    props = properties(node)
+
+    def seen() -> Said:
+        """How it looks as it is now."""
+        styles = usual.styles
+        ident = styles.known(val(props.find(q("pStyle"))))
+        said = paragraph_look(props, styles.theme)
+        return styles.lists.under(styles.look(ident, under).paragraph, said)
+
     if "style" in look:
         restyle(props, str(look["style"]), usual)
     if "plain" in look:
         unletter(node, look["plain"])
     if "list" in look:
-        enlist(props, look["list"], usual)
+        enlist(props, look["list"], usual, seen)
     if "left" in look or "first" in look:
-        indent(props, look, styles)
+        indent(props, look, seen)
     if "line" in look:
-        apart(props, look["line"], styles)
+        apart(props, look["line"], seen)
     if "align" in look:
-        turn(props, str(look["align"]), styles)
+        turn(props, str(look["align"]), seen)
     if not len(props):
         node.remove(props)
 
@@ -94,12 +104,6 @@ def runs_of(node: ET.Element) -> Iterator[ET.Element]:
             yield from runs_of(child)
 
 
-def seen(props: ET.Element, styles: Styles) -> Said:
-    """How a paragraph with these properties looks."""
-    ident = styles.known(val(props.find(q("pStyle"))))
-    return styles.lists.under(styles.look(ident).paragraph, paragraph_look(props, styles.theme))
-
-
 def restyle(props: ET.Element, ident: str, usual: Usual) -> None:
     """Another style, and nothing more of what the paragraph said of its own look, but the side it
     stands at."""
@@ -113,14 +117,14 @@ def restyle(props: ET.Element, ident: str, usual: Usual) -> None:
         put(props, made("pStyle", val=ident), PPR_ORDER)
 
 
-def enlist(props: ET.Element, asked: object, usual: Usual) -> None:
+def enlist(props: ET.Element, asked: object, usual: Usual, seen: Seen) -> None:
     """Into a list, at a level of it, or out of the one it's in."""
     styles = usual.styles
     for found in props.findall(q("numPr")):
         props.remove(found)
     unsaid(props, LEFT + FIRST)
     if asked is None:
-        if seen(props, styles).get("list"):  # Its style has one.
+        if seen().get("list"):  # Its style has one.
             put(props, listed_in("0"), PPR_ORDER)
         return
     if not (isinstance(asked, list | tuple) and len(asked) == 2 and isinstance(asked[1], int)):
@@ -148,14 +152,14 @@ def unsaid(props: ET.Element, names: tuple[str, ...]) -> None:
             props.remove(indents)
 
 
-def indent(props: ET.Element, look: dict[str, Any], styles: Styles) -> None:
+def indent(props: ET.Element, look: dict[str, Any], seen: Seen) -> None:
     """How far in its lines begin, and its first one from there. In points."""
     for key, names in (("left", LEFT), ("first", FIRST)):
         if key not in look:
             continue
         asked = max(-1500.0, min(1500.0, float(look[key])))
         unsaid(props, names)
-        if abs(seen(props, styles).get(key, 0.0) - asked) < 0.06:
+        if abs(seen().get(key, 0.0) - asked) < 0.06:
             continue
         indents = props.find(q("ind"))
         if indents is None:
@@ -165,7 +169,7 @@ def indent(props: ET.Element, look: dict[str, Any], styles: Styles) -> None:
         indents.set(q(name), str(round((asked if key == "left" else abs(asked)) * 20)))
 
 
-def apart(props: ET.Element, asked: object, styles: Styles) -> None:
+def apart(props: ET.Element, asked: object, seen: Seen) -> None:
     """How far apart its lines are, against how far they are by themselves."""
     if not isinstance(asked, int | float) or not 0.5 <= asked <= 5:
         raise AppError("bad_input", "Lines can't be that far apart.", 422)
@@ -175,7 +179,7 @@ def apart(props: ET.Element, asked: object, styles: Styles) -> None:
             room.attrib.pop(q(name), None)
         if not room.attrib:
             props.remove(room)
-    look = seen(props, styles)
+    look = seen()
     if abs(look.get("line", 1) - asked) < 0.005 and not look.get("leading"):
         return
     if (room := props.find(q("spacing"))) is None:
@@ -185,14 +189,14 @@ def apart(props: ET.Element, asked: object, styles: Styles) -> None:
     room.set(q("lineRule"), "auto")
 
 
-def turn(props: ET.Element, side: str, styles: Styles) -> None:
+def turn(props: ET.Element, side: str, seen: Seen) -> None:
     """The side it stands at, as it's seen: for text from right to left, Word has it the other way
     round."""
     if side not in SIDES:
         raise AppError("bad_input", "Paragraphs can't stand there.", 422)
     for found in props.findall(q("jc")):
         props.remove(found)
-    look = seen(props, styles)
+    look = seen()
     if look.get("rtl"):
         side = TURNED.get(side, side)
     if (look.get("align") or "left") != side:

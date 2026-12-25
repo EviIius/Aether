@@ -14,7 +14,7 @@ import pytest
 from app.errors import AppError
 from app.files.word import Word
 
-from .papers import p, paper, r
+from .papers import cell, p, paper, r, table
 from .test_word_shapes import document, item
 
 Block = dict[str, Any]
@@ -223,3 +223,20 @@ def test_lines_can_be_further_apart() -> None:
     assert blocks[1]["line"] == 1 and parts["word/document.xml"].count("w:line=") == 1
     with pytest.raises(AppError):
         saved(data, look("p0", line=50))
+
+
+def test_what_a_table_says_of_its_words_can_be_unsaid() -> None:
+    """Here all lines are further apart but those in the table: the same said of one of these has
+    to be written."""
+    styles = (
+        '<w:docDefaults><w:pPrDefault><w:pPr><w:spacing w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>'
+        '<w:style w:type="table" w:styleId="Close"><w:name w:val="Close"/><w:pPr><w:spacing w:line="240" w:lineRule="auto"/><w:jc w:val="center"/></w:pPr></w:style>'
+    )
+    body = p("Rake") + table([cell("Hoe")], '<w:tblStyle w:val="Close"/>')
+    data = paper(body, styles=styles)
+    (_, block) = Word(data).model()["blocks"]
+    (one,) = block["rows"][0]["cells"][0]["blocks"]
+    assert (one["line"], one["align"]) == (1, "center")
+    _, parts = saved(data, look("p0", line=1.15), look("p1", line=1.15, align="left"))
+    xml = parts["word/document.xml"]
+    assert xml.count('w:line="276"') == 1 and '<w:jc w:val="left"' in xml
