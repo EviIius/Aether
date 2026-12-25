@@ -1926,6 +1926,17 @@ class FileEdit(Input):
     text: str | None = Field(default=None, max_length=2_000_000)
 
 
+class TableAsked(Input):
+    """A table of a Word document that's being changed: how it will look with the changes so far,
+    which are made to what the reader opened and aren't saved by this."""
+
+    ref: str = Field(min_length=3, max_length=120)
+    base: str = Field(min_length=8, max_length=64)
+    ops: list[dict[str, Any]] = Field(default_factory=list, max_length=20_000)
+    # Which one it is on the page then, counted from its first, those in others with them.
+    table: int = Field(ge=0, le=20_000)
+
+
 FileLook = Literal["", "heading", "bullet"]
 
 

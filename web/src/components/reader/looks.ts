@@ -9,6 +9,7 @@ import type {
   WordModel,
   WordParagraph,
   WordRun,
+  WordShape,
   WordStyle,
 } from "@/lib/files";
 import { fontStack } from "./fonts";
@@ -130,6 +131,28 @@ function unsaid(run: WordRun, look: Look): WordRun {
   return now;
 }
 
+/** What letters look like that say they're none of it. */
+const NONE = {
+  ...{ color: "#000000", caps: "", spacing: 0, wide: 0 },
+  ...{ raised: 0, va: "", hl: "", u: false, s: false },
+} as const;
+
+/** A run with all that it says itself, also where its paragraph looks so too, or where it isn't as
+ * that is: in one with another style it goes on looking like that. */
+function filled(run: WordRun, look: Look): WordRun {
+  if (run.held)
+    return { ...run, held: run.held.map((one) => filled(one, look)) };
+  const { own, ...rest } = run;
+  if (!own) return run;
+  const always = lifted({ raised: 1, va: "sup", hl: "-", u: true, s: true });
+  const said = own.map((key) => [
+    key,
+    // What a paragraph can't say for its letters they'd have said if they had it.
+    (key in always ? undefined : look[key]) ?? NONE[key as keyof typeof NONE],
+  ]);
+  return { ...rest, ...Object.fromEntries(said) };
+}
+
 /** What most of these letters say of their look. With another style that goes, as in Word: only
  * a few of them stand out from the rest. */
 function common(words: WordRun[]): Plain[] {
@@ -153,10 +176,13 @@ function plainer(words: WordRun[], keys: Plain[]): WordRun[] {
   });
 }
 
-/** Whether a browser gave letters a look of its own, in a box within one that says another. */
+/** Whether a browser gave letters a look of its own, in a box within one that says another. Beside
+ * a tab they'd have to stay on one line. */
 function isForeign(around: HTMLElement, named: Element) {
-  for (let at = around; at !== named; at = at.parentElement!)
-    if (at.style.color || at.style.fontSize || at.style.fontFamily) return true;
+  for (let at = around; at !== named; at = at.parentElement!) {
+    const { color, fontSize, fontFamily, whiteSpace } = at.style;
+    if (color || fontSize || fontFamily || whiteSpace) return true;
+  }
   return false;
 }
 
@@ -165,6 +191,10 @@ export class Looks {
   readonly lists: Record<string, WordList>;
   readonly levels: (WordLevel | null)[][];
   private blocks = new Map<string, WordParagraph>();
+  /** What the styles of its tables say of the words in their cells, and which of those each
+   * paragraph had around it when the document was opened. */
+  private unders: Partial<WordShape>[];
+  private within = new Map<string, string>();
   private styles: Map<string | undefined, WordStyle>;
   /** The first item of each kind there was: a new one looks like it. */
   private samples: Partial<Record<Kind, Sample>> = {};
@@ -193,13 +223,16 @@ export class Looks {
         : []),
       ...others.map((one) => [one.id, one] as const),
     ]);
+    this.unders = [...(model.unders ?? [])];
     const signs = new Signs(this);
     const wrong = new Set<string>();
-    const visit = (blocks: WordBlock[]) => {
+    const visit = (blocks: WordBlock[], under = "") => {
       for (const block of blocks)
         if (block.type === "p") {
-          this.blocks.set(block.id, block);
-          for (const run of block.runs)
+          const runs = block.runs.map((run) => filled(run, block.look));
+          this.blocks.set(block.id, { ...block, runs });
+          this.within.set(block.id, under);
+          for (const run of runs)
             if (run.kept) {
               const held = run.held!.map((one) => unsaid(one, block.look));
               kit.kept.set(run.kept, { ...run, held });
@@ -214,7 +247,8 @@ export class Looks {
           if (signs.next(list, level) !== marker) wrong.add(of);
         } else
           for (const row of block.rows)
-            for (const cell of row.cells) if (!cell.merged) visit(cell.blocks);
+            for (const cell of row.cells)
+              if (!cell.merged) visit(cell.blocks, String(cell.under ?? ""));
     };
     visit(model.blocks);
     for (const of of wrong) this.counted.delete(of);
@@ -226,14 +260,52 @@ export class Looks {
   of(p: HTMLElement): Said {
     const { id, like, look = "" } = p.dataset;
     const base = this.blocks.get(id ?? like ?? "");
-    if (base && !look) return base;
     const cell = cellAround(p)?.dataset.under ?? "";
+    const stays = !base || this.within.get(base.id) === cell;
+    if (base && !look && stays) return base;
     const key = [base?.id, look, cell].join("|");
     const known = this.made.get(key);
     if (known) return known;
-    const made = this.compose(base, look ? JSON.parse(look) : {}, cell);
+    const own = stays ? base : this.moved(base, cell);
+    const made = this.compose(own, look ? JSON.parse(look) : {}, cell);
     this.made.set(key, made);
     return made;
+  }
+
+  /** A paragraph of the document in another part of a table, or another table: what it had from
+   * where it was, it has from where it is. */
+  private moved(base: WordParagraph, cell: string): WordParagraph {
+    const was = this.plain(base.style, this.within.get(base.id));
+    const is = this.plain(base.style, cell);
+    const taken = <T extends object>(
+      own: T,
+      old: Partial<T>,
+      now: Partial<T>,
+    ) => {
+      const out = { ...own };
+      for (const key of [
+        ...Object.keys(old),
+        ...Object.keys(now),
+      ] as (keyof T)[]) {
+        if (JSON.stringify(own[key]) !== JSON.stringify(old[key])) continue;
+        if (now[key] === undefined) delete out[key];
+        else out[key] = now[key]!;
+      }
+      return out;
+    };
+    const { look, ...shape } = base;
+    const { look: before, ...old } = was;
+    const { look: after, ...now } = is;
+    return { ...taken(shape, old, now), look: taken(look, before, after) };
+  }
+
+  /** What more there is to know of the words in cells, and by what numbers. */
+  learn(unders: Partial<WordShape>[]): number[] {
+    return unders.map((one) => {
+      const said = JSON.stringify(one);
+      const at = this.unders.findIndex((held) => JSON.stringify(held) === said);
+      return at < 0 ? this.unders.push(one) - 1 : at;
+    });
   }
 
   style(id?: string) {
@@ -252,7 +324,7 @@ export class Looks {
   private plain(id: string | undefined, cell = ""): Block {
     const style = this.style(id);
     const own = style?.look ?? BARE;
-    const table = cell && this.model.unders?.[Number(cell)];
+    const table = cell && this.unders[Number(cell)];
     if (!table) return own;
     const said = new Set(style?.says);
     const { look, ...rest } = table;
@@ -380,6 +452,13 @@ export class Looks {
     }
   }
 
+  /** The same without what it only had from its paragraph. */
+  private own(name = ""): WordRun {
+    const run = this.named(name);
+    const from = this.blocks.get(name.split(":")[0]!);
+    return run && from ? unsaid(run, from.look) : {};
+  }
+
   /** How letters look that say so. */
   private inked({ as, set }: Named): WordRun {
     const run = as === PLAIN ? {} : (this.named(as) ?? {});
@@ -394,9 +473,7 @@ export class Looks {
     return readRuns(first!, rest).map(({ b, i, ...run }) => {
       const from: WordRun = run.kept
         ? (this.kit.kept.get(run.kept) ?? {})
-        : run.as === PLAIN
-          ? lifted(look)
-          : (this.named(run.as) ?? {});
+        : { ...lifted(look), ...(run.as === PLAIN ? {} : this.own(run.as)) };
       const { text: _, ...own } = from;
       for (const key of ["b", "i", "u", "s"] as const) delete own[key];
       if (!run.u) {
@@ -460,8 +537,6 @@ export class Looks {
   /** Says something more of a paragraph's look, and draws it so. */
   say(p: HTMLElement, more: Dress, words?: WordRun[]) {
     const { align, left, first, ...old } = saidOf(p) ?? {};
-    const own = words ?? this.said(p);
-    const was = lifted(this.of(p).look);
     // Another style leaves nothing of the rest but its side, and a list has indents of its own.
     const now: Dress =
       more.style !== undefined
@@ -469,16 +544,35 @@ export class Looks {
         : more.list !== undefined
           ? { ...old, align, ...more }
           : { ...old, align, left, first, ...more };
+    const again = this.redraw(p, words);
     p.dataset.look = JSON.stringify(now);
-    if (isLocked(p)) return this.draw(p, this.said(p));
-    // Letters that look as their paragraph does go on doing that.
-    const is = lifted(this.of(p).look);
-    this.draw(
-      p,
-      own.map((run) =>
-        run.as === PLAIN ? { ...unsaid(run, was), ...is } : run,
-      ),
-    );
+    again();
+  }
+
+  /** Has some paragraphs look as they do once something around them is another. */
+  turn(all: HTMLElement[], change: () => void) {
+    const again = all.map((p) => this.redraw(p));
+    change();
+    for (const one of again) one();
+  }
+
+  /** How to draw a paragraph once it looks another way: letters that look as it does go on doing
+   * that. */
+  private redraw(p: HTMLElement, words?: WordRun[]) {
+    if (isLocked(p)) return () => this.draw(p, this.said(p));
+    const own = words ?? this.words(p);
+    const was = lifted(this.of(p).look);
+    return () => {
+      const is = lifted(this.of(p).look);
+      this.draw(
+        p,
+        own.map((run) =>
+          run.kept
+            ? run
+            : { ...is, ...unsaid(run, was), ...(run.as === PLAIN && is) },
+        ),
+      );
+    };
   }
 
   /** Its words. One that can't be typed in has those it was opened with. */

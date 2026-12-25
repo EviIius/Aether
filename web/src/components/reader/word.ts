@@ -1,13 +1,10 @@
 import type {
   Look,
   WordBlock,
-  WordCell,
   WordLine,
   WordParagraph,
-  WordRow,
   WordRun,
   WordShape,
-  WordTable,
   WordThing,
 } from "@/lib/files";
 import { fontStack, lineOf } from "./fonts";
@@ -15,6 +12,7 @@ import { drawMath } from "./equations";
 import { among, type Among } from "./neighbours";
 import { drawRuns, lastLine, lengthOf, PLAIN, type Inks } from "./paragraphs";
 import { drawThing } from "./slide";
+import { drawTable } from "./tables";
 import { setApart } from "./tabs";
 
 /** A Word document as the page shows it, from what the server read of it (word_model.py):
@@ -33,15 +31,12 @@ export type Kit = {
   people?: string[];
   /** What's kept as it is among the words, by its name. */
   kept: Map<string, WordRun>;
+  /** The rows of each table as they were opened, by its name. */
+  grids: Map<string, string>;
 };
 
 /** Paragraphs that look like boxes and are longer than this go over page ends like others. */
 const LONG = 900;
-/** How wide cells are at least where there are no pages. */
-const NARROW = 80;
-/** Rows joined by cells over several of them stay together, up to so many. */
-const JOINED = 14;
-
 /** A paragraph's look, whatever its words. */
 export type Block = WordShape & Pick<WordParagraph, "sign">;
 
@@ -286,10 +281,7 @@ function other(run: WordRun, kit: Kit, inks: Inks): Node | null {
   if (run.math) {
     const box = create("span", "word-math");
     box.contentEditable = "false";
-    if (run.block) {
-      box.dataset.block = "";
-      box.style.textAlign = run.block;
-    }
+    if (run.block) box.dataset.block = run.block;
     const drawn = drawMath(run.math) as Element;
     if (run.block) drawn.setAttribute("display", "block");
     box.append(drawn);
@@ -426,7 +418,7 @@ export function signed({
       ["--mark-gap", gap && pt(gap)],
       ["--mark-color", look.color],
       ["--mark-size", letters(look.size ?? size ?? 11)],
-      ["--mark-font", fontStack(look.font ?? font)],
+      ["--mark-font", fontStack(look.font || font)],
       ["--mark-weight", look.b !== undefined && (look.b ? "700" : "400")],
       ["--mark-style", look.i !== undefined && (look.i ? "italic" : "normal")],
       ["--mark-caps", look.caps === "all" && "uppercase"],
@@ -443,137 +435,4 @@ export function sign(p: HTMLElement, block: Parameters<typeof signed>[0]) {
   if (side) p.dataset.side = side;
   else delete p.dataset.side;
   for (const [name, value] of look) p.style.setProperty(name, value);
-}
-
-/* Tables. */
-
-/** A table's rows in pieces that a page end can come between. Each is a grid of its own on
- * pages, with the same columns; on a phone it's a table like any on the web. */
-function drawTable(block: WordTable, above: number, kit: Kit): HTMLElement {
-  const table = create("table", "word-table");
-  const { widths } = block;
-  if (above) table.style.marginTop = pt(above);
-  if (block.at) table.dataset.frame = JSON.stringify(block.at);
-  if (block.align) table.dataset.align = block.align;
-  else if (block.left) table.style.setProperty("--from", pt(block.left));
-  const whole = widths.reduce((sum, width) => sum + width, 0);
-  if (whole > 0) {
-    table.style.setProperty("--columns", widths.map(pt).join(" "));
-    table.style.setProperty("--wide", pt(whole));
-    // As text, on a phone: wider than the screen, if that's too little for so many cells.
-    const most = Math.max(...block.rows.map((row) => row.cells.length));
-    if (most > 3) table.style.setProperty("--least", `${most * NARROW}px`);
-    const columns = document.createElement("colgroup");
-    for (const width of widths) {
-      const column = document.createElement("col");
-      column.style.width = `${(width / whole) * 100}%`;
-      columns.append(column);
-    }
-    table.append(columns);
-  } else table.dataset.auto = "";
-  const grounds = groundsOf(block.rows);
-  let from = 0;
-  for (const rows of pieces(block.rows)) {
-    table.append(drawRows(rows, grounds.slice(from), kit));
-    from += rows.length;
-  }
-  return table;
-}
-
-/** The colour behind each place of a table, by its row and its column. */
-const groundsOf = (rows: WordRow[]) =>
-  rows.map((row) => {
-    const found: string[] = [];
-    let column = row.from ?? 0;
-    for (const { span, fill } of row.cells) {
-      found.length = Math.max(found.length, column + span);
-      found.fill(fill, column, column + span);
-      column += span;
-    }
-    return found;
-  });
-
-/** The rows that belong together: those with a cell over several of them. */
-function pieces(rows: WordRow[]): WordRow[][] {
-  const found: WordRow[][] = [];
-  let until = 0;
-  rows.forEach((row, at) => {
-    if (at < until && found.at(-1)!.length < JOINED) found.at(-1)!.push(row);
-    else found.push([row]);
-    for (const cell of row.cells)
-      if (!cell.merged) until = Math.max(until, at + (cell.down ?? 1));
-  });
-  return found;
-}
-
-function drawRows(rows: WordRow[], grounds: string[][], kit: Kit): HTMLElement {
-  const body = create("tbody", "word-rows");
-  if (rows.some((row) => row.height))
-    body.style.setProperty(
-      "--rows",
-      rows
-        .map(({ height, exact }) =>
-          !height ? "auto" : exact ? pt(height) : `minmax(${pt(height)}, auto)`,
-        )
-        .join(" "),
-    );
-  if (rows.some((row) => row.whole)) body.dataset.whole = "";
-  if (rows.some((row) => row.header)) body.dataset.header = "";
-  rows.forEach((row, at) => {
-    const line = document.createElement("tr");
-    if (row.height) line.style.height = pt(row.height);
-    let column = row.from ?? 0;
-    for (const cell of row.cells) {
-      if (!cell.merged) {
-        const down = Math.min(cell.down ?? 1, rows.length - at);
-        const box = drawCell(cell, row, { column, at, down }, kit);
-        // Between two that are coloured, no paper shines through where they meet.
-        const beside = [
-          grounds[at]![column + cell.span] && "0.7px 0",
-          grounds[at + down]?.[column] && "0 0.7px",
-        ].filter(Boolean);
-        if (cell.fill && beside.length)
-          box.style.boxShadow = beside
-            .map((where) => `${where} ${cell.fill}`)
-            .join(", ");
-        line.append(box);
-      }
-      column += cell.span;
-    }
-    body.append(line);
-  });
-  return body;
-}
-
-function drawCell(
-  cell: WordCell,
-  row: WordRow,
-  { column, at, down }: { column: number; at: number; down: number },
-  kit: Kit,
-) {
-  const box = document.createElement(row.header ? "th" : "td");
-  box.className = "word-cell";
-  if (cell.span > 1) box.colSpan = cell.span;
-  if (down > 1) box.rowSpan = down;
-  const { style, dataset } = box;
-  style.gridColumn = `${column + 1} / span ${cell.span}`;
-  style.gridRow = `${at + 1} / span ${down}`;
-  if (cell.fill) style.background = cell.fill;
-  const [left, top, right, bottom] = cell.insets ?? [5.4, 0, 5.4, 0];
-  style.padding = [top!, right!, bottom!, left!].map(pt).join(" ");
-  for (const side of ["top", "right", "bottom", "left"] as const) {
-    const line = cell.lines?.[side];
-    if (!line) continue;
-    style.setProperty(`--line-${side}`, stroke(line));
-    style.setProperty(`--out-${side}`, pt(-Math.max(line.w, 0.5) / 2));
-  }
-  if (cell.anchor) dataset.anchor = cell.anchor;
-  if (cell.under !== undefined) dataset.under = String(cell.under);
-  if (cell.turned)
-    style.writingMode = cell.turned < 0 ? "sideways-lr" : "vertical-rl";
-  if (row.exact) dataset.exact = "";
-  const first = cell.blocks.find((block) => block.type === "p");
-  if (first?.id) dataset.first = first.id;
-  box.append(...drawInside(cell.blocks, kit, true));
-  return box;
 }

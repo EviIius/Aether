@@ -248,6 +248,9 @@ export type WordRun = Look & {
   when?: string;
   /** Which comment is about these words, or hangs here if there are none. */
   remark?: number;
+  /** What it says of its look itself although its paragraph looks so, too; or that it isn't raised,
+   * underlined or the like as that is. */
+  own?: (keyof Look)[];
   /** In an edit: the letter of the opened document it looks like, by its paragraph and its place
    * in there ("p5:17"). */
   as?: string;
@@ -372,6 +375,8 @@ export type WordStyle = {
   says?: string[];
   /** For what's in a list. */
   listed?: boolean;
+  /** Words that have it aren't seen. */
+  hidden?: boolean;
 };
 
 /** One level of a list: how it's counted ("%1.%2" are the numbers in its sign), and how far in
@@ -413,6 +418,13 @@ export type WordCell = {
   under?: number;
 };
 
+/** How a cell looks, whatever is in it. */
+export type CellFrame = Pick<
+  WordCell,
+  "lines" | "insets" | "anchor" | "under" | "turned"
+> &
+  Partial<Pick<WordCell, "fill">>;
+
 export type WordRow = {
   header: boolean;
   cells: WordCell[];
@@ -426,6 +438,10 @@ export type WordRow = {
 
 export type WordTable = {
   type: "table";
+  /** Its name, if it's one of the document's own. */
+  id?: string;
+  /** Its rows and columns can only be changed in Word. */
+  fixed?: boolean;
   /** Empty when the words say how wide the columns are. */
   widths: number[];
   rows: WordRow[];
@@ -498,8 +514,11 @@ export type WordModel = {
   styles?: WordStyle[];
   lists?: Record<string, WordList>;
   levels?: (WordLevel | null)[][];
-  /** Which of those are the levels of a new list. */
-  fresh?: Record<"bullet" | "number", number>;
+  /** Which of those are the levels of a new list; and how the cells of a new table look, two of
+   * its first row and two of another, and how far in it begins. */
+  fresh?: Record<"bullet" | "number", number> & {
+    table?: { rows: CellFrame[][]; left?: number };
+  };
   /** What the styles of its tables say of the words in their cells. */
   unders?: Partial<WordShape>[];
 };
@@ -888,7 +907,37 @@ export type Dress = {
   line?: number;
 };
 
+/** A row or a cell of a table that's there, by its name ("t3.0.1"), or a new one like another. */
+type GridCell = {
+  is?: string;
+  id?: string;
+  like?: string;
+  /** How many columns and rows it's over, if that's more than one. */
+  span?: number;
+  down?: number;
+};
+/** How a table is to stand: its rows, and the cells that begin in each. A new one ("+1") goes beside
+ * something, as a paragraph does, and is like another of the document or as Word has them. */
+export type TableOp = {
+  op: "grid";
+  id: string;
+  after?: string;
+  before?: string;
+  outside?: number;
+  like?: string;
+  widths?: number[];
+  rows: { is?: string; like?: string; cells: GridCell[] }[];
+};
+
+/** How a table and those in it look: their cells, row by row, and how wide their columns are; and
+ * what its styles say of the words in them. */
+export type TableLooks = {
+  tables: { rows: CellFrame[][]; widths: number[] }[];
+  unders: Partial<WordShape>[];
+};
+
 export type ParagraphOp =
+  | TableOp
   /** `holds` are paragraphs that were joined to this one: what floats beside them hangs from it. */
   | { op: "set"; id: string; runs: WordRun[]; holds?: string[] }
   | { op: "look"; id: string; look: Dress }
@@ -899,6 +948,8 @@ export type ParagraphOp =
       before?: string;
       /** Beside the table it's in instead, when that many are one in the other. */
       outside?: number;
+      /** The first in a cell that's new, too. */
+      into?: string;
       /** It looks as this one does in everything, even if that's a heading. */
       like?: string;
       look?: Dress;
@@ -927,6 +978,11 @@ export const files = {
     api<FileInfo>("/files/edit", { ref, version, ...change }, "POST", {
       surely: true,
     }),
+  /** How a table of a document will look once it's been changed so, which isn't saved by this. */
+  table: (
+    ref: string,
+    asked: { base: string; ops: ParagraphOp[]; table: number },
+  ) => api<TableLooks>("/files/table", { ref, ...asked }),
   revert: (ref: string) =>
     api<FileInfo>(`/files/edits?${q(ref)}`, undefined, "DELETE"),
   content: (ref: string, version?: string) =>

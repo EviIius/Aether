@@ -36,8 +36,8 @@ function carveCell(
   gaps: Gap[],
   scale: number,
 ) {
-  const from = rows.getBoundingClientRect().top;
-  const y = (top: number) => (top - from) / scale;
+  // Asked each time: Chrome scrolls along when something over what's seen gets higher.
+  const y = (top: number) => (top - rows.getBoundingClientRect().top) / scale;
   const css = getComputedStyle(cell);
   const start =
     y(cell.getBoundingClientRect().top) + (parseFloat(css.paddingTop) || 0);
@@ -64,9 +64,13 @@ function carveCell(
   // Rows of a table in it that stand across the end of a page are parted themselves.
   const parted = new Map<HTMLElement, Gap[]>();
   for (const [top, end] of ahead) {
+    let foot = top;
     const across = inside.find((one) => {
       const rect = one.getBoundingClientRect();
       const [high, low] = [y(rect.top), y(rect.bottom)];
+      // Those that only just reach the end of the page stay on it. The gap has to begin under
+      // them, or they'd go under it as a whole.
+      if (low > top && low <= top + 1) foot = Math.max(foot, low);
       return (
         high < top - LEAST &&
         low > top + 1 &&
@@ -75,7 +79,7 @@ function carveCell(
       );
     });
     if (!across) {
-      keepOff([top, end]);
+      keepOff([foot, end]);
       continue;
     }
     const high = y(across.getBoundingClientRect().top);

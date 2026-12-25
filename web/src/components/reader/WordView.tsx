@@ -20,14 +20,16 @@ import {
   type WordRun,
 } from "@/lib/files";
 import type { EditorProps } from "./views";
-import { diffParagraphs, isKept, normalize, piecesOf } from "./paragraphs";
+import { diffParagraphs } from "./changes";
+import { isKept, normalize, piecesOf } from "./paragraphs";
 import { begun } from "./format";
+import { cellsIn, dressed, exactly } from "./grid";
 import { markParagraphs, useLookedAt } from "./marks";
 import { Pages } from "./pages";
 import { holdTop, useKeptPlace } from "./place";
 import { RemarkCard, type OpenRemark } from "./Remarks";
 import { PT } from "./tabs";
-import { level, paragraphAt, put, refit, reshape } from "./shape";
+import { holding, level, paragraphsAt, put, refit, reshape } from "./shape";
 import { forgetTurns, standing, tidy, toCell } from "./typed";
 import { drawAgain, flat } from "./word";
 import { useFind, usePageFinder } from "./FindBar";
@@ -35,8 +37,9 @@ import { wholeOf } from "./looks";
 import { Pill } from "./Pill";
 import { rangeIn } from "./lines";
 import { useSteps } from "./steps";
+import { cellsOf, laid } from "./tables";
 import { useTools } from "./tools";
-import { FormatPanel, WordTools } from "./WordTools";
+import { WordPanel, WordTools } from "./WordTools";
 import { near, useSize, Zoom } from "./zoom";
 
 /** Narrower than this there's a choice between the pages and their text alone; narrower than
@@ -98,7 +101,7 @@ export default function WordView({
 
   const both = width > 0 && width < BOTH;
   const reflow = both && !(paged ?? width >= NARROW);
-  const { original, locked, blocks, tracked, sheet } = useMemo(
+  const { original, homes, locked, blocks, tracked, sheet } = useMemo(
     () => read(model),
     [model],
   );
@@ -130,9 +133,44 @@ export default function WordView({
       if (frame.current) follow(frame.current, where);
       again();
       onDirty(true);
+      void fitted();
     },
   );
   const { forget, rest, whole } = steps;
+
+  /** All that has changed since the document was opened. */
+  const changes = useCallback(
+    (made: Pages) =>
+      diffParagraphs(
+        standing(made.texts),
+        original,
+        locked,
+        (table) => laid(table, made.kit),
+        homes,
+      ),
+    [original, homes, locked],
+  );
+
+  /** Once rows or columns have come or gone: a style has a look for the first row of a table, or
+   * for every second one, and only the server knows which cells that is now. */
+  const fitted = useCallback(async () => {
+    const made = pages.current;
+    if (!made) return;
+    const ask = (table: number) =>
+      files.table(ref_, { base: model.version, ops: changes(made), table });
+    await dressed(made, ask, (table, looks) => {
+      const text = table.closest<HTMLElement>(".word-page")!;
+      if (pages.current !== made || composing.current) return;
+      let other = false;
+      holding(text, () => {
+        other = exactly(table, looks, made.looks);
+      });
+      if (!other) return;
+      made.reconcile(true);
+      lay.current();
+      rest();
+    });
+  }, [changes, model.version, ref_, rest]);
 
   const drafted = marks?.preview;
   const editable = !marks;
@@ -267,10 +305,8 @@ export default function WordView({
   const typed = () => {
     onDirty(true);
     // The caret may be somewhere else by the time that's seen to.
-    for (const text of pages.current?.texts ?? []) {
-      const p = paragraphAt(text);
-      if (p) written.current.add(p);
-    }
+    for (const text of pages.current?.texts ?? [])
+      for (const p of paragraphsAt(text)) written.current.add(p);
     if (composing.current) return;
     cancelAnimationFrame(coming.current);
     coming.current = requestAnimationFrame(() => {
@@ -283,12 +319,13 @@ export default function WordView({
           if (text.contains(p)) refit(p, text, made.looks);
       }
       written.current.clear();
-      made.reconcile();
+      const others = made.reconcile();
       lay.current();
       if (frame.current) follow(frame.current);
       rest();
       again();
       tools.look();
+      if (others) void fitted();
     });
   };
   useEffect(() => () => cancelAnimationFrame(coming.current), []);
@@ -353,13 +390,13 @@ export default function WordView({
       save: async ({ version, base, over }) => {
         const made = pages.current;
         if (!made) return null;
-        const ops = diffParagraphs(standing(made.texts), original, locked);
+        const ops = changes(made);
         if (!ops.length && version === model.version) return null;
         return files.edit(ref_, version, { ops, base, over });
       },
     });
     return () => register(null);
-  }, [register, original, locked, model.version, ref_]);
+  }, [register, changes, model.version, ref_]);
 
   /** Goes to a place: gliding if it's near, at once if it's far. */
   const go = (y: number) => {
@@ -439,7 +476,15 @@ export default function WordView({
   const remarks = model.remarks ?? [];
 
   return (
-    <div className="word" data-slot="word-view">
+    <div
+      className="word"
+      data-slot="word-view"
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || !tools.panel) return;
+        event.preventDefault();
+        tools.toggle();
+      }}
+    >
       {finding.bar}
       {editable && !finding.bar && (
         <WordTools
@@ -532,19 +577,19 @@ export default function WordView({
               whole("formatIndent", () => {
                 leveled = level(text, looks, step);
               });
-              if (leveled) {
-                event.preventDefault();
-                return typed();
-              }
-              // From cell to cell in a table. Elsewhere Shift and Tab leave the page.
-              const moved = toCell(text, step);
+              // From cell to cell in a table, and after the last to a new row. Elsewhere Shift and
+              // Tab leave the page.
+              const moved = leveled || toCell(text, step);
               if (!moved && event.shiftKey) return;
               event.preventDefault();
-              if (!moved)
-                whole("insertText", () =>
-                  document.execCommand("insertText", false, "\t"),
-                );
-              return;
+              // The sheet it's in on a phone would go on to what's next in it.
+              event.stopPropagation();
+              if (leveled) return typed();
+              if (moved) return;
+              if (cellsIn(text)) return tools.acts.cells("below");
+              return whole("insertText", () =>
+                document.execCommand("insertText", false, "\t"),
+              );
             }
             const asked = tools.keyed(event);
             if (!asked) return;
@@ -554,11 +599,12 @@ export default function WordView({
         />
       </div>
       {tools.panel && (
-        <FormatPanel
+        <WordPanel
+          which={tools.panel}
           now={tools.now}
           styles={model.styles ?? []}
           acts={tools.acts}
-          onClose={tools.toggle}
+          onClose={() => tools.toggle()}
         />
       )}
       <Pill
@@ -612,26 +658,26 @@ export default function WordView({
 /** What the view needs to know of a document besides its look. */
 function read(model: WordModel) {
   const original = new Map<string, WordRun[]>();
+  const homes = new Map<string, string>();
   const blocks = new Map<string, Extract<WordBlock, { type: "p" }>>();
   const locked = new Set<string>();
   let tracked = false;
-  const visit = (all: WordBlock[]) => {
+  const visit = (all: WordBlock[], home?: string) => {
     for (const block of all) {
       if (block.type === "p") {
         blocks.set(block.id, block);
+        if (home) homes.set(block.id, home);
         original.set(block.id, normalize(block.runs, block.look, block.id));
         if (block.locked) locked.add(block.id);
         tracked ||= flat(block.runs).some((run) => run.new || run.gone);
       } else
-        for (const row of block.rows)
-          // What only goes on from the cell above isn't drawn.
-          for (const cell of row.cells) if (!cell.merged) visit(cell.blocks);
+        for (const { name, cell } of cellsOf(block)) visit(cell.blocks, name);
     }
   };
   visit(model.blocks);
   const sections = model.sections ?? [{ page: model.page }];
   const sheet = Math.max(...sections.map(({ page }) => page.width)) * PT;
-  return { original, blocks, locked, tracked, sheet };
+  return { original, homes, blocks, locked, tracked, sheet };
 }
 
 const HEADINGS = `.word-page p:is(${[1, 2, 3].map((level) => `[data-heading="${level}"]`)})`;
@@ -655,13 +701,19 @@ function* headingsIn(paper: HTMLElement) {
   }
 }
 
-/** Selects something that's kept among the words when it's pressed: it's one thing. */
+/** Selects something that's kept among the words when it's pressed: it's one thing. A browser that's
+ * asked again goes somewhere else after this, so it's seen to then. */
 function pick(at: HTMLElement) {
   const kept = at.closest<HTMLElement>("[data-kept]");
-  const box = kept?.parentElement;
-  if (!box?.isContentEditable || getSelection()?.isCollapsed === false) return;
-  const place = [...box.childNodes].indexOf(kept!);
-  getSelection()!.setBaseAndExtent(box, place, box, place + 1);
+  if (!kept?.parentElement?.isContentEditable) return;
+  const choose = () => {
+    const box = kept.parentElement;
+    if (!box || getSelection()?.isCollapsed === false) return;
+    const place = [...box.childNodes].indexOf(kept);
+    getSelection()!.setBaseAndExtent(box, place, box, place + 1);
+  };
+  choose();
+  requestAnimationFrame(choose);
 }
 
 /** What's said of something that's kept: not what was taken out, nor the sign of a note. */

@@ -37,6 +37,7 @@ from ..schemas import (
     DocVersion,
     FileEdit,
     FileInfo,
+    TableAsked,
 )
 
 router = APIRouter(prefix="/api/files")
@@ -125,6 +126,18 @@ async def edit(body: FileEdit, request: Request) -> FileInfo:
             data = await asyncio.to_thread(edited, source, body)
         saved = await store.save(opened, data, body.base, body.over)
     return FileInfo.model_validate(saved.info())
+
+
+@router.post("/table", response_model=dict[str, Any])
+async def table(body: TableAsked, request: Request) -> dict[str, Any]:
+    """How the cells of a table look by its style once rows or columns have come or gone. Nothing
+    is saved."""
+    store = files(request)
+    opened = await store.open(body.ref)
+    if opened.kind != "word":
+        raise AppError("not_editable", "Only a Word document has tables like that.", 422)
+    source = await store.built_on(opened, body.base)
+    return await asyncio.to_thread(word.framed, source.data, body.ops, body.table)
 
 
 @router.put("/content")

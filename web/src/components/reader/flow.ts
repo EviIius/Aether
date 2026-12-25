@@ -52,6 +52,11 @@ const create = (tag: string, name = "") => {
 };
 const px = (value: number) => `${+value.toFixed(2)}px`;
 const near = (a: number, b: number) => Math.abs(a - b) < 0.75;
+/** What's in something, to know whether that has changed. */
+const heldIn = (box: Element) =>
+  `${box.querySelectorAll("p").length} ${box.textContent}`;
+/** Whether there are several rows in one piece of a table. */
+const several = (rows: Element) => rows.children.length > 1;
 
 /** One page as it's laid: which section it's of, its number, and where its text goes. */
 export type Leaf = {
@@ -132,12 +137,14 @@ export class Flow {
   /** The page each thing was on from round to round, and the paragraphs that go to the next page
    * because of what hangs from them. */
   private homes = new Map<Element, number[]>();
-  /** How high rows are in one piece. */
-  private usual = new WeakMap<Element, number>();
+  /** How high rows are in one piece, with so many letters in them. */
+  private usual = new WeakMap<Element, { height: number; letters: number }>();
   /** What columns held each time they were asked for room. */
-  private asked = new WeakMap<Element, Set<string>>();
-  /** What was in them when they were laid last. */
+  private asked = new WeakMap<Element, Map<string, number>>();
+  /** What was in them, and in rows that go on on another page, when they were laid last. */
   private held = new WeakMap<Element, string>();
+  /** The rows that have been put together again this time, to be parted anew. */
+  private anew = new Set<Element>();
   private moved = new Set<Element>();
   private origin = 0;
   /** How far the first page's text is from the top of its sheet. */
@@ -225,6 +232,7 @@ export class Flow {
   lay(number: number) {
     this.homes.clear();
     this.moved.clear();
+    this.anew.clear();
     this.runs.gather();
     this.unpush(this.pushes);
     this.shorten();
@@ -233,7 +241,7 @@ export class Flow {
       ".word-columns",
     )) {
       this.loosen(box);
-      if (this.held.get(box) === box.textContent) continue;
+      if (this.held.get(box) === heldIn(box)) continue;
       this.asked.delete(box);
       const before = this.runs.before(box);
       if (before) this.asked.delete(before);
@@ -277,8 +285,9 @@ export class Flow {
       if ((settled || chosen) && columns !== "changed") break;
     }
     this.element.style.height = px(this.tall);
-    for (const box of this.text.querySelectorAll(".word-columns"))
-      this.held.set(box, box.textContent!);
+    const boxes = this.text.querySelectorAll(".word-columns");
+    for (const box of [...boxes, ...this.cuts.keys()])
+      this.held.set(box, heldIn(box));
     this.loose();
     this.repeat(sheets, atoms);
     this.clip(sheets, atoms);
@@ -643,10 +652,13 @@ export class Flow {
       const pieces = this.cuts.get(rows) ?? [];
       const cut = pieces.reduce((sum, one) => sum + one.after, 0);
       const height = bottom - top - cut;
-      // Parted, one gets a little higher. If it's much, something in it doesn't fit on any page.
-      const usual = this.usual.get(rows) ?? height;
-      if (!pieces.length) this.usual.set(rows, height);
-      else if (height > usual + pieces.length * this.height * 0.5)
+      // Parted, one gets a little higher. If it's much, something in it doesn't fit on any page:
+      // unless there's that much more in it than there was.
+      const letters = rows.textContent!.length;
+      const usual = this.usual.get(rows) ?? { height, letters };
+      const more = Math.max(1, (letters + 1) / (usual.letters + 1));
+      if (!pieces.length) this.usual.set(rows, { height, letters });
+      else if (height > usual.height * more + pieces.length * this.height * 0.5)
         rows.dataset.whole = "";
       headers &&= rows.dataset.header !== undefined;
       const atom: Atom = {
@@ -957,6 +969,8 @@ export class Flow {
   private shorten() {
     const { scale } = this.pages;
     const less = [...this.cuts].flatMap(([rows, pieces]) => {
+      if (several(rows) && this.held.get(rows) !== heldIn(rows))
+        return [{ rows, pieces, count: 0 }];
       const end = wordsTo(rows, scale);
       const count = gapsOf(pieces).filter(([top]) => top < end - 1).length;
       return count < pieces.length ? [{ rows, pieces, count }] : [];
@@ -992,6 +1006,19 @@ export class Flow {
       const known = rows.dataset.cut === sign && this.cuts.has(rows);
       if (known && stands(rows, gaps, scale)) continue;
       fresh = true;
+      // Several that are in one piece may have room for another one over the end of the page now,
+      // but as they're parted the first is as high as if they hadn't.
+      if (
+        this.cuts.get(rows)?.length &&
+        several(rows) &&
+        !this.anew.has(rows)
+      ) {
+        this.anew.add(rows);
+        this.cuts.set(rows, []);
+        rows.dataset.cut = "";
+        carve(rows, [], scale);
+        continue;
+      }
       rows.dataset.cut = sign;
       this.cuts.set(rows, pieces);
       carve(rows, gaps, scale);
@@ -1184,9 +1211,14 @@ export class Flow {
     // What lies in them may have moved meanwhile.
     const gaps = element.querySelector(":scope > .word-gaps")?.innerHTML;
     const sign = [tall, ...held, gaps].join();
-    const asked = this.asked.get(element) ?? new Set();
-    if (asked.has(sign)) return false;
-    this.asked.set(element, asked.add(sign));
+    const goes =
+      first.dataset.rest && first.dataset.rest === last.dataset.parted;
+    // What comes after a paragraph may bring something along that sends it all away again. Then
+    // the end of that paragraph can still come back by itself.
+    const asked = this.asked.get(element) ?? new Map<string, number>();
+    const times = asked.get(sign) ?? 0;
+    if (times > (goes ? 1 : 0)) return false;
+    this.asked.set(element, asked.set(sign, times + 1));
     const { scale } = this.pages;
     const box = element.getBoundingClientRect();
     const end = [...last.getClientRects()].at(-1)!;
@@ -1194,13 +1226,13 @@ export class Flow {
     const column = ((end.left + 2 - box.left) * columns) / box.width;
     if (column < columns - 1) return true;
     const line = parseFloat(getComputedStyle(first).lineHeight) || 18;
-    // Two lines at least, and of three none is left alone. Of a paragraph that began here, one.
+    // Two lines at least, and of three none is left alone. Of a paragraph that began here, one, and
+    // of one that may be parted anywhere.
     const count = Math.round(first.offsetHeight / line) || 1;
-    const goes =
-      first.dataset.rest && first.dataset.rest === last.dataset.parted;
+    const some = first.dataset.keep?.includes("alone") ? 1 : count;
     const least = goes
-      ? (count < 3 ? count : 1) * line
-      : (count < 4 ? count : 2) * line + this.above(first);
+      ? (some < 3 ? some : 1) * line
+      : (some < 2 ? 1 : count < 4 ? count : 2) * line + this.above(first);
     // Letters may be a little higher or lower than their line.
     return (box.bottom - end.bottom) / scale > least - line / 3;
   }

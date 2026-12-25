@@ -1,4 +1,4 @@
-import type { Dress, Inked, WordRun } from "@/lib/files";
+import type { Dress, Inked, Look, WordRun } from "@/lib/files";
 import { dyed, type Kind, type Looks } from "./looks";
 import { rangeIn } from "./lines";
 import { PLAIN } from "./paragraphs";
@@ -33,6 +33,7 @@ export type Shown = {
   hl?: string;
   /** The colour they're seen in. */
   tone?: string;
+  marks?: Mark[];
 };
 /** So many paragraphs are looked at. */
 const MANY = 60;
@@ -89,7 +90,14 @@ export function shownIn(text: HTMLElement, looks: Looks): Shown | null {
         return { size, font, color, hl, tone: color || look.color || "" };
       });
     });
-  return { ...shared(all), ...shared(letters) };
+  // With nothing selected it's what's typed next that counts, and that's for the browser to know.
+  const typing = parts.length === 1 && parts[0]!.from === parts[0]!.to;
+  const marks = typing
+    ? (Object.keys(SAID) as Mark[]).filter((name) =>
+        document.queryCommandState(name),
+      )
+    : marksIn(parts, looks);
+  return { ...shared(all), ...shared(letters), marks };
 }
 
 /** What some have in common. */
@@ -119,29 +127,77 @@ function lettersOf({ one, from, to }: Part, looks: Looks): WordRun[] {
 function redo(
   text: HTMLElement,
   looks: Looks,
-  change: (run: WordRun) => WordRun,
+  change: (run: WordRun, look: Look) => WordRun,
 ) {
   const parts = selected(text).filter(({ one }) => isFree(one));
   const [only] = parts;
   if (parts.length === 1 && only!.from === only!.to && only!.length) {
     const { one: p, from: at } = only!;
-    const run = change(lettersOf(only!, looks)[0]!);
+    const run = change(lettersOf(only!, looks)[0]!, looks.of(p).look);
     looks.typing = { p, at, run };
     return;
   }
   holding(text, () => {
     for (const part of parts) {
       const { one, from, to, length } = part;
+      const { look } = looks.of(one);
       if (!length) {
         // A line without words keeps it for those that come.
-        looks.draw(one, emptied(change(lettersOf(part, looks)[0]!)));
+        looks.draw(one, emptied(change(lettersOf(part, looks)[0]!, look)));
         continue;
       }
       const [head, rest] = parted(looks.words(one), from);
       const [own, tail] = parted(rest, to - from);
-      const now = own.map((run) => (run.kept ? run : change(run)));
+      const now = own.map((run) => (run.kept ? run : change(run, look)));
       if (own.length) looks.draw(one, [...head, ...now, ...tail]);
     }
+  });
+}
+
+/** The marks there are, and what they're called in a run. */
+const SAID = {
+  bold: "b",
+  italic: "i",
+  underline: "u",
+  strikeThrough: "s",
+} as const;
+export type Mark = keyof typeof SAID;
+
+/** Whether letters have a mark: of what's bold and italic they only say what their paragraph
+ * doesn't. */
+const has = (run: WordRun, mark: Mark, look: Look) => {
+  const key = SAID[mark];
+  return !!(key === "b" || key === "i" ? (run[key] ?? look[key]) : run[key]);
+};
+
+/** The marks that all of the letters have that are selected. */
+function marksIn(parts: Part[], looks: Looks): Mark[] {
+  const all = parts
+    .filter(({ one, from, to }) => isFree(one) && from < to)
+    .flatMap((part) => {
+      const { look } = looks.of(part.one);
+      return lettersOf(part, looks)
+        .filter(({ kept, text }) => !kept && text?.trim())
+        .map((run) => ({ run, look }));
+    });
+  return (Object.keys(SAID) as Mark[]).filter(
+    (mark) => all.length && all.every(({ run, look }) => has(run, mark, look)),
+  );
+}
+
+/** Makes the letters that are selected bold, say, or not any more if they all are. A browser does
+ * that too, but takes minutes for a long document. */
+export function stroke(text: HTMLElement, looks: Looks, mark: Mark) {
+  const on = !marksIn(selected(text), looks).includes(mark);
+  const key = SAID[mark];
+  redo(text, looks, (run, look) => {
+    const { [key]: _, ...rest } = run;
+    if (key === "b" || key === "i")
+      return on === !!look[key] ? rest : { ...rest, [key]: on };
+    if (on) return { ...rest, [key]: true };
+    if (key === "s") return rest;
+    const { under: _under, under_color: _color, ...plain } = rest;
+    return plain;
   });
 }
 

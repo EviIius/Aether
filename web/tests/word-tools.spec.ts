@@ -1,51 +1,18 @@
-import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import {
   test,
   expect,
   type APIRequestContext,
   type Locator,
-  type Page,
 } from "@playwright/test";
+import { desk, emptied, open, phone, saved, tool, words } from "./document";
 import { settle } from "./helpers";
 
 // The tools over a document: styles, lists, the side its paragraphs stand at, and how letters look.
-// What they do is on the page at once, and in the file once it's saved. An invented planting plan
-// (server/tests/papers.py), and a new blank document.
-const PLAN = "../server/tests/fixtures/documents/plan.docx";
-const desk = { width: 1440, height: 900 };
-const phone = { width: 393, height: 852 };
+// What they do is on the page at once, and in the file once it's saved. An invented planting plan,
+// and a new blank document.
 
-test.beforeEach(async ({ request }) => {
-  for (const item of await (await request.get("/api/docs")).json())
-    await request.delete(`/api/docs/${item.id}`);
-});
-
-async function open(page: Page, request: APIRequestContext, size = desk) {
-  const made = await request.post("/api/docs/upload", {
-    multipart: {
-      file: {
-        name: "plan.docx",
-        mimeType: "application/octet-stream",
-        buffer: readFileSync(PLAN),
-      },
-    },
-  });
-  await page.setViewportSize(size);
-  await page.goto("/files");
-  await page.getByRole("button", { name: "Open plan.docx" }).click();
-  const reader = page.locator("[data-slot=reader]");
-  await expect(reader.locator(".word-run p").first()).toBeVisible();
-  return { reader, ref: `doc:${(await made.json()).id}` };
-}
-
-const words = (reader: Locator, text: string | RegExp) =>
-  reader.locator(".word-run p", { hasText: text }).first();
-const tool = (reader: Locator, name: string | RegExp) =>
-  reader.getByRole("toolbar", { name: "Formatting" }).getByRole("button", {
-    name,
-    ...(typeof name === "string" && { exact: true }),
-  });
+test.beforeEach(({ request }) => emptied(request));
 
 /** Selects some letters of a paragraph, as if with the mouse. */
 const select = (p: Locator, from: number, to: number) =>
@@ -70,11 +37,7 @@ type Run = { text?: string } & Record<string, unknown>;
 type Block = Record<string, unknown> & { type: string; runs: Run[] };
 /** The paragraphs outside of tables, as the file has them. */
 async function kept(reader: Locator, request: APIRequestContext, ref: string) {
-  await expect(reader.locator(".reader-status")).toHaveText("Saved", {
-    timeout: 10_000,
-  });
-  const model = await request.get("/api/files/model", { params: { ref } });
-  const blocks = (await model.json()).blocks as Block[];
+  const blocks = await saved<Block>(reader, request, ref);
   return blocks.filter((block) => block.type === "p");
 }
 const said = (blocks: Block[], text: string) =>
@@ -327,7 +290,7 @@ test("on a phone they're in a panel where the keyboard was", async ({
   page,
   request,
 }) => {
-  const { reader, ref } = await open(page, request, phone);
+  const { reader, ref } = await open(page, request, { size: phone });
   const text = reader.locator(".word-page");
   const p = words(reader, "Then wait two weeks.");
   await p.click();
@@ -347,7 +310,7 @@ test("on a phone they're in a panel where the keyboard was", async ({
   await expect(
     panel.getByRole("button", { name: "Normal text" }),
   ).toHaveAttribute("aria-pressed", "true");
-  await panel.getByRole("button", { name: "Close the format panel" }).click();
+  await panel.getByRole("button", { name: "Close the panel" }).click();
   await expect(panel).toHaveCount(0);
   await expect(text).not.toHaveAttribute("inputmode", "none");
   await expect(text).toBeFocused();

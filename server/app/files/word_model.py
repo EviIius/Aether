@@ -17,6 +17,7 @@ from ..errors import AppError
 from .drawing import R, local, number
 from .ooxml import Package, relationships
 from .symbols import symbols
+from .word_grid import new_table, simple
 from .word_looks import (
     KINDS,
     LISTED,
@@ -81,6 +82,20 @@ def walked(container: ET.Element, depth: int = 0) -> Iterator[ET.Element]:
         for row in rows_of(one):
             for cell in cells_of(row):
                 yield from walked(cell, depth + 1)
+
+
+# What a cell looks like, whatever is in it.
+FRAME = ("fill", "lines", "insets", "anchor", "turned", "under")
+
+
+def tables_in(container: ET.Element) -> Iterator[ET.Element]:
+    """The tables the reader shows, each before those in its cells."""
+    for one in held_in(container):
+        if one.tag == q("tbl"):
+            yield one
+            for row in rows_of(one):
+                for cell in cells_of(row):
+                    yield from tables_in(cell)
 
 
 @dataclass
@@ -198,6 +213,7 @@ class Model:
             "styles": self.choices(),
         }
         found |= self.styles.lists.told(self.enlisted, {kind: pattern(kind) for kind in PATTERNS})
+        found["fresh"]["table"] = self.sample(story)
         if self.unders:
             found["unders"] = [self.partly(one) for one in self.unders.values()]
         if self.parts:
@@ -218,6 +234,20 @@ class Model:
             found["ground"] = ground
         return found
 
+    def sample(self, story: Story) -> dict[str, Any]:
+        """The look of a new table: of the cells in its first row and in the others, and where
+        it begins."""
+        node = new_table(None, Usual(self.styles).ruled)
+        for _ in range(2):
+            row = ET.SubElement(node, q("tr"))
+            row.extend(ET.Element(q("tc")) for _ in range(2))
+        table = self.table(node, story, Place(self.pages[0].room))
+        rows = [
+            [{key: cell[key] for key in FRAME if key in cell} for cell in row["cells"]]
+            for row in table["rows"]
+        ]
+        return {"rows": rows, **{key: table[key] for key in ("left",) if key in table}}
+
     def choices(self) -> list[dict[str, Any]]:
         """The styles a paragraph can have here, each with how one looks that says nothing else.
         Those Word has without the document saying so are among them (word_usual.py)."""
@@ -228,6 +258,8 @@ class Model:
             named = styles.by_id.get(ident)
             name = val(named.node.find(q("name"))) if named else None
             one: dict[str, Any] = {"id": ident, "name": name or ident or "Normal"}
+            if base.get("vanish"):
+                one["hidden"] = True  # Words that are given it would be gone.
             if (after := styles.follows(ident)) != ident:
                 one["next"] = after
             if styles.named(ident) == LISTED:
@@ -353,7 +385,12 @@ class Model:
             header = row.find(f"{q('trPr')}/{q('tblHeader')}")
             cells = [self.cell(cell, widths, story, place) for cell in line]
             rows.append({"cells": cells, "header": on(header) is True, **row_props(row)})
-        return {"type": "table", "widths": widths, "rows": rows, **table.place()}
+        found = {"type": "table", "widths": widths, "rows": rows, **table.place()}
+        if name := self.names.get(node):
+            found["id"] = name
+            if not simple(node):
+                found["fixed"] = True
+        return found
 
     def cell(self, cell: Cell, widths: list[float], story: Story, place: Place) -> dict[str, Any]:
         found: dict[str, Any] = {

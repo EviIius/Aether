@@ -15,6 +15,7 @@ import {
   Redo2,
   RemoveFormatting,
   Strikethrough,
+  Table,
   TextAlignCenter,
   TextAlignEnd,
   TextAlignJustify,
@@ -33,20 +34,22 @@ import {
 import type { Inked, WordStyle } from "@/lib/files";
 import { segments } from "@/lib/segments";
 import { fontStack } from "./fonts";
-import { sizeAfter, type Shown } from "./format";
+import { sizeAfter, type Mark, type Shown } from "./format";
+import type { Cells } from "./grid";
 import type { Kind } from "./looks";
+import type { Panel } from "./tools";
+import { CellTools, NewTable } from "./WordInsert";
 
 /** The tools over a document. On a computer they're in a row, with what's needed less often in two
  * menus: how letters look, and how paragraphs stand. On a phone those are in a panel that takes
  * the place of the keyboard, so that the words stay in view while they change. */
 
-export const MARKS = {
+const MARKS = {
   bold: ["Bold", Bold],
   italic: ["Italic", Italic],
   underline: ["Underline", Underline],
   strikeThrough: ["Strikethrough", Strikethrough],
 } as const;
-export type Mark = keyof typeof MARKS;
 
 /** What there is to do to what's selected. */
 export type Acts = {
@@ -58,8 +61,15 @@ export type Acts = {
   align: (side: string) => void;
   indent: (step: 1 | -1) => void;
   line: (line: number) => void;
+  /** To the rows and columns that are selected in a table. */
+  cells: (what: Cells) => void;
+  /** A new table, so many rows high and so many columns wide. */
+  table: (size: [number, number]) => void;
 };
-export type Now = Shown & { marks: Mark[] };
+export type Now = Shown & {
+  /** How many rows and columns are selected, in a table. */
+  cells?: [number, number];
+};
 type Props = {
   /** How what's selected looks. Nothing while the caret isn't in the text. */
   now: Now | null;
@@ -130,7 +140,7 @@ function Sample({ style }: { style: WordStyle }) {
 }
 
 function Styles({ now, styles, acts }: Props) {
-  const offered = styles.filter((style) => !style.listed);
+  const offered = styles.filter(({ listed, hidden }) => !listed && !hidden);
   const own = offered.findIndex(({ name }) => !USUAL.test(name));
   return (
     <ul className="word-styles">
@@ -351,14 +361,14 @@ function Menu({
   className,
   trigger,
   disabled,
-  wide,
+  kind,
   children,
 }: {
   label: string;
   className?: string;
   trigger: ReactNode;
   disabled: boolean;
-  wide?: boolean;
+  kind?: "list" | "things" | "new";
   children: (close: () => void) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -380,7 +390,7 @@ function Menu({
       </PopoverTrigger>
       <PopoverContent
         aria-label={label}
-        className={wide ? "word-menu word-menu-list" : "word-menu"}
+        className={kind ? `word-menu word-menu-${kind}` : "word-menu"}
         align="start"
         sideOffset={6}
         onOpenAutoFocus={(event) => pressed.current && event.preventDefault()}
@@ -419,9 +429,9 @@ export function WordTools({
   children,
 }: Props & {
   phone: boolean;
-  /** Whether the phone's panel is there. */
-  panel: boolean;
-  onPanel: () => void;
+  /** What the phone's panel shows, if it's there. */
+  panel: Panel | null;
+  onPanel: (which: Panel) => void;
   can: { undo: boolean; redo: boolean };
   turn: (way: "undo" | "redo") => void;
   /** What else there is for this document: its comments, and its changes. */
@@ -448,7 +458,7 @@ export function WordTools({
         key={mark}
         label={label}
         disabled={idle}
-        aria-pressed={!!now?.marks.includes(mark)}
+        aria-pressed={!!now?.marks?.includes(mark)}
         onClick={() => acts.mark(mark)}
       >
         <Icon />
@@ -469,23 +479,32 @@ export function WordTools({
             type="button"
             className="word-format"
             aria-label="Format"
-            aria-expanded={panel}
-            onClick={onPanel}
+            aria-expanded={panel === "format"}
+            onClick={() => onPanel("format")}
           >
             Aa
           </button>
-          <Row>
+          <button
+            type="button"
+            className="word-format"
+            aria-label="Insert"
+            aria-expanded={panel === "insert"}
+            onClick={() => onPanel("insert")}
+          >
+            <Plus aria-hidden />
+          </button>
+          <Row idle={idle}>
             {marks}
             {lists}
           </Row>
         </>
       ) : (
-        <Row>
+        <Row idle={idle}>
           <Menu
             label={`Style: ${style ? nameOf(style) : "several"}`}
             className="word-style"
             disabled={idle}
-            wide
+            kind="list"
             trigger={
               <span>{style ? nameOf(style) : now ? "Several" : "Style"}</span>
             }
@@ -535,6 +554,43 @@ export function WordTools({
           >
             {() => <Lines {...{ now, acts }} />}
           </Menu>
+          <span className="reader-tools-rule" aria-hidden />
+          {now?.cells ? (
+            <Menu
+              label="Table"
+              className="word-more"
+              disabled={idle}
+              kind="things"
+              trigger={<Table aria-hidden />}
+            >
+              {(close) => (
+                <CellTools
+                  cells={now.cells!}
+                  onChoose={(what) => {
+                    close();
+                    acts.cells(what);
+                  }}
+                />
+              )}
+            </Menu>
+          ) : (
+            <Menu
+              label="Insert"
+              className="word-more"
+              disabled={idle}
+              kind="new"
+              trigger={<Plus aria-hidden />}
+            >
+              {(close) => (
+                <NewTable
+                  onChoose={(size) => {
+                    close();
+                    acts.table(size);
+                  }}
+                />
+              )}
+            </Menu>
+          )}
         </Row>
       )}
       <span className="reader-tools-gap" />
@@ -557,8 +613,9 @@ export function WordTools({
   );
 }
 
-/** Tools that may be more than fit: they scroll, and fade out where there are more. */
-function Row({ children }: { children: ReactNode }) {
+/** Tools that may be more than fit: they scroll, and fade out where there are more. While none of
+ * them can be used, the row itself is what a keyboard scrolls. */
+function Row({ idle, children }: { idle: boolean; children: ReactNode }) {
   const row = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const element = row.current;
@@ -581,39 +638,60 @@ function Row({ children }: { children: ReactNode }) {
     };
   }, []);
   return (
-    <div ref={row} className="word-tools-row">
+    <div
+      ref={row}
+      className="word-tools-row"
+      role="group"
+      aria-label="Tools"
+      tabIndex={idle ? 0 : undefined}
+    >
       {children}
     </div>
   );
 }
 
-/** On a phone: everything there is to set, where the keyboard was. */
-export function FormatPanel({
+/** On a phone: everything there is to set, or to put in, where the keyboard was. */
+export function WordPanel({
+  which,
   now,
   styles,
   acts,
   onClose,
-}: Props & { onClose: () => void }) {
+}: Props & { which: Panel; onClose: () => void }) {
+  const format = which === "format";
   return (
     <section
       className="word-panel"
-      aria-label="Format"
+      aria-label={format ? "Format" : "Insert"}
       onMouseDown={(event) => event.preventDefault()}
     >
       <header>
-        <Styles {...{ now, styles, acts }} />
-        <button
-          type="button"
-          aria-label="Close the format panel"
-          onClick={onClose}
-        >
+        {format ? (
+          <Styles {...{ now, styles, acts }} />
+        ) : (
+          <h2>{now?.cells ? "Table" : "Insert"}</h2>
+        )}
+        <button type="button" aria-label="Close the panel" onClick={onClose}>
           <span aria-hidden>
             <X />
           </span>
         </button>
       </header>
-      <Letters {...{ now, acts }} />
-      <Lines {...{ now, acts }} lists />
+      {format ? (
+        <>
+          <Letters {...{ now, acts }} />
+          <Lines {...{ now, acts }} lists />
+        </>
+      ) : now?.cells ? (
+        <CellTools cells={now.cells} onChoose={acts.cells} />
+      ) : (
+        <NewTable
+          onChoose={(size) => {
+            acts.table(size);
+            onClose();
+          }}
+        />
+      )}
     </section>
   );
 }

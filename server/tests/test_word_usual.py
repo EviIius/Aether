@@ -15,7 +15,7 @@ from app.errors import AppError
 from app.files.word import Word
 
 from .papers import cell, p, paper, r, table
-from .test_word_shapes import document, item
+from .test_word_shapes import STYLES, document, item
 
 Block = dict[str, Any]
 
@@ -132,7 +132,7 @@ def test_a_new_list_like_another_counts_by_itself() -> None:
 
 def test_the_page_can_begin_a_list_by_itself() -> None:
     model = Word(paper(p("Rake"))).model()
-    fresh = {kind: model["levels"][at] for kind, at in model["fresh"].items()}
+    fresh = {kind: model["levels"][model["fresh"][kind]] for kind in ("bullet", "number")}
     assert [one["text"] for one in fresh["bullet"][:3]] == ["•", "o", "▪"]
     assert [(one["kind"], one["text"]) for one in fresh["number"][:3]] == [
         ("decimal", "%1."), ("lowerLetter", "%2."), ("lowerRoman", "%3."),
@@ -173,6 +173,22 @@ def test_a_look_can_be_taken_back_from_letters() -> None:
     (block,), parts = saved(data, {"op": "set", "id": "p0", "runs": runs})
     assert words(block) == [{"text": "Rake"}, {"text": " and hoe"}] and block["runs"][0]["b"]
     assert "themeColor" not in parts["word/document.xml"]
+
+
+def test_a_look_that_letters_have_from_their_own_style_can_be_taken_back_too() -> None:
+    loud = (
+        '<w:style w:type="character" w:styleId="Loud"><w:name w:val="Loud"/>'
+        '<w:rPr><w:rFonts w:ascii="Cambria" w:hAnsi="Cambria"/><w:color w:val="C00000"/><w:sz w:val="40"/></w:rPr></w:style>'
+    )
+    data = paper(p(runs=r("Rake", '<w:rStyle w:val="Loud"/>')), styles=STYLES + loud)
+    (block,) = Word(data).model()["blocks"]
+    assert {**block["runs"][0]}.items() >= {"font": "Cambria", "size": 20, "color": "#C00000"}.items()  # fmt: skip
+    plain = {"size": None, "font": None, "color": None}
+    run = {"text": "Rake", "as": "p0:0", "set": plain}
+    (block,), parts = saved(data, {"op": "set", "id": "p0", "runs": [run]})
+    assert not {"font", "size", "color"} & block["runs"][0].keys()
+    # What's of its own besides stays, and so does its name.
+    assert 'w:val="Loud"' in parts["word/document.xml"]
 
 
 def test_a_style_can_take_what_locked_letters_said() -> None:

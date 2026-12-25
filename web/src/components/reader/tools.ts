@@ -17,18 +17,22 @@ import {
   restyle,
   shownIn,
   sizeAfter,
+  stroke,
 } from "./format";
+import { cellsIn, change, newTable } from "./grid";
 import { rangeIn } from "./lines";
 import { blocksIn, type Looks } from "./looks";
-import { mark, markOf } from "./paragraphs";
+import { isLocked, mark, markOf } from "./paragraphs";
 import type { Pages } from "./pages";
-import { goTo, isFree, pickedIn } from "./shape";
-import { MARKS, type Acts, type Mark, type Now } from "./WordTools";
+import { besides, goTo, isFree, isTable, paragraphAt, pickedIn } from "./shape";
+import type { Acts, Now } from "./WordTools";
 
 /** What the tools over a document know of what's selected in it, and how they get at it: also when
  * a menu or a phone's panel has the focus, and the caret is still meant to be in the text. */
 
 type Spot = [Node, number, Node, number];
+/** What a phone's panel has: how it all looks, or what there is to put in. */
+export type Panel = "format" | "insert";
 
 export function useTools({
   pages,
@@ -50,7 +54,7 @@ export function useTools({
   editable: boolean;
 }) {
   const [now, setNow] = useState<Now | null>(null);
-  const [panel, setPanel] = useState(false);
+  const [panel, setPanel] = useState<Panel | null>(null);
   /** What was selected last. */
   const last = useRef<Spot | null>(null);
   const picked = useRef<HTMLElement | null>(null);
@@ -74,10 +78,7 @@ export function useTools({
     if (one) one.dataset.picked = "";
     picked.current = one;
     const shown = shownIn(text, made!.looks);
-    const marks = (Object.keys(MARKS) as Mark[]).filter((name) =>
-      document.queryCommandState(name),
-    );
-    const next = shown && { ...shown, marks };
+    const next = shown && { ...shown, cells: cellsIn(text) };
     setNow((old) =>
       JSON.stringify(old) === JSON.stringify(next) ? old : next,
     );
@@ -121,7 +122,11 @@ export function useTools({
       live.current.typed();
     };
     return {
-      mark: (name) => act(name, () => mark(name)),
+      // With nothing selected it's for what's typed next, which the browser sees to.
+      mark: (name) =>
+        act(name, (text, looks) =>
+          rangeIn(text)!.collapsed ? mark(name) : stroke(text, looks, name),
+        ),
       ink: (change) => act("ink", (text, looks) => ink(text, looks, change)),
       plain: () => act("ink", plain),
       style: (id) => act("style", (text, looks) => restyle(text, looks, id)),
@@ -132,6 +137,12 @@ export function useTools({
         act("indent", (text, looks) => indent(text, looks, step)),
       line: (line) =>
         act("line", (text, looks) => dress(text, looks, { line })),
+      cells: (what) => act("table", (text, looks) => change(text, looks, what)),
+      table: (size) =>
+        act("table", (text, looks) => {
+          const p = placeFor(text);
+          if (p) newTable(p, size, pages.current!.roomAt(p), looks);
+        }),
     };
   }, [back, pages, whole]);
 
@@ -165,30 +176,44 @@ export function useTools({
     return event.key === "\\" ? acts.plain : null;
   };
 
-  /** Opens the phone's panel in place of the keyboard, or has that back. The caret stays in the
-   * text either way, and can be put somewhere else. */
-  const toggle = () => {
+  /** Opens one of the phone's panels in place of the keyboard, or has that back. The caret stays in
+   * the text either way, and can be put somewhere else. */
+  const toggle = (which: Panel | null = null) => {
     const made = pages.current;
     if (!made) return;
-    for (const text of made.texts) text.inputMode = panel ? "" : "none";
-    const text = back() ?? begin(made, frame.current!);
-    if (text) {
-      // A keyboard comes and goes with the focus.
-      text.blur();
-      text.focus({ preventScroll: true });
-      back();
-      look();
+    const next = which === panel ? null : which;
+    // A keyboard comes and goes with the focus: not from one panel to the other.
+    if (!next !== !panel) {
+      for (const text of made.texts) text.inputMode = next ? "none" : "";
+      const text = back() ?? begin(made, frame.current!);
+      if (text) {
+        look();
+        text.blur();
+        text.focus({ preventScroll: true });
+        back();
+        look();
+      }
     }
-    setPanel(!panel);
+    setPanel(next);
   };
   // It's only there for a phone, and for this document.
-  const shown = panel && phone && editable;
+  const shown = phone && editable ? panel : null;
   useEffect(() => {
     if (shown && frame.current) return follow(frame.current);
     for (const text of pages.current?.texts ?? []) text.inputMode = "";
   }, [shown, pages, frame, follow]);
 
   return { now, acts, look, keyed, panel: shown, toggle };
+}
+
+/** The paragraph that something new is put after. Not one that a field goes on in, as a table of
+ * contents does: the one after that. */
+function placeFor(text: HTMLElement) {
+  const p = paragraphAt(text);
+  if (!p || !isLocked(p)) return p;
+  const all = besides(p);
+  const next = all.slice(all.indexOf(p)).find((one) => !isLocked(one));
+  return next && !isTable(next) ? next : p;
 }
 
 /** Puts the caret in the first paragraph that's in view, when it's nowhere yet. */

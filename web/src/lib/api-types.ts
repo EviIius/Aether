@@ -335,6 +335,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/files/table": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Table
+         * @description How the cells of a table look by its style once rows or columns have come or gone. Nothing
+         *     is saved.
+         */
+        post: operations["table_api_files_table_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/files/edits": {
         parameters: {
             query?: never;
@@ -6872,6 +6893,23 @@ export interface components {
             };
         };
         /**
+         * TableAsked
+         * @description A table of a Word document that's being changed: how it will look with the changes so far,
+         *     which are made to what the reader opened and aren't saved by this.
+         */
+        TableAsked: {
+            /** Ref */
+            ref: string;
+            /** Base */
+            base: string;
+            /** Ops */
+            ops?: {
+                [key: string]: unknown;
+            }[];
+            /** Table */
+            table: number;
+        };
+        /**
          * TalkNumbers
          * @description How a conversation went, in numbers only: what was said isn't in here (SPEC §F26).
          */
@@ -7927,6 +7965,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FileInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    table_api_files_table_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TableAsked"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */

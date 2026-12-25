@@ -71,6 +71,20 @@ OTHERS = {
 }  # fmt: skip
 
 
+LINE = 'w:val="single" w:sz="4" w:space="0" w:color="BFBFBF"'
+ALL_ROUND = ("top", "left", "bottom", "right", "insideH", "insideV")
+ROOMS = (("top", 58), ("left", 108), ("bottom", 58), ("right", 108))
+RULED = (
+    '<w:style w:type="table" w:styleId="{0}"><w:name w:val="Grid Table Light"/>'
+    '<w:uiPriority w:val="40"/>'
+    '<w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>'
+    f"<w:tblPr><w:tblBorders>{''.join(f'<w:{side} {LINE}/>' for side in ALL_ROUND)}</w:tblBorders>"
+    "<w:tblCellMar>"
+    + "".join(f'<w:{side} w:w="{room}" w:type="dxa"/>' for side, room in ROOMS)
+    + "</w:tblCellMar></w:tblPr></w:style>"
+)
+
+
 def bullets() -> Iterator[str]:
     signs = (("\uf0b7", "Symbol"), ("o", "Courier New"), ("\uf0a7", "Wingdings"))
     for at in range(LEVELS):
@@ -186,6 +200,19 @@ class Usual:
         return self.written(
             9, "<w:keepNext/><w:keepLines/>" + room + outline, MAJOR + tone + sized(size_)
         )
+
+    def ruled(self) -> str:
+        """The style of a new table: Word's own with light lines."""
+        for ident, style in self.styles.by_id.items():
+            if style.kind == "table" and style.name in ("grid table light", "table grid light"):
+                return ident
+        ident = "TableGridLight"
+        while ident in self.styles.by_id:
+            ident += "0"
+        node = element(RULED.format(ident))
+        self.styles.by_id[ident] = Style("grid table light", "", "table", node)
+        self.taken.append(node)
+        return ident
 
     def style(self, ident: str) -> bool:
         """Has a style be one of the document's, if it's one it can have."""

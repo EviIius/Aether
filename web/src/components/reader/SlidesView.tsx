@@ -31,14 +31,8 @@ import {
 } from "@/lib/files";
 import { ask } from "@/lib/ask";
 import type { EditorProps } from "./views";
-import {
-  diffParagraphs,
-  drawRuns,
-  mark,
-  markOf,
-  normalize,
-  plainPaste,
-} from "./paragraphs";
+import { drawRuns, mark, markOf, normalize, plainPaste } from "./paragraphs";
+import { diffParagraphs } from "./changes";
 import { markParagraphs, useLookedAt } from "./marks";
 import { useFind, usePageFinder } from "./FindBar";
 import { Pill } from "./Pill";
@@ -244,7 +238,7 @@ export default function SlidesView({
           ),
         ).map((paragraph) => ({
           element: paragraph,
-          container: paragraph.closest(WORDS) ?? element,
+          container: paragraph.closest<HTMLElement>(WORDS) ?? element,
         }));
         const ops = diffParagraphs(blocks, original, locked);
         if (!ops.length && version === model.version) return null;

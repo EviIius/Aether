@@ -90,6 +90,15 @@ export function paragraphAt(text: HTMLElement) {
   return range && paragraphOf(range.startContainer);
 }
 
+/** And all of those that something is selected in. */
+export function paragraphsAt(text: HTMLElement) {
+  const range = rangeIn(text);
+  if (!range || range.collapsed) return [paragraphAt(text)].filter((p) => !!p);
+  return blocksIn(text).filter(
+    (one) => !isTable(one) && range.intersectsNode(one),
+  );
+}
+
 /** What's selected, if it's one thing that's kept among the words and nothing else. */
 export function pickedIn(text: HTMLElement): HTMLElement | null {
   const range = rangeIn(text);
@@ -114,9 +123,15 @@ export function refit(p: HTMLElement, text: HTMLElement, looks: Looks) {
   if (!isFree(p)) return;
   if (lengthIn(p)) {
     const last = wholeOf(p).at(-1)!;
-    // A caret stands behind something that's kept only if there's a break after it.
-    if (isKept([...piecesOf(last)].at(-1)!.node))
-      last.append(document.createElement("br"));
+    // A caret stands behind something that's kept only if there's a break after it: right after
+    // it, not in letters that a browser has made bold along with it.
+    const [before, end] = [...piecesOf(last)].slice(-2).map(({ node }) => node);
+    if (isKept(end ?? before!)) last.append(document.createElement("br"));
+    else if (end?.nodeName === "BR" && isKept(before!)) {
+      let box: Node = end;
+      while (box.parentNode !== last) box = box.parentNode!;
+      if (box !== end) last.replaceChild(end, box);
+    }
     const strays = looks.strays(p);
     if (!strays.length && looks.fits(p)) return;
     holding(text, () => {

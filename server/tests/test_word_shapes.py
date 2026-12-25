@@ -118,6 +118,21 @@ def test_the_look_of_a_paragraphs_end_is_told_where_it_is_another() -> None:
 # Words that say what they look like
 
 
+def test_the_page_knows_what_letters_say_as_their_paragraph_does() -> None:
+    """They go on looking so when it has another style."""
+    same = '<w:color w:val="auto"/><w:position w:val="0"/><w:sz w:val="22"/><w:u w:val="none"/>'
+    data = document(p(runs=r("Rake", same) + r(" and ") + r("hoe", '<w:sz w:val="28"/>')))
+    (block,) = Word(data).model()["blocks"]
+    assert block["runs"] == [
+        {"text": "Rake", "own": ["size", "color", "raised", "u"]},
+        {"text": " and "},
+        {"text": "hoe", "size": 14},
+    ]
+    (block,), _ = edited(data, {"op": "look", "id": "p0", "look": {"style": "Heading1"}})
+    first = block["runs"][0]
+    assert (first["size"], first["own"]) == (11, ["color", "raised", "u"])
+
+
 def test_words_look_like_those_they_were_typed_beside() -> None:
     data = document(p(runs=r("Red ", RED) + r("and plain ") + r("and small", SMALL)))
     runs = [

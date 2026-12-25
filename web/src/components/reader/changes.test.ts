@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inOrder } from "./paragraphs";
+import { inOrder } from "./changes";
 
 const left = (places: number[]) =>
   places.filter((_, at) => inOrder(places)[at]);

@@ -77,6 +77,10 @@ class Story:
         return any(not one.shown for one in self.fields)
 
 
+# What letters can say of their look besides being bold or italic, which is written anew with them.
+STAYS = ("size", "font", "color", "caps", "spacing", "wide", "raised", "va", "u", "s", "hl")
+
+
 class Runs:
     """The runs of a paragraph, in the order they're read. `kept` has the names of what can't be
     typed in among its words: that's a run of its own, with what's seen of it in `held`."""
@@ -199,15 +203,16 @@ class Runs:
     def run(self, node: ET.Element, link: dict[str, str] | None, mark: Said | None) -> None:
         if self.kept and any(part in self.kept for part in node):
             return self.taken_apart(node, link, mark)
-        rpr, look = node.find(q("rPr")), self.base
+        rpr, look, says = node.find(q("rPr")), self.base, {}
         if rpr is not None and len(rpr):
             style = val(rpr.find(q("rStyle")))
             # A table of contents is made of links that don't look like any.
             listed = any(one.kind == "TOC" for one in self.story.fields)
             if style and not (listed and self.styles.named(style) == "hyperlink"):
                 look = self.styles.letters_in(style, look)
+                says = self.styles.inked[style]
             said = letters(rpr, self.styles.theme)
-            look = {**look, **said}
+            look, says = {**look, **said}, {**says, **said}
             if not look.get("color") and self.plain:
                 look["color"] = self.plain
         if look.get("vanish"):
@@ -216,6 +221,11 @@ class Runs:
         signs = symbols(font)
         if signs:
             drawn = {**look, "font": self.base.get("font", "")}
+        # What they say themselves that their paragraph says too, or that they aren't what that
+        # says: it stays when their paragraph has another style.
+        told = self.unlike(drawn)
+        same = [key for key in STAYS if key in says and key not in told and key in drawn]
+        own = {"own": same} if same else {}
         text = ""
         remarks = self.model.remarks
         about = remarks.about.get(node)
@@ -225,7 +235,7 @@ class Runs:
         def flush() -> None:
             nonlocal text
             if text:
-                self.say(text, drawn, link, mark)
+                self.say(text, drawn, link, mark, **own)
                 text = ""
 
         for one in node:

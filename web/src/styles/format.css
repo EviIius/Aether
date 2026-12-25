@@ -279,6 +279,82 @@
   );
 }
 
+/* ---------- What's put in, and rows and columns ---------- */
+
+.word-menu-things.word-menu-things {
+  width: 188px;
+  padding: 6px;
+}
+.word-menu-new.word-menu-new {
+  width: auto;
+}
+.word-things {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.word-menu .word-things + .word-things {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.word-things button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 34px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  color: var(--text);
+  font-size: 13.5px;
+  line-height: 1.25;
+  text-align: left;
+}
+.word-things svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--text-2);
+}
+@media (hover: hover) {
+  .word-things button:hover {
+    background: color-mix(in srgb, var(--text) 6%, transparent);
+  }
+}
+.word-new > h3 {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 0 8px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+}
+.word-new output {
+  color: var(--text-3);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+/* A finger goes over it as a mouse does. */
+.word-pad {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 4px;
+  touch-action: none;
+}
+.word-pad > button {
+  min-width: 24px;
+  height: 20px;
+  border: 1px solid color-mix(in srgb, var(--text) 22%, transparent);
+  border-radius: 4px;
+}
+.word-pad > button[data-on] {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+
 /* ---------- On a phone ---------- */
 
 .word-format {
@@ -340,6 +416,51 @@
 .word-panel > header svg {
   width: 17px;
   height: 17px;
+}
+.word-panel > header > h2 {
+  padding: 14px 16px 10px;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 32px;
+}
+.word-format > svg {
+  width: 21px;
+  height: 21px;
+  margin-inline: auto;
+}
+/* What there is to choose from is beside each other. */
+.word-panel .word-things {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.word-panel .word-things[data-lasting] {
+  grid-template-columns: repeat(3, 1fr);
+}
+.word-panel .word-things + .word-things {
+  margin-top: 8px;
+}
+.word-panel .word-things button {
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  min-height: 64px;
+  padding: 8px 4px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  font-size: 12.5px;
+  text-align: center;
+}
+.word-panel .word-things svg {
+  width: 20px;
+  height: 20px;
+}
+.word-panel .word-pad {
+  gap: 5px;
+}
+.word-panel .word-pad > button {
+  height: 36px;
+  border-radius: 7px;
 }
 .word-panel .word-styles {
   display: flex;

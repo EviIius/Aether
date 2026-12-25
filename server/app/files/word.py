@@ -16,7 +16,8 @@ from the paragraph's style.
 from __future__ import annotations
 
 import copy
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from itertools import islice, product
 from typing import Any
 from xml.etree import ElementTree as ET
 
@@ -24,8 +25,9 @@ from ..errors import AppError
 from .ooxml import Package, damaged, relationships, serialize
 from .pictures import held
 from .word_dress import dress
+from .word_grid import Grids, new_table
 from .word_looks import NOTHING, Styles, Under, on, q, val
-from .word_model import MAX_DEPTH, Model, walked
+from .word_model import FRAME, MAX_DEPTH, Model, tables_in, walked
 from .word_pieces import MARKS, Pieces, across
 from .word_tables import Table, cells_of, rows_of
 from .word_usual import Usual
@@ -65,7 +67,11 @@ class Word:
         self.names: dict[ET.Element, str] = {}  # The same, the other way round.
         self.parents: dict[ET.Element, ET.Element] = {}
         self.fields: set[ET.Element] = set()  # Those that a field goes through.
+        self.named_tables: dict[str, ET.Element] = {}
         self.tables: dict[ET.Element, dict[ET.Element, Under]] = {}
+        # New tables at the end of a section, and the paragraph that still says so: only one can,
+        # and it's to be the one after the table.
+        self.unended: dict[ET.Element, ET.Element] = {}
         self.usual = Usual(self.styles)
         self.writer = Writer(body, self.styles, self.rels, self.around)
         self.likes: dict[str, ET.Element] = {}
@@ -85,7 +91,9 @@ class Word:
             if count >= MAX_PARAGRAPHS:
                 raise AppError("file_too_large", "This document is too long to open here.", 413)
             self.paragraphs[f"p{count}"] = node
-        self.names = {node: ident for ident, node in self.paragraphs.items()}
+        self.named_tables = {f"t{n}": one for n, one in enumerate(tables_in(self.body))}
+        named = {**self.paragraphs, **self.named_tables}
+        self.names = {node: ident for ident, node in named.items()}
         self.fields = across(self.paragraphs.values())
 
     def image(self, name: str) -> bytes:
@@ -99,6 +107,7 @@ class Word:
         self.index()
         self.forget_turns(ops)
         self.gather(ops)
+        grids = Grids(self.named_tables, lambda like: self.another(like, whole=True))
         self.emptied(ops)
         made: dict[str, ET.Element] = {}
         waiting: list[Writing] = []
@@ -110,6 +119,14 @@ class Word:
             if node is None:
                 raise AppError("file_changed", "The document changed since it was opened.", 409)
             return node
+
+        def beside(op: dict[str, Any]) -> ET.Element | None:
+            """What something new goes before or after: a paragraph, or a table."""
+            named = str(op.get("before") or op.get("after") or "")
+            if not named:
+                return None
+            table = self.named_tables.get(named)
+            return find(named) if table is None else table
 
         for op in ops:
             kind, ident = op.get("op"), str(op.get("id"))
@@ -125,7 +142,9 @@ class Word:
                 node = find(ident)
                 dress(node, op.get("look") or {}, self.usual, self.around(node))
             elif kind == "insert":
-                made[ident] = self.insert(op, find, waiting)
+                made[ident] = self.insert(op, find, beside(op), waiting, grids)
+            elif kind == "grid":
+                made |= self.grid(op, find, beside(op), grids)
             elif kind == "add_row":
                 self.writer.compose(waiting)
                 waiting = []
@@ -138,22 +157,52 @@ class Word:
                 raise AppError("bad_input", "That edit isn't one Aether knows.", 422)
         self.writer.compose(waiting)
         self.enclose()
+        for table in list(self.unended):
+            self.put(ET.Element(q("p")), table, False, 0)
         self.package.put(self.part, serialize(self.raw, self.root))
         self.usual.keep()
         return self.package.save()
 
+    def grid(
+        self,
+        op: dict[str, Any],
+        find: Callable[[str], ET.Element],
+        beside: ET.Element | None,
+        grids: Grids,
+    ) -> dict[str, ET.Element]:
+        """The rows and cells of a table as they're to stand, or a new one with them. Says what's
+        new by the names that has on the page."""
+        ident = str(op.get("id"))
+        if ident in self.named_tables:
+            table = grids.table(ident)
+        else:
+            table = new_table(self.named_tables.get(str(op.get("like"))), self.usual.ruled)
+            out = min(int(op.get("outside") or 0), MAX_DEPTH)
+            if op.get("into"):
+                grids.enter(find(str(op["into"])), table, self.parents)
+            else:
+                self.put(table, beside, bool(op.get("before")), out)
+        fresh = grids.lay(table, op)
+        self.tables.pop(table, None)  # Its cells stand elsewhere in its style now.
+        self.parents.update({child: parent for parent in table.iter() for child in parent})
+        return {**fresh, ident: table}
+
     def insert(
-        self, op: dict[str, Any], find: Callable[[str], ET.Element], waiting: list[Writing]
+        self,
+        op: dict[str, Any],
+        find: Callable[[str], ET.Element],
+        beside: ET.Element | None,
+        waiting: list[Writing],
+        grids: Grids,
     ) -> ET.Element:
-        """A new paragraph beside another: like one that was there, with a look that's said, or as
-        one comes after that other."""
-        before, look = op.get("before"), op.get("look") or {}
-        named = before or op.get("after")
-        beside = find(str(named)) if named else None
+        """A new paragraph beside another, or the first `into` a new cell: like one that was there,
+        with a look that's said, or as one comes after that other."""
+        look = op.get("look") or {}
         out = min(int(op.get("outside") or 0), MAX_DEPTH)
         like = str(op.get("like") or "")
+        alone = out or look or beside is None or beside.tag != q("p")
         # As that one was when the document was opened, whatever has been said of it since.
-        model = self.likes.get(like) if like else None if out or look else beside
+        model = self.likes.get(like) if like else None if alone else beside
         if model is None and like:
             model = find(like)
         fresh = self.another(model, whole=bool(like))
@@ -161,7 +210,10 @@ class Word:
         style_of = self.writer.style_of
         alike = model is not None and style_of(fresh) == style_of(model)
         base = main_run_props(model) if model is not None and alike else None
-        self.put(fresh, beside, bool(before), out)
+        if op.get("into"):
+            grids.enter(find(str(op["into"])), fresh, self.parents)
+        else:
+            self.put(fresh, beside, bool(op.get("before")), out)
         if look:
             dress(fresh, look, self.usual, self.around(fresh))
         holds = op.get("holds") or ()
@@ -269,11 +321,19 @@ class Word:
                     heir.insert(0, one)
 
     def forget_turns(self, ops: list[dict[str, Any]]) -> None:
-        """Where Word last had its pages end says nothing any more of what comes after a change."""
-        order = {ident: n for n, ident in enumerate(self.paragraphs)}
-        said = (str(op.get(key)) for op in ops for key in ("id", "after", "before"))
-        first = min((order[ident] for ident in said if ident in order), default=len(order))
-        for node in list(self.paragraphs.values())[first:]:
+        """Where Word last had its pages end says nothing any more of what comes after a change;
+        in a table, of all of that."""
+        order = {node: n for n, node in enumerate(self.paragraphs.values())}
+        named = {**self.paragraphs, **self.named_tables}
+        first = len(order)
+        for op, key in product(ops, ("id", "before", "after")):
+            if (node := named.get(str(op.get(key)))) is None:
+                continue
+            if tables := self.over(node, "tbl"):
+                first = min([first, *(order[p] for p in tables[-1].iter(q("p")) if p in order)])
+            else:
+                first = min(first, order[node] + (key == "after"))
+        for node in list(order)[first:]:
             for run in node.iter(q("r")):
                 for hint in run.findall(q("lastRenderedPageBreak")):
                     run.remove(hint)
@@ -281,6 +341,7 @@ class Word:
     def emptied(self, ops: list[dict[str, Any]]) -> None:
         """A row goes when all its paragraphs do and none comes in their place, and a table with
         its last row."""
+        laid = {self.named_tables.get(str(op.get("id"))) for op in ops if op.get("op") == "grid"}
         named = [self.paragraphs.get(str(o.get("id"))) for o in ops if o.get("op") == "delete"]
         gone = {node for node in named if node is not None}
         beside = [
@@ -293,7 +354,7 @@ class Word:
         whole = [row for row in rows if (shown := shown_in(row)) and shown <= gone]
         for row in whole:
             table, holder = next(iter(self.over(row, "tbl")), None), self.parents.get(row)
-            if table is None or holder is None:
+            if table is None or holder is None or table in laid:
                 continue
             if any(merge_of(cell) is not None for cell in cells_of(row)) and any(
                 one not in whole for one in rows_of(table)
@@ -326,9 +387,14 @@ class Word:
         if parent is None:
             raise damaged("Word document")
         parent.insert(list(parent).index(at) + (0 if before else 1), fresh)
-        if not before and at is beside:
-            hand_on(beside, fresh)
         self.parents[fresh] = parent
+        if before:
+            return
+        last = self.unended.pop(at, None) if fresh.tag == q("p") else None
+        if last is not None or (at is beside and fresh.tag == q("p")):
+            hand_on(beside if last is None else last, fresh)
+        elif at is beside and ends_section(beside):
+            self.unended[fresh] = beside
 
     def another(self, model: ET.Element | None, whole: bool) -> ET.Element:
         """A new, empty paragraph with a paragraph's properties. After a heading comes text,
@@ -422,6 +488,36 @@ class Word:
             cells = Table(table, self.styles).cells
             self.tables[table] = {cell.node: cell.under for line in cells for cell in line}
         return self.tables[table].get(at, NOTHING)
+
+
+def framed(data: bytes, ops: list[dict[str, Any]], at: int) -> dict[str, Any]:
+    """How the cells of a table look after some edits, and those of the tables in it: which rows
+    and columns of a style they're in may be others then."""
+    model = Word(Word(data).apply(ops)).model()
+
+    def drawn(blocks: list[dict[str, Any]]) -> Iterator[dict[str, Any]]:
+        for block in blocks:
+            if block["type"] != "table":
+                continue
+            yield block
+            for row in block["rows"]:
+                for cell in row["cells"]:
+                    if not cell["merged"]:
+                        yield from drawn(cell["blocks"])
+
+    table = next(islice(drawn(model["blocks"]), at, None), None)
+    if table is None:
+        raise AppError("file_changed", "The document changed since it was opened.", 409)
+
+    def look(one: dict[str, Any]) -> dict[str, Any]:
+        rows = [[cell for cell in row["cells"] if not cell["merged"]] for row in one["rows"]]
+        framed = [
+            [{key: cell[key] for key in FRAME if key in cell} for cell in row] for row in rows
+        ]
+        return {"rows": framed, "widths": one["widths"]}
+
+    tables = [look(one) for one in drawn([table])]
+    return {"tables": tables, "unders": model.get("unders", [])}
 
 
 def ends_section(node: ET.Element) -> bool:

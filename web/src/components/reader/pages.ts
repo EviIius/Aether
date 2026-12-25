@@ -59,12 +59,25 @@ export class Pages {
     picture: (part: string) => string,
   ) {
     const { adds, people } = model;
-    this.kit = { picture, things: new Map(), kept: new Map(), adds, people };
+    this.kit = {
+      picture,
+      things: new Map(),
+      kept: new Map(),
+      grids: new Map(),
+      adds,
+      people,
+    };
     this.looks = new Looks(model, this.kit);
     this.sections = model.sections ?? [
       { to: model.blocks.length, page: model.page },
     ];
     this.draw();
+  }
+
+  /** How wide the text is where something stands, in points. */
+  roomAt(one: HTMLElement) {
+    const { page, columns } = this.sections[Number(one.dataset.section ?? 0)]!;
+    return columns?.[0]?.[0] ?? page.width - page.left - page.right;
   }
 
   /** The parts of the text that can be typed into: one, unless some pages have another size. */
@@ -134,10 +147,11 @@ export class Pages {
   }
 
   /** Words have been typed, or something was done `again`: its paragraphs look as they should where
-   * they stand now, and its notes are numbered as their signs come. */
+   * they stand now, and its notes are numbered as their signs come. Says whether anything may have
+   * come or gone. */
   reconcile(again = false) {
     this.looks.hang(this.texts);
-    if (!this.looks.settle(this.texts, again)) return;
+    if (!this.looks.settle(this.texts, again)) return false;
     const { notes = [], counting } = this.model;
     const counts = { foot: 0, end: 0 };
     for (const mark of this.texts.flatMap((text) => [
@@ -152,6 +166,7 @@ export class Pages {
       for (const one of own ? [mark, own] : [mark])
         if (one.textContent !== sign) says(one, sign);
     }
+    return true;
   }
 
   /** Its words have been put back as they were some time ago: maybe the other way, too. */
@@ -172,13 +187,7 @@ export class Pages {
   private flat() {
     this.paper.style.width = this.paper.style.height = "";
     for (const flow of this.flows) flow.flat();
-    for (const table of this.paper.querySelectorAll(
-      ":is(.word-run, .word-columns) > .word-table",
-    )) {
-      const box = create("div", "word-scroll");
-      table.replaceWith(box);
-      box.append(table);
-    }
+    this.boxed();
     const width = this.flows[0]!.text.clientWidth;
     for (const [mark, thing] of this.kit.things)
       stand(mark, thing, this.kit, width);
@@ -189,6 +198,24 @@ export class Pages {
     }
     if (!this.noted.length && this.model.notes?.length) this.readNotes(false);
     this.tabs(this.paper, 1);
+  }
+
+  /** Tables are moved sideways by themselves, and a caret in one stays there. */
+  private boxed() {
+    const tables = this.paper.querySelectorAll(
+      ":is(.word-run, .word-columns) > .word-table",
+    );
+    if (!tables.length) return;
+    const selection = getSelection()!;
+    const { anchorNode: from, focusNode: to } = selection;
+    const [start, end] = [selection.anchorOffset, selection.focusOffset];
+    for (const table of tables) {
+      const box = create("div", "word-scroll");
+      table.replaceWith(box);
+      box.append(table);
+    }
+    if (from && to && this.paper.contains(from) && this.paper.contains(to))
+      selection.setBaseAndExtent(from, start, to, end);
   }
 
   /** Drawings that stand among the words. */

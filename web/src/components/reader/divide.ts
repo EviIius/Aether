@@ -76,8 +76,12 @@ export type Place = { sheet: number; top: number; under?: number };
  * And how much longer than it is it may be, if there's nothing at its foot. */
 const EARLY = 0.88;
 export const LATE = 0.035;
-/** What Word lets a line stand out at the foot before it goes on the next page. */
-const SPILL = 0.75;
+/* A browser measures in 64ths, give or take a little. These lie between two of them, so that what
+   ends just there isn't sometimes over it and sometimes not. */
+/** What Word lets a line stand out at the foot before it goes on the next page: about 0.75. */
+const SPILL = 48.5 / 64;
+/** And over what's in its way. */
+const TOUCH = 32.5 / 64;
 export const NOTES = 14; // The line over the notes, and the room around it.
 /** How often a page is filled again because of what hangs over its paragraph. */
 const TRIES = 12;
@@ -206,7 +210,7 @@ function once(
     if (atoms[index]!.solid && used > place.top + 0.5) place.under = used;
   };
   const within = (hole: Hole, to: number, wide?: boolean) =>
-    (wide || !hole.part) && used < hole.end - 0.5 && to > hole.top + 0.5;
+    (wide || !hole.part) && used < hole.end - TOUCH && to > hole.top + TOUCH;
 
   for (let index = from.atom; index < atoms.length; index++) {
     const atom = atoms[index]!;

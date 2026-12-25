@@ -392,6 +392,22 @@ def test_words_page_ends_are_forgotten_from_a_change_on() -> None:
     after, xml = edited(data, [{"op": "set", "id": "p1", "runs": [{"text": "B"}]}])
     assert [words(block) for block in after.model()["blocks"]] == ["a", "B", "c"]
     assert xml.count("lastRenderedPageBreak") == 1
+    # What's put after a paragraph changes nothing of that one.
+    _, xml = edited(data, [{"op": "insert", "id": "n1", "after": "p1", "runs": []}])
+    assert xml.count("lastRenderedPageBreak") == 2
+
+
+def test_page_ends_in_a_table_are_forgotten_when_anything_in_it_changes() -> None:
+    turn = "<w:r><w:lastRenderedPageBreak/><w:t>{0}</w:t></w:r>"
+    rows = "".join(
+        f"<w:tr><w:tc><w:tcPr/>{p(runs=turn.format(one))}</w:tc></w:tr>" for one in "bcd"
+    )
+    grid = '<w:tblPr/><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid>'
+    data = paper(f"{p(runs=turn.format('a'))}<w:tbl>{grid}{rows}</w:tbl>{p(runs=turn.format('e'))}")
+    _, xml = edited(data, [{"op": "set", "id": "p3", "runs": [{"text": "D"}]}])
+    assert xml.count("lastRenderedPageBreak") == 1
+    _, xml = edited(data, [{"op": "set", "id": "p4", "runs": [{"text": "E"}]}])
+    assert xml.count("lastRenderedPageBreak") == 4
 
 
 def test_a_section_ends_with_the_paragraph_before_when_its_last_one_goes() -> None:

@@ -133,9 +133,10 @@ function measure(
 ): Sized[] {
   const css = getComputedStyle(p);
   const number = (value: string) => parseFloat(value) || 0;
-  const rect = p.getBoundingClientRect();
+  // One that goes on in the next column is in several boxes, as wide as each other.
+  const boxes = [...p.getClientRects()];
+  const rect = boxes[0] ?? p.getBoundingClientRect();
   const left = number(css.paddingLeft) + number(css.borderLeftWidth);
-  const edge = rect.left / scale + left;
   const width =
     rect.width / scale -
     left -
@@ -149,7 +150,8 @@ function measure(
   stops.sort((a, b) => a.at - b.at);
   const spots = tabs.map((tab) => {
     const box = tab.getClientRects()[0] ?? tab.getBoundingClientRect();
-    return { left: box.left / scale - edge, top: box.top };
+    const own = boxes.filter((one) => one.left <= box.left + 1).at(-1) ?? rect;
+    return { left: (box.left - own.left) / scale - left, top: box.top };
   });
   let shift = 0;
   let top = spots[0]!.top;

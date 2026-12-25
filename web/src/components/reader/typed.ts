@@ -1,4 +1,5 @@
-import { drawText, type Standing } from "./paragraphs";
+import type { Standing } from "./changes";
+import { drawText } from "./paragraphs";
 import { rangeIn, selected } from "./lines";
 
 /** Typing on a Word page: what the browser leaves behind that a page doesn't have is put right
@@ -387,32 +388,41 @@ function tabs(text: HTMLElement) {
   own?.();
 }
 
-/** Word's page ends say nothing any more of what comes after a change. */
+/** Word's page ends say nothing any more of what comes after a change; in a table, of all of it. */
 export function forgetTurns(text: HTMLElement) {
-  const at = getSelection()?.anchorNode;
-  if (!at || !text.contains(at)) return;
-  const from = (at instanceof Element ? at : at.parentElement!).closest("p");
+  const at = rangeIn(text)?.startContainer;
+  if (!at) return;
+  const near = at instanceof Element ? at : at.parentElement!;
+  const from = tableOf(near, text) ?? near.closest("p");
   if (!from) return;
   for (const name of ["turn", "turned"])
     for (const mark of text.querySelectorAll<HTMLElement>(`[data-${name}]`))
-      if (from.contains(mark) || from.compareDocumentPosition(mark) & FOLLOWING)
+      if (from.compareDocumentPosition(mark) & FOLLOWING)
         delete mark.dataset[name];
 }
 
-/** The paragraphs as they now stand, in their order, each in all its pieces: one that goes on in
- * the columns of the next page is in two. */
+/** The paragraphs and tables as they now stand, in their order, each in all its pieces: one that
+ * goes on in the columns of the next page is in two. */
 export function standing(texts: HTMLElement[]): Standing[] {
   const found: Standing[] = [];
+  /** The last paragraph. */
+  let last: Standing | null = null;
   for (const text of texts)
-    for (const p of paragraphsIn(text)) {
-      const { rest } = p.dataset;
-      const last = found.at(-1);
-      const before = last?.rest?.at(-1) ?? last?.element;
+    for (const element of text.querySelectorAll<HTMLElement>(
+      "p, .word-table",
+    )) {
+      if (element.closest(".word-anchor, .word-thing")) continue;
+      const { rest } = element.dataset;
+      const before: HTMLElement | undefined =
+        last?.rest?.at(-1) ?? last?.element;
       if (rest && last && before!.dataset.parted === rest) {
-        (last.rest ??= []).push(p);
+        (last.rest ??= []).push(element);
         continue;
       }
-      found.push({ element: p, container: p.closest(".word-cell") ?? text });
+      const cell = element.parentElement!.closest<HTMLElement>(".word-cell");
+      const one: Standing = { element, container: cell ?? text };
+      if (element.tagName === "P") last = one;
+      found.push(one);
     }
   return found;
 }

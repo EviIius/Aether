@@ -1,49 +1,16 @@
-import { readFileSync } from "node:fs";
 import {
   test,
   expect,
   type APIRequestContext,
   type Locator,
-  type Page,
 } from "@playwright/test";
+import { emptied, open, phone, saved, words } from "./document";
 
 // What Enter, Tab and Backspace do to the paragraphs of a document: its lists count on, and what
-// the page shows is what the file says. An invented planting plan (server/tests/papers.py): two
-// headings, a list in a list, one in a table, words that begin further in, and a text box.
-const FIXTURES = "../server/tests/fixtures/documents";
-const desk = { width: 1440, height: 900 };
-const phone = { width: 393, height: 852 };
+// the page shows is what the file says. An invented planting plan: two headings, a list in a list,
+// one in a table, words that begin further in, and a text box.
 
-test.beforeEach(async ({ request }) => {
-  for (const item of await (await request.get("/api/docs")).json())
-    await request.delete(`/api/docs/${item.id}`);
-});
-
-async function open(
-  page: Page,
-  request: APIRequestContext,
-  name = "plan.docx",
-  size = desk,
-) {
-  const made = await request.post("/api/docs/upload", {
-    multipart: {
-      file: {
-        name,
-        mimeType: "application/octet-stream",
-        buffer: readFileSync(`${FIXTURES}/${name}`),
-      },
-    },
-  });
-  await page.setViewportSize(size);
-  await page.goto("/files");
-  await page.getByRole("button", { name: `Open ${name}` }).click();
-  const reader = page.locator("[data-slot=reader]");
-  await expect(reader.locator(".word-run p, .slide p").first()).toBeVisible();
-  return { reader, ref: `doc:${(await made.json()).id}` };
-}
-
-const words = (reader: Locator, text: string | RegExp) =>
-  reader.locator(".word-run p", { hasText: text }).first();
+test.beforeEach(({ request }) => emptied(request));
 
 /** The document as the page shows it: the sign of each paragraph, and its words. */
 const shown = (reader: Locator) =>
@@ -77,13 +44,8 @@ const flat = (blocks: Block[]): Block[] =>
         ),
   );
 /** And as the file says it is, once it's saved. */
-async function kept(reader: Locator, request: APIRequestContext, ref: string) {
-  await expect(reader.locator(".reader-status")).toHaveText("Saved", {
-    timeout: 10_000,
-  });
-  const model = await request.get("/api/files/model", { params: { ref } });
-  return flat((await model.json()).blocks);
-}
+const kept = async (reader: Locator, request: APIRequestContext, ref: string) =>
+  flat(await saved<Block>(reader, request, ref));
 const told = ({ marker, runs }: Block) =>
   [marker, runs!.map((run) => run.text ?? "").join("")]
     .filter(Boolean)
@@ -273,7 +235,7 @@ test("on a phone the words of a text box stay in it", async ({
   page,
   request,
 }) => {
-  const { reader, ref } = await open(page, request, "plan.docx", phone);
+  const { reader, ref } = await open(page, request, { size: phone });
   await expect(reader.getByText("Bring gloves")).toBeVisible();
   const line = words(reader, "It's quicker with two.");
   await line.evaluate((p) => {
@@ -290,7 +252,7 @@ test("on a phone the words of a text box stay in it", async ({
 });
 
 test("the steps on a slide count on, too", async ({ page, request }) => {
-  const { reader } = await open(page, request, "steps.pptx");
+  const { reader } = await open(page, request, { name: "steps.pptx" });
   const signs = () =>
     reader
       .locator(".slide-text p[data-bullet]")

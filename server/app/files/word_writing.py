@@ -376,8 +376,24 @@ class Writer:
                 elif not want:
                     element.set(q("val"), "0")
                 put(rpr, element, RPR_ORDER)
-        dye(rpr, item.get("set") or {})
+        asked = item.get("set") or {}
+        dye(rpr, asked)
+        if rstyle:
+            level(rpr, asked, effective, style)
         return rpr
+
+
+def level(rpr: ET.Element, asked: dict[str, Any], own: Said, around: Said) -> None:
+    """Letters whose own style says what they shouldn't have any more: they say what their
+    paragraph does."""
+    for key in ("size", "font", "color"):
+        if key in asked and asked[key] in (None, "") and own.get(key) != around.get(key):
+            plain = around.get(key)
+            if key == "color" and not plain:
+                put(rpr, made("color", val="auto"), RPR_ORDER)
+            elif plain:
+                for element in inked(key, plain):
+                    put(rpr, element, RPR_ORDER)
 
 
 def dye(rpr: ET.Element, asked: dict[str, Any]) -> None:

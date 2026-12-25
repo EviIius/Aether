@@ -612,8 +612,9 @@ export function ReaderSheet() {
         className="reader-sheet w-full max-w-none gap-0 p-0 sm:max-w-3xl"
         aria-describedby={undefined}
         onEscapeKeyDown={(event) => {
-          // The row that finds words closes first.
-          if (document.activeElement?.closest(".find-bar"))
+          // The row that finds words closes first, and a panel of tools.
+          const finding = document.activeElement?.closest(".find-bar");
+          if (finding || document.querySelector(".word-panel"))
             event.preventDefault();
         }}
       >

@@ -335,7 +335,8 @@ def test_an_object_in_word_shows_its_picture() -> None:
         target.writestr("word/media/image9.emf", CROPS)
     document = Word(out.getvalue())
     runs = [run for block in document.model()["blocks"] for run in block.get("runs", [])]
-    [picture] = [run for run in runs if "image" in run]
+    # It's kept as it is among the words.
+    [picture] = [one for run in runs for one in run.get("held", []) if "image" in one]
     assert (picture["image"], picture["width"], picture["height"]) == (
         "word/media/image9.emf",
         200,

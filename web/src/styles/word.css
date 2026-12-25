@@ -227,11 +227,22 @@
   font-style: var(--mark-style, inherit);
   text-transform: var(--mark-caps, inherit);
 }
+/* In a row that goes on on the next page, a sign is as wide as it's out to the left: it would fit
+   beside the end of the page, where there's no room at all, and be left there without its words. A
+   hair more, and it goes with them. */
+.word-page .word-cell p[data-marker]::before {
+  min-width: calc(var(--mark-gap, 0px) + 0.05px);
+}
+/* Nor does a line without words go below its sign where a cell is too narrow for that. */
+.word-page .word-cell p[data-marker]:has(> [data-run] > br:only-child) {
+  white-space: nowrap;
+}
 /* A sign that ends where others begin: it goes to the left from there. */
-:is(.word-page p, .word-par)[data-side]::before {
+.word-page p[data-side][data-marker]::before,
+.word-par[data-side]::before {
   width: 0;
   min-width: 0;
-  margin-inline-end: var(--mark-gap, 0);
+  margin-inline-end: calc(var(--mark-gap, 0px) + 0.05px);
   direction: rtl;
   white-space: nowrap;
 }
@@ -331,8 +342,38 @@ u .word-tab::before {
   font-family:
     "Cambria Math", "STIX Two Math", "Latin Modern Math", math, serif;
 }
+/* An equation on lines of its own. Where it's all there is in its paragraph it's a line of that, so
+   that a caret can stand before it and behind it. */
 .word-math[data-block] {
   display: block;
+  text-align: center;
+  text-align-last: auto;
+}
+.word-math[data-block="left"] {
+  text-align: left;
+}
+.word-math[data-block="right"] {
+  text-align: right;
+}
+.word-kept:first-child:has(+ br:last-child)
+  > .word-math[data-block]:only-child {
+  display: inline-block;
+}
+p:has(> .word-kept:first-child + br:last-child):has(
+    > * > .word-math[data-block]:only-child
+  ) {
+  text-align: center !important;
+  text-align-last: auto !important;
+}
+p:has(> .word-kept:first-child + br:last-child):has(
+    > * > .word-math[data-block="left"]:only-child
+  ) {
+  text-align: left !important;
+}
+p:has(> .word-kept:first-child + br:last-child):has(
+    > * > .word-math[data-block="right"]:only-child
+  ) {
+  text-align: right !important;
 }
 
 /* What tracked changes put in or took out, in the colour of who did it. */
@@ -539,6 +580,16 @@ del.word-tracked {
   border-bottom: var(--line-bottom, none);
   border-left: var(--line-left, none);
   pointer-events: none;
+}
+/* The cell beside it, or over it, has drawn that line; unless that's on the page before. */
+.word-cell[data-met~="left"]::after {
+  border-left: none;
+}
+.word-cell[data-met~="top"]::after {
+  border-top: none;
+}
+.word-rows[data-above] > tr:first-child > .word-cell::after {
+  border-top: var(--line-top, none);
 }
 
 /* A comment, and what others answered. */

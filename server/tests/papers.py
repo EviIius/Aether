@@ -1,5 +1,6 @@
 """Word documents for the tests, made by hand of only the parts they're about; an invented handbook
-that has a little of everything a page can have; and a planting plan with lists, to be typed in."""
+that has a little of everything a page can have; a planting plan with lists and a letter, to be typed
+in; and a rota, whose cells go over several rows and columns."""
 
 # ruff: noqa: E501 - a document's XML reads best a paragraph to a line.
 from __future__ import annotations
@@ -265,7 +266,8 @@ def plan() -> bytes:
 
 def letter() -> bytes:
     """A page with something in each paragraph that isn't typed: the sign of a note, a field, a
-    drawing, an equation, tracked changes, and a list to choose from."""
+    drawing, an equation, tracked changes, a list to choose from, and an equation on a line of its
+    own."""
     who = 'w:id="1" w:author="Casey" w:date="2026-11-04T10:00:00Z"'
     note = '<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteReference w:id="{0}"/></w:r>'
     turn = '<w:r><w:fldChar w:fldCharType="{0}"/></w:r>'
@@ -293,6 +295,7 @@ def letter() -> bytes:
         p("It takes ", runs=equation + r(" cans a day.")),
         p("Keep ", runs=changed + r(" tools dry.")),
         p("Yours is the ", runs=choice + r(" bed.")),
+        p(runs=f"<m:oMathPara>{equation.replace('x=4', 'y=8')}</m:oMathPara>"),
     ]
     return paper(
         "".join(body) + f"<w:sectPr>{PAGE}</w:sectPr>",
@@ -302,3 +305,20 @@ def letter() -> bytes:
             for n, text in ((2, "Around April 20."), (3, "On the hill, later."))
         ),
     )
+
+
+def rota() -> bytes:
+    """A table with a cell over all of its columns, and one over two of its rows."""
+    lines = "".join(
+        f'<w:{side} w:val="single" w:sz="4" w:color="9DB8AB"/>'
+        for side in ("top", "left", "bottom", "right", "insideH", "insideV")
+    )
+    rows = [
+        cell("Who waters in May", '<w:gridSpan w:val="3"/>'),
+        cell("North", '<w:vMerge w:val="restart"/>') + cell("Avery") + cell("May 3"),
+        cell("", "<w:vMerge/>") + cell("Blake") + cell("May 10"),
+        cell("South") + cell("Casey") + cell("May 17"),
+    ]
+    beds = table(rows, f"<w:tblBorders>{lines}</w:tblBorders>", (3000, 3000, 3000))
+    body = p("The hose is behind the shed.") + beds + p("Ask Drew when it rains.")
+    return paper(f"{body}<w:sectPr>{PAGE}</w:sectPr>", styles=STYLES)
