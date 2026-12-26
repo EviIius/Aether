@@ -275,15 +275,16 @@
 }
 @media (max-width: 639px) {
   .prose-answer :is(th, td) {
-    max-width: 220px;
+    max-width: var(--cell-most, 220px);
+    padding-right: var(--cell-room, 20px);
   }
-  /* Up to three columns fit the screen, each at least as wide as its longest word. */
-  .prose-answer table:not(:has(tr > :nth-child(4))) {
+  /* Up to three columns fit the screen, each at least as wide as its longest word. The cells are told
+   * by the table: a rule for them here would have the browser go through all there are whenever
+   * something comes on the page. */
+  .prose-answer table:not(:has(tr > :is(th, td):nth-child(4))) {
+    --cell-most: none;
+    --cell-room: 14px;
     width: 100%;
-  }
-  .prose-answer table:not(:has(tr > :nth-child(4))) :is(th, td) {
-    max-width: none;
-    padding-right: 14px;
   }
   /* Nothing scrolls up and down inside the page. */
   .prose-answer [data-streamdown="code-block-body"] {

@@ -57,3 +57,33 @@ def test_glass_build_guard_cli_rejects_missing_output_and_broken_css(tmp_path: P
     assert subprocess.run(command, capture_output=True, check=False).returncode == 1
     (tmp_path / "index.css").write_text(".panel{backdrop-filter:blur(18px)}")
     assert subprocess.run(command, capture_output=True, check=False).returncode == 0
+
+
+@pytest.mark.parametrize(
+    "selector",
+    [
+        ".row:has(input:checked) > span",
+        ".chat:is(:hover, :has([data-state=open])) > time",
+        "table:not(:has(td:nth-child(4))) :is(th, td)",
+        # As Tailwind writes group-has-*, here with its escapes.
+        r".sm\:group-has-\[\.x\]\:mt-2:is(:where(.group):has(.x) *)",
+        ".fine, .row:has(.b) *",
+    ],
+)
+def test_the_whole_page_isnt_gone_through_whenever_something_comes(selector: str) -> None:
+    assert len(glass.slow(f"@media (width >= 40rem){{{selector}{{margin:0}}}}")) == 1
+
+
+@pytest.mark.parametrize(
+    "selector",
+    [
+        ".row:has(input:checked)",
+        ".row:has(> .a + .b) .name",
+        ".row:has(.b) > time[datetime]",
+        ".row:has(.b) > :is(.c, [data-d])",
+        ".row > input:checked + span",
+        r".has-\[\>svg\]\:px-3:has(>svg)",
+    ],
+)
+def test_rules_that_name_what_changes_are_fine(selector: str) -> None:
+    assert glass.slow(f"{selector}{{margin:0}}") == []

@@ -577,7 +577,8 @@ span.files-open {
   .project-chat > .icon-button[data-state="open"] {
     opacity: 1;
   }
-  .project-chat:is(:hover, :focus-within, :has([data-state="open"])) > time {
+  .project-chat:is(:hover, :focus-within, :has([data-state="open"]))
+    > time[datetime] {
     opacity: 0;
   }
 }
@@ -642,12 +643,12 @@ span.files-open {
     0 0 0 3px var(--sheet-bg, var(--bg)),
     0 0 0 3px var(--ink);
 }
-.look-colors > label:has(:checked) > span {
+.look-colors > label > input:checked + span {
   box-shadow:
     0 0 0 3px var(--sheet-bg, var(--bg)),
     0 0 0 5px var(--ink);
 }
-.look-colors > label:has(:focus-visible) {
+.look-colors > label:has(input:focus-visible) {
   outline: 2px solid var(--brand);
   outline-offset: -1px;
   border-radius: 12px;
@@ -671,16 +672,16 @@ span.files-open {
   height: 20px;
   stroke-width: 1.75;
 }
-.look-icons > label:has(:checked) {
+.look-icons > label:has(input:checked) {
   color: var(--ink);
   background: color-mix(in srgb, var(--ink) 14%, transparent);
 }
-.look-icons > label:has(:focus-visible) {
+.look-icons > label:has(input:focus-visible) {
   outline: 2px solid var(--brand);
   outline-offset: -2px;
 }
 @media (hover: hover) {
-  .look-icons > label:hover:not(:has(:checked)) {
+  .look-icons > label:hover:not(:has(input:checked)) {
     background: var(--hover-fill);
     color: var(--text);
   }
@@ -771,7 +772,7 @@ span.files-open {
   padding-right: 8px;
   cursor: pointer;
 }
-.project-pick:has(:disabled) {
+.project-pick:has(input:disabled) {
   cursor: default;
 }
 .project-pick > input {
@@ -784,7 +785,7 @@ span.files-open {
   opacity: 0;
   cursor: inherit;
 }
-.project-pick:has(:focus-visible) {
+.project-pick:has(input:focus-visible) {
   outline: 2px solid var(--brand);
   outline-offset: -2px;
   border-radius: 10px;

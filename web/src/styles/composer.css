@@ -898,7 +898,7 @@
 .empty-chat-stage .greeting {
   margin-bottom: 0;
 }
-.empty-chat-stage:has(.home-feed:not(:empty)) > .hello {
+.empty-chat-stage:has(.home-feed > section) > .hello {
   margin: max(20px, 9cqh) auto 28px;
 }
 
@@ -1119,7 +1119,7 @@
   opacity: 0;
   cursor: pointer;
 }
-.drawer-row:focus-within:has(:focus-visible) {
+.drawer-row:focus-within:has(input:focus-visible) {
   outline: 2px solid var(--brand);
   outline-offset: -2px;
   border-radius: 16px;
