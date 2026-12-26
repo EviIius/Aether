@@ -59,6 +59,12 @@
   width: 12px;
   margin-left: -6px;
 }
+/* A finger has a handle for that. On a phone's small slides the edges would lie over the words. */
+@media (hover: none) {
+  .thing-frame > [data-edge] {
+    pointer-events: none;
+  }
+}
 
 .thing-frame > [data-grip] {
   position: absolute;
