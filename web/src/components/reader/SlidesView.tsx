@@ -12,6 +12,8 @@ import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { files, readerState, type SlidesModel } from "@/lib/files";
 import { useUI } from "@/stores/ui";
 import type { EditorProps } from "./views";
+import type { Box as Cell, Cells } from "./cells";
+import { ColumnLine } from "./ColumnLine";
 import { Opened } from "./deck";
 import { forFile } from "./escape";
 import { drawFigure, figureOf, figuresIn, nameOf, number } from "./figures";
@@ -28,6 +30,7 @@ import { Pill } from "./Pill";
 import { follow, useKeptPlace } from "./place";
 import { level, paragraphsAt, put, refit } from "./shape";
 import { drawSlide, PT, recount } from "./slide";
+import { edgeAt, widen, widthsIn } from "./slide-grid";
 import { SlideList, type Listed } from "./SlideList";
 import type { AtSlide } from "./SlideMenu";
 import { SlideLooks } from "./slide-looks";
@@ -37,7 +40,7 @@ import { ThingCard, ThingLayer } from "./ThingLayer";
 import { settled, textsIn, thingOf, WORDS } from "./things";
 import { tidyIn } from "./typed";
 import { typist } from "./typist";
-import { useTools, type Typing } from "./useTools";
+import { useTools, type Extras, type Typing } from "./useTools";
 import { useSlides } from "./useSlides";
 import { useThings } from "./useThings";
 import { WordLink } from "./WordLink";
@@ -54,6 +57,20 @@ const remembered = () => {
   } catch {
     return true; // Without the browser's storage it's as at first.
   }
+};
+
+/** How many rows and columns the cell is over that the caret is in. */
+const CELLS: Extras<Typing<SlideLooks>, unknown> = {
+  acts: () => ({}),
+  seen: (text) => {
+    if (
+      !text.matches(".slide-cell") ||
+      thingOf(text)?.dataset.still !== undefined
+    )
+      return {};
+    const { rowSpan, colSpan } = text as Cell;
+    return { cells: [rowSpan, colSpan] };
+  },
 };
 
 /** The last time a slide was asked for that was gone to: a view that's drawn anew stays where it
@@ -178,6 +195,8 @@ export default function SlidesView({
       onDirty(true);
       things.measure();
       tools.look();
+      // It may have been taken back before it was known how a table looks.
+      void things.dressed();
     },
   );
   const { forget, rest, whole, holding } = steps;
@@ -192,9 +211,10 @@ export default function SlidesView({
     tools.look();
   };
   const looks = () => typing.current?.looks;
+  const phone = useMediaQuery("(max-width: 639px)");
   const things = useThings({
     ...{ deck, frame, scale, size: model.size, opened, picture },
-    ...{ whole, holding, changed, looks, editable: !locked },
+    ...{ whole, holding, changed, looks, editable: !locked, phone },
     shown: setCurrent,
   });
   const { measure } = things;
@@ -241,7 +261,6 @@ export default function SlidesView({
   useLayoutEffect(() => {
     now.current = typed;
   });
-  const phone = useMediaQuery("(max-width: 639px)");
   /** The texts of what's chosen as a whole. */
   const { current: chosen } = things;
   const meant = useCallback(() => {
@@ -250,8 +269,13 @@ export default function SlidesView({
   }, [chosen]);
   const tools = useTools({
     ...{ pages: typing, frame, whole, typed, follow, phone, meant },
-    editable: !locked,
+    ...{ editable: !locked, extras: CELLS },
   });
+  /** Does something to the table that the caret is in, or was in before a menu was opened. */
+  const inTable = (what: Cells) => {
+    const cell = tools.back();
+    if (cell?.matches(".slide-cell")) things.regrid(cell, what);
+  };
   const links = useLinks({
     ...{ pages: typing, root: ".slides-deck" },
     ...{ acts: tools.acts, back: tools.back },
@@ -536,6 +560,7 @@ export default function SlidesView({
     ...{ slide: current, count, layouts: model.layouts ?? [] },
     shape: model.size.width / model.size.height,
     onText: () => things.addText(current),
+    onTable: (size) => void things.addTable(current, size),
     onPicture: () => choosePicture(),
     onSlide: (what) => slides.act(current, what),
     onNew: (layout) => void slides.add(current, layout),
@@ -606,6 +631,7 @@ export default function SlidesView({
           can={steps.can}
           turn={steps.turn}
           onLink={links.write}
+          onCells={inTable}
         />
       )}
       <div className="slides-row">
@@ -702,15 +728,16 @@ export default function SlidesView({
                     whole("formatIndent", () => {
                       leveled = level(box, looks, step);
                     });
-                  // From cell to cell in a table. Elsewhere Shift and Tab leave the box.
-                  const moved =
-                    leveled || (box.matches(".slide-cell") && toBox(box, step));
-                  if (!moved && (event.shiftKey || box.matches(".slide-cell")))
-                    return;
+                  // From cell to cell in a table, and after the last to a new row. Elsewhere Shift
+                  // and Tab leave the box.
+                  const cell = box.matches(".slide-cell");
+                  const moved = leveled || (cell && toBox(box, step));
+                  if (!moved && event.shiftKey) return;
                   event.preventDefault();
                   event.stopPropagation();
                   if (leveled) return typed();
                   if (moved) return;
+                  if (cell) return things.regrid(box, "below");
                   return whole("insertText", () =>
                     document.execCommand("insertText", false, "\t"),
                   );
@@ -740,6 +767,15 @@ export default function SlidesView({
               <Plus aria-hidden />
               New slide
             </button>
+          )}
+          {!locked && (
+            <ColumnLine
+              {...{ frame, scale, edgeAt, widthsIn }}
+              onPull={(table, widths) => {
+                whole("columns", () => widen(table, widths));
+                changed();
+              }}
+            />
           )}
           {!locked && (
             <ThingLayer
@@ -795,6 +831,7 @@ export default function SlidesView({
           at={slide}
           linking={linking}
           onLink={links.write}
+          onCells={inTable}
           onClose={() => tools.toggle()}
         />
       )}

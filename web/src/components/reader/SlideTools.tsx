@@ -1,6 +1,8 @@
-import { Plus } from "lucide-react";
+import { Plus, Table } from "lucide-react";
+import type { Cells } from "./cells";
 import { Puts, SlideActs, type AtSlide } from "./SlideMenu";
 import { Menu, Tools, ToolsPanel, type Swatch } from "./Tools";
+import { CellTools } from "./WordInsert";
 
 /** The tools over a deck: those there are for any text, what there is to put on a slide, and what's
  * done to a whole one (SlideMenu.tsx). On a phone, both are in one panel. */
@@ -22,6 +24,8 @@ type Own = {
   onLink: () => void;
   /** Whether there are words that a link can be made of. */
   linking: boolean;
+  /** To the row and the column of the cell that the caret is in. */
+  onCells: (what: Cells) => void;
 };
 
 const nameOf = ({ slide, count }: AtSlide) =>
@@ -31,8 +35,10 @@ export function SlideTools({
   at,
   onLink,
   linking,
+  onCells,
   ...props
 }: Own & Omit<React.ComponentProps<typeof Tools>, "first" | "more">) {
+  const cells = props.now?.cells;
   return (
     <Tools
       {...props}
@@ -47,6 +53,25 @@ export function SlideTools({
           >
             {(onDone) => <Puts {...{ at, linking, onLink, onDone }} />}
           </Menu>
+          {cells && (
+            <Menu
+              label="Table"
+              className="word-more"
+              disabled={false}
+              kind="things"
+              trigger={<Table aria-hidden />}
+            >
+              {(close) => (
+                <CellTools
+                  cells={cells}
+                  onChoose={(what) => {
+                    close();
+                    onCells(what);
+                  }}
+                />
+              )}
+            </Menu>
+          )}
           <span className="reader-tools-rule" aria-hidden />
           <Menu
             label={nameOf(at)}
@@ -67,16 +92,18 @@ export function SlidePanel({
   at,
   onLink,
   linking,
+  onCells,
   ...props
 }: Own &
   Omit<
     React.ComponentProps<typeof ToolsPanel>,
     "styles" | "title" | "children"
   >) {
-  const { onClose: onDone } = props;
+  const { onClose: onDone, now } = props;
   return (
-    <ToolsPanel {...props} title={nameOf(at)}>
-      {!!at.count && <Puts {...{ at, linking, onLink, onDone }} />}
+    <ToolsPanel {...props} title={now?.cells ? "Table" : nameOf(at)}>
+      {now?.cells && <CellTools cells={now.cells} onChoose={onCells} />}
+      {!!at.count && <Puts {...{ at, linking, onLink, onDone }} folded />}
       <SlideActs {...{ at, onDone }} />
     </ToolsPanel>
   );

@@ -5,22 +5,28 @@ import {
   type PointerEvent as Pressed,
   type RefObject,
 } from "react";
-import { edgeAt, pulled, widthsIn, type Edge } from "./columns";
+import { pulled, type Edge } from "./columns";
 import { PT } from "./tabs";
 
 /** The line between two columns of a table: it's there when the mouse is on it, and the columns are
  * made wider or narrower by pulling it. The words in them only move once it's let go. */
-export function WordColumns({
+export function ColumnLine({
   frame,
   scale,
+  edgeAt,
+  widthsIn,
   room,
   onPull,
 }: {
   frame: RefObject<HTMLElement | null>;
   /** How large the page is shown. */
   scale: number;
+  /** The line that's near a place on the screen. Always the same function. */
+  edgeAt: (target: Element, x: number, y: number) => Edge | null;
+  /** How wide the columns of a table are, in points: `each` is how many pixels one is. */
+  widthsIn: (table: HTMLElement, each: number) => number[];
   /** How wide a table can be, in points. */
-  room: (table: HTMLElement) => number;
+  room?: (table: HTMLElement) => number;
   onPull: (table: HTMLElement, widths: number[]) => void;
 }) {
   const [line, setLine] = useState<
@@ -66,7 +72,7 @@ export function WordColumns({
       hide();
       off.abort();
     };
-  }, [frame, scale]);
+  }, [frame, scale, edgeAt]);
 
   if (!line) return null;
   const each = scale * PT; // Pixels of the screen for a point of the page.
@@ -79,7 +85,7 @@ export function WordColumns({
     target.setPointerCapture(event.pointerId);
     const { clientX } = event;
     const was = widthsIn(line.table, each);
-    const most = room(line.table);
+    const most = room?.(line.table) ?? 0;
     let is = was;
     busy.current = true;
     setDraft({ was, is });

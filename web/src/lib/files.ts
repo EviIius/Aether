@@ -1041,6 +1041,13 @@ export type TableOp = {
   rows: { is?: string; like?: string; cells: GridCell[] }[];
 };
 
+/** The rows and columns of a table on a slide, in points: which one of the opened deck each is, or
+ * is like. Its cells are called by the row and the column they were in ("2.0"). */
+export type SlideGrid = {
+  cols: { is?: number; like?: number; w: number }[];
+  rows: { is?: number; like?: number; h: number; cells: GridCell[] }[];
+};
+
 /** How a table and those in it look: their cells, row by row, and how wide their columns are; and
  * what its styles say of the words in them. */
 export type TableLooks = {
@@ -1095,6 +1102,8 @@ type Stand = {
   cut?: number[];
   /** The ends of a line that hold on to nothing any more. */
   loose?: ("st" | "end")[];
+  /** The rows, columns and cells of a table, which is as large as those are. */
+  grid?: SlideGrid;
 };
 
 const q = (ref: string) => `ref=${encodeURIComponent(ref)}`;

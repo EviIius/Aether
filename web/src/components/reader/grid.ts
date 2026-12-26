@@ -1,38 +1,29 @@
 import type { CellFrame, Dress, TableLooks, WordRun } from "@/lib/files";
+import {
+  chosenOf,
+  isAll,
+  spotsOf,
+  wider,
+  withColumn,
+  withoutColumns,
+  withoutRows,
+  withRow,
+  type Box,
+  type Cells,
+  type Chosen,
+  type Row,
+} from "./cells";
 import { isNew } from "./changes";
 import { rangeIn } from "./lines";
 import { blocksIn, cellAround, wholeOf, type Looks } from "./looks";
 import { saidOf } from "./paragraphs";
 import { besideIn, besides, emptied, goTo, isFree, lengthIn } from "./shape";
-import {
-  dress,
-  layRows,
-  linesOf,
-  rowsOf,
-  spotsOf,
-  widen,
-  widthsOf,
-  type Spot,
-} from "./tables";
+import { dress, layRows, linesOf, rowsOf, widen, widthsOf } from "./tables";
 import type { Kit } from "./word";
 
 /** Rows and columns that are put into a table or taken out of it, and new tables. What's new looks
  * like what it's beside, at once; the server says afterwards how all of it looks by the table's
  * style (`exactly`). */
-
-type Row = HTMLTableRowElement;
-type Box = HTMLTableCellElement;
-
-/** A table, and which of its rows and columns are selected. */
-export type Chosen = {
-  table: HTMLElement;
-  lines: Row[];
-  spots: Spot[];
-  rows: number[];
-  columns: number[];
-  /** How many columns it has. */
-  across: number;
-};
 
 const ASIDE = ".word-anchor, .word-thing";
 const cellOf = (node: Node) =>
@@ -48,8 +39,6 @@ export function chosenIn(text: HTMLElement): Chosen | null {
   const table = element?.closest<HTMLElement>(".word-table");
   if (!table || table.closest(ASIDE) || table.dataset.fixed !== undefined)
     return null;
-  const lines = linesOf(table);
-  const spots = spotsOf(lines);
   const own = (node: Node) => {
     let box = cellOf(node);
     while (box && box.closest(".word-table") !== table)
@@ -57,24 +46,14 @@ export function chosenIn(text: HTMLElement): Chosen | null {
     return box;
   };
   const [from, to] = [own(range!.startContainer), own(range!.endContainer)];
-  const held = spots.filter(
-    ({ box }) =>
+  return chosenOf(
+    table,
+    linesOf(table),
+    (box) =>
       box === from ||
       box === to ||
       (!range!.collapsed && range!.intersectsNode(box)),
   );
-  if (!held.length) return null;
-  const places = (start: "row" | "column", size: "down" | "span") => [
-    ...new Set(
-      held.flatMap((spot) =>
-        Array.from({ length: spot[size] }, (_, at) => spot[start] + at),
-      ),
-    ),
-  ];
-  const rows = places("row", "down").filter((at) => at < lines.length);
-  const across = Math.max(...spots.map(({ column, span }) => column + span));
-  const columns = places("column", "span");
-  return { table, lines, spots, rows, columns, across };
 }
 
 /** How many rows and columns of a table are selected, if they can be changed. */
@@ -159,13 +138,6 @@ function enter(box: Box, { like, look, runs }: Words, looks: Looks) {
   return p;
 }
 
-/** Something more among others. */
-const among = <T>(all: T[], at: number, one: T) => [
-  ...all.slice(0, at),
-  one,
-  ...all.slice(at),
-];
-
 /** Puts the new cells where they belong, each with a line in it, and the caret into one. */
 function settle(
   { table }: Pick<Chosen, "table">,
@@ -184,130 +156,45 @@ function settle(
   if (all[0]) goTo({ p: all[0], at: 0 });
 }
 
-/** A row above what's selected, or below it. After the first one it's like the second: that may be
- * a heading. */
+const MAKING = { row: lineLike, cell: another };
+
 function addRow(chosen: Chosen, below: boolean, looks: Looks) {
-  const { lines, spots, rows } = chosen;
-  const own = below ? Math.max(...rows) : Math.min(...rows);
-  const at = below ? own + 1 : own;
-  const like = below && !own && lines[1] ? 1 : own;
-  const line = lineLike(lines[like]!);
-  const cells: [Box, Box][] = [];
-  const beside = spots
-    .filter(({ row, down }) => row <= like && row + down > like)
-    .sort((one, other) => one.column - other.column);
-  for (const { box, row, span, down } of beside) {
-    // One that goes on over both sides takes the new row in.
-    if (row < at && row + down > at) {
-      box.rowSpan = down + 1;
-      continue;
-    }
-    const cell = another(box);
-    cell.colSpan = span;
-    line.append(cell);
-    cells.push([cell, box]);
-  }
-  settle(chosen, among(lines, at, line), cells, looks);
+  const { lines, cells } = withRow(chosen, below, MAKING);
+  settle(chosen, lines, cells, looks);
 }
 
-/** A column left of what's selected, or right of it. The table stays as wide as it was. */
+/** The table stays as wide as it was. Where its columns are as wide as their words want, that goes
+ * on being so. */
 function addColumn(chosen: Chosen, right: boolean, looks: Looks) {
-  const { table, lines, spots, columns } = chosen;
-  const own = right ? Math.max(...columns) : Math.min(...columns);
-  const at = right ? own + 1 : own;
-  const cells: [Box, Box][] = [];
-  const through = new Set<Spot>();
-  lines.forEach((line, row) => {
-    const here = spots.filter(
-      (spot) => spot.row <= row && spot.row + spot.down > row,
-    );
-    const over = (from: number) =>
-      here.find(({ column, span }) => column <= from && column + span > from);
-    const wide = here.find(
-      ({ column, span }) => column < at && column + span > at,
-    );
-    const like = over(own);
-    if (wide) through.add(wide);
-    else if (like) {
-      const cell = another(like.box, line.dataset.head !== undefined);
-      const next = here
-        .filter((spot) => spot.row === row && spot.column >= at)
-        .sort((one, other) => one.column - other.column)[0];
-      if (next) next.box.before(cell);
-      else line.append(cell);
-      cells.push([cell, like.box]);
-    }
-  });
-  for (const { box, span } of through) box.colSpan = span + 1;
-  settle(chosen, lines, cells, looks, wider(table, at, own));
+  const { at, own, cells } = withColumn(chosen, right, MAKING);
+  const widths = widthsOf(chosen.table);
+  const next = widths.some(Boolean) ? wider(widths, at, own) : undefined;
+  settle(chosen, chosen.lines, cells, looks, next);
 }
 
-/** The widths of a table's columns with one more, as wide as another: it stays as wide as it was.
- * Where they're as wide as their words want, that goes on being so. */
-function wider(table: HTMLElement, at: number, own: number) {
-  const widths = widthsOf(table);
-  const whole = widths.reduce((sum, width) => sum + width, 0);
-  if (!whole) return;
-  const wide = widths[own] ?? whole / widths.length;
-  return among(widths, at, wide).map(
-    (width) => (width * whole) / (whole + wide),
-  );
-}
-
-/** Takes rows out. A cell that goes on in others stays with those. */
-function dropRows({ table, lines, spots, rows }: Chosen) {
-  const gone = new Set(rows);
-  const left = lines.filter((_, at) => !gone.has(at));
-  for (const { box, row, column, down } of spots) {
-    const over = Array.from({ length: down }, (_, at) => row + at);
-    const stay = over.filter((at) => !gone.has(at));
-    if (!stay.length || stay.length === down) continue;
-    box.rowSpan = stay.length;
-    const [first] = stay as [number];
-    if (first === row) continue;
-    const next = spots.find(
-      (spot) => spot.row === first && spot.column > column,
-    );
-    if (next) next.box.before(box);
-    else lines[first]!.append(box);
-  }
-  for (const at of gone) lines[at]!.remove();
-  layRows(table, left);
-  const near = left[Math.min(Math.min(...rows), left.length - 1)]!;
+function dropRows(chosen: Chosen) {
+  const left = withoutRows(chosen);
+  layRows(chosen.table, left);
+  const near = left[Math.min(Math.min(...chosen.rows), left.length - 1)]!;
   land(near.querySelector<HTMLElement>("p"));
 }
 
-/** Takes columns out. The others stay as wide as they are. */
-function dropColumns({ table, lines, spots, columns }: Chosen) {
-  const gone = new Set(columns);
+/** The other columns stay as wide as they are. */
+function dropColumns(chosen: Chosen) {
+  const { table, lines, columns } = chosen;
   const widths = widthsOf(table);
-  for (const { box, column, span } of spots) {
-    const over = Array.from({ length: span }, (_, at) => column + at);
-    const left = over.filter((at) => !gone.has(at)).length;
-    if (left) box.colSpan = left;
-    else box.remove();
-  }
+  withoutColumns(chosen);
   layRows(table, lines);
   if (widths.some(Boolean))
     widen(
       table,
-      widths.filter((_, at) => !gone.has(at)),
+      widths.filter((_, at) => !columns.includes(at)),
       true,
     );
   const own = Math.min(...columns);
   const near = spotsOf(lines).find(({ column, span }) => column + span >= own);
   land(near?.box.querySelector<HTMLElement>("p"));
 }
-
-/** Whether nothing of a table would be left. */
-const isAll = (
-  { lines, rows, columns, across }: Chosen,
-  kind: "rows" | "columns",
-) => (kind === "rows" ? rows.length >= lines.length : columns.length >= across);
-
-/** What there is to do to the rows and columns of a table. */
-export type Cells =
-  "above" | "below" | "left" | "right" | "rows" | "columns" | "table";
 
 /** Does it, with those that are selected. */
 export function change(text: HTMLElement, looks: Looks, what: Cells) {

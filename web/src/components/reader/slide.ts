@@ -10,6 +10,8 @@ import type {
   SlidesModel,
   WordBlock,
 } from "@/lib/files";
+import type { Box } from "./boxes";
+import { spotsOf } from "./cells";
 import { drawChart } from "./chart";
 import { fontStack } from "./fonts";
 import { counted } from "./lists";
@@ -104,6 +106,9 @@ export function drawSlide(
 type Told = { w: number; h: number; shapes: SlideShape[] };
 const told = new WeakMap<HTMLElement, Told[]>();
 
+/** The shape of a thing that's only one, as the deck was opened with it. */
+export const shapeOf = (thing: HTMLElement) => told.get(thing)?.[0]?.shapes[0];
+
 /** What else is known of something that looks like another. */
 export const alike = (thing: HTMLElement, other: HTMLElement) =>
   void told.set(thing, told.get(other)!);
@@ -158,6 +163,14 @@ export function stand(
   setPlace(thing, box);
 }
 
+/** Where it is, in points of the slide. */
+export function boxOf({ dataset }: HTMLElement): Box {
+  const [x = 0, y = 0, w = 0, h = 0, turn = 0] = (dataset.box ?? "")
+    .split(" ")
+    .map(Number);
+  return { x, y, w, h, turn };
+}
+
 const setPlace = (
   { style }: HTMLElement,
   { x, y, w, h, rotate }: Parameters<typeof stand>[1],
@@ -169,7 +182,8 @@ const setPlace = (
   style.transform = rotate ? `rotate(${rotate}deg)` : "";
 };
 
-/** Draws the shapes of a thing as they are at another size, or the other way round. */
+/** Draws the shapes of a thing as they are at another size, or the other way round. A table has its
+ * own way for that (slide-grid.ts). */
 export function redraw(
   thing: HTMLElement,
   { w, h, flip }: Pick<SlideShape, "w" | "h" | "flip">,
@@ -192,7 +206,6 @@ export function redraw(
     const now = grown(shape, across, down, to as [number, number]);
     if (single) now.flip = flip;
     else setPlace(element, now);
-    if (now.type === "table") return setGrid(element, now);
     const fresh = document.createElement("div");
     drawLook(fresh, now, picture);
     for (const old of [...element.children])
@@ -210,7 +223,7 @@ function grown(
   down: number,
   to: [number, number],
 ): SlideShape {
-  const { x, y, w, h, paths, radius, chart, cols, rows } = shape;
+  const { x, y, w, h, paths, radius, chart } = shape;
   const boxed = (box?: number[]) =>
     box?.map((one, at) => one * (at % 2 ? down : across));
   const own = (d: string) =>
@@ -231,8 +244,6 @@ function grown(
         ...(chart.legend_at && { legend_at: boxed(chart.legend_at) }),
       },
     }),
-    ...(cols && { cols: cols.map((col) => col * across) }),
-    ...(rows && { rows: rows.map((row) => ({ ...row, h: row.h * down })) }),
   };
 }
 
@@ -699,19 +710,23 @@ function write(
   editable: boolean,
   name: string,
 ) {
-  if (editable && paragraphs.some((paragraph) => !paragraph.locked)) {
-    box.contentEditable = "true";
-    box.tabIndex = 0;
-    box.spellcheck = true;
-    box.setAttribute("role", "textbox");
-    box.setAttribute("aria-multiline", "true");
-    box.setAttribute("aria-label", name);
-  }
+  if (editable && paragraphs.some((paragraph) => !paragraph.locked))
+    typable(box, name);
   for (const paragraph of paragraphs)
     box.append(drawParagraph(paragraph, picture, scale, editable));
   // Each text is by itself, whatever lies over or under it.
   const first = paragraphs.find((one) => one.id);
   if (editable && first) box.dataset.cell = box.dataset.first = first.id;
+}
+
+/** Has something be typed into, and says what it is. */
+export function typable(box: HTMLElement, name: string) {
+  box.contentEditable = "true";
+  box.tabIndex = 0;
+  box.spellcheck = true;
+  box.setAttribute("role", "textbox");
+  box.setAttribute("aria-multiline", "true");
+  box.setAttribute("aria-label", name);
 }
 
 /** Which letter of the opened deck each looks like, for a paragraph that's typed into: by its name
@@ -842,45 +857,66 @@ function drawTable(
     const line = document.createElement("tr");
     row.cells.forEach((cell, c) => {
       const box = document.createElement(shape.head && !r ? "th" : "td");
-      drawCell(box, cell, picture);
+      box.className = "slide-cell";
+      if (cell.span) box.colSpan = cell.span;
+      if (cell.down) box.rowSpan = cell.down;
+      dressCell(box, cell, picture);
       write(box, cell, picture, editable, `Row ${r + 1}, cell ${c + 1}`);
       line.append(box);
     });
     body.append(line);
   });
   table.append(widths, body);
-  setGrid(table, shape);
+  setGrid(
+    table,
+    cols,
+    rows.map(({ h }) => h),
+  );
+  if (editable) {
+    // From now on each is called by where it was.
+    const lines = [...table.rows];
+    for (const all of [table.querySelectorAll("col"), lines])
+      all.forEach((one, at) => (one.dataset.is = String(at)));
+    for (const { box, row, column } of spotsOf(lines))
+      box.dataset.is = `${row}.${column}`;
+  }
   return table;
 }
 
-/** How wide the columns of a table are, and how high its rows at the least. */
-function setGrid(around: HTMLElement, { cols = [], rows = [] }: SlideShape) {
-  const table = around.closest("table") ?? around.querySelector("table")!;
+/** How wide the columns of a table are, and how high its rows at the least, in points. */
+export function setGrid(
+  table: HTMLTableElement,
+  cols: number[],
+  rows: number[],
+) {
   table.style.width = px(cols.reduce((sum, col) => sum + col, 0));
-  table.querySelectorAll("col").forEach((col, at) => {
-    col.style.width = px(cols[at] ?? 0);
-  });
-  [...table.rows].forEach((row, at) => {
-    row.style.height = px(rows[at]?.h ?? 0);
-  });
+  const say = (one: HTMLElement, side: "width" | "height", size = 0) => {
+    one.dataset.size = String(size);
+    one.style[side] = px(size);
+  };
+  table
+    .querySelectorAll("col")
+    .forEach((col, at) => say(col, "width", cols[at]));
+  [...table.rows].forEach((row, at) => say(row, "height", rows[at]));
 }
 
-function drawCell(
-  box: HTMLTableCellElement,
+/** The look of a cell, whatever is in it. */
+export function dressCell(
+  { style }: HTMLElement,
   cell: SlideCell,
   picture: Picture,
 ) {
-  box.className = "slide-cell";
-  if (cell.span) box.colSpan = cell.span;
-  if (cell.down) box.rowSpan = cell.down;
-  const { style } = box;
   const [left, top, right, bottom] = cell.insets;
   style.padding = [top, right, bottom, left].map(pt).join(" ");
   style.verticalAlign = cell.anchor;
-  if (cell.fill) style.background = cell.fill;
-  if (cell.image) style.background = covered(picture(cell.image), cell);
-  if (cell.turned)
-    style.writingMode = cell.turned < 0 ? "sideways-lr" : "vertical-rl";
+  style.background = cell.image
+    ? covered(picture(cell.image), cell)
+    : cell.fill;
+  style.writingMode = !cell.turned
+    ? ""
+    : cell.turned < 0
+      ? "sideways-lr"
+      : "vertical-rl";
   for (const [side, name] of [
     ["t", "Top"],
     ["r", "Right"],
@@ -888,8 +924,8 @@ function drawCell(
     ["l", "Left"],
   ] as const) {
     const line = cell.lines[side];
-    if (line)
-      style[`border${name}`] =
-        `${px(line.width)} ${line.dash ? "dashed" : "solid"} ${line.color}`;
+    style[`border${name}`] = line
+      ? `${px(line.width)} ${line.dash ? "dashed" : "solid"} ${line.color}`
+      : "";
   }
 }

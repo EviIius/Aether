@@ -30,6 +30,8 @@ export class Opened {
   private readonly homes = new Map<string, string>();
   private readonly stands = new Map<string, string>();
   private readonly on = new Map<string, string>();
+  /** The first of those that are in a cell. */
+  private readonly celled = new Set<string>();
 
   constructor(
     readonly ref: string,
@@ -47,13 +49,14 @@ export class Opened {
     for (const shape of slide.shapes) {
       // A place for a picture isn't written in.
       if (isSeat(shape)) continue;
-      for (const { paragraphs = [] } of [
+      for (const text of [
         shape,
         ...(shape.rows ?? []).flatMap((row) => row.cells),
       ]) {
-        const known = paragraphs.filter(({ id }) => id);
+        const known = (text.paragraphs ?? []).filter(({ id }) => id);
         const [first] = known;
         if (!first) continue;
+        if (text !== shape) this.celled.add(first.id);
         this.own.set(
           first.id,
           known.map(({ id }) => id),
@@ -95,15 +98,24 @@ export class Opened {
       const name = nameOf(figure);
       return thingOps(name, surfaceOf(figure), this.slides.get(name)!, taken);
     });
-    // What was written on a slide that's gone, or in something that is, has gone with it.
+    // What was written on a slide that's gone, or in something or a cell that is, has gone with it.
     const gone = new Set(
       things.flatMap((op) => (op.op === "drop_thing" ? [op.id] : [])),
     );
-    const original = new Map(
-      [...this.original].filter(
-        ([id]) => here.has(this.on.get(id)!) && !gone.has(this.stands.get(id)!),
+    const cells = new Set(
+      [...deck.querySelectorAll<HTMLElement>(".slide-cell[data-is]")].map(
+        ({ dataset }) => dataset.cell,
       ),
     );
+    const isHere = (id: string) => {
+      const home = this.homes.get(id)!;
+      return (
+        here.has(this.on.get(id)!) &&
+        !gone.has(this.stands.get(id)!) &&
+        (cells.has(home) || !this.celled.has(home))
+      );
+    };
+    const original = new Map([...this.original].filter(([id]) => isHere(id)));
     const blocks = wordsOf(deck, this.original, this.own);
     const words = diffParagraphs(
       blocks,

@@ -2,7 +2,8 @@ import type { Slide, SlideShape, ThingOp, WordRun } from "@/lib/files";
 import { between, carried, edgesOf, endsOf, sized, type Box } from "./boxes";
 import { rectsOf } from "./lines";
 import { equal, readRuns } from "./paragraphs";
-import { alike, drawNew, PT, redraw, stand } from "./slide";
+import { alike, boxOf, drawNew, PT, redraw, stand } from "./slide";
+import { gridOf, stretch } from "./slide-grid";
 import type { SlideLooks } from "./slide-looks";
 
 /** What stands on a slide by itself, on the page: a text box, a picture, a table, a group. Each is
@@ -42,6 +43,9 @@ export const canTurn = (thing: HTMLElement) =>
     '.slide-group:not([data-stiff]), [data-kind="text"], [data-kind="picture"], [data-kind="line"]',
   );
 const isNew = ({ dataset }: HTMLElement) => dataset.thing!.startsWith("+");
+/** Whether a text is a cell that wasn't in its table when the deck was opened. */
+const isAdded = (text: HTMLElement) =>
+  text.matches(".slide-cell:not([data-is])");
 
 /** What somebody calls it who can't see it. */
 export function sayOf(thing: HTMLElement) {
@@ -56,14 +60,6 @@ export function sayOf(thing: HTMLElement) {
   const name = names[kind] ?? "Object";
   const said = kind === "picture" ? alt : words;
   return said ? `${name}: ${said}` : name;
-}
-
-/** Where it is, in points of the slide. */
-export function boxOf({ dataset }: HTMLElement): Box {
-  const [x = 0, y = 0, w = 0, h = 0, turn = 0] = (dataset.box ?? "")
-    .split(" ")
-    .map(Number);
-  return { x, y, w, h, turn };
 }
 
 /** Where it's seen: a table is as high as its words make it. `scale` is how large the slide is
@@ -93,8 +89,9 @@ export function put(
   };
   const other = flip !== (thing.dataset.flip ?? "");
   stand(thing, { ...box, rotate: turn, flip });
-  if (other || box.w !== was.w || box.h !== was.h)
-    redraw(thing, { ...box, flip }, picture);
+  if (!other && box.w === was.w && box.h === was.h) return;
+  if (isTable(thing)) stretch(thing, box.w / was.w, box.h / was.h);
+  else redraw(thing, { ...box, flip }, picture);
 }
 
 /** Has the lines go along that hold on to something, wherever that's put. */
@@ -178,12 +175,12 @@ export function settled(thing: HTMLElement, scale: number, picture: Picture) {
   if (fitWords(thing, scale, picture)) along();
 }
 
-/** A place on a slide that nothing is in yet: for a picture, or else for anything. */
+/** A place on a slide that nothing is in yet, for anything; and for a picture, if there's one for
+ * that. */
+export const roomOn = (surface: HTMLElement) =>
+  thingOf(surface.querySelector('.slide-text[data-seat="body"][data-empty]'));
 export const seatFor = (surface: HTMLElement) =>
-  thingOf(
-    surface.querySelector(".slide-seat") ??
-      surface.querySelector('.slide-text[data-seat="body"][data-empty]'),
-  );
+  thingOf(surface.querySelector(".slide-seat")) ?? roomOn(surface);
 /** A picture fills a place that's made for one. */
 export const isFilled = (seat: HTMLElement) =>
   !!seat.querySelector(":scope > .slide-seat");
@@ -240,10 +237,12 @@ export function copyOf(thing: HTMLElement, name: string) {
   delete copy.dataset.chosen;
   letGo(copy, ["start", "end"]);
   if (!isNew(thing)) copy.dataset.like = thing.dataset.thing;
-  for (const { dataset } of copy.querySelectorAll<HTMLElement>(WORDS)) {
-    const { first } = dataset;
-    if (first) dataset.cell = first.startsWith("+") ? name : `${name}:${first}`;
-  }
+  copy.querySelectorAll<HTMLElement>(WORDS).forEach((text, at) => {
+    const { first } = text.dataset;
+    if (isAdded(text)) text.dataset.cell = `${name}.${at}`;
+    else if (first)
+      text.dataset.cell = first.startsWith("+") ? name : `${name}:${first}`;
+  });
   for (const { dataset } of copy.querySelectorAll("p")) {
     if (dataset.id) dataset.like = dataset.id;
     delete dataset.id;
@@ -309,6 +308,7 @@ function toldOf({ shapes, things = [] }: Slide) {
 /** What's to be said of how one stands now, that's otherwise than it was. */
 function saidOf(thing: HTMLElement, from?: Told) {
   const { x, y, w, h, turn } = boxOf(thing);
+  const grid = gridOf(thing);
   const { flip = "", alt, cut, start, end } = thing.dataset;
   const loose = [
     ...(from?.start && !start ? (["st"] as const) : []),
@@ -328,6 +328,7 @@ function saidOf(thing: HTMLElement, from?: Told) {
     ...(alt !== undefined && { alt }),
     ...(cut !== undefined && { cut: cut.split(" ").map(Number) }),
     ...(loose.length && { loose }),
+    ...(grid && { grid }),
   };
 }
 
@@ -375,12 +376,24 @@ export function thingOps(
 
 export const hasWords = (thing: HTMLElement) => !!thing.textContent?.trim();
 
-/** Whether a new one is anything yet: a text box without words isn't, nor is a picture that the
- * server hasn't taken in. */
+/** Whether a new one is something by itself: a text box without words isn't. */
+export const isThing = (thing: HTMLElement) =>
+  !!(thing.dataset.like ?? thing.dataset.picture) ||
+  isTable(thing) ||
+  hasWords(thing);
+
+/** Whether it can be told of yet: not a picture that the server hasn't taken in. */
 function isThere(thing: HTMLElement, taken: (name: string) => unknown) {
   const { like, picture } = thing.dataset;
-  if (like) return true;
-  return picture ? !!taken(picture) : hasWords(thing);
+  return isThing(thing) && (!!like || !picture || !!taken(picture));
+}
+
+/** Whether nothing was written in a new cell, nor said of how that would look. */
+function isBare(cell: HTMLElement) {
+  const [first, ...more] = cell.querySelectorAll("p");
+  if (!first) return true;
+  const said = more.length || first.dataset.look;
+  return !said && readRuns(first).every(({ text, set }) => !text && !set);
 }
 
 /** What's to be told of the words on the slides: all paragraphs, but for those of copies that say
@@ -400,6 +413,7 @@ export function wordsOf(
     .filter((text) => {
       const { cell = "", first = "" } = text.dataset;
       if (!cell.startsWith("+")) return true;
+      if (isAdded(text)) return !isBare(text);
       if (!cell.includes(":")) return hasWords(thingOf(text)!);
       const was = own.get(first) ?? [];
       const all = [...text.querySelectorAll("p")];

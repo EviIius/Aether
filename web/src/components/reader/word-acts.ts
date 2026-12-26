@@ -1,7 +1,8 @@
 import type { KeyboardEvent } from "react";
 import { endPage, putLine } from "./breaks";
+import type { Cells } from "./cells";
 import { restyle } from "./format";
-import { cellsIn, change, newTable, type Cells } from "./grid";
+import { cellsIn, change, newTable } from "./grid";
 import type { Looks } from "./looks";
 import { isLocked } from "./paragraphs";
 import type { Pages } from "./pages";

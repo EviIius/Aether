@@ -1,4 +1,5 @@
 import type { CellFrame, TableOp, WordRow, WordTable } from "@/lib/files";
+import { spotsOf, type Box, type Row, type Spot } from "./cells";
 import { isNew } from "./changes";
 import { drawInside, stroke, type Kit } from "./word";
 
@@ -10,9 +11,6 @@ import { drawInside, stroke, type Kit } from "./word";
 const NARROW = 80;
 /** Rows joined by cells over several of them stay together, up to so many. */
 const JOINED = 14;
-
-type Row = HTMLTableRowElement;
-type Box = HTMLTableCellElement;
 
 const pt = (value: number) => `${+value.toFixed(2)}pt`;
 
@@ -146,35 +144,9 @@ function spread(table: HTMLElement) {
   else table.style.removeProperty("--least");
 }
 
-/** A cell, where it is in the table, and how many columns and rows it's over. */
-export type Spot = {
-  box: Box;
-  row: number;
-  column: number;
-  span: number;
-  down: number;
-};
-
 export const linesOf = (table: HTMLElement) => [
   ...table.querySelectorAll<Row>(":scope > .word-rows > tr"),
 ];
-
-export function spotsOf(lines: Row[]): Spot[] {
-  /** The row that each column is taken up to by a cell from above. */
-  const until: number[] = [];
-  return lines.flatMap((line, row) => {
-    let column = Number(line.dataset.from ?? 0);
-    return ([...line.children] as Box[]).map((box) => {
-      while ((until[column] ?? 0) > row) column++;
-      const { colSpan: span, rowSpan: down } = box;
-      const spot = { box, row, column, span, down };
-      until.length = Math.max(until.length, column + span);
-      until.fill(row + down, column, column + span);
-      column += span;
-      return spot;
-    });
-  });
-}
 
 /** How wide the words of a cell can be, in points: 0 where its table is as wide as they want. */
 export function roomIn(cell: HTMLElement) {

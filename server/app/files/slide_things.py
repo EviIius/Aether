@@ -1,6 +1,7 @@
 """What stands on a slide, taken as a whole: a text box, a picture, a table, a group. It's put
 somewhere else, made larger or smaller, turned, described, laid over the others or under them,
-copied and taken away. New text boxes and pictures are put there, too.
+copied and taken away. New text boxes, pictures and tables are put there, too, and tables get other
+rows and columns (slide_grid.py).
 
 What was there when the deck was read has a name from then ("s2o5", slide_model.py), and what an
 edit puts there gets one from the page, with a plus before it ("+1"). Where the words of something
@@ -20,6 +21,7 @@ from .drawing import EMU, A, R, a, local, number
 from .ooxml import Package, related, relationships
 from .pictures import put
 from .slide_copies import freed
+from .slide_grid import Grid, framed, table_in
 from .slide_model import IMAGE, Layer, P, Reader, Text, Thing, child, holder, p
 from .slide_timing import forget
 from .slide_writing import changed
@@ -119,6 +121,8 @@ class Things:
                 cropped(node, said["cut"])
             if ends := said.get("loose"):
                 loose(node, tuple(f"{end}Cxn" for end in ("st", "end") if end in ends))
+        if "grid" in said:
+            self.lay(thing, said["grid"])
 
     def move(self, thing: Thing, node: ET.Element, moved: dict[str, float], flips: str) -> None:
         xfrm, now = self.place(thing, node), thing.box
@@ -139,6 +143,30 @@ class Things:
                 for one in table.iter(a(tag)) if key in moved and now[key] else ():
                     share = moved[key] / now[key]
                     one.set(name, str(round(number(one.get(name)) * share)))
+
+    def lay(self, thing: Thing, said: Any) -> None:
+        """Gives a table other rows, columns and cells. It's as large as those are, and the words in
+        each look as its style says of where that is now."""
+        table = table_in(thing.node)
+        if table is None or not isinstance(said, dict):
+            raise AppError("bad_input", "Only a table has rows and columns.", 422)
+        grid = Grid(table)
+        room = grid.lay(said)
+        for one in self.place(thing, thing.node).findall(a("ext")):
+            for name, points in zip(("cx", "cy"), room, strict=True):
+                one.set(name, str(round(points * EMU)))
+        for name, cell in grid.fresh.items():
+            if (body := cell.find(a("txBody"))) is not None:
+                self.bodies[name] = thing.layer.part, body
+        names: dict[int, list[str]] = {}
+        for ident, (_, body, _) in self.reader.places.items():
+            names.setdefault(id(body), []).append(ident)
+        for name, (_, body) in self.bodies.items():
+            names.setdefault(id(body), []).append(name)
+        levels = self.reader.levels(thing.layer, None, "", {})
+        for cell, base in self.reader.tables.bases(table, thing.layer.theme):
+            for name in names.get(id(cell.find(a("txBody"))), ()):
+                self.reader.texts[name] = Text(levels, base)
 
     def place(self, thing: Thing, node: ET.Element) -> ET.Element:
         """What says where something is. A placeholder that's where its layout has it says it
@@ -175,7 +203,7 @@ class Things:
     # What's put there
 
     def add(self, op: dict[str, Any]) -> None:
-        """A new text box or picture, or one like another, over all that's there."""
+        """A new text box, picture or table, or one like another, over all that's there."""
         name, part = str(op.get("id") or ""), self.slides.get(str(op.get("slide")))
         if part is None or not name.startswith("+"):
             raise changed()
@@ -193,12 +221,15 @@ class Things:
             node = ET.fromstring(PICTURE)
             for one in node.iter(a("blip")):
                 one.set(f"{{{R}}}embed", self.picture(layer.part, str(op["picture"])))
+        elif "grid" in op:
+            node = framed(self.reader.tables.usual)
         else:
             node = ET.fromstring(WORDS)
             for body in node.iter(p("txBody")):
                 self.bodies[name] = layer.part, body
             self.reader.texts[name] = Text(self.reader.levels(layer, None, "", {}), {})
-        numbered(node, layer.root, "" if like else "Picture" if op.get("picture") else "TextBox")
+        kind = "Picture" if op.get("picture") else "Table" if "grid" in op else "TextBox"
+        numbered(node, layer.root, "" if like else kind)
         last = len(tree) - (len(tree) > 0 and local(tree[-1]) == "extLst")
         tree.insert(last, node)
         self.known[name] = Thing(layer, tree, node, box)

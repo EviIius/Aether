@@ -1,7 +1,7 @@
 import { type Box } from "./boxes";
 import { rectsOf } from "./lines";
-import { PT } from "./slide";
-import { boxOf, isTable, thingOf, WORDS } from "./things";
+import { boxOf, PT } from "./slide";
+import { isTable, thingOf, WORDS } from "./things";
 
 /** What somebody points at on a slide: words, or a thing itself. */
 

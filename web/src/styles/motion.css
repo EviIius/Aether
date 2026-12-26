@@ -268,6 +268,10 @@
   --motion-y: 100%;
   animation: sheet-in 320ms var(--ease-sheet) both;
 }
+/* What's under one of its tiles comes when that's pressed. */
+.word-panel [aria-label="Insert"]:has([aria-expanded="true"]) + .word-new {
+  animation: row-in 220ms var(--ease-out) both;
+}
 html [data-slot="drawer-content"][data-vaul-drawer][data-state],
 html [data-slot="drawer-overlay"][data-vaul-overlay][data-state] {
   animation-duration: var(--dur-slow);

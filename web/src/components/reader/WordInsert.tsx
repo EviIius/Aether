@@ -13,7 +13,8 @@ import {
   SeparatorHorizontal,
   type LucideIcon,
 } from "lucide-react";
-import type { Cells } from "./grid";
+import type { Cells } from "./cells";
+import { noClick } from "./quiet";
 import type { WordActs } from "./word-acts";
 
 /** What can be put into a document, and what's done to the rows and columns of a table: in menus
@@ -103,6 +104,7 @@ export function Things<Name extends string>({
   onChoose,
   lasting,
   off = [],
+  folds,
 }: {
   label: string;
   all: Entry<Name>[];
@@ -111,6 +113,8 @@ export function Things<Name extends string>({
   lasting?: boolean;
   /** Those that can't be chosen now. */
   off?: Name[];
+  /** One that shows more to choose from under them, and whether it does. */
+  folds?: { name: Name; open: boolean };
 }) {
   return (
     <ul
@@ -123,6 +127,7 @@ export function Things<Name extends string>({
           <button
             type="button"
             disabled={off.includes(name)}
+            aria-expanded={folds?.name === name ? folds.open : undefined}
             onClick={() => onChoose(name)}
           >
             <Icon aria-hidden />
@@ -141,7 +146,7 @@ const said = ([down, across]: [number, number]) =>
 
 /** A pad to choose how large a new table is: over it with a mouse or a finger, or with the arrow
  * keys. */
-function NewTable({
+export function NewTable({
   onChoose,
 }: {
   onChoose: (size: [number, number]) => void;
@@ -185,7 +190,10 @@ function NewTable({
         onPointerLeave={() => setSize(null)}
         onPointerUp={(event) => {
           const chosen = at(event);
-          if (chosen) onChoose(chosen);
+          if (!chosen) return;
+          // What's under it once it's gone isn't meant.
+          noClick();
+          onChoose(chosen);
         }}
         onKeyDown={walk}
       >

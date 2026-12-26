@@ -94,6 +94,11 @@ export function twinOf(figure: HTMLElement, to: string, fresh: () => string) {
     const name = thing.dataset.thing!;
     if (isAdded(name)) added.set(name, fresh());
   });
+  // And so do new cells in its tables.
+  for (const { dataset } of figure.querySelectorAll<HTMLElement>(
+    ".slide-cell:not([data-is])",
+  ))
+    if (dataset.cell) added.set(dataset.cell, fresh());
   const NAMES = {
     // What it's called itself, and what's written in it.
     own: ["thing", "start", "end", "cell"],

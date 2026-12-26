@@ -18,7 +18,7 @@ import {
   type Sample,
   type Shape,
 } from "./dressing";
-import { lengthOf, PLAIN, readRuns, saidOf } from "./paragraphs";
+import { isLocked, lengthOf, PLAIN, readRuns, saidOf } from "./paragraphs";
 import { drawParagraph } from "./slide";
 import { lifted } from "./word";
 
@@ -253,25 +253,41 @@ export class SlideLooks extends Typed implements Dressing {
     this.learn(name, slide, this.levels.get(other)!);
   }
 
-  /** The first paragraph of a new text box, that's known by a name from now on. */
-  fresh(name: string, slide: string): SlideParagraph {
-    const text = this.plain.get(slide)!;
+  /** The first paragraph of a new text box, or of a new table's cell with what its style says of the
+   * words there (`base`). It's known by a name from now on. */
+  fresh(name: string, slide: string, base: Look = {}): SlideParagraph {
+    const text = { ...this.plain.get(slide)!, base };
     this.texts.set(name, text);
     return shaped(text.levels[0] ?? {}, 0, [], text);
+  }
+
+  /** The table's style says something else of the words in a cell now, as that's in another row. */
+  rebase(cell: HTMLElement, base: Look) {
+    const all = [...cell.querySelectorAll<HTMLElement>("p")].filter(
+      (p) => !isLocked(p),
+    );
+    const said = JSON.stringify(base);
+    if (!all[0] || said === JSON.stringify(this.stand(all[0]).text.base))
+      return;
+    const were = all.map((p) => ({ words: this.words(p), was: this.of(p) }));
+    cell.dataset.base = said;
+    all.forEach((p, at) => this.again(p, were[at]!.words, were[at]!.was.look));
   }
 
   /** The paragraph it was, or that it's like, what it now says itself, and at which level. */
   private stand(p: HTMLElement) {
     const { id, like } = p.dataset;
     const known = id ?? like ?? "";
-    const beside = p.closest<HTMLElement>("[data-first]")?.dataset.first ?? "";
-    const text = (this.texts.get(known) ?? this.texts.get(beside))!;
+    const { first = "", base } =
+      p.closest<HTMLElement>("[data-first]")?.dataset ?? {};
+    const own = (this.texts.get(known) ?? this.texts.get(first))!;
+    const text = base ? { ...own, base: JSON.parse(base) as Look } : own;
     const block = this.blocks.get(known);
     const told = toldOf(p);
     const level = told?.level ?? block?.level ?? 0;
-    const own = saying(block?.own, told, text.major);
+    const says = saying(block?.own, told, text.major);
     const here = text.levels[level] ?? {};
-    return { text, block, level, own, here, said: over(here, own) };
+    return { text, block, level, own: says, here, said: over(here, says) };
   }
 
   of(p: HTMLElement): Shape {
@@ -386,8 +402,15 @@ export class SlideLooks extends Typed implements Dressing {
   /* Paragraphs. */
 
   private tell(p: HTMLElement, more: SlideDress, words = this.words(p)) {
-    const was = lifted(this.of(p).look);
+    const { look } = this.of(p);
     p.dataset.look = JSON.stringify({ ...toldOf(p), ...more });
+    this.again(p, words, look);
+  }
+
+  /** Draws its words anew once it looks another way than it did: what they had of that they have of
+   * how it looks now. */
+  private again(p: HTMLElement, words: WordRun[], look: Look) {
+    const was = lifted(look);
     const is = lifted(this.of(p).look);
     const alike = (run: WordRun) =>
       Object.keys(was).filter(

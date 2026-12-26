@@ -792,6 +792,9 @@
 .word-panel .word-things:has(+ .word-new) {
   margin-bottom: 16px;
 }
+.word-panel .word-new + .word-things {
+  margin-top: 16px;
+}
 .word-panel .word-things button {
   flex-direction: column;
   justify-content: center;
@@ -806,6 +809,14 @@
 .word-panel .word-things svg {
   width: 20px;
   height: 20px;
+}
+/* There's more of it under these. */
+.word-panel .word-things button[aria-expanded="true"] {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+.word-panel .word-things button[aria-expanded="true"] svg {
+  color: inherit;
 }
 .word-panel .word-pad {
   gap: 5px;

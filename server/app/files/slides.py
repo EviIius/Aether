@@ -129,7 +129,11 @@ class Deck:
                 continue
             if kind == "insert":
                 part, body, at = self.spot(op, find, things)
-                like = str(op.get("like") or op.get("before") or op.get("after") or op.get("into"))
+                into = str(op.get("into") or "")
+                like = str(op.get("like") or op.get("before") or op.get("after") or into)
+                if into and like not in reader.places and like not in reader.texts:
+                    like = into  # What it's like has gone since.
+                own = texts.get(into)  # Or it's another cell.
                 model = (made.get(like) or reader.places.get(like) or (None, None, None))[2]
                 fresh = ET.Element(a("p"))
                 if like in reader.texts:  # As that was, and with what's said of this one.
@@ -140,11 +144,11 @@ class Deck:
                 if "runs" not in op and model is not None:
                     fresh = copy.deepcopy(model)  # One that can't be typed into.
                 else:
-                    pen.write(part, fresh, op.get("runs") or [], texts.get(like), base=base)
+                    pen.write(part, fresh, op.get("runs") or [], own or texts.get(like), base=base)
                 body.insert(at, fresh)
                 made[ident] = part, body, fresh
-                if like in texts:
-                    texts[ident] = texts[like]
+                if own or like in texts:
+                    texts[ident] = own or texts[like]
                 things.touched.add(part)
                 continue
             part, body, para = find(op.get("after") if kind == "add_row" else ident)

@@ -1,10 +1,11 @@
-import { linesOf, spotsOf, widthsOf } from "./tables";
+import { spotsOf } from "./cells";
+import { linesOf, widthsOf } from "./tables";
 
 /** The columns of a table made wider and narrower with the mouse, by the line between two of them. */
 
 const ASIDE = ".word-anchor, .word-thing, .word-layer";
 /** So near to a line is on it, in pixels. */
-const REACH = 5;
+export const REACH = 5;
 /** A column isn't made narrower than this, in points: a letter still fits in it. */
 const LEAST = 18;
 

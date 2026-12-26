@@ -21,6 +21,8 @@ import {
 } from "@/lib/files";
 import type { EditorProps } from "./views";
 import { diffParagraphs } from "./changes";
+import { ColumnLine } from "./ColumnLine";
+import { edgeAt, widthsIn } from "./columns";
 import { isKept, normalize, piecesOf } from "./paragraphs";
 import { ruled } from "./breaks";
 import { useLinks } from "./linked";
@@ -48,7 +50,6 @@ import { useSteps } from "./steps";
 import { cellsOf, laid, widen } from "./tables";
 import { useTools } from "./useTools";
 import { WORD, wordKey } from "./word-acts";
-import { WordColumns } from "./WordColumns";
 import { WordLink } from "./WordLink";
 import { WordPicture } from "./WordPicture";
 import { WordPanel, WordTools } from "./WordTools";
@@ -694,9 +695,8 @@ export default function WordView({
           }}
         />
         {editable && !reflow && (
-          <WordColumns
-            frame={frame}
-            scale={scale}
+          <ColumnLine
+            {...{ frame, scale, edgeAt, widthsIn }}
             room={(table) => pages.current?.roomOf(table) ?? 0}
             onPull={(table, widths) => {
               whole("table", () => widen(table, widths, true));

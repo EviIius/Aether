@@ -8,6 +8,8 @@ deck made by another program only names.
 
 from __future__ import annotations
 
+import re
+from collections.abc import Iterator
 from typing import TYPE_CHECKING, Any
 from xml.etree import ElementTree as ET
 
@@ -77,9 +79,16 @@ BUILT_IN = {
 }
 
 
+USUAL = "{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}"  # What PowerPoint gives a table by itself.
+
+
 class Styles:
+    """`usual` is the style that a deck's new tables have."""
+
     def __init__(self, root: ET.Element | None) -> None:
         self.known: dict[str, dict[str, ET.Element]] = {}
+        said = root.get("def") if root is not None else None
+        self.usual = said if said and re.fullmatch(r"\{[0-9A-Fa-f-]+\}", said) else USUAL
         for style in root if root is not None else ():
             parts = {local(one): one for one in style if len(one)}
             if parts:
@@ -93,14 +102,26 @@ class Styles:
             }
         return self.known[ident]
 
-    def read(self, table: ET.Element, walk: Walk, levels: list[dict[str, Any]]) -> dict[str, Any]:
-        """A table's columns and rows. Its cells' words count as they come in the file."""
+    def said(self, table: ET.Element) -> tuple[dict[str, ET.Element], set[str]]:
+        """The style that a table has, and which parts of it."""
         props = table.find(a("tblPr"))
         named = props.find(a("tableStyleId")) if props is not None else None
         style = self.parts((named.text or "").strip() if named is not None else "")
-        wants = {
-            flag for flag in FLAGS if props is not None and props.get(flag) in ("1", "true", "on")
-        }
+        said = props.attrib if props is not None else {}
+        return style, {flag for flag in FLAGS if said.get(flag) in ("1", "true", "on")}
+
+    def bases(self, table: ET.Element, theme: Theme) -> Iterator[tuple[ET.Element, dict[str, Any]]]:
+        """What the style says of the words in each cell."""
+        style, wants = self.said(table)
+        rows = table.findall(a("tr"))
+        across = len(table.findall(f"{a('tblGrid')}/{a('gridCol')}"))
+        for r, row in enumerate(rows):
+            for c, cell in enumerate(row.findall(a("tc"))):
+                yield cell, self.cell(style, wants, r, c, len(rows), across, theme)["run"]
+
+    def read(self, table: ET.Element, walk: Walk, levels: list[dict[str, Any]]) -> dict[str, Any]:
+        """A table's columns and rows. Its cells' words count as they come in the file."""
+        style, wants = self.said(table)
         cols = [points(col.get("w")) for col in table.findall(f"{a('tblGrid')}/{a('gridCol')}")]
         listed = table.findall(a("tr"))
         rows = []

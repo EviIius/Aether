@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -5,13 +6,14 @@ import {
   GalleryVertical,
   Image,
   Link2,
+  Table,
   Trash2,
   Type,
 } from "lucide-react";
 import type { SlideLayout } from "@/lib/files";
 import { Thumb } from "./Thumb";
 import type { What } from "./useSlides";
-import { Things, type Entry } from "./WordInsert";
+import { NewTable, Things, type Entry } from "./WordInsert";
 
 /** What there is to put on a slide, what's done to a whole one, and what a new one can begin with.
  * In menus over the deck on a computer, and in a phone's panel. */
@@ -26,16 +28,19 @@ export type AtSlide = {
   /** Puts something on it. */
   onText: () => void;
   onPicture: () => void;
+  /** So many rows and columns. */
+  onTable: (size: [number, number]) => void;
   layouts: SlideLayout[];
   /** How a slide looks that begins with a layout, and how wide slides are for their height. */
   drawn: (layout: string) => Promise<Element | null>;
   shape: number;
 };
 
-type New = "text" | "picture" | "link";
+type New = "text" | "picture" | "table" | "link";
 const PUTS: Entry<New>[] = [
   ["text", "Text box", Type],
   ["picture", "Picture", Image],
+  ["table", "Table", Table],
   ["link", "Link", Link2],
 ];
 const DONE: Entry<What | "new">[] = [
@@ -46,29 +51,45 @@ const DONE: Entry<What | "new">[] = [
 ];
 const GONE: Entry<What> = ["delete", "Delete slide", Trash2];
 
-/** Puts something new on a slide. A link is made of words that are selected (`linking`). */
+/** Puts something new on a slide. A link is made of words that are selected (`linking`). Where
+ * there's more under these (`folded`), a table's size is only asked for once one is wanted. */
 export function Puts({
   at,
   linking,
+  folded,
   onLink,
   onDone,
 }: {
   at: AtSlide;
   linking: boolean;
+  folded?: boolean;
   onLink: () => void;
   onDone: () => void;
 }) {
+  const [sizing, setSizing] = useState(false);
   const put = { text: at.onText, picture: at.onPicture, link: onLink };
   return (
-    <Things
-      label="Insert"
-      all={PUTS}
-      off={linking ? [] : ["link"]}
-      onChoose={(what) => {
-        onDone();
-        put[what]();
-      }}
-    />
+    <>
+      <Things
+        label="Insert"
+        all={folded ? PUTS : PUTS.filter(([name]) => name !== "table")}
+        off={linking ? [] : ["link"]}
+        folds={{ name: "table", open: sizing }}
+        onChoose={(what) => {
+          if (what === "table") return setSizing(!sizing);
+          onDone();
+          put[what]();
+        }}
+      />
+      {(sizing || !folded) && (
+        <NewTable
+          onChoose={(size) => {
+            onDone();
+            at.onTable(size);
+          }}
+        />
+      )}
+    </>
   );
 }
 

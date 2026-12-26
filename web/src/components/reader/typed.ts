@@ -290,9 +290,10 @@ export function housedIn(box: HTMLElement) {
   const own = selected(box);
   const stray = [...box.childNodes].filter((node) => node.nodeName !== "P");
   const p = document.createElement("p");
-  const { first = "" } = box.dataset;
+  const { first = "", cell } = box.dataset;
   const there = box.querySelector(`[data-id="${CSS.escape(first)}"]`);
-  p.dataset[there ? "like" : "id"] = first;
+  // A copy, or a new cell, is only like the one that has that.
+  p.dataset[there || cell !== first ? "like" : "id"] = first;
   box.insertBefore(p, stray[0] ?? box.firstChild);
   p.append(...stray);
   if (!p.textContent && !p.querySelector("br"))
