@@ -207,24 +207,11 @@
   }
 }
 /* Slides are gone to by how they look. */
-.reader-contents:has(.reader-thumbs) {
+.reader-contents:has(.slide-list) {
   width: min(400px, calc(100vw - 24px));
 }
-.reader-places .reader-thumbs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-}
-.reader-thumbs li > button.reader-slide {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 6px;
-  padding: 8px;
-  border-radius: 12px;
-  font-size: 12px;
-  line-height: 16px;
-}
 .reader-thumb.reader-thumb {
+  position: relative;
   display: block;
   flex: none;
   width: 100%;
@@ -235,10 +222,9 @@
     0 0 0 1px color-mix(in srgb, var(--text) 12%, transparent),
     0 2px 8px rgb(0 0 0 / 0.08);
 }
-.reader-slide[aria-current] > .reader-thumb {
-  box-shadow: 0 0 0 2px var(--brand);
-}
 .reader-thumb > .slide-surface {
+  position: absolute;
+  transform-origin: 0 0;
   box-shadow: none;
 }
 .reader-slide > .reader-slide-name {

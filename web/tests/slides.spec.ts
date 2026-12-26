@@ -7,6 +7,7 @@ import {
   on,
   place,
   saved,
+  slides,
   thing,
   words,
   type Shape,
@@ -19,7 +20,6 @@ import { settle } from "./helpers";
 
 test.beforeEach(({ request }) => emptied(request));
 
-const slides = (reader: Locator) => reader.locator(".slides-deck > .slide");
 /** A new presentation, as Files makes it. */
 async function fresh(page: Page, size = desk) {
   await page.setViewportSize(size);

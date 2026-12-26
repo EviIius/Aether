@@ -30,6 +30,8 @@ export type Shape = Place & {
 };
 export type Slide = { shapes: Shape[]; things: { id: string; box?: Place }[] };
 
+export const slides = (reader: Locator) =>
+  reader.locator(".slides-deck > .slide");
 export const on = (reader: Locator, slide = 1) =>
   reader.locator(`.slide:nth-child(${slide}) .slide-surface > [data-thing]`);
 export const thing = (reader: Locator, text: string) =>

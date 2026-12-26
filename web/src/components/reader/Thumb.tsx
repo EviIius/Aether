@@ -1,44 +1,73 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
+
+/** What of a slide is seen in small, when it changes. */
+const SEEN = {
+  ...{ childList: true, subtree: true, characterData: true, attributes: true },
+  attributeFilter: ["style", "src", "d", "data-empty", "data-bullet"],
+};
+/** So long nothing changes before it's drawn anew. */
+const PAUSE = 250;
 
 /** A slide in small, drawn once it's near the view. `picture` is what it's drawn from, which may
- * take a while; `shape` is how wide it is for its height. */
+ * take a while; `shape` is how wide it is for its height. A `live` one goes on looking as what it's
+ * drawn from does. */
 export function Thumb({
   picture,
   shape,
+  live = false,
+  onDrawn,
 }: {
   picture: () => Element | null | Promise<Element | null>;
   shape: number;
+  live?: boolean;
+  onDrawn?: () => void;
 }) {
   const box = useRef<HTMLSpanElement>(null);
-  const draw = useRef(picture);
+  const now = useRef({ picture, onDrawn });
+  useLayoutEffect(() => {
+    now.current = { picture, onDrawn };
+  });
   useEffect(() => {
     const element = box.current;
     if (!element) return;
     let gone = false;
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry!.isIntersecting) return;
-        observer.disconnect();
-        void Promise.resolve(draw.current()).then(
-          (drawn) => {
-            const own = drawn?.cloneNode(true);
-            if (gone || !(own instanceof HTMLElement)) return;
-            own.style.zoom = String(
-              element.clientWidth / parseFloat(own.style.width),
-            );
-            element.replaceChildren(own);
-          },
-          () => {}, // It stays empty.
-        );
+    let timer = 0;
+    const draw = async () => {
+      // If there's none, it stays empty.
+      const from = await Promise.resolve(now.current.picture()).catch(
+        () => null,
+      );
+      const own = from?.cloneNode(true);
+      if (gone || !(own instanceof HTMLElement)) return;
+      const share = element.clientWidth / parseFloat(own.style.width);
+      own.style.transform = `scale(${share})`;
+      for (const image of own.querySelectorAll("img")) image.decoding = "sync";
+      element.replaceChildren(own);
+      now.current.onDrawn?.();
+      if (live) watch.observe(from!, SEEN);
+    };
+    const watch = new MutationObserver(() => {
+      clearTimeout(timer);
+      timer = window.setTimeout(() => void draw(), PAUSE);
+    });
+    const seen = new IntersectionObserver(
+      (entries) => {
+        watch.disconnect();
+        clearTimeout(timer);
+        if (!entries.at(-1)!.isIntersecting) return;
+        if (!live) seen.disconnect();
+        void draw();
       },
-      { rootMargin: "300px" },
+      { root: element.closest("[data-scrolls]"), rootMargin: "300px" },
     );
-    observer.observe(element);
+    seen.observe(element);
     return () => {
       gone = true;
-      observer.disconnect();
+      clearTimeout(timer);
+      watch.disconnect();
+      seen.disconnect();
     };
-  }, []);
+  }, [live]);
   return (
     <span
       ref={box}

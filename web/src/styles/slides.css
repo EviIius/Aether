@@ -3,10 +3,15 @@
 .slides {
   position: relative;
 }
+.slides-row {
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+}
 .slides-frame {
   position: relative;
   flex: 1 1 0;
-  min-height: 0;
+  min-width: 0;
   overflow: auto;
   overscroll-behavior: contain;
   padding: 16px 12px 72px;
@@ -14,8 +19,14 @@
   /* Two fingers make it larger or smaller (zoom.tsx). */
   touch-action: pan-x pan-y;
 }
-.slides-deck {
+/* As large as the slides are shown. They're laid out at their full size and drawn smaller: made
+ * smaller with `zoom`, Safari has no letters under 9 px, and lines would break elsewhere. */
+.slides-desk {
+  position: relative;
   margin: 0 auto;
+}
+.slides-deck {
+  transform-origin: 0 0;
 }
 /* However small the slides are shown, there's some room between them. */
 .slide {
@@ -42,6 +53,151 @@
   color: var(--text-2);
   font-weight: 500;
 }
+
+/* ---------- The slides in small ---------- */
+
+/* Beside the deck, where there's room for both. */
+.slides {
+  --strip: 164px;
+}
+.slides-strip {
+  flex: none;
+  width: var(--strip);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  padding: 12px 12px 20px 6px;
+  border-right: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface-3) 35%, var(--bg));
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text) 18%, transparent) transparent;
+}
+/* What's under the deck stays in the middle of it. */
+.slides[data-strip] > .reader-pill {
+  left: calc(50% + var(--strip) / 2);
+}
+.slide-list {
+  position: relative;
+}
+.slide-list > ol {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.slide-list[data-strip] > ol {
+  grid-template-columns: 1fr;
+}
+.slide-list > ol > li {
+  position: relative;
+  min-width: 0;
+}
+.reader-slide.reader-slide {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  width: 100%;
+  padding: 8px;
+  border-radius: 12px;
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 16px;
+  text-align: left;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.slide-list[data-strip] .reader-slide {
+  flex-direction: row;
+  gap: 7px;
+  padding: 4px 3px;
+  border-radius: 8px;
+  outline-offset: 0;
+}
+.reader-slide[aria-current].reader-slide {
+  background: none;
+  color: var(--text);
+}
+.reader-slide[aria-current] > .reader-thumb {
+  box-shadow: 0 0 0 2px var(--brand);
+}
+.slide-list[data-strip] .reader-slide-name {
+  order: -1;
+  justify-content: flex-end;
+  width: 18px;
+  padding-top: 1px;
+}
+.slide-list[data-strip] .reader-thumb {
+  flex: 1;
+  width: auto;
+}
+.reader-slide[data-hidden] > .reader-thumb {
+  opacity: 0.45;
+}
+.reader-slide[data-hidden] small {
+  text-decoration: line-through;
+}
+@media (hover: hover) {
+  .reader-slide:not([aria-current]):hover {
+    background: color-mix(in srgb, var(--text) 6%, transparent);
+  }
+}
+/* One that's pulled is over the others, and so it is until it lies in its place. */
+.slide-list > ol > li:is([data-pulled], [data-landing]) {
+  z-index: 2;
+}
+.slide-list > ol > li[data-pulled] {
+  cursor: grabbing;
+}
+.slide-list > ol > li[data-pulled] .reader-slide {
+  background: none;
+}
+/* Its number is another one by then. */
+.slide-list > ol > li[data-pulled] .reader-slide-name {
+  visibility: hidden;
+}
+.slide-list > ol > li[data-pulled] .reader-thumb {
+  opacity: 0.92;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--text) 14%, transparent),
+    0 12px 28px rgb(0 0 0 / 0.26);
+}
+/* Where it would go. */
+.slide-seam {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  border-radius: 999px;
+  box-shadow: 0 0 0 1.5px var(--brand);
+  pointer-events: none;
+}
+/* That it can be done is said where there's no pointer to try it with. */
+.slide-list-hint {
+  display: none;
+  margin: 0 8px 8px;
+  color: var(--text-3);
+  font-size: 13px;
+  line-height: 18px;
+}
+@media (hover: none) {
+  .slide-list-hint {
+    display: block;
+  }
+}
+.slide-about > [data-slot="context-menu-item"] {
+  gap: 10px;
+  border-radius: 9px;
+  padding-inline: 10px 16px;
+}
+.slide-about svg {
+  width: 16px;
+  height: 16px;
+  color: var(--text-2);
+}
+
 /* Which slide it is that's added to, copied, moved or deleted. */
 .slide-menu.slide-menu {
   padding: 0 7px 0 10px;

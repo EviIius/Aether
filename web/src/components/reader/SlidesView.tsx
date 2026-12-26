@@ -13,14 +13,7 @@ import { files, readerState, type SlidesModel } from "@/lib/files";
 import type { EditorProps } from "./views";
 import { Opened } from "./deck";
 import { forFile } from "./escape";
-import {
-  drawFigure,
-  figureOf,
-  figuresIn,
-  nameOf,
-  number,
-  surfaceOf,
-} from "./figures";
+import { drawFigure, figureOf, figuresIn, nameOf, number } from "./figures";
 import { drawRuns } from "./paragraphs";
 import { fontsOn } from "./fonts";
 import { begun } from "./format";
@@ -34,6 +27,7 @@ import { Pill } from "./Pill";
 import { follow, useKeptPlace } from "./place";
 import { level, paragraphsAt, put, refit } from "./shape";
 import { drawSlide, PT, recount } from "./slide";
+import { SlideList, type Listed } from "./SlideList";
 import type { AtSlide } from "./SlideMenu";
 import { SlideLooks } from "./slide-looks";
 import { colorsOf, SlidePanel, SlideTools } from "./SlideTools";
@@ -49,6 +43,17 @@ import { WordLink } from "./WordLink";
 import { near, useSize, Zoom } from "./zoom";
 
 const OPEN = `${WORDS}[contenteditable=true]`;
+/** With so much room, in pixels, the slides are beside the deck in small, too. */
+const ROOMY = 860;
+/** Whether they're wanted there is remembered. */
+const STRIP = "aether-slides-strip";
+const remembered = () => {
+  try {
+    return localStorage.getItem(STRIP) !== "off";
+  } catch {
+    return true; // Without the browser's storage it's as at first.
+  }
+};
 
 /** Puts right what the browser made of what was typed in a box, and what hangs on its words: the
  * numbers in front of its paragraphs, and whether it says what it's for. */
@@ -99,9 +104,14 @@ export default function SlidesView({
   register,
   marks,
 }: EditorProps<SlidesModel>) {
+  const root = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLDivElement>(null);
+  const desk = useRef<HTMLDivElement>(null);
   const deck = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
+  const [high, setHigh] = useState(0);
+  const [roomy, setRoomy] = useState(false);
+  const [wanted, setWanted] = useState(remembered);
   const [current, setCurrent] = useState(0);
   const still = useReducedMotion();
   const slidePx = model.size.width * PT;
@@ -114,6 +124,14 @@ export default function SlidesView({
     readerState.look = { ref: ref_, zoom };
   }, [ref_, zoom]);
   const scale = zoom ?? fit;
+  /** The deck is laid out at its full size, and the desk is as high as it's shown. This says so at
+   * once when slides came or went, for what's scrolled to then. */
+  const laid = useCallback(() => {
+    const { offsetHeight, offsetWidth } = deck.current!;
+    const shown = desk.current!.offsetWidth / offsetWidth;
+    desk.current!.style.height = `${offsetHeight * shown}px`;
+    setHigh(offsetHeight);
+  }, []);
 
   const [photos] = useState(() => new Photos());
   const picture = useCallback(
@@ -123,13 +141,22 @@ export default function SlidesView({
   const opened = useMemo(() => new Opened(ref_, model), [ref_, model]);
 
   useLayoutEffect(() => {
-    const element = frame.current;
-    if (!element) return;
-    const observer = new ResizeObserver(() => setWidth(element.clientWidth));
-    observer.observe(element);
-    setWidth(element.clientWidth);
-    return () => observer.disconnect();
-  }, []);
+    const [all, element] = [root.current, frame.current];
+    if (!all || !element) return;
+    const look = () => {
+      setRoomy(all.clientWidth >= ROOMY);
+      setWidth(element.clientWidth);
+    };
+    const observer = new ResizeObserver(look);
+    for (const one of [all, element]) observer.observe(one);
+    look();
+    const lies = new ResizeObserver(laid);
+    lies.observe(deck.current!);
+    return () => {
+      observer.disconnect();
+      lies.disconnect();
+    };
+  }, [laid]);
 
   /** What can be typed into, and how that looks. */
   const typing = useRef<Typing<SlideLooks> | null>(null);
@@ -137,6 +164,7 @@ export default function SlidesView({
     deck,
     () => (deck.current ? [deck.current] : []),
     (where) => {
+      laid();
       slides.sync();
       where?.scrollIntoView({ block: "nearest" });
       finding.again();
@@ -148,6 +176,7 @@ export default function SlidesView({
   const { forget, rest, whole, holding } = steps;
   /** Something stands otherwise now. */
   const changed = () => {
+    laid();
     onDirty(true);
     links.close();
     rest();
@@ -255,6 +284,7 @@ export default function SlidesView({
       ),
     );
     number(element, model.first);
+    laid();
     sync();
     if (drafted)
       markParagraphs(
@@ -267,7 +297,7 @@ export default function SlidesView({
     measure();
     document.execCommand("defaultParagraphSeparator", false, "p");
     return () => photos.forget();
-  }, [model, picture, photos, drafted, opened, forget, measure, sync]);
+  }, [model, picture, photos, drafted, opened, forget, laid, measure, sync]);
   const size = useSize(
     frame,
     scale,
@@ -440,6 +470,8 @@ export default function SlidesView({
     // Also when nothing has the focus.
     const here = ({ target }: Event) =>
       target === document.body || element.contains(target as Node);
+    const near = (event: Event) =>
+      here(event) || (event.target as Element).closest(".slides-strip");
     addEventListener(
       "paste",
       (event) => here(event) && asked.current.paste(event),
@@ -447,7 +479,7 @@ export default function SlidesView({
     );
     addEventListener(
       "keydown",
-      (event) => here(event) && asked.current.keyed(event),
+      (event) => near(event) && asked.current.keyed(event),
       { signal },
     );
     for (const type of ["copy", "cut"] as const)
@@ -476,14 +508,39 @@ export default function SlidesView({
       return drawSlide((await begun!).slide, model.size, picture, true);
     },
   };
+  const strip = roomy && wanted && !marks;
+  const toStrip = () => {
+    setWanted(!strip);
+    try {
+      localStorage.setItem(STRIP, strip ? "off" : "on");
+    } catch {
+      /* It's shown or hidden for this time. */
+    }
+  };
+  const listed: Listed = {
+    ...{ names, here: own, shape: slide.shape, still },
+    figure: (at) =>
+      (deck.current?.children[at] as HTMLElement | undefined) ?? undefined,
+    onGo: (at) => {
+      things.choose(null);
+      toSlide(at);
+    },
+    ...(!marks && {
+      onMove: slides.to,
+      onDo: (at, what) =>
+        what === "new" ? void slides.add(at) : slides.act(at, what),
+    }),
+  };
   const linking = !!tools.now && !things.chosen?.whole;
   const fonts = useMemo(() => fontsOn(model), [model]);
   const colors = colorsOf(opened.slides.get(own)?.palette);
 
   return (
     <div
+      ref={root}
       className="slides"
       data-slot="slides-view"
+      data-strip={strip || undefined}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || !tools.panel) return;
         event.preventDefault();
@@ -515,136 +572,152 @@ export default function SlidesView({
           onLink={links.write}
         />
       )}
-      <div
-        ref={frame}
-        className="slides-frame"
-        onScroll={seen}
-        tabIndex={marks ? 0 : undefined}
-        onPointerDown={things.point}
-        onMouseDown={things.press}
-        onDragOver={(event) => {
-          if (marks || !event.dataTransfer.types.includes("Files")) return;
-          event.preventDefault();
-          event.stopPropagation();
-          event.dataTransfer.dropEffect = "copy";
-        }}
-        onDrop={(event) => {
-          const chosen = [...event.dataTransfer.files];
-          if (marks || !chosen.length) return;
-          event.preventDefault();
-          event.stopPropagation();
-          putIn(chosen, { target: event.target as Element, point: event });
-        }}
-      >
+      <div className="slides-row">
+        {strip && (
+          <nav className="slides-strip" aria-label="Slides" data-scrolls>
+            <SlideList key={model.version} strip {...listed} />
+          </nav>
+        )}
         <div
-          ref={deck}
-          className="slides-deck"
-          data-edits={marks ? undefined : ""}
-          data-pulling={things.pulling ? "" : undefined}
-          style={
-            {
-              ...{ zoom: scale, width: slidePx },
-              "--shown": scale,
-            } as React.CSSProperties
-          }
-          onPointerMove={(event) => {
-            if (marks || event.pointerType !== "mouse" || event.buttons) return;
-            event.currentTarget.toggleAttribute(
-              "data-grab",
-              things.isGrip(event),
-            );
-          }}
-          onFocus={(event) => {
-            things.typing(event.target);
-            const figure = (event.target as HTMLElement).closest<HTMLElement>(
-              ".slide",
-            );
-            if (figure) setCurrent(Number(figure.dataset.index));
-          }}
-          onInput={() => typed()}
-          onCompositionStart={() => (composing.current = true)}
-          onCompositionEnd={() => {
-            composing.current = false;
-            typed();
-          }}
-          onClick={(event) => {
-            const asks = (event.target as Element).closest<HTMLElement>(
-              ".slide-seat > button",
-            );
-            if (asks) choosePicture(asks);
-            else links.press(event);
-          }}
-          onKeyDown={(event) => {
-            const box = (event.target as Element).closest<HTMLElement>(OPEN);
-            const { looks } = typing.current ?? {};
-            const key = event.key.toLowerCase();
-            const held = event.metaKey || event.ctrlKey;
-            if (!box || !looks) return;
-            // Unless that closed a menu.
-            const free =
-              !event.isDefaultPrevented() || forFile.has(event.nativeEvent);
-            if (key === "escape" && free && !tools.panel) {
-              event.preventDefault();
-              event.stopPropagation();
-              return things.choose(thingOf(box));
-            }
-            if (key === "tab" && !event.altKey && !held) {
-              const step = event.shiftKey ? -1 : 1;
-              let leveled = false;
-              if (!box.matches(".slide-cell"))
-                whole("formatIndent", () => {
-                  leveled = level(box, looks, step);
-                });
-              // From cell to cell in a table. Elsewhere Shift and Tab leave the box.
-              const moved =
-                leveled || (box.matches(".slide-cell") && toBox(box, step));
-              if (!moved && (event.shiftKey || box.matches(".slide-cell")))
-                return;
-              event.preventDefault();
-              event.stopPropagation();
-              if (leveled) return typed();
-              if (moved) return;
-              return whole("insertText", () =>
-                document.execCommand("insertText", false, "\t"),
-              );
-            }
-            // As in PowerPoint, to the next box.
-            if (key === "enter" && held && !event.altKey) {
-              event.preventDefault();
-              return void toBox(box, event.shiftKey ? -1 : 1);
-            }
-            if (key === "enter" && event.altKey && !held && links.follow())
-              return event.preventDefault();
-            const asked =
-              key === "k" && held ? links.write : tools.keyed(event);
-            if (!asked) return;
+          ref={frame}
+          className="slides-frame"
+          onScroll={seen}
+          tabIndex={marks ? 0 : undefined}
+          onPointerDown={things.point}
+          onMouseDown={things.press}
+          onDragOver={(event) => {
+            if (marks || !event.dataTransfer.types.includes("Files")) return;
             event.preventDefault();
-            asked();
+            event.stopPropagation();
+            event.dataTransfer.dropEffect = "copy";
           }}
-        />
-        {!marks && (
-          <button
-            type="button"
-            className="slides-more"
-            style={{ width: slidePx * scale }}
-            onClick={() => void slides.add(count - 1)}
+          onDrop={(event) => {
+            const chosen = [...event.dataTransfer.files];
+            if (marks || !chosen.length) return;
+            event.preventDefault();
+            event.stopPropagation();
+            putIn(chosen, { target: event.target as Element, point: event });
+          }}
+        >
+          <div
+            ref={desk}
+            className="slides-desk"
+            style={{ width: slidePx * scale, height: high * scale }}
           >
-            <Plus aria-hidden />
-            New slide
-          </button>
-        )}
-        {!marks && (
-          <ThingLayer
-            {...{ things, phone }}
-            onKeyDown={(event) => {
-              const asked = things.keyed(event) ?? tools.keyed(event);
-              if (!asked) return;
-              event.preventDefault();
-              event.stopPropagation();
-              asked();
-            }}
-          />
-        )}
+            <div
+              ref={deck}
+              className="slides-deck"
+              data-edits={marks ? undefined : ""}
+              data-pulling={things.pulling ? "" : undefined}
+              style={
+                {
+                  ...{ width: slidePx, transform: `scale(${scale})` },
+                  "--shown": scale,
+                } as React.CSSProperties
+              }
+              onPointerMove={(event) => {
+                if (marks || event.pointerType !== "mouse" || event.buttons)
+                  return;
+                event.currentTarget.toggleAttribute(
+                  "data-grab",
+                  things.isGrip(event),
+                );
+              }}
+              onFocus={(event) => {
+                things.typing(event.target);
+                const figure = (
+                  event.target as HTMLElement
+                ).closest<HTMLElement>(".slide");
+                if (figure) setCurrent(Number(figure.dataset.index));
+              }}
+              onInput={() => typed()}
+              onCompositionStart={() => (composing.current = true)}
+              onCompositionEnd={() => {
+                composing.current = false;
+                typed();
+              }}
+              onClick={(event) => {
+                const asks = (event.target as Element).closest<HTMLElement>(
+                  ".slide-seat > button",
+                );
+                if (asks) choosePicture(asks);
+                else links.press(event);
+              }}
+              onKeyDown={(event) => {
+                const box = (event.target as Element).closest<HTMLElement>(
+                  OPEN,
+                );
+                const { looks } = typing.current ?? {};
+                const key = event.key.toLowerCase();
+                const held = event.metaKey || event.ctrlKey;
+                if (!box || !looks) return;
+                // Unless that closed a menu.
+                const free =
+                  !event.isDefaultPrevented() || forFile.has(event.nativeEvent);
+                if (key === "escape" && free && !tools.panel) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  return things.choose(thingOf(box));
+                }
+                if (key === "tab" && !event.altKey && !held) {
+                  const step = event.shiftKey ? -1 : 1;
+                  let leveled = false;
+                  if (!box.matches(".slide-cell"))
+                    whole("formatIndent", () => {
+                      leveled = level(box, looks, step);
+                    });
+                  // From cell to cell in a table. Elsewhere Shift and Tab leave the box.
+                  const moved =
+                    leveled || (box.matches(".slide-cell") && toBox(box, step));
+                  if (!moved && (event.shiftKey || box.matches(".slide-cell")))
+                    return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  if (leveled) return typed();
+                  if (moved) return;
+                  return whole("insertText", () =>
+                    document.execCommand("insertText", false, "\t"),
+                  );
+                }
+                // As in PowerPoint, to the next box.
+                if (key === "enter" && held && !event.altKey) {
+                  event.preventDefault();
+                  return void toBox(box, event.shiftKey ? -1 : 1);
+                }
+                if (key === "enter" && event.altKey && !held && links.follow())
+                  return event.preventDefault();
+                const asked =
+                  key === "k" && held ? links.write : tools.keyed(event);
+                if (!asked) return;
+                event.preventDefault();
+                asked();
+              }}
+            />
+          </div>
+          {!marks && (
+            <button
+              type="button"
+              className="slides-more"
+              style={{ width: slidePx * scale }}
+              onClick={() => void slides.add(count - 1)}
+            >
+              <Plus aria-hidden />
+              New slide
+            </button>
+          )}
+          {!marks && (
+            <ThingLayer
+              {...{ things, phone }}
+              onKeyDown={(event) => {
+                const asked = things.keyed(event) ?? tools.keyed(event);
+                if (!asked) return;
+                event.preventDefault();
+                event.stopPropagation();
+                asked();
+              }}
+            />
+          )}
+        </div>
       </div>
       <Pill
         page={current + 1}
@@ -652,21 +725,21 @@ export default function SlidesView({
         noun="Slide"
         onFind={finding.open}
         goals={
-          count > 1
+          count > 1 || strip || (roomy && !marks)
             ? {
-                outline: () => ({
-                  headings: figuresIn(deck.current).map((figure, at) => ({
-                    ...{ id: nameOf(figure), level: 1, page: at + 1 },
-                    words: titleOf(figure),
-                  })),
-                  here: own,
-                  picture: (name) => {
-                    const figure = figuresIn(deck.current)[names.indexOf(name)];
-                    return figure ? surfaceOf(figure) : null;
-                  },
-                  shape: slide.shape,
-                }),
-                toHeading: (name) => toSlide(names.indexOf(name)),
+                list: (close) => (
+                  <SlideList
+                    {...listed}
+                    onGo={(at) => {
+                      close();
+                      listed.onGo(at);
+                    }}
+                  />
+                ),
+                strip:
+                  roomy && !marks
+                    ? { shown: strip, onChange: toStrip }
+                    : undefined,
               }
             : undefined
         }
@@ -693,20 +766,6 @@ export default function SlidesView({
       <WordLink {...links.shown} phone={phone} />
     </div>
   );
-}
-
-/** What a slide is called in the list: its title, or else its first words. */
-function titleOf(figure: Element) {
-  const said = (text?: Element) =>
-    text?.textContent?.replace(/\s+/g, " ").trim();
-  const own = [
-    ...surfaceOf(figure).querySelectorAll<HTMLElement>(
-      `.slide-shape:not([data-fixed]) ${WORDS}`,
-    ),
-  ];
-  const title = own.find(({ dataset }) => /title/i.test(dataset.seat ?? ""));
-  const words = said(title) || own.map(said).find(Boolean) || "No words";
-  return words.length > 120 ? `${words.slice(0, 117)}…` : words;
 }
 
 /** The file of a picture that's shown. */

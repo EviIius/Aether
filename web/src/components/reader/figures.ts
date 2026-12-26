@@ -1,7 +1,7 @@
 import type { Slide, SlidesModel } from "@/lib/files";
 import { says } from "./lists";
 import { alike, drawSlide } from "./slide";
-import { thingsOn } from "./things";
+import { thingsOn, WORDS } from "./things";
 
 /** The slides of a deck on the page, one under the other. Each has a name (`data-slide`): its number
  * as the deck was opened, or for one that was added since, one with a plus before it. What's on it
@@ -109,4 +109,18 @@ export function twinOf(figure: HTMLElement, to: string, fresh: () => string) {
   copy.dataset.slide = to;
   delete copy.dataset.index;
   return copy;
+}
+
+/** What a slide is called in the list: its title, or else its first words. */
+export function titleOf(figure: Element) {
+  const said = (text?: Element) =>
+    text?.textContent?.replace(/\s+/g, " ").trim();
+  const own = [
+    ...surfaceOf(figure).querySelectorAll<HTMLElement>(
+      `.slide-shape:not([data-fixed]) ${WORDS}`,
+    ),
+  ];
+  const title = own.find(({ dataset }) => /title/i.test(dataset.seat ?? ""));
+  const words = said(title) || own.map(said).find(Boolean) || "No words";
+  return words.length > 120 ? `${words.slice(0, 117)}…` : words;
 }

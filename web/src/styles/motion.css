@@ -2688,6 +2688,20 @@ html[data-glide] .brief > [data-slot="collapsible-content"] {
   transition: transform 120ms var(--ease-out);
 }
 
+/* The line between two small slides goes along with the one that's pulled over them. */
+.slide-seam {
+  transition: transform 110ms var(--ease-out);
+  animation: opacity-in 110ms var(--ease-out) both;
+}
+.slides-strip {
+  animation: strip-in 220ms var(--ease-out) both;
+}
+@keyframes strip-in {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+}
 /* The handles of what's chosen on a slide come out as it is, and back when it's been pulled. */
 .thing-frame[data-whole]
   > :is([data-grip="corner"], [data-grip="x"], [data-grip="y"])::after,
