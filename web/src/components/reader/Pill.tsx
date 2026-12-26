@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { List, Search } from "lucide-react";
 import { IconButton } from "@/components/app/IconButton";
 import { SheetHead } from "@/components/app/SheetHead";
@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/popover";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { focusBack } from "@/lib/focus-back";
+import { Thumb } from "./Thumb";
 
 export type Heading = { id: string; level: number; words: string };
 
@@ -182,42 +183,6 @@ const into = (button: HTMLElement | null) => {
   });
 };
 
-/** A slide in small, drawn once it's near the view. */
-function Thumb({
-  id,
-  picture,
-  shape,
-}: Required<Pick<Outline, "picture" | "shape">> & { id: string }) {
-  const box = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    const element = box.current;
-    if (!element) return;
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        const own = entry!.isIntersecting && picture(id)?.cloneNode(true);
-        if (!(own instanceof HTMLElement)) return;
-        observer.disconnect();
-        own.style.zoom = String(
-          element.clientWidth / parseFloat(own.style.width),
-        );
-        element.replaceChildren(own);
-      },
-      { rootMargin: "300px" },
-    );
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [id, picture]);
-  return (
-    <span
-      ref={box}
-      className="reader-thumb"
-      style={{ aspectRatio: shape }}
-      inert
-      aria-hidden
-    />
-  );
-}
-
 function Places({
   headings,
   here,
@@ -264,7 +229,7 @@ function Places({
                 aria-current={one.id === here ? "location" : undefined}
                 onClick={() => toHeading(one.id)}
               >
-                <Thumb id={one.id} picture={picture} shape={shape} />
+                <Thumb picture={() => picture(one.id)} shape={shape} />
                 <span className="reader-slide-name">
                   <small>{one.page}</small>
                   <span>{one.words}</span>

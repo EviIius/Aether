@@ -229,8 +229,8 @@ export function useTools<T extends Typing, More = unknown>({
     // chosen as a whole stays so.
     if (!next !== !panel && !meant?.()) {
       for (const text of made.texts) text.inputMode = next ? "none" : "";
-      // On a slide, something can be put in without there being a caret.
-      const asks = !meant || which !== "insert";
+      // On a slide, something can be put in without there being a caret, nor is there one after.
+      const asks = !!next && (!meant || next !== "insert");
       const text = back() ?? (asks ? begin(made, frame.current!) : null);
       if (text) {
         look();

@@ -53,6 +53,7 @@ import {
 import { useUI } from "@/stores/ui";
 import { DraftBody } from "./DraftBody";
 import { Earlier } from "./Earlier";
+import { forFile } from "./escape";
 import { useKeeper } from "./keeper";
 import {
   CantShow,
@@ -612,10 +613,11 @@ export function ReaderSheet() {
         className="reader-sheet w-full max-w-none gap-0 p-0 sm:max-w-3xl"
         aria-describedby={undefined}
         onEscapeKeyDown={(event) => {
-          // The row that finds words closes first, and a panel of tools.
-          const finding = document.activeElement?.closest(".find-bar");
-          if (finding || document.querySelector(".word-panel"))
-            event.preventDefault();
+          // In the file it ends what's being done there, and closes a panel of tools.
+          const at = document.activeElement?.closest(".reader-page");
+          if (!at && !document.querySelector(".word-panel")) return;
+          event.preventDefault();
+          forFile.add(event);
         }}
       >
         <SheetTitle className="sr-only">{reader?.name ?? "File"}</SheetTitle>

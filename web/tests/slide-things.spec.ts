@@ -1,11 +1,20 @@
 import AxeBuilder from "@axe-core/playwright";
+import { test, expect } from "@playwright/test";
 import {
-  test,
-  expect,
-  type APIRequestContext,
-  type Locator,
-  type Page,
-} from "@playwright/test";
+  box,
+  card,
+  choose,
+  each,
+  frame,
+  grips,
+  middle,
+  on,
+  place,
+  pull,
+  saved,
+  thing,
+  words,
+} from "./deck";
 import { drawn, emptied, give, open, phone, tool } from "./document";
 import { settle } from "./helpers";
 
@@ -16,80 +25,6 @@ import { settle } from "./helpers";
 test.beforeEach(({ request }) => emptied(request));
 
 const beds = { name: "beds.pptx" };
-type Place = { x: number; y: number; w: number; h: number; rotate: number };
-type Shape = Place & {
-  type: string;
-  thing?: string;
-  alt?: string;
-  start?: string;
-  end?: string;
-  image?: string;
-  paragraphs?: { size: number; runs: { text: string; b?: boolean }[] }[];
-};
-type Slide = { shapes: Shape[]; things: { id: string; box?: Place }[] };
-
-const on = (reader: Locator, slide = 1) =>
-  reader.locator(`.slide:nth-child(${slide}) .slide-surface > [data-thing]`);
-const thing = (reader: Locator, text: string) =>
-  reader.locator(".slide-surface > [data-thing]", { hasText: text }).first();
-const frame = (reader: Locator) => reader.locator(".thing-frame");
-const grips = (reader: Locator, kind = "corner") =>
-  frame(reader).locator(`> [data-grip="${kind}"]`);
-const card = (page: Page) => page.locator(".thing-card");
-/** Where something is on its slide: x, y, width, height and its turn. */
-const box = async (one: Locator) =>
-  (await one.getAttribute("data-box"))!.split(" ").map(Number);
-
-/** What the file has once it's saved. */
-async function saved(reader: Locator, request: APIRequestContext, ref: string) {
-  await expect(reader.locator(".reader-status")).toHaveText("Saved", {
-    timeout: 10_000,
-  });
-  const got = await request.get("/api/files/model", { params: { ref } });
-  return (await got.json()).slides as Slide[];
-}
-const words = ({ paragraphs = [] }: Shape) =>
-  paragraphs.map(({ runs }) => runs.map((run) => run.text).join("")).join("|");
-const place = ({ x, y, w, h }: Place) => [x, y, w, h];
-
-/** Where the middle of something is on the screen. */
-async function middle(one: Locator) {
-  const { x, y, width, height } = (await one.boundingBox())!;
-  return [x + width / 2, y + height / 2] as const;
-}
-/** Pulls from one place of the screen to another with the mouse. `held` is what's done before it's
- * let go. */
-async function pull(
-  page: Page,
-  [x, y]: readonly [number, number],
-  [right, down]: readonly [number, number],
-  held?: () => Promise<void>,
-) {
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  await page.mouse.move(x + right / 2, y + down / 2);
-  await page.mouse.move(x + right, y + down);
-  await held?.();
-  await page.mouse.up();
-}
-/** Chooses something as a whole: a text box by Escape, from its words. */
-async function choose(page: Page, one: Locator) {
-  await page.mouse.click(...(await middle(one)));
-  const own = page.locator(".thing-frame");
-  if (!(await own.getAttribute("data-whole")))
-    await page.keyboard.press("Escape");
-  await expect(own).toHaveAttribute("data-whole", "true");
-  await expect(own).toBeFocused();
-}
-/** How large a point of a slide is on the screen. */
-const each = async (reader: Locator) => {
-  const { width } = (await reader
-    .locator(".slide-surface")
-    .first()
-    .boundingBox())!;
-  return width / 960;
-};
-
 test("a text box is put on a slide, written in, and moved with the keys @smoke", async ({
   page,
   request,

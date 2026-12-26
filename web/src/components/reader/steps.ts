@@ -66,8 +66,10 @@ export class Steps {
   /** Everything until it's let go is one step. */
   private held = false;
   private watch: MutationObserver | null = null;
+  private watched = new Set<Node>();
 
-  /** `roots` are the texts that are typed into. */
+  /** `roots` are the texts that are typed into, or all that's changed in. What's said of those
+   * themselves isn't of the text. */
   constructor(private roots: () => HTMLElement[]) {}
 
   get can() {
@@ -96,7 +98,8 @@ export class Steps {
     if (this.held) return;
     if (!this.watch) {
       this.watch = new MutationObserver((records) => this.note(records));
-      for (const root of this.roots())
+      this.watched = new Set(this.roots());
+      for (const root of this.watched)
         this.watch.observe(root, {
           attributeOldValue: true,
           characterDataOldValue: true,
@@ -213,9 +216,11 @@ export class Steps {
     this.loose = [];
     this.calm = 0;
     back(step.changes);
-    onto.push({ ...step, changes: kept(this.watch!.takeRecords()), at: 0 });
+    const changes = this.kept(this.watch!.takeRecords());
+    onto.push({ ...step, changes, at: 0 });
     this.part();
     this.select(spot);
+    if (!spot) this.place = seenOf(step.changes);
   }
 
   private take() {
@@ -228,7 +233,14 @@ export class Steps {
     this.making = null;
   }
   private note(records: MutationRecord[]) {
-    add((this.making ?? { changes: this.loose }).changes, kept(records));
+    const { changes } = this.making ?? { changes: this.loose };
+    add(changes, this.kept(records));
+  }
+  private kept(records: MutationRecord[]) {
+    return records.filter(
+      ({ attributeName: name, target }) =>
+        !name || !(ASIDE.has(name) || this.watched.has(target)),
+    );
   }
 
   private spot(): Spot | null {
@@ -245,8 +257,8 @@ export class Steps {
     return null;
   }
 
-  /** The paragraph where the last step was that's been taken back or done again, when there's no
-   * caret in it now. */
+  /** Where the last step was that's been taken back or done again, when there's no caret in it
+   * now. */
   place: Element | null = null;
 
   private select(spot: Spot | null) {
@@ -272,8 +284,17 @@ export class Steps {
   }
 }
 
-const kept = (records: MutationRecord[]) =>
-  records.filter(({ attributeName: name }) => !name || !ASIDE.has(name));
+/** What there is to see of a step: the first that was changed, or what's beside it now. */
+function seenOf([first]: MutationRecord[]) {
+  if (!first) return null;
+  const { target, addedNodes, removedNodes, nextSibling, previousSibling } =
+    first;
+  const near = [
+    ...[...addedNodes, ...removedNodes, nextSibling, previousSibling],
+    target,
+  ].find((one) => one?.isConnected);
+  return near instanceof Element ? near : (near?.parentElement ?? null);
+}
 
 /** Puts some at the end of others. A long text can have more than a call takes at once. */
 function add<T>(all: T[], more: T[]) {

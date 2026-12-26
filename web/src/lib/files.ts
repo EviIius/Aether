@@ -232,8 +232,9 @@ export type WordRun = Look & {
   thing?: WordThing;
   /** A line across the text: how high, and how much of its width it takes. */
   rule?: { h: number; color: string; w?: number; share?: number };
-  /** A number that's counted: of the page, of all pages, or of those in the section. */
-  field?: "page" | "pages" | "section";
+  /** A number that's counted: of the page, of all pages, or of those in the section; or of the
+   * slide. */
+  field?: "page" | "pages" | "section" | "slide";
   /** The sign of a note: which one. In the note itself it's `noted`. */
   note?: number;
   noted?: boolean;
@@ -870,6 +871,8 @@ export type SlideShape = Partial<SlideWords> &
     start?: string;
     end?: string;
     placeholder?: string;
+    /** What its layout asks for there, if that's something of its own. */
+    prompt?: string;
     fill?: string;
     gradient?: {
       stops: [at: number, color: string][];
@@ -913,32 +916,47 @@ export type SlideThing = {
   once?: boolean;
 };
 
+export type Slide = SlideCover & {
+  index: number;
+  background: string;
+  hidden?: boolean;
+  shapes: SlideShape[];
+  notes: string;
+  /** The colour of its links; the font of its titles, which numbers have, too; and the colours
+   * of its theme: of its ground and its words, twice, and six to accent things with. */
+  links?: string;
+  major?: string;
+  /** More of some that stand on it, and the set of levels that a new text box has. */
+  things?: SlideThing[];
+  plain?: number;
+  palette?: string[];
+  /** The one it's made from. */
+  layout?: string;
+};
+/** What stands where on a slide: "Two Content". `master` is which design it's of, `type` the kind
+ * PowerPoint has it for. */
+export type SlideLayout = {
+  id: string;
+  name: string;
+  type: string;
+  master: number;
+};
 export type SlidesModel = {
   kind: "slides";
   version: string;
   file: FileInfo;
   size: { width: number; height: number };
-  slides: (SlideCover & {
-    index: number;
-    background: string;
-    hidden?: boolean;
-    shapes: SlideShape[];
-    notes: string;
-    /** The colour of its links; the font of its titles, which numbers have, too; and the colours
-     * of its theme: of its ground and its words, twice, and six to accent things with. */
-    links?: string;
-    major?: string;
-    /** More of some that stand on it, and the set of levels that a new text box has. */
-    things?: SlideThing[];
-    plain?: number;
-    palette?: string[];
-  })[];
+  slides: Slide[];
+  /** What a new slide can begin with. */
+  layouts?: SlideLayout[];
+  /** What the first one is numbered. */
+  first?: number;
   /** What the nine levels say that its texts have, each set of them once. */
   levels?: SlideSaid[][];
 };
 
 /** The paragraphs of a slide that can be typed into, in text boxes and in tables. */
-export const paragraphsOf = (slide: SlidesModel["slides"][number]) =>
+export const paragraphsOf = (slide: Slide) =>
   slide.shapes.flatMap((shape) =>
     [
       ...(shape.paragraphs ?? []),
@@ -1047,11 +1065,11 @@ export type ThingOp =
   | ({
       op: "add_thing";
       id: string;
-      slide: number;
+      slide: string;
       like?: string;
       picture?: string;
     } & Stand)
-  | { op: "order_things"; slide: number; all: string[] }
+  | { op: "order_things"; slide: string; all: string[] }
   | { op: "drop_thing"; id: string };
 type Stand = {
   /** x, y, width and height. */
@@ -1059,6 +1077,8 @@ type Stand = {
   turn?: number;
   flip?: string;
   alt?: string;
+  /** Shares of a picture that aren't seen: left, top, right, bottom. */
+  cut?: number[];
   /** The ends of a line that hold on to nothing any more. */
   loose?: ("st" | "end")[];
 };
@@ -1088,8 +1108,14 @@ export const files = {
     asked: { base: string; ops: ParagraphOp[]; table: number },
   ) => api<TableLooks>("/files/table", { ref, ...asked }),
   /** How the shapes of things on slides will look, by the names of those: nothing is saved. */
-  things: (ref: string, asked: { base: string; ops: ThingOp[] }) =>
+  things: (ref: string, asked: { base: string; ops: (ThingOp | SlideOp)[] }) =>
     api<Record<string, SlideShape[]>>("/files/things", { ref, ...asked }),
+  /** How new slides will look, by their names, and the levels their texts have. */
+  slides: (ref: string, asked: { base: string; ops: SlideOp[] }) =>
+    api<{ slides: Record<string, Slide>; levels: SlideSaid[][] }>(
+      "/files/slides",
+      { ref, ...asked },
+    ),
   revert: (ref: string) =>
     api<FileInfo>(`/files/edits?${q(ref)}`, undefined, "DELETE"),
   content: (ref: string, version?: string) =>
@@ -1125,11 +1151,16 @@ export const files = {
   },
 };
 
-/** Slides added, removed or moved (slides by their place, from 0). */
+/** What a slide begins as: like one that was there when the deck was opened, as it was then, or with
+ * a layout's places. After which one it comes says whether it has a number. */
+export type SlideFrom =
+  { like: string } | { layout: string | undefined; after?: string };
+/** Slides made, taken away and put in order, by what they're called: their numbers (from 0) as the
+ * deck was opened, and new ones "+1". */
 export type SlideOp =
-  | { op: "add_slide"; after: number }
-  | { op: "delete_slide"; slide: number }
-  | { op: "move_slide"; slide: number; to: number };
+  | ({ op: "new_slide"; id: string } & SlideFrom)
+  | { op: "drop_slide"; slide: string }
+  | { op: "order_slides"; all: string[] };
 
 /** Rows or columns that come before `at` (from 0), or go from there on. */
 export type GridOp = {

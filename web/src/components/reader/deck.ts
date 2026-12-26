@@ -1,85 +1,130 @@
-import {
-  paragraphsOf,
-  type ParagraphOp,
-  type SlidesModel,
-  type ThingOp,
-  type WordRun,
+import type {
+  ParagraphOp,
+  Slide,
+  SlideFrom,
+  SlideOp,
+  SlidesModel,
+  ThingOp,
+  WordRun,
 } from "@/lib/files";
 import { diffParagraphs } from "./changes";
+import { figuresIn, isAdded, nameOf, surfaceOf } from "./figures";
 import { normalize } from "./paragraphs";
+import { isSeat } from "./slide";
 import { thingOps, wordsOf } from "./things";
 
 /** A deck as it was opened, and what has become of it since: that's what is saved. */
 
-export type Opened = {
-  slides: SlidesModel["slides"];
+export class Opened {
+  /** The slides, by what they're called; and those that were added, by what they began as. */
+  readonly slides = new Map<string, Slide>();
+  readonly added = new Map<string, SlideFrom>();
   /** The words of each paragraph, and those that can't be typed into. */
-  original: Map<string, WordRun[]>;
-  locked: Set<string>;
+  readonly original = new Map<string, WordRun[]>();
+  readonly locked = new Set<string>();
   /** Its runs as the server told them. */
-  runs: Map<string, WordRun[]>;
+  readonly runs = new Map<string, WordRun[]>();
   /** The paragraphs of each text, by the first of them. */
-  own: Map<string, string[]>;
-  /** For each paragraph the first of its text, and what it stands in on the slide. */
-  homes: Map<string, string>;
-  stands: Map<string, string>;
-};
+  readonly own = new Map<string, string[]>();
+  /** For each paragraph the first of its text, what it stands in, and its slide. */
+  private readonly homes = new Map<string, string>();
+  private readonly stands = new Map<string, string>();
+  private readonly on = new Map<string, string>();
 
-export function openedAs({ slides }: SlidesModel): Opened {
-  const [original, runs] = [
-    new Map<string, WordRun[]>(),
-    new Map<string, WordRun[]>(),
-  ];
-  const [homes, stands] = [
-    new Map<string, string>(),
-    new Map<string, string>(),
-  ];
-  const locked = new Set<string>();
-  const own = new Map<string, string[]>();
-  for (const shape of slides.flatMap(({ shapes }) => shapes))
-    for (const { paragraphs = [] } of [
-      shape,
-      ...(shape.rows ?? []).flatMap((row) => row.cells),
-    ]) {
-      const ids = paragraphs.flatMap(({ id }) => (id ? [id] : []));
-      if (ids[0]) own.set(ids[0], ids);
-      for (const id of ids) {
-        homes.set(id, ids[0]!);
-        stands.set(id, shape.thing ?? "");
+  constructor(
+    readonly ref: string,
+    { version, slides }: SlidesModel,
+  ) {
+    this.version = version;
+    slides.forEach((slide, at) => this.learn(String(at), slide));
+  }
+  readonly version: string;
+
+  /** What's on a slide, as it was opened or as it began. */
+  learn(name: string, slide: Slide, from?: SlideFrom) {
+    this.slides.set(name, slide);
+    if (from) this.added.set(name, from);
+    for (const shape of slide.shapes) {
+      // A place for a picture isn't written in.
+      if (isSeat(shape)) continue;
+      for (const { paragraphs = [] } of [
+        shape,
+        ...(shape.rows ?? []).flatMap((row) => row.cells),
+      ]) {
+        const known = paragraphs.filter(({ id }) => id);
+        const [first] = known;
+        if (!first) continue;
+        this.own.set(
+          first.id,
+          known.map(({ id }) => id),
+        );
+        for (const { id, runs, end, locked } of known) {
+          this.homes.set(id, first.id);
+          this.stands.set(id, shape.thing ?? "");
+          this.on.set(id, name);
+          this.runs.set(id, runs);
+          // A line without words may say how those will look that come.
+          const bare = end && !runs.some((run) => run.text);
+          this.original.set(
+            id,
+            bare ? [{ text: "", as: `${id}:0` }] : normalize(runs, {}, id),
+          );
+          if (locked) this.locked.add(id);
+        }
       }
     }
-  for (const paragraph of slides.flatMap(paragraphsOf)) {
-    const { id, end } = paragraph;
-    runs.set(id, paragraph.runs);
-    // A line without words may say how those will look that come.
-    const bare = end && !paragraph.runs.some((run) => run.text);
-    original.set(
-      id,
-      bare ? [{ text: "", as: `${id}:0` }] : normalize(paragraph.runs, {}, id),
-    );
-    if (paragraph.locked) locked.add(id);
   }
-  return { slides, original, locked, runs, own, homes, stands };
-}
 
-/** All that has changed since then. `nameOf` is what the server calls a new picture. */
-export function deckOps(
-  deck: HTMLElement,
-  opened: Opened,
-  nameOf: (picture: string) => string | undefined,
-): (ThingOp | ParagraphOp)[] {
-  const { slides, original, locked, own, homes, stands } = opened;
-  const things = thingOps(deck, slides, nameOf);
-  const gone = new Set(
-    things.flatMap((op) => (op.op === "drop_thing" ? [op.id] : [])),
-  );
-  const blocks = wordsOf(deck, original, own);
-  const words = diffParagraphs(blocks, original, locked, undefined, homes);
-  return [
-    ...things,
-    // What was written in something that's gone has gone with it.
-    ...words.filter(
-      (op) => op.op !== "delete" || !gone.has(stands.get(op.id) ?? ""),
-    ),
-  ];
+  /** How the slides that were added begin, for the server to know what's on them. */
+  begun(names: Iterable<string>): SlideOp[] {
+    return [...names].flatMap((id) => {
+      const from = this.added.get(id);
+      return from ? [{ op: "new_slide" as const, id, ...from }] : [];
+    });
+  }
+
+  /** All that has changed since then. `taken` is what the server calls a new picture. */
+  changes(
+    deck: HTMLElement,
+    taken: (picture: string) => string | undefined,
+  ): (SlideOp | ThingOp | ParagraphOp)[] {
+    const figures = figuresIn(deck);
+    const names = figures.map(nameOf);
+    const here = new Set(names);
+    const things = figures.flatMap((figure) => {
+      const name = nameOf(figure);
+      return thingOps(name, surfaceOf(figure), this.slides.get(name)!, taken);
+    });
+    // What was written on a slide that's gone, or in something that is, has gone with it.
+    const gone = new Set(
+      things.flatMap((op) => (op.op === "drop_thing" ? [op.id] : [])),
+    );
+    const original = new Map(
+      [...this.original].filter(
+        ([id]) => here.has(this.on.get(id)!) && !gone.has(this.stands.get(id)!),
+      ),
+    );
+    const blocks = wordsOf(deck, this.original, this.own);
+    const words = diffParagraphs(
+      blocks,
+      original,
+      this.locked,
+      undefined,
+      this.homes,
+    );
+    const old = [...this.slides.keys()].filter((name) => !isAdded(name));
+    const added = names.filter(isAdded);
+    const usual = [...old.filter((name) => here.has(name)), ...added];
+    return [
+      ...this.begun(added),
+      ...things,
+      ...words,
+      ...old
+        .filter((name) => !here.has(name))
+        .map((slide) => ({ op: "drop_slide" as const, slide })),
+      ...(usual.join() === names.join()
+        ? []
+        : [{ op: "order_slides" as const, all: names }]),
+    ];
+  }
 }

@@ -6,16 +6,21 @@ import {
   useRef,
   useState,
 } from "react";
+import { Plus } from "lucide-react";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
-import {
-  files,
-  readerState,
-  type SlideOp,
-  type SlidesModel,
-} from "@/lib/files";
+import { files, readerState, type SlidesModel } from "@/lib/files";
 import type { EditorProps } from "./views";
-import { deckOps, openedAs } from "./deck";
+import { Opened } from "./deck";
+import { forFile } from "./escape";
+import {
+  drawFigure,
+  figureOf,
+  figuresIn,
+  nameOf,
+  number,
+  surfaceOf,
+} from "./figures";
 import { drawRuns } from "./paragraphs";
 import { fontsOn } from "./fonts";
 import { begun } from "./format";
@@ -29,6 +34,7 @@ import { Pill } from "./Pill";
 import { follow, useKeptPlace } from "./place";
 import { level, paragraphsAt, put, refit } from "./shape";
 import { drawSlide, PT, recount } from "./slide";
+import type { AtSlide } from "./SlideMenu";
 import { SlideLooks } from "./slide-looks";
 import { colorsOf, SlidePanel, SlideTools } from "./SlideTools";
 import { useSteps } from "./steps";
@@ -37,12 +43,11 @@ import { settled, textsIn, thingOf, WORDS } from "./things";
 import { tidyIn } from "./typed";
 import { typist } from "./typist";
 import { useTools, type Typing } from "./useTools";
+import { useSlides } from "./useSlides";
 import { useThings } from "./useThings";
 import { WordLink } from "./WordLink";
 import { near, useSize, Zoom } from "./zoom";
 
-/** The slide to show after the deck reloads (a slide just added or moved). */
-let showNext: number | null = null;
 const OPEN = `${WORDS}[contenteditable=true]`;
 
 /** Puts right what the browser made of what was typed in a box, and what hangs on its words: the
@@ -92,17 +97,12 @@ export default function SlidesView({
   ref_,
   onDirty,
   register,
-  change,
   marks,
 }: EditorProps<SlidesModel>) {
   const frame = useRef<HTMLDivElement>(null);
   const deck = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
-  const [current, setCurrent] = useState(() =>
-    Math.min(showNext ?? 0, model.slides.length - 1),
-  );
-  const [busy, setBusy] = useState(false);
-  const count = model.slides.length;
+  const [current, setCurrent] = useState(0);
   const still = useReducedMotion();
   const slidePx = model.size.width * PT;
   const fit = width ? Math.max(0.1, (width - 24) / slidePx) : 0.5;
@@ -120,10 +120,7 @@ export default function SlidesView({
     (part: string) => photos.url(part) ?? files.picture(ref_, part),
     [photos, ref_],
   );
-  const opened = useMemo(
-    () => ({ ref: ref_, version: model.version, ...openedAs(model) }),
-    [ref_, model],
-  );
+  const opened = useMemo(() => new Opened(ref_, model), [ref_, model]);
 
   useLayoutEffect(() => {
     const element = frame.current;
@@ -138,10 +135,9 @@ export default function SlidesView({
   const typing = useRef<Typing<SlideLooks> | null>(null);
   const steps = useSteps(
     deck,
-    () => [
-      ...(deck.current?.querySelectorAll<HTMLElement>(".slide-surface") ?? []),
-    ],
+    () => (deck.current ? [deck.current] : []),
     (where) => {
+      slides.sync();
       where?.scrollIntoView({ block: "nearest" });
       finding.again();
       onDirty(true);
@@ -150,21 +146,29 @@ export default function SlidesView({
     },
   );
   const { forget, rest, whole, holding } = steps;
+  /** Something stands otherwise now. */
+  const changed = () => {
+    onDirty(true);
+    links.close();
+    rest();
+    finding.again();
+    things.measure();
+    tools.look();
+  };
+  const looks = () => typing.current?.looks;
   const things = useThings({
     ...{ deck, frame, scale, size: model.size, opened, picture },
-    ...{ whole, holding, editable: !marks },
+    ...{ whole, holding, changed, looks, editable: !marks },
     shown: setCurrent,
-    looks: () => typing.current?.looks,
-    changed: () => {
-      onDirty(true);
-      links.close();
-      rest();
-      finding.again();
-      things.measure();
-      tools.look();
-    },
   });
   const { measure } = things;
+  const slides = useSlides({
+    ...{ deck, model, opened, picture, whole, changed, looks, still },
+    fresh: things.named,
+    show: (index) => toSlide(index),
+  });
+  const { names, sync } = slides;
+  const count = names.length;
 
   const composing = useRef(false);
   const written = useRef(new Set<HTMLElement>());
@@ -246,19 +250,12 @@ export default function SlidesView({
       },
     };
     element.replaceChildren(
-      ...model.slides.map((slide) => {
-        const figure = document.createElement("figure");
-        figure.className = "slide";
-        figure.dataset.index = String(slide.index);
-        const caption = document.createElement("figcaption");
-        caption.className = "slide-caption";
-        const number = document.createElement("b");
-        number.textContent = `${slide.index + 1}${slide.hidden ? " · Hidden" : ""}`;
-        caption.append(number, slide.notes);
-        figure.append(drawSlide(slide, model.size, picture, !drafted), caption);
-        return figure;
-      }),
+      ...model.slides.map((slide, at) =>
+        drawFigure(String(at), slide, model.size, picture, !drafted),
+      ),
     );
+    number(element, model.first);
+    sync();
     if (drafted)
       markParagraphs(
         element,
@@ -269,15 +266,8 @@ export default function SlidesView({
     forget();
     measure();
     document.execCommand("defaultParagraphSeparator", false, "p");
-    if (showNext !== null) {
-      const target = element.querySelector(`[data-index="${showNext}"]`);
-      showNext = null;
-      // The scroll this causes isn't the person choosing another slide.
-      settling.current = performance.now() + 400;
-      target?.scrollIntoView({ block: "center" });
-    }
     return () => photos.forget();
-  }, [model, picture, photos, drafted, opened, forget, measure]);
+  }, [model, picture, photos, drafted, opened, forget, measure, sync]);
   const size = useSize(
     frame,
     scale,
@@ -299,19 +289,16 @@ export default function SlidesView({
     const element = deck.current;
     if (!box || !element || performance.now() < settling.current) return;
     const view = box.getBoundingClientRect();
-    let best = current;
-    let most = 0;
-    element.querySelectorAll<HTMLElement>(".slide").forEach((figure) => {
-      const rect = figure.getBoundingClientRect();
-      const seen =
-        Math.max(
-          0,
-          Math.min(rect.bottom, view.bottom) - Math.max(rect.top, view.top),
-        ) / Math.max(1, rect.height);
-      if (seen > most + 0.01) {
-        most = seen;
-        best = Number(figure.dataset.index);
-      }
+    const all = figuresIn(element);
+    const shares = all.map((figure) => {
+      const { top, bottom, height } = figure.getBoundingClientRect();
+      const high = Math.min(bottom, view.bottom) - Math.max(top, view.top);
+      return Math.max(0, high) / Math.max(1, height);
+    });
+    // Another one has to be seen more than this one.
+    let best = Math.min(current, all.length - 1);
+    shares.forEach((share, at) => {
+      if (share > (shares[best] ?? 0) + 0.01) best = at;
     });
     setCurrent(best);
   };
@@ -339,21 +326,12 @@ export default function SlidesView({
       a.getAttribute("href") ?? "",
     );
     if (!said) return null;
-    const here = Number(a.closest<HTMLElement>(".slide")?.dataset.index);
+    const all = figuresIn(deck.current);
+    if (said[2])
+      return all.find((one) => nameOf(one) === String(Number(said[2]) - 1));
+    const here = all.indexOf(figureOf(a)!);
     const goes = { next: here + 1, previous: here - 1, first: 0 };
-    const at = said[2]
-      ? Number(said[2]) - 1
-      : (goes[said[1] as keyof typeof goes] ?? count - 1);
-    const figure = `.slide[data-index="${at}"]`;
-    return deck.current?.querySelector<HTMLElement>(figure);
-  };
-
-  const restructure = async (op: SlideOp, next: number) => {
-    setBusy(true);
-    showNext = next;
-    const done = await change({ ops: [op] });
-    if (!done) showNext = null;
-    setBusy(false);
+    return all.at(goes[said[1] as keyof typeof goes] ?? -1);
   };
 
   useEffect(() => {
@@ -362,7 +340,7 @@ export default function SlidesView({
         await photos.ready();
         const element = deck.current;
         if (!element) return null;
-        const ops = deckOps(element, opened, (name) => photos.nameOf(name));
+        const ops = opened.changes(element, (name) => photos.nameOf(name));
         if (!ops.length && version === model.version) return null;
         return files.edit(ref_, version, { ops, base, over });
       },
@@ -371,19 +349,34 @@ export default function SlidesView({
   }, [register, opened, ref_, model.version, photos]);
 
   const chooser = useRef<HTMLInputElement>(null);
-  /** Puts pictures on a slide. They're there at once, and gone again if the server can't take
-   * them. */
-  const putIn = (chosen: File[], point?: React.DragEvent) => {
-    const at = point && { clientX: point.clientX, clientY: point.clientY };
-    const under = (point?.target as Element | undefined)?.closest(".slide");
-    const slide = under ? [...deck.current!.children].indexOf(under) : current;
+  /** The place that a picture is chosen for. */
+  const seat = useRef<HTMLElement | null>(null);
+  const choosePicture = (into: HTMLElement | null = null) => {
+    seat.current = into;
+    chooser.current?.click();
+  };
+  /** Puts pictures on a slide: into a place for one, or where they were let go. They're there at
+   * once, and gone again if the server can't take them. */
+  const putIn = (
+    chosen: File[],
+    where?: { target: Element | null; point?: React.DragEvent },
+  ) => {
+    const { target = null, point: dropped } = where ?? {};
+    const under = figureOf(target);
+    const slide = under ? Number(under.dataset.index) : current;
+    const place = target?.closest(".slide-seat");
+    const into = place ? thingOf(place)! : undefined;
+    const point = dropped && {
+      clientX: dropped.clientX,
+      clientY: dropped.clientY,
+    };
     const first = deck.current?.firstChild;
     void putPictures(photos, chosen, {
       where: "on a slide",
       put: (name, size) => {
         // Not if the deck has been drawn anew.
         if (deck.current?.firstChild === first)
-          things.addPicture(slide, name, size, at);
+          things.addPicture(slide, name, size, { point, into });
       },
       lost: things.dropPicture,
     });
@@ -395,6 +388,13 @@ export default function SlidesView({
     const { looks } = typing.current ?? {};
     if (marks || !data || !looks || event.defaultPrevented) return;
     const box = (event.target as Element).closest<HTMLElement>(OPEN);
+    const given = !box && things.give(data, current);
+    if (given) {
+      event.preventDefault();
+      // Of another deck's things it's their pictures that can come here.
+      if (given !== true) void taken(given).then((file) => putIn([file]));
+      return;
+    }
     const words = data.getData("text/plain");
     const pictures = [...data.files].filter(isPhoto);
     if (!words && !pictures.length) return;
@@ -408,26 +408,77 @@ export default function SlidesView({
     );
     typed();
   };
-  const pasted = useRef(paste);
+  /** What's chosen goes on the clipboard, and is cut from its slide if it can be put back. */
+  const take = (event: ClipboardEvent) => {
+    const { clipboardData: data, type } = event;
+    if (marks || !data || !chosen.current?.whole) return;
+    event.preventDefault();
+    if (things.take(data) && type === "cut") things.drop();
+  };
+  /** The keys for whole slides: Control and M for a new one, as in PowerPoint and Google Slides, and
+   * ⌘⇧D for another like this one. */
+  const keyed = (event: KeyboardEvent) => {
+    const key = event.key.toLowerCase();
+    const { ctrlKey, metaKey, shiftKey, altKey } = event;
+    if (marks || altKey) return;
+    const fresh = key === "m" && ctrlKey && !metaKey && !shiftKey;
+    const again = key === "d" && (ctrlKey || metaKey) && shiftKey;
+    if (!fresh && !again) return;
+    event.preventDefault();
+    if (fresh) void slides.add(current);
+    else slides.act(current, "copy");
+  };
+  const asked = useRef({ paste, take, keyed });
   useLayoutEffect(() => {
-    pasted.current = paste;
+    asked.current = { paste, take, keyed };
   });
-  // Also when nothing has the focus.
   useEffect(() => {
-    const paste = (event: ClipboardEvent) =>
-      event.target === document.body && pasted.current(event);
-    addEventListener("paste", paste);
-    return () => removeEventListener("paste", paste);
-  }, []);
-  const slide = {
-    ...{ slide: current, count, busy },
+    const element = frame.current;
+    if (!element) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    // Also when nothing has the focus.
+    const here = ({ target }: Event) =>
+      target === document.body || element.contains(target as Node);
+    addEventListener(
+      "paste",
+      (event) => here(event) && asked.current.paste(event),
+      { signal },
+    );
+    addEventListener(
+      "keydown",
+      (event) => here(event) && asked.current.keyed(event),
+      { signal },
+    );
+    for (const type of ["copy", "cut"] as const)
+      element.addEventListener(type, (event) => asked.current.take(event), {
+        signal,
+      });
+    // Safari asks first where nothing is typed into.
+    for (const type of ["beforecopy", "beforecut", "beforepaste"])
+      element.addEventListener(
+        type,
+        (event) => chosen.current?.whole && event.preventDefault(),
+        { signal },
+      );
+    return () => controller.abort();
+  }, [chosen]);
+  const own = names[current] ?? names.at(-1) ?? "";
+  const slide: AtSlide = {
+    ...{ slide: current, count, layouts: model.layouts ?? [] },
+    shape: model.size.width / model.size.height,
     onText: () => things.addText(current),
-    onPicture: () => chooser.current?.click(),
-    onSlide: (op: SlideOp, next: number) => void restructure(op, next),
+    onPicture: () => choosePicture(),
+    onSlide: (what) => slides.act(current, what),
+    onNew: (layout) => void slides.add(current, layout),
+    drawn: async (layout) => {
+      const [begun] = slides.begun([layout], own);
+      return drawSlide((await begun!).slide, model.size, picture, true);
+    },
   };
   const linking = !!tools.now && !things.chosen?.whole;
   const fonts = useMemo(() => fontsOn(model), [model]);
-  const colors = colorsOf(model.slides[current]?.palette);
+  const colors = colorsOf(opened.slides.get(own)?.palette);
 
   return (
     <div
@@ -447,7 +498,7 @@ export default function SlidesView({
         accept="image/*,.heic,.heif"
         aria-label="Pictures to add"
         onChange={(event) => {
-          putIn([...(event.target.files ?? [])]);
+          putIn([...(event.target.files ?? [])], { target: seat.current });
           event.target.value = "";
         }}
       />
@@ -471,7 +522,6 @@ export default function SlidesView({
         tabIndex={marks ? 0 : undefined}
         onPointerDown={things.point}
         onMouseDown={things.press}
-        onPaste={(event) => pasted.current(event.nativeEvent)}
         onDragOver={(event) => {
           if (marks || !event.dataTransfer.types.includes("Files")) return;
           event.preventDefault();
@@ -483,7 +533,7 @@ export default function SlidesView({
           if (marks || !chosen.length) return;
           event.preventDefault();
           event.stopPropagation();
-          putIn(chosen, event);
+          putIn(chosen, { target: event.target as Element, point: event });
         }}
       >
         <div
@@ -517,7 +567,13 @@ export default function SlidesView({
             composing.current = false;
             typed();
           }}
-          onClick={(event) => void links.press(event)}
+          onClick={(event) => {
+            const asks = (event.target as Element).closest<HTMLElement>(
+              ".slide-seat > button",
+            );
+            if (asks) choosePicture(asks);
+            else links.press(event);
+          }}
           onKeyDown={(event) => {
             const box = (event.target as Element).closest<HTMLElement>(OPEN);
             const { looks } = typing.current ?? {};
@@ -525,11 +581,9 @@ export default function SlidesView({
             const held = event.metaKey || event.ctrlKey;
             if (!box || !looks) return;
             // Unless that closed a menu.
-            if (
-              key === "escape" &&
-              !tools.panel &&
-              !event.isDefaultPrevented()
-            ) {
+            const free =
+              !event.isDefaultPrevented() || forFile.has(event.nativeEvent);
+            if (key === "escape" && free && !tools.panel) {
               event.preventDefault();
               event.stopPropagation();
               return things.choose(thingOf(box));
@@ -569,6 +623,17 @@ export default function SlidesView({
           }}
         />
         {!marks && (
+          <button
+            type="button"
+            className="slides-more"
+            style={{ width: slidePx * scale }}
+            onClick={() => void slides.add(count - 1)}
+          >
+            <Plus aria-hidden />
+            New slide
+          </button>
+        )}
+        {!marks && (
           <ThingLayer
             {...{ things, phone }}
             onKeyDown={(event) => {
@@ -590,20 +655,18 @@ export default function SlidesView({
           count > 1
             ? {
                 outline: () => ({
-                  headings: model.slides.map((slide) => ({
-                    id: String(slide.index),
-                    level: 1,
-                    words: titleOf(slide),
-                    page: slide.index + 1,
+                  headings: figuresIn(deck.current).map((figure, at) => ({
+                    ...{ id: nameOf(figure), level: 1, page: at + 1 },
+                    words: titleOf(figure),
                   })),
-                  here: String(current),
-                  picture: (id) =>
-                    deck.current?.querySelector(
-                      `[data-index="${id}"] > .slide-surface`,
-                    ) ?? null,
-                  shape: model.size.width / model.size.height,
+                  here: own,
+                  picture: (name) => {
+                    const figure = figuresIn(deck.current)[names.indexOf(name)];
+                    return figure ? surfaceOf(figure) : null;
+                  },
+                  shape: slide.shape,
                 }),
-                toHeading: (id) => toSlide(Number(id)),
+                toHeading: (name) => toSlide(names.indexOf(name)),
               }
             : undefined
         }
@@ -633,16 +696,21 @@ export default function SlidesView({
 }
 
 /** What a slide is called in the list: its title, or else its first words. */
-function titleOf(slide: SlidesModel["slides"][number]) {
-  const said = (shape: (typeof slide.shapes)[number]) =>
-    (shape.paragraphs ?? [])
-      .map((one) => one.runs.map((run) => run.text ?? "").join(""))
-      .join(" ")
-      .replace(/\s+/g, " ")
-      .trim();
-  const own = slide.shapes.filter((shape) => !shape.fixed);
-  const title = own.find((one) => /title/i.test(one.placeholder ?? ""));
-  const words =
-    (title && said(title)) || own.map(said).find(Boolean) || "No words";
+function titleOf(figure: Element) {
+  const said = (text?: Element) =>
+    text?.textContent?.replace(/\s+/g, " ").trim();
+  const own = [
+    ...surfaceOf(figure).querySelectorAll<HTMLElement>(
+      `.slide-shape:not([data-fixed]) ${WORDS}`,
+    ),
+  ];
+  const title = own.find(({ dataset }) => /title/i.test(dataset.seat ?? ""));
+  const words = said(title) || own.map(said).find(Boolean) || "No words";
   return words.length > 120 ? `${words.slice(0, 117)}…` : words;
+}
+
+/** The file of a picture that's shown. */
+async function taken({ src, alt }: HTMLImageElement) {
+  const data = await (await fetch(src)).blob();
+  return new File([data], alt || "Picture", { type: data.type });
 }

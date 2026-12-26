@@ -395,7 +395,7 @@ export function Menu({
   className?: string;
   trigger: ReactNode;
   disabled: boolean;
-  kind?: "list" | "things" | "new";
+  kind?: "list" | "things" | "new" | "slides";
   children: (close: () => void) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);

@@ -1,4 +1,5 @@
 import type {
+  Slide,
   SlideArrow,
   SlideCell,
   SlideLine,
@@ -28,6 +29,11 @@ import {
 /** Pixels to a point. */
 export const PT = 4 / 3;
 const SVG = "http://www.w3.org/2000/svg";
+/** What a prompt has of the line that it stands for. */
+const LIKE = [
+  ...(["fontSize", "fontFamily", "fontWeight", "fontStyle"] as const),
+  ...(["lineHeight", "letterSpacing", "textAlign", "textTransform"] as const),
+];
 const PROMPTS: Record<string, string> = {
   title: "Click to add title",
   ctrTitle: "Click to add title",
@@ -38,7 +44,6 @@ const PROMPTS: Record<string, string> = {
 const ARROW = 2;
 
 type Picture = (part: string) => string;
-type Slide = SlidesModel["slides"][number];
 
 const px = (value: number) => `${+(value * PT).toFixed(2)}px`;
 const pt = (value: number) => `${+value.toFixed(2)}pt`;
@@ -314,10 +319,42 @@ function drawShape(
     box.append(inside);
     return box;
   }
-  const said = shape.paragraphs?.some((one) => one.runs.some((r) => r.text));
+  if (isSeat(shape)) {
+    if (editable && shape.placeholder === "pic") box.append(drawSeat());
+    return box;
+  }
+  const said = hasWords(shape);
   if (shape.paragraphs && (said || !shape.fixed))
     box.append(drawWords(shape as SlideWords, shape, picture, editable));
   return box;
+}
+
+const hasWords = ({ paragraphs = [] }: SlideShape) =>
+  paragraphs.some((one) => one.runs.some((run) => run.text));
+/** A layout's place for something that isn't text, which has nothing in it yet. */
+const SEATS = new Set(["pic", "tbl", "chart", "dgm", "media", "clipArt"]);
+export const isSeat = (shape: SlideShape) =>
+  SEATS.has(shape.placeholder ?? "") && !hasWords(shape);
+
+/** Asks for a picture where one should be. */
+function drawSeat() {
+  const seat = document.createElement("div");
+  seat.className = "slide-seat";
+  const button = document.createElement("button");
+  button.type = "button";
+  const icon = document.createElementNS(SVG, "svg");
+  icon.setAttribute("viewBox", "0 0 24 24");
+  icon.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(SVG, "path");
+  // A frame with hills and the sun.
+  path.setAttribute(
+    "d",
+    "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM21 15l-3.1-3.1a2 2 0 0 0-2.8 0L6 21M7 9a2 2 0 1 0 4 0a2 2 0 1 0-4 0",
+  );
+  icon.append(path);
+  button.append(icon, "Add a picture");
+  seat.append(button);
+  return seat;
 }
 
 /** What a shape is without its words. */
@@ -633,18 +670,7 @@ function drawWords(
   if (words.wrap === false) box.dataset.wrap = "no";
   if (words.columns) box.style.columns = String(words.columns);
   const { paragraphs } = words;
-  const prompt = PROMPTS[shape.placeholder ?? ""];
-  if (prompt && editable) {
-    const [first] = paragraphs;
-    box.dataset.prompt = prompt;
-    box.dataset.seat = shape.placeholder;
-    if (paragraphs.every((one) => !one.runs.some((run) => run.text)))
-      box.toggleAttribute("data-empty", true);
-    box.style.fontSize = pt((first?.size ?? 18) * (words.scale ?? 1));
-    if (first?.font) box.style.fontFamily = fontStack(first.font);
-    if (first?.left) box.style.setProperty("--prompt-at", pt(first.left));
-    box.style.textAlign = first?.align ?? "left";
-  }
+  const prompt = shape.prompt ?? PROMPTS[shape.placeholder ?? ""];
   write(
     box,
     words,
@@ -652,6 +678,17 @@ function drawWords(
     editable,
     shape.placeholder === "title" ? "Slide title" : "Text box",
   );
+  const [line] = box.children;
+  if (prompt && editable && line instanceof HTMLElement) {
+    box.dataset.prompt = prompt;
+    box.dataset.seat = shape.placeholder;
+    if (paragraphs.every((one) => !one.runs.some((run) => run.text)))
+      box.toggleAttribute("data-empty", true);
+    // It stands where what's typed will, and looks like that.
+    for (const name of LIKE) box.style[name] = line.style[name];
+    const { paddingInlineStart: at } = line.style;
+    if (at) box.style.setProperty("--prompt-at", at);
+  }
   return box;
 }
 

@@ -23,6 +23,8 @@ import {
   type Line,
   type Step,
 } from "./boxes";
+import type { Opened } from "./deck";
+import { figureOf, figuresIn, nameOf, surfaceOf } from "./figures";
 import type { Size } from "./photos";
 import { caretAt, under } from "./pointing";
 import { isAsked, learn, PT, redraw } from "./slide";
@@ -33,6 +35,7 @@ import {
   copyOf,
   fitWords,
   hasWords,
+  isFilled,
   isKeeping,
   isLine,
   isTable,
@@ -94,8 +97,7 @@ type Asked = {
   /** How large the slides are shown, and how large they are. */
   scale: number;
   size: { width: number; height: number };
-  /** The deck as it was opened. */
-  opened: { ref: string; version: string };
+  opened: Opened;
   picture: (part: string) => string;
   looks: () => SlideLooks | undefined;
   whole: (type: string, work: () => void) => void;
@@ -122,7 +124,8 @@ export function useThings(asked: Asked) {
     live.current = asked;
   });
   const count = useRef(0);
-  const named = () => `+${++count.current}`;
+  /** What something new is called. */
+  const named = useCallback(() => `+${++count.current}`, []);
 
   /** Looks where what's chosen is, or that it isn't there any more. */
   const measure = useCallback(() => {
@@ -204,8 +207,11 @@ export function useThings(asked: Asked) {
       const { opened } = live.current;
       const { x, y, w, h } = boxOf(thing);
       if (!isAsked(thing, w, h)) return;
-      const { thing: id = "", like } = thing.dataset;
-      const slide = slideNumber(thing);
+      const { thing: id = "", like = "" } = thing.dataset;
+      const slide = nameOf(figureOf(thing)!);
+      // The slides that it's on, and that what it's like is on, if they were added.
+      const other = /^s(\+\d+)o/.exec(like)?.[1];
+      const begun = opened.begun(new Set([slide, other ?? slide]));
       const box = [x, y, w, h];
       const op: ThingOp = like
         ? { op: "add_thing", id, slide, like, box }
@@ -213,7 +219,7 @@ export function useThings(asked: Asked) {
       let shapes: SlideShape[] | undefined;
       try {
         const { ref, version: base } = opened;
-        shapes = (await files.things(ref, { base, ops: [op] }))[id];
+        shapes = (await files.things(ref, { base, ops: [...begun, op] }))[id];
       } catch {
         return; // It's shown as the page has it.
       }
@@ -396,7 +402,7 @@ export function useThings(asked: Asked) {
   /** A place on a slide was pressed. What isn't about its words isn't for the browser. */
   const press = (event: MouseEvent<HTMLElement>) => {
     const target = event.target as Element;
-    if (!editable || event.button || target.closest(".thing-layer")) return;
+    if (!editable || event.button || target.closest(ELSE)) return;
     const surface = slideOf(target);
     if (surface) live.current.shown(slideNumber(surface));
     const one = found(event, surface);
@@ -463,7 +469,7 @@ export function useThings(asked: Asked) {
       return () => card.current?.querySelector("button")?.focus();
     if (held) {
       const act = {
-        d: () => copy(),
+        ...(!shiftKey && { d: () => copy() }),
         "]": () => lay(shiftKey ? "front" : "forward"),
         "}": () => lay("front"),
         "[": () => lay(shiftKey ? "back" : "backward"),
@@ -528,8 +534,44 @@ export function useThings(asked: Asked) {
     choose(other);
   };
 
-  const surfaceAt = (slide: number) =>
-    deck.current!.querySelectorAll<HTMLElement>(".slide-surface")[slide]!;
+  const surfaceAt = (slide: number) => {
+    const figure = figuresIn(deck.current)[slide];
+    return figure && surfaceOf(figure);
+  };
+
+  /* Copied from one place to another. */
+
+  /** Puts what's chosen on the clipboard, for this deck, and its words for anywhere else. Says
+   * whether it's there. */
+  const take = (data: DataTransfer) => {
+    const { thing, whole } = now.current ?? {};
+    if (!thing || !whole) return false;
+    const words = textsIn(thing).map((one) => one.innerText.trim());
+    data.setData("text/plain", words.join("\n"));
+    if (thing.hasAttribute("data-once")) return false;
+    kept = {
+      mark: `${Math.random()}`,
+      of: live.current.opened,
+      thing: copyOf(thing, "+"),
+    };
+    data.setData(KEPT, kept.mark);
+    return true;
+  };
+  /** Puts it on a slide again, or says that it isn't of this deck: then it's a picture at most. */
+  const give = (data: DataTransfer, slide: number) => {
+    const mine = !!kept && data.getData(KEPT) === kept.mark;
+    const surface = surfaceAt(slide);
+    if (!mine || !surface) return null;
+    if (kept!.of !== live.current.opened)
+      return kept!.thing.querySelector<HTMLImageElement>(
+        ":scope > .slide-crop > img",
+      );
+    const thing = copyOf(kept!.thing, named());
+    add(surface, thing);
+    choose(thing);
+    thing.scrollIntoView({ block: "nearest", inline: "nearest" });
+    return true;
+  };
 
   /** A new text box in the middle of a slide, with the caret in it. */
   const addText = (slide: number) => {
@@ -537,9 +579,10 @@ export function useThings(asked: Asked) {
     const known = looks();
     const surface = surfaceAt(slide);
     if (!known || !surface) return;
+    const name = nameOf(figureOf(surface)!);
     const [w, h] = [Math.round(size.width * 0.4), 28.8];
     const [x, y] = [(size.width - w) / 2, (size.height - h) / 2];
-    const thing = newText(named(), slide, { x, y, w, h }, known);
+    const thing = newText(named(), name, { x, y, w, h }, known);
     add(surface, thing);
     choose(thing, false);
     const [text] = textsIn(thing);
@@ -550,36 +593,53 @@ export function useThings(asked: Asked) {
     return text;
   };
 
-  /** A new picture: where a slide has room for something, about a point on it, or in its middle. */
+  /** A new picture: in a place that's meant (`into`), about a point on the slide, where there's room
+   * for something, or in its middle. */
   const addPicture = (
     slide: number,
     name: string,
     own: Size,
-    point?: Point,
+    { point, into }: { point?: Point; into?: HTMLElement } = {},
   ) => {
     const { size, picture, whole } = live.current;
     const surface = surfaceAt(slide);
     if (!surface) return;
-    const seat = point ? null : seatFor(surface);
+    const given = into?.isConnected ? into : null;
+    const seat = given ?? (point ? null : seatFor(surface));
     const room = seat
       ? boxOf(seat)
       : { x: 0, y: 0, w: size.width, h: size.height };
-    const share = seat ? 1 : 0.6;
-    const less = Math.min(
-      seat ? Infinity : 1,
-      (room.w * share) / own[0],
-      (room.h * share) / own[1],
-    );
-    const [w, h] = own.map((one) => Math.round(one * less * 10) / 10) as Size;
+    const shares = [room.w / own[0], room.h / own[1]] as const;
+    const fills = !!seat && isFilled(seat);
+    const less = fills
+      ? Math.max(...shares)
+      : Math.min(
+          seat ? Infinity : 1,
+          ...shares.map((one) => one * (seat ? 1 : 0.6)),
+        );
+    // What there's no room for in a place that it fills isn't seen, on both sides.
+    const [w, h] = own.map((one, at) => {
+      const all = one * less;
+      return fills ? [room.w, room.h][at]! : Math.round(all * 10) / 10;
+    }) as Size;
+    const over = fills
+      ? [w, h].map((one, at) => (1 - one / (own[at]! * less)) / 2)
+      : [];
+    const cut = over.some((one) => one > 0.001)
+      ? [...over, ...over].map((one) => Math.max(0, +one.toFixed(5)))
+      : undefined;
     const { left, top } = surface.getBoundingClientRect();
     const each = live.current.scale * PT;
-    const [x, y] = point
-      ? [(point.clientX - left) / each, (point.clientY - top) / each]
-      : [room.x + room.w / 2, room.y + room.h / 2];
+    const [x, y] =
+      point && !seat
+        ? [(point.clientX - left) / each, (point.clientY - top) / each]
+        : [room.x + room.w / 2, room.y + room.h / 2];
     const at = { x: x - w / 2, y: y - h / 2, w, h };
-    const thing = newPicture(named(), name, at, picture);
-    if (seat) whole("add", () => seat.remove());
-    add(surface, thing);
+    const thing = newPicture(named(), name, at, picture, cut);
+    whole("add", () => {
+      seat?.remove();
+      add(surface, thing);
+    });
     choose(thing);
     thing.scrollIntoView({ block: "nearest" });
     return thing;
@@ -611,6 +671,7 @@ export function useThings(asked: Asked) {
     ...{ chosen, seen, pulling, ring, card },
     ...{ measure, choose, press, hold, keyed, enter },
     ...{ drop, lay, copy, describe, addText, addPicture, dropPicture },
+    ...{ named, take, give },
     /** A pointer came down on the slides. */
     point: ({
       clientX,
@@ -637,7 +698,13 @@ export function useThings(asked: Asked) {
 }
 
 const slideNumber = (at: HTMLElement) =>
-  Number(at.closest<HTMLElement>(".slide")?.dataset.index ?? 0);
+  Number(figureOf(at)?.dataset.index ?? 0);
+
+/** What's pressed for something else: the frame, and what asks for a picture. */
+const ELSE = ".thing-layer, .slide-seat > button";
+/** What was copied last, and what the clipboard has of it. */
+const KEPT = "application/x-aether-thing";
+let kept: { mark: string; of: Opened; thing: HTMLElement } | null = null;
 
 const near = (one: number, other: number) => Math.abs(one - other) < 1;
 

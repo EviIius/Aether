@@ -107,6 +107,7 @@ export function drawRuns(
     const span = document.createElement("span");
     const css = styleOf(run, scale);
     if (css) span.setAttribute("style", css);
+    if (run.field) span.dataset.field = run.field;
     inks?.dress(span, run);
     if (run.va) {
       const sup = document.createElement(run.va === "sup" ? "sup" : "sub");

@@ -1,4 +1,4 @@
-import type { SlideShape, SlidesModel, ThingOp, WordRun } from "@/lib/files";
+import type { Slide, SlideShape, ThingOp, WordRun } from "@/lib/files";
 import { between, carried, edgesOf, endsOf, sized, type Box } from "./boxes";
 import { rectsOf } from "./lines";
 import { equal, readRuns } from "./paragraphs";
@@ -178,9 +178,15 @@ export function settled(thing: HTMLElement, scale: number, picture: Picture) {
   if (fitWords(thing, scale, picture)) along();
 }
 
-/** A place on a slide for something, that nothing is in yet. */
+/** A place on a slide that nothing is in yet: for a picture, or else for anything. */
 export const seatFor = (surface: HTMLElement) =>
-  thingOf(surface.querySelector('.slide-text[data-seat="body"][data-empty]'));
+  thingOf(
+    surface.querySelector(".slide-seat") ??
+      surface.querySelector('.slide-text[data-seat="body"][data-empty]'),
+  );
+/** A picture fills a place that's made for one. */
+export const isFilled = (seat: HTMLElement) =>
+  !!seat.querySelector(":scope > .slide-seat");
 
 /* New ones. */
 
@@ -189,7 +195,7 @@ export type At = Pick<Box, "x" | "y" | "w" | "h">;
 /** A new text box, with a line to type on. */
 export function newText(
   name: string,
-  slide: number,
+  slide: string,
   at: At,
   looks: SlideLooks,
 ) {
@@ -208,18 +214,21 @@ export function newText(
   return thing;
 }
 
+/** A new picture. `cut` are the shares of it that aren't seen. */
 export function newPicture(
   name: string,
   image: string,
   at: At,
   picture: Picture,
+  cut?: number[],
 ) {
   const thing = drawNew(
     name,
-    { type: "picture", ...at, rotate: 0, image },
+    { type: "picture", ...at, rotate: 0, image, ...(cut && { cut }) },
     picture,
   );
   thing.dataset.picture = image;
+  if (cut) thing.dataset.cut = cut.join(" ");
   return thing;
 }
 
@@ -283,7 +292,7 @@ export function layTo(thing: HTMLElement, to: Layer) {
 type Told = Box & { flip: string; start?: string; end?: string };
 
 /** Where all that stands on a slide was when the deck was opened, by its name, from the lowest. */
-function toldOf({ shapes, things = [] }: SlidesModel["slides"][number]) {
+function toldOf({ shapes, things = [] }: Slide) {
   const groups = new Map(things.map(({ id, box }) => [id, box]));
   const was = new Map<string, Told>();
   for (const shape of shapes) {
@@ -300,7 +309,7 @@ function toldOf({ shapes, things = [] }: SlidesModel["slides"][number]) {
 /** What's to be said of how one stands now, that's otherwise than it was. */
 function saidOf(thing: HTMLElement, from?: Told) {
   const { x, y, w, h, turn } = boxOf(thing);
-  const { flip = "", alt, start, end } = thing.dataset;
+  const { flip = "", alt, cut, start, end } = thing.dataset;
   const loose = [
     ...(from?.start && !start ? (["st"] as const) : []),
     ...(from?.end && !end ? (["end"] as const) : []),
@@ -317,52 +326,50 @@ function saidOf(thing: HTMLElement, from?: Told) {
     ...(!same(turn, from?.turn ?? 0) && { turn }),
     ...(flip !== (from?.flip ?? "") && { flip }),
     ...(alt !== undefined && { alt }),
+    ...(cut !== undefined && { cut: cut.split(" ").map(Number) }),
     ...(loose.length && { loose }),
   };
 }
 
-/** What has become of all that stood on the slides. `nameOf` is what the server calls a new picture
- * once it has taken it in. */
+/** What has become of all that stood on a slide. `taken` is what the server calls a new picture once
+ * it has taken it in. */
 export function thingOps(
-  deck: HTMLElement,
-  slides: SlidesModel["slides"],
-  nameOf: (picture: string) => string | undefined,
+  slide: string,
+  surface: HTMLElement,
+  told: Slide,
+  taken: (picture: string) => string | undefined,
 ): ThingOp[] {
   const ops: ThingOp[] = [];
-  deck
-    .querySelectorAll<HTMLElement>(".slide-surface")
-    .forEach((surface, slide) => {
-      const was = toldOf(slides[slide]!);
-      const all = thingsOn(surface).filter(
-        (thing) => !isNew(thing) || isThere(thing, nameOf),
-      );
-      for (const thing of all) {
-        const { thing: id = "", like, picture = "" } = thing.dataset;
-        const from = was.get(id);
-        const said = saidOf(thing, from);
-        const image = !like && nameOf(picture);
-        if (!from)
-          ops.push({
-            ...{ op: "add_thing", id, slide },
-            ...(like && { like }),
-            ...(image && { picture: image }),
-            ...said,
-          });
-        else if (Object.keys(said).length)
-          ops.push({ op: "put_thing", id, ...said });
-      }
-      const names = all.map(({ dataset }) => dataset.thing!);
-      const old = [...was.keys()];
-      // New ones come over all others, in the order they're named in.
-      const usual = [
-        ...old.filter((name) => names.includes(name)),
-        ...names.filter((name) => !was.has(name)),
-      ];
-      if (usual.some((name, at) => name !== names[at]))
-        ops.push({ op: "order_things", slide, all: names });
-      for (const id of old)
-        if (!names.includes(id)) ops.push({ op: "drop_thing", id });
-    });
+  const was = toldOf(told);
+  const all = thingsOn(surface).filter(
+    (thing) => !isNew(thing) || isThere(thing, taken),
+  );
+  for (const thing of all) {
+    const { thing: id = "", like, picture = "" } = thing.dataset;
+    const from = was.get(id);
+    const said = saidOf(thing, from);
+    const image = !like && taken(picture);
+    if (!from)
+      ops.push({
+        ...{ op: "add_thing", id, slide },
+        ...(like && { like }),
+        ...(image && { picture: image }),
+        ...said,
+      });
+    else if (Object.keys(said).length)
+      ops.push({ op: "put_thing", id, ...said });
+  }
+  const names = all.map(({ dataset }) => dataset.thing!);
+  const old = [...was.keys()];
+  // New ones come over all others, in the order they're named in.
+  const usual = [
+    ...old.filter((name) => names.includes(name)),
+    ...names.filter((name) => !was.has(name)),
+  ];
+  if (usual.some((name, at) => name !== names[at]))
+    ops.push({ op: "order_things", slide, all: names });
+  for (const id of old)
+    if (!names.includes(id)) ops.push({ op: "drop_thing", id });
   return ops;
 }
 
@@ -370,10 +377,10 @@ export const hasWords = (thing: HTMLElement) => !!thing.textContent?.trim();
 
 /** Whether a new one is anything yet: a text box without words isn't, nor is a picture that the
  * server hasn't taken in. */
-function isThere(thing: HTMLElement, nameOf: (name: string) => unknown) {
+function isThere(thing: HTMLElement, taken: (name: string) => unknown) {
   const { like, picture } = thing.dataset;
   if (like) return true;
-  return picture ? !!nameOf(picture) : hasWords(thing);
+  return picture ? !!taken(picture) : hasWords(thing);
 }
 
 /** What's to be told of the words on the slides: all paragraphs, but for those of copies that say

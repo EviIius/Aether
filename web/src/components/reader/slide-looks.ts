@@ -1,6 +1,7 @@
 import type {
   Dress,
   Look,
+  Slide,
   SlideDress,
   SlideParagraph,
   SlideSaid,
@@ -206,42 +207,55 @@ const SHOWN = ["level", "count", "bullet", "sign", "blank"];
 export class SlideLooks extends Typed implements Dressing {
   private blocks = new Map<string, SlideParagraph>();
   private texts = new Map<string, Text>();
-  /** How a new text box looks on each slide. */
-  private plain: Text[];
+  /** How a new text box looks on each slide, and the sets of levels there are for it. */
+  private plain = new Map<string, Text>();
+  private levels = new Map<string, SlideSaid[][]>();
 
   constructor(
-    model: SlidesModel,
+    { slides, levels = [] }: SlidesModel,
     private picture: (part: string) => string,
   ) {
     super();
-    const { levels = [] } = model;
-    this.plain = model.slides.map(({ plain = -1, links = "", major = "" }) => ({
+    slides.forEach((slide, at) => this.learn(String(at), slide, levels));
+  }
+
+  /** What's on a slide, by what that's called, with the levels its texts have. */
+  learn(
+    name: string,
+    { shapes, plain = -1, links = "", major = "" }: Slide,
+    levels: SlideSaid[][],
+  ) {
+    const both = { links, major };
+    this.levels.set(name, levels);
+    this.plain.set(name, {
       ...{ levels: levels[plain] ?? [{}], base: {}, scale: 1, tighter: 0 },
-      ...{ title: false, links, major },
-    }));
-    for (const { shapes, links = "", major = "" } of model.slides) {
-      const learn = (words: Partial<SlideWords>) => {
-        const { paragraphs = [], scale = 1, tighter = 0, base = {} } = words;
-        const own = levels[words.levels ?? -1] ?? [{}];
-        for (const block of paragraphs) {
-          if (!block.id) continue;
-          const { title } = block;
-          const both = { links, major };
-          const text = { levels: own, base, scale, tighter, title, ...both };
-          this.blocks.set(block.id, block);
-          this.texts.set(block.id, text);
-        }
-      };
-      for (const shape of shapes) {
-        learn(shape);
-        for (const { cells } of shape.rows ?? []) cells.forEach(learn);
+      ...{ title: false, ...both },
+    });
+    const told = (words: Partial<SlideWords>) => {
+      const { paragraphs = [], scale = 1, tighter = 0, base = {} } = words;
+      const own = levels[words.levels ?? -1] ?? [{}];
+      for (const block of paragraphs) {
+        if (!block.id) continue;
+        const { title } = block;
+        const text = { levels: own, base, scale, tighter, title, ...both };
+        this.blocks.set(block.id, block);
+        this.texts.set(block.id, text);
       }
+    };
+    for (const shape of shapes) {
+      told(shape);
+      for (const { cells } of shape.rows ?? []) cells.forEach(told);
     }
   }
 
+  /** The same for one that's like another. */
+  alike(name: string, slide: Slide, other: string) {
+    this.learn(name, slide, this.levels.get(other)!);
+  }
+
   /** The first paragraph of a new text box, that's known by a name from now on. */
-  fresh(name: string, slide: number): SlideParagraph {
-    const text = this.plain[slide]!;
+  fresh(name: string, slide: string): SlideParagraph {
+    const text = this.plain.get(slide)!;
     this.texts.set(name, text);
     return shaped(text.levels[0] ?? {}, 0, [], text);
   }
