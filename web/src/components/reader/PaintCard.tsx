@@ -15,13 +15,14 @@ export const nameOf = (way: Way, lone: boolean) =>
 const WIDTHS = [0.5, 1, 2, 4];
 const USUAL = 1;
 
-/** A dot in the colour something has, or a ring in that of its line. */
+/** A dot in the colour something has, or a ring in that of its line. Several may have others. */
 export function Dot({ way, now }: { way: Way; now: Paint }) {
   return (
     <span
       className="paint-dot"
       data-way={way}
-      data-none={!now[way] || undefined}
+      data-none={now[way] === "" || undefined}
+      data-mixed={now[way] === undefined || undefined}
       style={now[way] ? { color: now[way] } : undefined}
       aria-hidden
     />
@@ -40,7 +41,7 @@ export function PaintCard({
   /** It's nothing but a line. */
   lone: boolean;
   palette?: string[];
-  /** The colours it has. */
+  /** The colours it has: nothing where several have others. */
   now: Paint;
   onPaint: (paint: Paint) => void;
   onBack: () => void;
@@ -63,10 +64,10 @@ export function PaintCard({
           <button
             type="button"
             className="paint-none"
-            aria-pressed={!now[way]}
+            aria-pressed={now[way] === ""}
             onClick={() => give(null)}
           >
-            <Dot way={way} now={{}} />
+            <Dot way={way} now={{ [way]: "" }} />
             None
           </button>
         )}

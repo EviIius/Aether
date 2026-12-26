@@ -718,7 +718,7 @@ export type SlideParagraph = {
   locked: boolean;
   /** What it says itself, and how the words will look that come to one without any. */
   own?: SlideSaid;
-  end?: Look;
+  end?: Look & Pick<WordRun, "as">;
   left: number;
   indent: number;
   before: number;
@@ -1105,8 +1105,10 @@ type Stand = {
   alt?: string;
   /** Shares of a picture that aren't seen: left, top, right, bottom. */
   cut?: number[];
-  /** The ends of a line that hold on to nothing any more. */
+  /** The ends of a line that hold on to nothing any more; and of one that's like another, what
+   * each holds on to where that one does. */
   loose?: ("st" | "end")[];
+  holds?: { start?: string; end?: string };
   /** The rows, columns and cells of a table, which is as large as those are. */
   grid?: SlideGrid;
   /** The colours it's filled with and has around it, "" for none, and how wide that is. */

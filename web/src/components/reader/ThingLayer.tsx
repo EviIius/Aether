@@ -1,11 +1,11 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
-  BringToFront,
   Captions,
   CopyPlus,
+  Layers as LayersIcon,
   Move,
   RotateCw,
-  SendToBack,
+  SquareDashedMousePointer,
   TextCursorInput,
   Trash2,
 } from "lucide-react";
@@ -15,10 +15,30 @@ import {
   PopoverAnchor,
   PopoverContent,
 } from "@/components/ui/popover";
-import { edgesOf, endsOf, pointerFor, type Box, type Grip } from "./boxes";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { ArrangeCard } from "./ArrangeCard";
+import {
+  edgesOf,
+  endsOf,
+  pointerFor,
+  type Box,
+  type Grip,
+  type Step,
+} from "./boxes";
 import { Dot, nameOf, PaintCard, type Way } from "./PaintCard";
-import { canFill, canTurn, isLine, layersOf, sayOf, textsIn } from "./things";
-import type { Pull, useThings } from "./useThings";
+import type { Pull } from "./pulling";
+import {
+  canCopy,
+  canFill,
+  canTurn,
+  isLine,
+  isStiff,
+  isStill,
+  layersOf,
+  sayAll,
+  textsIn,
+} from "./things";
+import type { useThings } from "./useThings";
 import { WordsFor } from "./WordPicture";
 
 /** What lies over the slides where something is chosen: a frame around it with the handles it's
@@ -47,6 +67,8 @@ const LOWEST = 28;
 /** Room for the handle that turns it. */
 const HANDLE = 46;
 const GAP = 12;
+/** So far is the frame around several from each of them, in pixels. */
+const AROUND = 7;
 /** So far it stays from the edges of what the slides are in. */
 const EDGE = 8;
 
@@ -74,10 +96,21 @@ export function ThingLayer({
   phone: boolean;
   onKeyDown: (event: React.KeyboardEvent) => void;
 }) {
-  const { chosen, seen, pulling, ring, hold } = things;
-  if (!chosen || !seen) return null;
-  const { thing, whole } = chosen;
-  const { each, box, flip } = seen;
+  const { chosen, seen, pulling, net, ring, hold } = things;
+  if (!chosen || !seen)
+    return (
+      net && (
+        <div
+          className="thing-layer"
+          style={{ width: net.left + net.width, height: net.top + net.height }}
+        >
+          <i className="thing-net" style={net} />
+        </div>
+      )
+    );
+  const { thing, all, whole } = chosen;
+  const { each, box } = seen;
+  const many = all.length > 1;
   const edges = edgesOf(box);
   const grip = (by: Pull) => ({
     onPointerDown: (event: React.PointerEvent<HTMLElement>) => {
@@ -85,17 +118,30 @@ export function ThingLayer({
       hold(event, by);
     },
   });
-  const line = isLine(thing);
-  const still = thing.hasAttribute("data-still");
+  const line = !many && isLine(thing);
+  const still = all.some(isStill);
   // While it's typed into on a phone, the marks of what's selected need the room.
   const bare = phone && !whole;
   const size: [number, number] = [box.w * each, box.h * each];
   const room = ROOM[phone ? "touch" : "mouse"];
-  const grips = line || bare ? [] : gripsOf(thing, size, room);
+  const grips = many
+    ? still || all.some(isStiff)
+      ? []
+      : CORNERS
+    : line || bare
+      ? []
+      : gripsOf(thing, size, room);
+  const place = ({ x, y, w, h, turn }: Box, around = 0) => ({
+    ...{ left: x * each - around, top: y * each - around },
+    ...{ width: w * each + 2 * around, height: h * each + 2 * around },
+    transform: turn ? `rotate(${turn}deg)` : undefined,
+  });
   return (
     <div
       className="thing-layer"
       style={{ width: seen.most[0], height: seen.most[1] }}
+      // Where the focus goes is seen to, also when what's pressed is gone by then.
+      onMouseDown={(event) => event.preventDefault()}
     >
       <div className="thing-slide" style={{ left: seen.x, top: seen.y }}>
         {pulling?.lines.map(({ way, at, from, to }) => (
@@ -118,39 +164,47 @@ export function ThingLayer({
             }
           />
         ))}
+        {many &&
+          seen.all.map(({ box, flip }, at) => {
+            const one = all[at];
+            if (!one) return null;
+            return (
+              <span
+                key={one.dataset.thing}
+                className="thing-one"
+                data-line={isLine(one) || undefined}
+                style={isLine(one) ? along(box, flip, each) : place(box)}
+                onPointerDown={(event) => hold(event, "move", one)}
+              />
+            );
+          })}
         <div
           ref={ring}
           className="thing-frame"
           role="group"
-          aria-label={sayOf(thing)}
-          aria-description={
-            whole
-              ? "Arrow keys move it. Shift and arrow keys make it larger or smaller. Enter goes to its words. Delete takes it away."
-              : undefined
-          }
+          aria-label={sayAll(all)}
+          aria-description={whole ? (many ? KEYS.many : KEYS.one) : undefined}
           tabIndex={-1}
           data-whole={whole || undefined}
+          data-many={many || undefined}
           data-line={line || undefined}
           data-still={still || undefined}
-          data-pulled={pulling ? "" : undefined}
+          data-pulled={pulling || net ? "" : undefined}
           style={{
-            left: box.x * each,
-            top: box.y * each,
-            width: box.w * each,
-            height: box.h * each,
+            ...place(box, many ? AROUND : 0),
             // The ends of a line are where they are.
-            transform: box.turn && !line ? `rotate(${box.turn}deg)` : undefined,
+            ...(line && { transform: undefined }),
             // The handle under something that goes on below all there is, is still there.
             ...(!box.turn && {
               "--low": `${seen.most[1] - seen.y - box.y * each - LOWEST}px`,
             }),
           }}
-          // Where the focus goes is seen to.
-          onMouseDown={(event) => event.preventDefault()}
-          onPointerDown={(event) => whole && hold(event, "move")}
+          onPointerDown={(event) => whole && !many && hold(event, "move")}
           onKeyDown={onKeyDown}
         >
-          {line && <Along box={box} flip={flip} each={each} grip={grip} />}
+          {line && (
+            <Along box={box} flip={seen.all[0]!.flip} each={each} grip={grip} />
+          )}
           {!whole &&
             !line &&
             SIDES.map(([x, y]) => (
@@ -169,7 +223,7 @@ export function ThingLayer({
               {...grip(own)}
             />
           ))}
-          {!line && !bare && !still && canTurn(thing) && (
+          {!line && !bare && !still && !many && canTurn(thing) && (
             <span data-grip="turn" {...grip("turn")}>
               <RotateCw aria-hidden />
             </span>
@@ -192,10 +246,15 @@ export function ThingLayer({
           </output>
         )}
       </div>
+      {net && <i className="thing-net" style={net} />}
     </div>
   );
 }
 
+const KEYS = {
+  one: "Arrow keys move it. Shift and arrow keys make it larger or smaller. Enter goes to its words. Delete takes it away.",
+  many: "Arrow keys move them. Shift and arrow keys make them larger or smaller. Delete takes them away.",
+};
 const placeOf = ([x, y]: Grip) => ({
   left: `${(x + 1) * 50}%`,
   top: `${(y + 1) * 50}%`,
@@ -205,6 +264,17 @@ const edge = (x: number, y: number) => ({
     ? { left: `${(x + 1) * 50}%`, top: 0, bottom: 0 }
     : { top: `${(y + 1) * 50}%`, left: 0, right: 0 },
 });
+
+/** Where a line is taken by: all along it. `from` is where what that stands in begins. */
+function along(box: Box, flip: string, each: number, from: Step = [0, 0]) {
+  const [[a, b], [c, d]] = endsOf(box, flip);
+  const [x, y] = [(c - a) * each, (d - b) * each];
+  return {
+    ...{ left: (a - from[0]) * each, top: (b - from[1]) * each },
+    width: Math.hypot(x, y),
+    transform: `rotate(${Math.atan2(y, x)}rad)`,
+  };
+}
 
 /** A line is pulled along itself, or by one of its ends. */
 function Along({
@@ -218,27 +288,17 @@ function Along({
   each: number;
   grip: (by: Pull) => object;
 }) {
-  const ends = endsOf(box, flip).map(([x, y]) => [x - box.x, y - box.y]);
-  const [[a, b], [c, d]] = ends as [[number, number], [number, number]];
-  const [x, y] = [(c - a) * each, (d - b) * each];
+  const ends = endsOf(box, flip);
   return (
     <>
-      <span
-        data-grip="along"
-        style={{
-          left: a * each,
-          top: b * each,
-          width: Math.hypot(x, y),
-          transform: `rotate(${Math.atan2(y, x)}rad)`,
-        }}
-      />
-      {(["start", "end"] as const).map((end) => (
+      <span data-grip="along" style={along(box, flip, each, [box.x, box.y])} />
+      {(["start", "end"] as const).map((end, at) => (
         <span
           key={end}
           data-grip="corner"
           style={{
-            left: (end === "start" ? a : c) * each,
-            top: (end === "start" ? b : d) * each,
+            left: (ends[at]![0] - box.x) * each,
+            top: (ends[at]![1] - box.y) * each,
           }}
           {...grip(end)}
         />
@@ -264,16 +324,19 @@ export function ThingCard({
   things: Things;
   phone: boolean;
 }) {
-  const { chosen, pulling, ring, seen } = things;
-  const thing = chosen?.whole ? chosen.thing : null;
-  const [writing, setWriting] = useState<HTMLElement | null>(null);
-  /** What's coloured of it. */
-  const [painting, setPainting] = useState<[Way, HTMLElement] | null>(null);
+  const { chosen, pulling, net, ring, seen } = things;
+  const all = chosen?.whole ? chosen.all : null;
+  const thing = all?.at(-1);
+  /** What's shown in place of the rest: its description, its colours, or how it stands. */
+  const [open, setOpen] = useState<{
+    what: Way | "words" | "arrange";
+    of: HTMLElement[];
+  } | null>(null);
   // Something else was chosen: this isn't about that.
-  if (writing && writing !== thing) setWriting(null);
-  if (painting && painting[1] !== thing) setPainting(null);
+  if (open && open.of !== all) setOpen(null);
   /** The keys of the last thing pressed, not a mouse or a finger: then they go on here. */
   const keys = useRef(false);
+  const touch = useMediaQuery("(hover: none)");
   const [over, setOver] = useState(true);
   /** What it stays in, and how high it is, in pixels. */
   const [frame, setFrame] = useState<Element | null>(null);
@@ -286,11 +349,25 @@ export function ThingCard({
     },
     [card],
   );
-  const gap = over || !(thing && canTurn(thing)) ? GAP : HANDLE;
+  const one = all?.length === 1 ? thing! : null;
+  const { more } = things;
+  // On a phone it's at the lower end, where the pill is else, and so it is while other things are
+  // chosen with a finger: beside what's chosen it would lie over those.
+  const low = phone || more;
+  const gap = low ? 0 : over || !(one && canTurn(one)) ? GAP : HANDLE;
   const near = useMemo(
     () => ({
+      // It goes along as the slides are scrolled.
+      get contextElement() {
+        return ring.current ?? undefined;
+      },
       getBoundingClientRect: () => {
         const own = ring.current?.getBoundingClientRect() ?? new DOMRect();
+        if (low && frame) {
+          const { x, width } = frame.getBoundingClientRect();
+          const pill = frame.closest(".slides")!.querySelector(".reader-pill");
+          return new DOMRect(x, pill!.getBoundingClientRect().bottom, width, 0);
+        }
         const [above, below] = beside(own, frame, high);
         if (above >= 0 || below >= 0) return own;
         // There's room for it neither over what's chosen nor under it: it goes as far into that as
@@ -301,7 +378,7 @@ export function ThingCard({
     }),
     // It's looked for anew wherever it goes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [ring, seen, thing, frame, over, gap, high],
+    [ring, seen, thing, frame, over, gap, high, low],
   );
   useLayoutEffect(() => {
     const frame = ring.current?.closest(".slides-frame");
@@ -311,23 +388,25 @@ export function ThingCard({
     setOver(above >= 0 || above > below);
     setFrame(frame);
   }, [ring, seen, thing, high]);
-  if (!thing) return null;
-  const picture = thing.querySelector("img");
-  // Only where something would be seen of it.
-  const ways = layersOf(thing).filter((way) => /ward$/.test(way));
-  const { still, once } = thing.dataset;
+  if (!all || !thing) return null;
+  const picture = one?.querySelector("img");
+  const layers = layersOf(all);
+  const still = all.some(isStill);
+  const show = (what: Way | "words" | "arrange") => () =>
+    setOpen({ what, of: all });
   const back = () => {
-    setWriting(null);
-    setPainting(null);
+    setOpen(null);
     ring.current?.focus({ preventScroll: true });
   };
   const paints = seen?.paint;
-  const way = painting?.[0];
+  const lone = all.every(isLine);
+  const what = open?.what;
+  const writing = what === "words";
   const words = (
     <WordsFor
       picture={{ alt: picture?.alt ?? "" }}
       phone={phone}
-      open={!!writing}
+      open={writing}
       onWords={(alt) => {
         things.describe(alt);
         back();
@@ -337,32 +416,33 @@ export function ThingCard({
   );
   return (
     <>
-      <Popover open={!pulling && !(phone && writing)}>
+      <Popover open={!pulling && !net && !(phone && writing)}>
         <PopoverAnchor virtualRef={{ current: near }} />
         <PopoverContent
           ref={shown}
-          key={writing ? "words" : (way ?? "")}
-          aria-label={sayOf(thing)}
+          key={what ?? ""}
+          aria-label={sayAll(all)}
           className={
             writing
               ? "picture-words"
-              : way
+              : what
                 ? "thing-paints"
                 : "picture-card thing-card"
           }
-          side={over ? "top" : "bottom"}
+          side={over || low ? "top" : "bottom"}
           sideOffset={gap}
           collisionPadding={EDGE}
           collisionBoundary={frame}
+          hideWhenDetached={!low}
           onOpenAutoFocus={(event) =>
-            !writing && !(way && keys.current) && event.preventDefault()
+            !writing && !(what && keys.current) && event.preventDefault()
           }
           onCloseAutoFocus={(event) => event.preventDefault()}
           onMouseDown={(event) => !writing && event.preventDefault()}
           onPointerDownCapture={() => (keys.current = false)}
           onEscapeKeyDown={(event) => {
             event.preventDefault();
-            if (!way) return;
+            if (!what) return;
             // It goes back to the rest of the card, wherever the focus is.
             event.stopPropagation();
             back();
@@ -372,18 +452,26 @@ export function ThingCard({
         >
           {writing ? (
             words
-          ) : way && paints ? (
+          ) : what === "arrange" ? (
+            <ArrangeCard
+              {...{ count: all.length, still, layers }}
+              onRow={things.row}
+              onSpread={things.even}
+              onLay={things.lay}
+              onBack={() => setOpen(null)}
+            />
+          ) : what && paints ? (
             <PaintCard
-              way={way}
-              lone={isLine(thing)}
+              way={what}
+              lone={lone}
               palette={things.paletteOf(thing)}
               now={paints}
               onPaint={things.dye}
-              onBack={() => setPainting(null)}
+              onBack={() => setOpen(null)}
             />
           ) : (
             <>
-              {textsIn(thing).length === 1 && (
+              {one && textsIn(one).length === 1 && (
                 <IconButton
                   label="Edit its text"
                   onClick={() => things.enter()}
@@ -391,19 +479,13 @@ export function ThingCard({
                   <TextCursorInput />
                 </IconButton>
               )}
-              {paints && canFill(thing) && (
-                <IconButton
-                  label="Fill"
-                  onClick={() => setPainting(["fill", thing])}
-                >
+              {paints && all.some(canFill) && (
+                <IconButton label="Fill" onClick={show("fill")}>
                   <Dot way="fill" now={paints} />
                 </IconButton>
               )}
               {paints && (
-                <IconButton
-                  label={nameOf("line", isLine(thing))}
-                  onClick={() => setPainting(["line", thing])}
-                >
+                <IconButton label={nameOf("line", lone)} onClick={show("line")}>
                   <Dot way="line" now={paints} />
                 </IconButton>
               )}
@@ -411,35 +493,31 @@ export function ThingCard({
                 <IconButton
                   label={picture.alt ? "Change its description" : "Describe it"}
                   data-on={!!picture.alt || undefined}
-                  onClick={() => setWriting(thing)}
+                  onClick={show("words")}
                 >
                   <Captions />
                 </IconButton>
               )}
-              {once === undefined && (
+              {all.every(canCopy) && (
                 <IconButton label="Duplicate" onClick={things.copy}>
                   <CopyPlus />
                 </IconButton>
               )}
-              {ways.length > 0 && (
-                <>
-                  <IconButton
-                    label="Bring forward"
-                    disabled={!ways.includes("forward")}
-                    onClick={() => things.lay("forward")}
-                  >
-                    <BringToFront />
-                  </IconButton>
-                  <IconButton
-                    label="Send backward"
-                    disabled={!ways.includes("backward")}
-                    onClick={() => things.lay("backward")}
-                  >
-                    <SendToBack />
-                  </IconButton>
-                </>
+              {(!still || layers.length > 0) && (
+                <IconButton label="Arrange" onClick={show("arrange")}>
+                  <LayersIcon />
+                </IconButton>
               )}
-              {still === undefined && (
+              {touch && (
+                <IconButton
+                  label="Select more"
+                  aria-pressed={more}
+                  onClick={() => things.setMore(!more)}
+                >
+                  <SquareDashedMousePointer />
+                </IconButton>
+              )}
+              {!all.every(isStill) && (
                 <IconButton label="Delete" onClick={things.drop}>
                   <Trash2 />
                 </IconButton>

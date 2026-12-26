@@ -5,12 +5,30 @@ import type {
   ThingOp,
   WordRun,
 } from "@/lib/files";
-import { between, carried, edgesOf, endsOf, sized, type Box } from "./boxes";
+import {
+  between,
+  carried,
+  edgesOf,
+  endsOf,
+  sized,
+  type Box,
+  type Step,
+} from "./boxes";
 import { rectsOf } from "./lines";
 import { equal, readRuns } from "./paragraphs";
-import { alike, boxOf, drawNew, PT, redraw, stand } from "./slide";
+import {
+  alike,
+  boxOf,
+  drawNew,
+  paintOf,
+  PT,
+  redraw,
+  stand,
+  type Paint,
+} from "./slide";
 import { gridOf, stretch } from "./slide-grid";
 import type { SlideLooks } from "./slide-looks";
+import { around, goes, taken } from "./together";
 
 /** What stands on a slide by itself, on the page: a text box, a picture, a table, a group. Each is
  * an element on the slide's own that says what the deck calls it (`data-thing`) and where it is
@@ -34,6 +52,9 @@ export const slideOf = (at: Node | null) =>
 export const thingsOn = (surface: Element) => [
   ...surface.querySelectorAll<HTMLElement>(`:scope > ${THING}`),
 ];
+/** Some of them, from the lowest. */
+export const inOrder = (all: HTMLElement[]) =>
+  thingsOn(all[0]!.parentElement!).filter((one) => all.includes(one));
 /** What can be typed into in one of them. */
 export const textsIn = (thing: HTMLElement) => [
   ...thing.querySelectorAll<HTMLElement>(OPEN),
@@ -50,9 +71,25 @@ const OWN =
 export const canFill = (thing: HTMLElement) =>
   thing.matches(`${OWN}[data-kind="text"]`);
 export const canRule = (thing: HTMLElement) => thing.matches(OWN);
+/** The colours all of them have that can have any. Where they're not the same, it doesn't say. */
+export function paintOfAll(all: HTMLElement[]): Paint | null {
+  const own = all.filter(canRule);
+  if (!own.length) return null;
+  const same = <Of>([first, ...rest]: Of[]) =>
+    rest.every((one) => one === first) ? first : undefined;
+  const paints = own.map(paintOf);
+  return {
+    fill: same(own.filter(canFill).map((one) => paintOf(one).fill)),
+    line: same(paints.map(({ line }) => line)),
+    width: same(paints.map(({ width }) => width)),
+  };
+}
 /** PowerPoint doesn't turn tables, charts, diagrams and what's from another program. */
 export const canTurn = (thing: HTMLElement) =>
   thing.matches(`.slide-group:not([data-stiff]), ${OWN}`);
+/** What's locked in place, and what stays as large as it is. */
+export const isStill = (thing: HTMLElement) => thing.hasAttribute("data-still");
+export const isStiff = (thing: HTMLElement) => thing.hasAttribute("data-stiff");
 /** What has a file of its own can't be there twice. */
 export const canCopy = (thing: HTMLElement) => !thing.hasAttribute("data-once");
 const isNew = ({ dataset }: HTMLElement) => dataset.thing!.startsWith("+");
@@ -60,7 +97,11 @@ const isNew = ({ dataset }: HTMLElement) => dataset.thing!.startsWith("+");
 const isAdded = (text: HTMLElement) =>
   text.matches(".slide-cell:not([data-is])");
 
-/** What somebody calls it who can't see it. */
+/** What somebody calls it who can't see it, or several that are chosen together. */
+export const sayAll = (all: HTMLElement[]) =>
+  all.length > 1
+    ? `${all.length} together: ${all.slice(0, 5).map(sayOf).join(", ")}`
+    : sayOf(all[0]!);
 export function sayOf(thing: HTMLElement) {
   const { kind = "group" } = thing.dataset;
   const alt = thing.querySelector("img")?.alt;
@@ -109,34 +150,91 @@ export function put(
   else redraw(thing, { ...box, flip }, picture);
 }
 
-/** Has the lines go along that hold on to something, wherever that's put. */
-export function lead(thing: HTMLElement, picture: Picture) {
-  const from = boxOf(thing);
-  const name = CSS.escape(thing.dataset.thing!);
-  const surface = thing.parentElement!;
-  const at = `:scope > :is([data-start="${name}"], [data-end="${name}"])`;
-  const all = [...surface.querySelectorAll<HTMLElement>(at)].map((line) => {
-    const { start, end, flip = "" } = line.dataset;
-    const box = boxOf(line);
-    const own = thing.dataset.thing;
-    const held = [start === own, end === own];
-    return { line, box, held, ends: endsOf(box, flip) };
-  });
-  return () => {
-    const to = boxOf(thing);
-    for (const { line, box, held, ends } of all) {
-      const [a, b] = ends.map((point, at) =>
-        held[at] ? carried(point, from, to) : point,
-      );
+/** Has the lines go along that hold on to some things, wherever those are put. An end that holds
+ * on to something else stays there, and one that holds on to nothing does, unless its line is one
+ * of them itself: then `goes` says where it is. */
+export function lead(all: HTMLElement[], picture: Picture) {
+  const surface = all[0]!.parentElement!;
+  const there = new Set(thingsOn(surface).map(({ dataset }) => dataset.thing));
+  const own = new Map(
+    all.map((one) => [one.dataset.thing, { one, from: boxOf(one) }]),
+  );
+  const at = ":scope > :is([data-start], [data-end])";
+  const lines = [...surface.querySelectorAll<HTMLElement>(at)].flatMap(
+    (line) => {
+      const { start, end, flip = "" } = line.dataset;
+      const names = [start, end];
+      if (!names.some((name) => own.has(name))) return [];
+      const free = names.map((name) => all.includes(line) && !there.has(name));
+      const box = boxOf(line);
+      return [{ line, box, names, free, ends: endsOf(box, flip) }];
+    },
+  );
+  const go = (goes: (point: Step) => Step = (point) => point) => {
+    for (const { line, box, names, free, ends } of lines) {
+      const [a, b] = ends.map((point, at) => {
+        const held = own.get(names[at]);
+        if (held) return carried(point, held.from, boxOf(held.one));
+        return free[at] ? goes(point) : point;
+      });
       const next = between(a!, b!, box.turn);
       put(line, next.box, picture, next.flip);
     }
+  };
+  return { led: new Set(lines.map(({ line }) => line)), go };
+}
+
+/** Takes hold of some things to put them somewhere else, each where `to` says, and the lines that
+ * hold on to them along with that. A box that's wider or narrower there is as high as its words. */
+export function taking(all: HTMLElement[], picture: Picture, scale: number) {
+  const { led, go } = lead(all, picture);
+  const own = all.flatMap((one) => (led.has(one) ? [] : [[one, boxOf(one)]]));
+  return (
+    to: (was: Box, one: HTMLElement) => Box,
+    goes?: (point: Step) => Step,
+    flip?: string,
+  ) => {
+    for (const [one, was] of own as [HTMLElement, Box][]) {
+      const box = to(was, one);
+      put(one, box, picture, flip);
+      if (Math.abs(box.w - was.w) > 0.005) fitWords(one, scale, picture);
+    }
+    go(goes);
+  };
+}
+
+/** Some things as if they were one: the box around them, and what puts that somewhere else, larger
+ * or smaller, with all of them in it. */
+export function asOne(all: HTMLElement[], picture: Picture, scale: number) {
+  const put = taking(all, picture, scale);
+  const [one, ...more] = all;
+  if (!more.length)
+    return {
+      box: boxOf(one!),
+      to: (box: Box, flip?: string) => put(() => box, undefined, flip),
+    };
+  const from = around(all.map((each) => seenBox(each, scale)));
+  return {
+    box: from,
+    to: (to: Box) =>
+      put(
+        (was) => taken(was, from, to),
+        (point) => goes(point, from, to),
+      ),
   };
 }
 
 /** Has a line let go of what it holds on to. */
 export function letGo(line: HTMLElement, ends: ("start" | "end")[]) {
   for (const end of ends) delete line.dataset[end];
+}
+/** So do lines that go somewhere else themselves, unless what they hold on to goes, too. */
+export function loosen(all: HTMLElement[]) {
+  const names = new Set(all.map(({ dataset }) => dataset.thing));
+  for (const line of all.filter(isLine)) {
+    const { start, end } = line.dataset;
+    if (!names.has(start) && !names.has(end)) letGo(line, ["start", "end"]);
+  }
 }
 
 /** Makes a box as high as its words, if it's one that is. The side they stand at stays. */
@@ -186,8 +284,8 @@ export function fitWords(thing: HTMLElement, scale: number, picture: Picture) {
 /** Once something has been typed: the box is as high as it is now, and what holds on to it goes
  * along. */
 export function settled(thing: HTMLElement, scale: number, picture: Picture) {
-  const along = lead(thing, picture);
-  if (fitWords(thing, scale, picture)) along();
+  const { go } = lead([thing], picture);
+  if (fitWords(thing, scale, picture)) go();
 }
 
 /** A place on a slide that nothing is in yet, for anything; and for a picture, if there's one for
@@ -245,9 +343,6 @@ export function newShape(
   for (const box of textsIn(thing)) {
     box.dataset.cell = box.dataset.first = name;
     for (const p of box.querySelectorAll("p")) p.dataset.like = name;
-    // Letters may say something themselves, as the deck has it: they're called by its name, too.
-    for (const { dataset } of box.querySelectorAll<HTMLElement>("[data-run]"))
-      dataset.run = dataset.run!.replace(/^:/, `${name}:`);
   }
   return thing;
 }
@@ -303,28 +398,34 @@ const touches = (one: HTMLElement, other: HTMLElement) => {
 };
 
 /** Where one goes when it's laid over the others or under them: past the next one that it
- * touches, so that something is seen of it. Nothing when it's there already. */
-function beyond(thing: HTMLElement, to: Layer) {
+ * touches, so that something is seen of it. Nothing when it's there already. Those that go
+ * `together` with it don't count. */
+function beyond(thing: HTMLElement, to: Layer, together: HTMLElement[]) {
   const all = thingsOn(thing.parentElement!);
   const at = all.indexOf(thing);
   const up = to === "front" || to === "forward";
-  const rest = up ? all.slice(at + 1) : all.slice(0, at).reverse();
+  const rest = (up ? all.slice(at + 1) : all.slice(0, at).reverse()).filter(
+    (one) => !together.includes(one),
+  );
   if (to === "front" || to === "back") return rest.at(-1);
   return rest.find((one) => touches(one, thing));
 }
 
-/** Which ways there are for it to go. */
-export const layersOf = (thing: HTMLElement): Layer[] =>
-  (["front", "forward", "backward", "back"] as const).filter(
-    (to) => !!beyond(thing, to),
+/** Which ways there are for them to go. */
+export const layersOf = (all: HTMLElement[]): Layer[] =>
+  (["front", "forward", "backward", "back"] as const).filter((to) =>
+    all.some((one) => !!beyond(one, to, all)),
   );
 
-export function layTo(thing: HTMLElement, to: Layer) {
-  const next = beyond(thing, to);
-  if (!next) return false;
-  if (to === "front" || to === "forward") next.after(thing);
-  else next.before(thing);
-  return true;
+export function layTo(all: HTMLElement[], to: Layer) {
+  const up = to === "front" || to === "forward";
+  const own = inOrder(all);
+  // The one that's nearest to where they go is the first, so that they stay in their order.
+  for (const thing of up ? own.reverse() : own) {
+    const next = beyond(thing, to, all);
+    if (up) next?.after(thing);
+    else next?.before(thing);
+  }
 }
 
 /* What's saved. */
@@ -355,6 +456,15 @@ function saidOf(thing: HTMLElement, from?: Told) {
     ...(from?.start && !start ? (["st"] as const) : []),
     ...(from?.end && !end ? (["end"] as const) : []),
   ];
+  const beside = thing.parentElement ? thingsOn(thing.parentElement) : [];
+  const isHere = (name?: string) =>
+    !!name && beside.some(({ dataset }) => dataset.thing === name);
+  // What it's like may be turned and go the other way: then it says that it doesn't.
+  const all = isNew(thing) && !!thing.dataset.like;
+  const holds = isNew(thing) && {
+    ...(isHere(start) && { start }),
+    ...(isHere(end) && { end }),
+  };
   const same = (one: number, other?: number) =>
     other !== undefined && Math.abs(one - other) < 0.05;
   const stays =
@@ -364,11 +474,12 @@ function saidOf(thing: HTMLElement, from?: Told) {
     same(h, from?.h);
   return {
     ...(!stays && { box: [x, y, w, h] }),
-    ...(!same(turn, from?.turn ?? 0) && { turn }),
-    ...(flip !== (from?.flip ?? "") && { flip }),
+    ...((all || !same(turn, from?.turn ?? 0)) && { turn }),
+    ...((all || flip !== (from?.flip ?? "")) && { flip }),
     ...(alt !== undefined && { alt }),
     ...(cut !== undefined && { cut: cut.split(" ").map(Number) }),
     ...(loose.length && { loose }),
+    ...(holds && Object.keys(holds).length && { holds }),
     ...(grid && { grid }),
     ...(fill !== undefined && { fill }),
     ...(line !== undefined && { line }),

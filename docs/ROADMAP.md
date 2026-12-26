@@ -99,7 +99,8 @@ The theme: robustness and reach, so Aether can replace the other tabs.
    - **Done (26 December 2026):** one of his own decks as the design of new presentations, also one that was drawn by hand on empty layouts, as AI assistants make them.
    - **Done (26 December 2026):** tables on slides: put in with the pad that documents have, with rows and columns that come and go and the table's own look going along.
    - **Done (26 December 2026):** shapes and lines on slides: 24 to put in beside each other, written in by typing, with a fill and an outline in the colors of the deck's design.
-   - **Next:** several things at once; cropping; a file from nothing in the reader ("start a budget"); PDFs.
+   - **Done (26 December 2026):** several things on a slide at once: chosen with Shift, a frame pulled around them, ⌘A or, on a phone, a tap each; moved, sized, copied, colored and lined up together.
+   - **Next:** groups; cropping; a file from nothing in the reader ("start a budget"); PDFs.
 3. **Dictation and meeting recording (Jake, 16 December 2026, after trouble with his meeting recorders).**
    - **Done (16 December 2026):** the microphone beside Send (live words from the browser's speech service, or the Mac writes them), and + › Record a meeting on the phone or computer, transcribed on the Mac like any recording. The transcription engine is unchanged (rule 3); these are new ways to hand it audio. See SPEC §F18.
    - **Done (20 December 2026):** a meeting recording the page closed on is kept in the browser and offered next time.

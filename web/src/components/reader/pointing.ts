@@ -10,7 +10,8 @@ const EDGE = 7;
 /** So far from a letter it's still meant. */
 const LETTER = 3;
 
-export type Found = { thing: HTMLElement; words: boolean };
+/** What's `weak` is a box without a ground of its own, away from its words. */
+export type Found = { thing: HTMLElement; words: boolean; weak?: boolean };
 
 /** What's under a point. A box without any ground of its own is only there where it has words, if
  * there's something under it. With a `mouse` the edges of a text box are to move it by. */
@@ -38,7 +39,7 @@ export function under(
     if (isSolid(text)) return { thing, words: false };
     weak ??= thing;
   }
-  return weak && { thing: weak, words: true };
+  return weak && { thing: weak, words: true, weak: true };
 }
 
 /** Whether a shape has something behind its words. */

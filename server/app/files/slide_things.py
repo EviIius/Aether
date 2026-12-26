@@ -72,6 +72,9 @@ class Things:
             if op.get("op") == "add_thing":
                 self.add(op)
         for op in ops:
+            if op.get("op") == "add_thing" and "holds" in op:
+                self.hold(self.thing(op), op["holds"])
+        for op in ops:
             if op.get("op") == "put_thing":
                 self.stand(self.thing(op), op)
 
@@ -223,7 +226,7 @@ class Things:
             if like not in self.reader.things:
                 raise changed()
             box = dict(self.reader.things[like].box)
-            node = self.copied(self.reader.things[like], name, layer)
+            node = self.copied(self.reader.things[like], name, layer, "holds" in op)
         elif op.get("picture"):
             node, kind = ET.fromstring(PICTURE), "Picture"
             for one in node.iter(a("blip")):
@@ -256,7 +259,22 @@ class Things:
             self.media[name] = put(self.package, "ppt", name, self.find(name))
         return known_as(self.package, part, IMAGE, self.media[name])
 
-    def copied(self, thing: Thing, name: str, layer: Layer) -> ET.Element:
+    def hold(self, thing: Thing, said: Any) -> None:
+        """Has a line that's like another hold on to other things with its ends, which are named by
+        `start` and `end`, where that one did. An end without a name lets go."""
+        asked = said if isinstance(said, dict) else {}
+        for node in thing.nodes():
+            for one in list(node.iter()):
+                for end in [end for end in one if local(end) in ENDS]:
+                    name = str(asked.get("start" if local(end) == "stCxn" else "end") or "")
+                    other = self.known.get(name)
+                    about = next(named(other.node), None) if other is not None else None
+                    if about is None or other is None or other.layer is not thing.layer:
+                        one.remove(end)
+                    else:
+                        end.set("id", about.get("id") or "")
+
+    def copied(self, thing: Thing, name: str, layer: Layer, holds: bool = False) -> ET.Element:
         """One like another, for the same slide or another one."""
         if thing.once:
             raise AppError("bad_input", "That can only be copied in PowerPoint.", 422)
@@ -279,7 +297,7 @@ class Things:
                 one.remove(own)
             for own in [own for own in one if local(own) == "extLst" and not len(own)]:
                 one.remove(own)
-        if local(fresh) == "cxnSp":  # A line by itself holds on to nothing.
+        if local(fresh) == "cxnSp" and not holds:  # A line by itself holds on to nothing.
             loose(fresh)
         return fresh
 

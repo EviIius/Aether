@@ -327,6 +327,45 @@ test("how its words will look is said before there are any", async ({
   expect((first as unknown as { bullet: string }).bullet).toBe("•");
 });
 
+test("a list counts on when its words get another colour with the fill", async ({
+  page,
+  request,
+}) => {
+  const { reader } = await open(page, request, beds);
+  const steps = await put(page, reader, "Rectangle");
+  await page.keyboard.type("1. Sort");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Sow");
+  await page.keyboard.press("Escape");
+  const signs = () =>
+    steps
+      .locator("p")
+      .evaluateAll((all) =>
+        all.map((p) => (p as HTMLElement).dataset.bullet).join(" "),
+      );
+  expect(await signs()).toBe("1. 2.");
+  await card(page).getByRole("button", { name: "Fill" }).click();
+  await page.getByRole("button", { name: "Accent 4, lighter 80%" }).click();
+  expect(await signs()).toBe("1. 2.");
+  await page.keyboard.press("Escape");
+
+  // The card goes along as the slides are scrolled, and isn't there without it.
+  const above = async () => {
+    const [own, bar] = await Promise.all([
+      steps.boundingBox(),
+      card(page).boundingBox(),
+    ]);
+    return own!.y - bar!.y;
+  };
+  await settle(page);
+  const was = await above();
+  await page.mouse.move(...(await middle(steps)));
+  await page.mouse.wheel(0, 60);
+  await expect.poll(above).toBeCloseTo(was, 0);
+  await page.mouse.wheel(0, 600);
+  await expect(card(page)).toBeHidden();
+});
+
 test("all of its colours are in view, however little room there is beside it", async ({
   page,
   request,

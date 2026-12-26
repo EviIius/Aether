@@ -86,6 +86,27 @@ test("a new text box that nothing was written in is gone again", async ({
   await expect(on(reader)).toHaveCount(before);
 });
 
+test("lines from elsewhere are pasted as a text box of their own", async ({
+  page,
+  request,
+}) => {
+  const { reader, ref } = await open(page, request, beds);
+  await reader.locator(".slides-frame").evaluate((frame) => {
+    const data = new DataTransfer();
+    data.setData("text/plain", "Bring gloves\nand a hat\n\nAsk Avery");
+    frame.dispatchEvent(
+      new ClipboardEvent("paste", {
+        ...{ clipboardData: data, bubbles: true, cancelable: true },
+      }),
+    );
+  });
+  await expect(thing(reader, "Bring gloves").locator("p")).toHaveCount(4);
+  const [slide] = await saved(reader, request, ref);
+  expect(words(slide!.shapes.at(-1)!)).toBe(
+    "Bring gloves|and a hat||Ask Avery",
+  );
+});
+
 test("something is pulled where it belongs, and the line between goes along", async ({
   page,
   request,
@@ -231,7 +252,8 @@ test("a picture is pasted, described, laid under the others, copied and deleted"
   await expect(frame(reader)).toHaveAccessibleName("Picture: Beans in rows");
   await expect(frame(reader)).toBeFocused();
 
-  await card(page).getByRole("button", { name: "Send backward" }).click();
+  await card(page).getByRole("button", { name: "Arrange" }).click();
+  await page.getByRole("button", { name: "Send backward" }).click();
   // Past the pots, that it lay over.
   const name = (await reader
     .locator("[data-chosen]")
@@ -319,6 +341,14 @@ test("a copy goes its own way, from the words on", async ({
   await pull(page, await middle(blake), [0, 90 * point]);
   await page.keyboard.up("Alt");
   await expect(on(reader)).toHaveCount(10);
+  // One of something that's turned can be upright again.
+  await choose(page, thing(reader, "Ask Avery"));
+  await page.keyboard.press("Alt+ArrowRight");
+  await page.keyboard.press("ControlOrMeta+d");
+  await page.keyboard.press("Alt+ArrowLeft");
+  const [turned] = await saved(reader, request, ref);
+  const avery = turned!.shapes.filter((one) => words(one) === "Ask Avery");
+  expect(avery.map(({ rotate }) => rotate)).toEqual([15, 0]);
 });
 
 test("a table is taken by its edge, and typed into by its cells", async ({

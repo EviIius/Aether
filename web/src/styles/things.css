@@ -44,6 +44,39 @@
   cursor: default;
 }
 
+/* Each of several that are chosen together, and the frame around them. That lets through what's
+   pressed: other things may stand among them. */
+.thing-one {
+  position: absolute;
+  outline: 1.5px solid var(--brand);
+  outline-offset: -0.5px;
+  border-radius: 1px;
+  pointer-events: auto;
+  cursor: move;
+  touch-action: none;
+}
+.thing-one[data-line] {
+  height: 18px;
+  margin: -9px 0;
+  outline: none;
+  transform-origin: 0 50%;
+}
+.thing-frame[data-many]::before {
+  inset: 0;
+  border: 1px solid color-mix(in srgb, var(--brand) 50%, transparent);
+  border-radius: 5px;
+}
+.thing-frame[data-whole][data-many] {
+  pointer-events: none;
+}
+/* What's pulled around things to choose them. */
+.thing-net {
+  position: absolute;
+  border: 1px solid var(--brand);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--brand) 9%, transparent);
+}
+
 /* The edges of a text box that's typed into: it's moved by them. */
 .thing-frame > [data-edge] {
   position: absolute;
@@ -162,6 +195,14 @@
 .thing-card.thing-card {
   gap: 2px;
 }
+.thing-card [aria-pressed="true"] {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+/* It's where that is else. */
+.slides[data-low] .reader-pill {
+  visibility: hidden;
+}
 
 /* Its colours, in place of the rest of the card. */
 .thing-paints.thing-paints {
@@ -202,6 +243,36 @@
   border-radius: 1px;
   background: currentColor;
 }
+/* How things stand, in its place, too. */
+.arrange-card > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+.arrange-card > header > .word-back {
+  margin: 0;
+}
+.arrange-card > header > span {
+  padding-right: 8px;
+  color: var(--text-2);
+  font-size: 13px;
+}
+.arrange-rows .icon-button {
+  width: 42px;
+  height: 38px;
+  color: var(--text-2);
+}
+.arrange-rows .icon-button svg {
+  width: 18px;
+  height: 18px;
+}
+.arrange-rows {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 2px;
+  justify-items: center;
+}
 /* As if it were laid on what's behind it: a dot, or a ring. */
 .paint-dot {
   position: relative;
@@ -212,6 +283,15 @@
   border-radius: 999px;
   background: currentColor;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 20%, transparent);
+}
+/* Several have different ones. */
+.paint-dot[data-mixed] {
+  background: conic-gradient(
+    var(--line-strong) 25%,
+    var(--surface) 0 50%,
+    var(--line-strong) 0 75%,
+    var(--surface) 0
+  );
 }
 .paint-dot[data-way="line"] {
   border: 4px solid currentColor;
@@ -280,10 +360,11 @@
     width: calc(100vw - 16px);
     max-width: 392px;
   }
-  .paint-card :is(.word-back, .paint-none, .word-choices > button) {
+  .paint-card :is(.word-back, .paint-none, .word-choices > button),
+  .arrange-card .word-back {
     height: 44px;
   }
-  .paint-card > header > .word-back {
+  :is(.paint-card, .arrange-card) > header > .word-back {
     font-size: 16px;
   }
   .paint-none {
@@ -291,6 +372,14 @@
   }
   .paint-card .word-swatches > button {
     height: 44px;
+  }
+  .arrange-rows .icon-button {
+    width: 100%;
+    height: 46px;
+  }
+  .arrange-rows .icon-button svg {
+    width: 21px;
+    height: 21px;
   }
   .paint-card .word-swatches > button > span {
     width: 27px;

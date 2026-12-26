@@ -17,13 +17,7 @@ import {
   type ThingOp,
 } from "@/lib/files";
 import {
-  between,
   edgesOf,
-  endsOf,
-  inLine,
-  pulled,
-  sized,
-  turnedTo,
   type Box,
   type Edges,
   type Grip,
@@ -38,19 +32,11 @@ import { ink } from "./format";
 import { meaning } from "./lines";
 import type { Size } from "./photos";
 import { caretAt, under } from "./pointing";
+import { inReach, larger, pulledTo, SEEN, type Pull } from "./pulling";
 import { noClick } from "./quiet";
 import { goTo, lengthIn } from "./shape";
 import type { Form } from "./shapes";
-import {
-  boxOf,
-  isAsked,
-  learn,
-  paint,
-  paintOf,
-  PT,
-  redraw,
-  type Paint,
-} from "./slide";
+import { boxOf, isAsked, learn, paint, PT, redraw, type Paint } from "./slide";
 import {
   change,
   dress,
@@ -62,29 +48,37 @@ import {
   signOf,
 } from "./slide-grid";
 import type { SlideLooks } from "./slide-looks";
+import { MAC } from "./steps";
 import {
+  asOne,
   canCopy,
+  canFill,
   canRule,
   canTurn,
   copyOf,
-  fitWords,
+  inOrder,
   isFilled,
   isKeeping,
   isLine,
+  isStiff,
+  isStill,
   isTable,
   isThing,
   layTo,
   lead,
   letGo,
+  loosen,
   newPicture,
   newShape,
   newText,
+  paintOfAll,
   put,
   roomOn,
   seatFor,
   seenBox,
   slideOf,
   standOf,
+  taking,
   textsIn,
   thingOf,
   thingsOn,
@@ -92,26 +86,32 @@ import {
   type Layer,
   type Stands,
 } from "./things";
+import { around, inRow, isIn, spread, type Side } from "./together";
 
 /** What stands on a slide is chosen with a click or a tap, and pulled: somewhere else, larger or
  * smaller, or round. Near to being in line with something else it is. The keys are those of
  * PowerPoint. */
 
-/** A thing that's chosen as a whole, or that has the caret in its words. */
-export type Chosen = { thing: HTMLElement; whole: boolean };
+/** Things of one slide that are chosen as a whole, the last of them by itself, too; or one that has
+ * the caret in its words. */
+export type Chosen = {
+  thing: HTMLElement;
+  all: HTMLElement[];
+  whole: boolean;
+};
 /** Where its slide is seen in the frame and how large a point of it is, in pixels, and how far there
- * is anything to be seen; and where the thing is on it, in points. */
+ * is anything to be seen; and where what's chosen is on it, in points: the box around all of it,
+ * and that of each. */
 export type Seen = At & {
   each: number;
   most: readonly [number, number];
   box: Box;
-  flip: string;
-  /** The colours it has, if it can have others. */
+  all: { box: Box; flip: string }[];
+  /** The colours all of them have, if they can have others. */
   paint: Paint | null;
 };
-/** What it's pulled by: itself, the handle that turns it, one of its sides or corners, or an end
- * of a line. */
-export type Pull = "move" | "turn" | "start" | "end" | Grip;
+/** A frame that's pulled around some things, in pixels of the frame the slides are in. */
+type Net = { left: number; top: number; width: number; height: number };
 export type Pulling = { by: Pull; lines: Line[]; says?: string };
 
 /** So near to a line it's in it, in pixels. */
@@ -121,8 +121,6 @@ const FAR = { mouse: 3, touch: 8 };
 /** What an arrow key moves, and with the key held that makes it little. */
 const NUDGE = 6;
 const LITTLE = 1;
-/** Some of it stays on the slide. */
-const SEEN = 12;
 const NEXT = 18;
 /** A table that gets more columns leaves so much of a slide's width free beside it. */
 const MARGIN = 0.05;
@@ -135,9 +133,13 @@ const BESIDE = 12;
 const UNDER = 72;
 const TURN = 15;
 
-const inches = (points: number) => (points / 72).toFixed(1);
-
 type Point = { clientX: number; clientY: number };
+type Pressed = Point & {
+  pointerId: number;
+  pointerType: string;
+  altKey: boolean;
+};
+type Keys = { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean };
 type Asked = {
   deck: RefObject<HTMLElement | null>;
   frame: RefObject<HTMLElement | null>;
@@ -149,8 +151,9 @@ type Asked = {
   looks: () => SlideLooks | undefined;
   whole: (type: string, work: () => void) => void;
   holding: { begin: () => void; end: (type?: string) => void };
-  /** Something stands otherwise now. */
+  /** Something stands otherwise now; and all of some texts looks otherwise, too. */
   changed: () => void;
+  wrote: (texts: HTMLElement[]) => void;
   /** Something is done on a slide: it's that one the tools are for. */
   shown: (slide: number) => void;
   editable: boolean;
@@ -162,6 +165,9 @@ export function useThings(asked: Asked) {
   const [chosen, setChosen] = useState<Chosen | null>(null);
   const [seen, setSeen] = useState<Seen | null>(null);
   const [pulling, setPulling] = useState<Pulling | null>(null);
+  const [net, setNet] = useState<Net | null>(null);
+  /** With a finger there's no key to hold: a tap on something chooses it, too, from now on. */
+  const [more, setMore] = useState(false);
   /** The frame around what's chosen. */
   const ring = useRef<HTMLDivElement>(null);
   /** What else can be done to it. */
@@ -178,22 +184,29 @@ export function useThings(asked: Asked) {
   /** Looks where what's chosen is, or that it isn't there any more. */
   const measure = useCallback(() => {
     const element = frame.current;
-    const { thing } = now.current ?? {};
-    const surface = thing?.isConnected ? slideOf(thing) : null;
-    if (!element || !thing || !surface) {
+    const was = now.current?.all ?? [];
+    const all = was.filter((one) => one.isConnected && slideOf(one));
+    const surface = all[0] && slideOf(all[0]);
+    if (!element || !surface) {
       now.current = null;
       setChosen(null);
+      setMore(false);
       return setSeen(null);
+    }
+    if (all.length < was.length) {
+      now.current = { ...now.current!, all, thing: all.at(-1)! };
+      setChosen(now.current);
     }
     const { scale } = live.current;
     const own = surface.getBoundingClientRect();
-    const all = element.getBoundingClientRect();
+    const whole = element.getBoundingClientRect();
     const slides = deck.current!.getBoundingClientRect();
     const end = element.querySelector(".slides-more") ?? deck.current!;
     const [left, top] = [
-      element.scrollLeft - all.left,
-      element.scrollTop - all.top,
+      element.scrollLeft - whole.left,
+      element.scrollTop - whole.top,
     ];
+    const boxes = all.map((one) => seenBox(one, scale));
     const next: Seen = {
       ...{ x: own.left + left, y: own.top + top, w: own.width, h: own.height },
       each: scale * PT,
@@ -202,8 +215,12 @@ export function useThings(asked: Asked) {
         Math.max(element.clientWidth, slides.right + left + BESIDE),
         end.getBoundingClientRect().bottom + top + UNDER,
       ],
-      ...{ box: seenBox(thing, scale), flip: thing.dataset.flip ?? "" },
-      paint: canRule(thing) ? paintOf(thing) : null,
+      box: boxes.length > 1 ? around(boxes) : boxes[0]!,
+      all: boxes.map((box, at) => ({
+        box,
+        flip: all[at]!.dataset.flip ?? "",
+      })),
+      paint: paintOfAll(all),
     };
     setSeen((old) =>
       JSON.stringify(old) === JSON.stringify(next) ? old : next,
@@ -211,13 +228,21 @@ export function useThings(asked: Asked) {
   }, [deck, frame]);
 
   const choose = useCallback(
-    (thing: HTMLElement | null, whole = true) => {
+    (next: HTMLElement | HTMLElement[] | null, whole = true) => {
       const was = now.current;
-      if (was?.thing === thing && was?.whole === whole) return;
-      now.current = thing && { thing, whole };
+      const all = next ? [next].flat() : [];
+      const thing = all.at(-1);
+      const before = was?.all ?? [];
+      const same =
+        before.length === all.length &&
+        before.every((one, at) => one === all[at]);
+      if (same && (!was || was.whole === whole)) return;
+      now.current = thing ? { thing, all, whole } : null;
       setChosen(now.current);
-      if (was) delete was.thing.dataset.chosen;
-      if (thing) thing.dataset.chosen = "";
+      if (!thing) setMore(false);
+      const gone = before.filter((one) => !all.includes(one));
+      for (const one of gone) delete one.dataset.chosen;
+      for (const one of all) one.dataset.chosen = "";
       measure();
       if (whole) {
         // Nothing is typed any more, and nothing selected.
@@ -227,13 +252,16 @@ export function useThings(asked: Asked) {
           typed?.blur();
         }
       }
+      // New text boxes that nothing was written in.
+      const bare = gone.filter(
+        (one) =>
+          one.isConnected &&
+          one.dataset.thing!.startsWith("+") &&
+          !isThing(one),
+      );
+      if (!bare.length) return;
       const { whole: step, changed } = live.current;
-      const left = was && was.thing !== thing ? was.thing : null;
-      const { thing: name = "" } = left?.dataset ?? {};
-      if (!left?.isConnected || !name.startsWith("+")) return;
-      if (isThing(left)) return;
-      // A new text box that nothing was written in.
-      step("drop", () => left.remove());
+      step("drop", () => bare.forEach((one) => one.remove()));
       changed();
     },
     [deck, measure],
@@ -251,40 +279,47 @@ export function useThings(asked: Asked) {
     return () => observer.disconnect();
   }, [deck, frame, measure]);
 
-  /** Has the server say how something on a slide looks that stands so; and the levels of what's
-   * written in it, if that's new. */
-  const lookOf = useCallback(async (slide: string, op: Stands) => {
+  /** Has the server say how some things on a slide look that stand so, by their names; and the
+   * `levels` of what's written in new ones. */
+  const lookOf = useCallback(async (slide: string, ops: Stands[]) => {
     const { opened } = live.current;
-    const { id } = op;
-    // The slides that it's on, and that what it's like is on, if they were added.
-    const like = "like" in op ? op.like : undefined;
-    const other = /^s(\+\d+)o/.exec(like ?? "")?.[1];
-    const begun = opened.begun(new Set([slide, other ?? slide]));
+    // The slides that they're on, and that what they're like is on, if those were added.
+    const others = ops.flatMap((op) => {
+      const like = "like" in op ? op.like : undefined;
+      return /^s(\+\d+)o/.exec(like ?? "")?.[1] ?? [];
+    });
+    const begun = opened.begun(new Set([slide, ...others]));
     const { ref, version: base } = opened;
-    const told = await files.things(ref, { base, ops: [...begun, op] });
-    const levels = told.levels as unknown as SlideSaid[][] | undefined;
-    return { shapes: told[id] ?? [], levels: levels ?? [] };
+    return files.things(ref, { base, ops: [...begun, ...ops] });
   }, []);
 
-  /** The same for one that's of another size now, if the page can't know. */
+  /** The same for those that are of another size now, if the page can't know. */
   const learned = useCallback(
-    async (thing: HTMLElement) => {
-      const { x, y, w, h } = boxOf(thing);
-      if (!isAsked(thing, w, h)) return;
-      const slide = nameOf(figureOf(thing)!);
-      // If it can't say, it's shown as the page has it.
-      const asked = lookOf(slide, standOf(thing, slide)).catch(() => {});
-      const { shapes = [] } = (await asked) ?? {};
-      if (!shapes.length) return;
-      const inner = thing.matches(".slide-group")
-        ? shapes.map((one) => ({ ...one, x: one.x - x, y: one.y - y }))
-        : shapes;
-      learn(thing, { w, h, shapes: inner });
-      const is = boxOf(thing);
-      if (!thing.isConnected || is.w !== w || is.h !== h) return;
-      const { flip = "" } = thing.dataset;
-      redraw(thing, { w, h, flip }, live.current.picture);
-      live.current.changed();
+    async (all: Iterable<HTMLElement>) => {
+      const asked = [...all].flatMap((thing) => {
+        const box = boxOf(thing);
+        return isAsked(thing, box.w, box.h) ? [{ thing, ...box }] : [];
+      });
+      if (!asked.length) return;
+      const slide = nameOf(figureOf(asked[0]!.thing)!);
+      const ops = asked.map(({ thing }) => standOf(thing, slide));
+      // If it can't say, they're shown as the page has them.
+      const told = await lookOf(slide, ops).catch(() => null);
+      let others = false;
+      for (const { thing, x, y, w, h } of asked) {
+        const shapes = told?.[thing.dataset.thing!];
+        if (!shapes?.length) continue;
+        const inner = thing.matches(".slide-group")
+          ? shapes.map((one) => ({ ...one, x: one.x - x, y: one.y - y }))
+          : shapes;
+        learn(thing, { w, h, shapes: inner });
+        const is = boxOf(thing);
+        if (!thing.isConnected || is.w !== w || is.h !== h) continue;
+        const { flip = "" } = thing.dataset;
+        redraw(thing, { w, h, flip }, live.current.picture);
+        others = true;
+      }
+      if (others) live.current.changed();
     },
     [lookOf],
   );
@@ -306,8 +341,8 @@ export function useThings(asked: Asked) {
         const thing = thingOf(table)!;
         const sign = signOf(thing);
         const slide = nameOf(figureOf(thing)!);
-        const asked = lookOf(slide, standOf(thing, slide)).catch(() => {});
-        const [shape] = (await asked)?.shapes ?? [];
+        const asked = lookOf(slide, [standOf(thing, slide)]).catch(() => null);
+        const [shape] = (await asked)?.[thing.dataset.thing!] ?? [];
         const { looks, picture, changed } = live.current;
         const known = looks();
         // It looks like what it's beside, until it's asked for again.
@@ -323,124 +358,69 @@ export function useThings(asked: Asked) {
     }
   }, [deck, lookOf]);
 
-  /** Puts something somewhere, as one step. */
+  /** Puts what's chosen somewhere, as one step: `change` says where the box around it goes. */
   const place = useCallback(
     (type: string, change: (box: Box) => Box) => {
-      const { thing } = now.current ?? {};
-      if (!thing || thing.hasAttribute("data-still")) return;
+      const { all = [] } = now.current ?? {};
+      if (!all.length || all.some(isStill)) return;
       const { whole, picture, scale, size, changed } = live.current;
       whole(type, () => {
-        const along = lead(thing, picture);
-        if (isLine(thing)) letGo(thing, ["start", "end"]);
-        put(thing, inReach(change(boxOf(thing)), size), picture);
-        fitWords(thing, scale, picture);
-        along();
+        const { box, to } = asOne(all, picture, scale);
+        loosen(all);
+        to(inReach(change(box), size));
       });
       changed();
-      void learned(thing);
+      void learned(new Set([...all, ...lead(all, picture).led]));
     },
     [learned],
   );
+  /** Has each of them go so far by itself. */
+  const go = (all: HTMLElement[], steps: Step[]) => {
+    const { whole, picture, scale, changed } = live.current;
+    whole("arrange", () => {
+      const to = taking(all, picture, scale);
+      loosen(all);
+      to((was, one) => {
+        const [x, y] = steps[all.indexOf(one)]!;
+        return { ...was, x: was.x + x, y: was.y + y };
+      });
+    });
+    changed();
+  };
 
   /* Pulled. */
 
-  /** Follows a finger or the mouse until it's let go. `tap` is what's done when it wasn't pulled. */
-  const pull = (
-    event: Point & {
-      pointerId: number;
-      pointerType: string;
-      altKey: boolean;
-    },
-    by: Pull,
-    tap?: () => void,
+  /** Follows a finger or the mouse until it's let go. `end` is told whether that was the end of
+   * it, and not given up. */
+  const follow = (
+    pointerId: number,
+    go: (event: PointerEvent) => void,
+    end: (done: boolean) => void,
   ) => {
-    const { holding, size, picture, scale } = live.current;
-    let { thing } = now.current!;
-    const surface = slideOf(thing)!;
-    const at = ({ clientX, clientY }: Point): Step => {
-      const { left, top } = surface.getBoundingClientRect();
-      return [(clientX - left) / (scale * PT), (clientY - top) / (scale * PT)];
-    };
-    const from = at(event);
-    const began = boxOf(thing);
-    // A table may be higher than it says.
-    const taller = seenBox(thing, scale).h - began.h;
-    const flip = thing.dataset.flip ?? "";
-    const others: Edges[] = [
-      edgesOf({ x: 0, y: 0, w: size.width, h: size.height, turn: 0 }),
-      ...thingsOn(surface)
-        .filter((one) => one !== thing && !isLine(one))
-        .map((one) => edgesOf(seenBox(one, scale))),
-    ];
-    const near = NEAR / (scale * PT);
-    const still = thing.hasAttribute("data-still");
-    let going = false;
-    let along = () => {};
-
-    const go = (event: PointerEvent) => {
-      if (!going) {
-        const { clientX, clientY, pointerType } = event;
-        const far = pointerType === "mouse" ? FAR.mouse : FAR.touch;
-        const [first, last] = [from, at({ clientX, clientY })];
-        const gone = Math.hypot(last[0] - first[0], last[1] - first[1]);
-        if (still || gone * scale * PT < far) return;
-        going = true;
-        if (by === "move") choose(thing);
-        holding.begin();
-        if (by === "move" && event.altKey && canCopy(thing)) {
-          // As in PowerPoint and Keynote: another one goes, and this one stays.
-          const copy = copyOf(thing, named());
-          surface.append(copy);
-          thing = copy;
-          choose(copy);
-        }
-        if (isLine(thing))
-          letGo(
-            thing,
-            by === "start" || by === "end" ? [by] : ["start", "end"],
-          );
-        along = lead(thing, picture);
-      }
-      const { box, lines, says, ...more } = pulledTo(at(event), event, {
-        ...{ began, taller, from, by, flip, others, near, thing },
-      });
-      put(thing, inReach(box, size), picture, more.flip);
-      if (box.w !== began.w) fitWords(thing, scale, picture);
-      along();
-      measure();
-      setPulling({ by, lines, says });
-    };
     const off = new AbortController();
-    const end = (done: boolean) => {
+    const { signal } = off;
+    const over = (done: boolean) => {
       off.abort();
-      if (!going) return void (done && tap?.());
-      noClick();
-      holding.end(done ? "place" : undefined);
-      setPulling(null);
-      measure();
-      if (!done) return;
-      live.current.changed();
-      void learned(thing);
+      end(done);
     };
     const own = (work: (event: PointerEvent) => void) =>
       ((other: PointerEvent) =>
-        other.pointerId === event.pointerId && work(other)) as EventListener;
-    const { signal } = off;
+        other.pointerId === pointerId && work(other)) as EventListener;
     addEventListener("pointermove", own(go), { signal });
     addEventListener(
       "pointerup",
-      own(() => end(true)),
+      own(() => over(true)),
       { signal },
     );
     addEventListener(
       "pointercancel",
-      own(() => end(false)),
+      own(() => over(false)),
       { signal },
     );
     // A second finger makes the slides larger or smaller.
     addEventListener(
       "pointerdown",
-      ({ pointerId }) => pointerId !== event.pointerId && end(false),
+      (other) => other.pointerId !== pointerId && over(false),
       { signal },
     );
     addEventListener(
@@ -449,10 +429,128 @@ export function useThings(asked: Asked) {
         if (event.key !== "Escape") return;
         event.preventDefault();
         event.stopPropagation();
-        end(false);
+        over(false);
       },
       { signal, capture: true },
     );
+  };
+  /** Whether it's gone far enough to have been meant. */
+  const isFar = (from: Point, to: Point, pointerType: string) =>
+    Math.hypot(to.clientX - from.clientX, to.clientY - from.clientY) >=
+    (pointerType === "mouse" ? FAR.mouse : FAR.touch);
+
+  /** Pulls what's chosen. `tap` is what's done when it wasn't pulled. */
+  const pull = (event: Pressed, by: Pull, tap?: () => void) => {
+    const { holding, size, picture, scale } = live.current;
+    let { all } = now.current!;
+    const surface = slideOf(all[0]!)!;
+    const at = ({ clientX, clientY }: Point): Step => {
+      const { left, top } = surface.getBoundingClientRect();
+      return [(clientX - left) / (scale * PT), (clientY - top) / (scale * PT)];
+    };
+    const from = at(event);
+    const [thing] = all;
+    const one = all.length === 1;
+    let held = asOne(all, picture, scale);
+    const began = held.box;
+    // A table may be higher than it says.
+    const taller = one ? seenBox(thing!, scale).h - began.h : 0;
+    const flip = (one && thing!.dataset.flip) || "";
+    const keeps = !one || isKeeping(thing!);
+    const others: Edges[] = [
+      edgesOf({ x: 0, y: 0, w: size.width, h: size.height, turn: 0 }),
+      ...thingsOn(surface)
+        .filter((other) => !all.includes(other) && !isLine(other))
+        .map((other) => edgesOf(seenBox(other, scale))),
+    ];
+    const near = NEAR / (scale * PT);
+    const still = all.some(isStill);
+    let going = false;
+
+    const go = (now: PointerEvent) => {
+      if (!going) {
+        if (still || !isFar(event, now, now.pointerType)) return;
+        going = true;
+        if (by === "move") choose(all);
+        holding.begin();
+        if (by === "move" && now.altKey && all.every(canCopy)) {
+          // As in PowerPoint and Keynote: others go, and these stay.
+          all = copies(inOrder(all));
+          surface.append(...all);
+          choose(all);
+        }
+        held = asOne(all, picture, scale);
+        if (by === "start" || by === "end") letGo(thing!, [by]);
+        else loosen(all);
+      }
+      const { box, lines, says, ...more } = pulledTo(at(now), now, {
+        ...{ began, taller, from, by, flip, others, near, keeps },
+        always: !one,
+      });
+      held.to(inReach(box, size), more.flip);
+      measure();
+      setPulling({ by, lines, says });
+    };
+    follow(event.pointerId, go, (done) => {
+      if (!going) return void (done && tap?.());
+      noClick();
+      holding.end(done ? "place" : undefined);
+      setPulling(null);
+      measure();
+      if (!done) return;
+      live.current.changed();
+      void learned(new Set([...all, ...lead(all, picture).led]));
+    });
+  };
+
+  /** Pulls a frame around things from a place where nothing is: what's altogether in it is chosen,
+   * and what was `kept`. */
+  const cast = (
+    event: Pressed,
+    surface: HTMLElement,
+    kept: HTMLElement[],
+    tap?: () => void,
+  ) => {
+    const { scale } = live.current;
+    const inFrame = ({ clientX, clientY }: Point): Step => {
+      const element = frame.current!;
+      const { left, top } = element.getBoundingClientRect();
+      return [
+        clientX - left + element.scrollLeft,
+        clientY - top + element.scrollTop,
+      ];
+    };
+    const [a, b] = inFrame(event);
+    const boxes = thingsOn(surface).map(
+      (one) => [one, seenBox(one, scale)] as const,
+    );
+    let going = false;
+    const go = (now: PointerEvent) => {
+      going ||= isFar(event, now, "mouse");
+      if (!going) return;
+      const [c, d] = inFrame(now);
+      const [left, top] = [Math.min(a, c), Math.min(b, d)];
+      const [width, height] = [Math.abs(c - a), Math.abs(d - b)];
+      setNet({ left, top, width, height });
+      const [x, y] = inFrame({
+        clientX: surface.getBoundingClientRect().left,
+        clientY: surface.getBoundingClientRect().top,
+      });
+      const each = scale * PT;
+      const within: Edges = {
+        x: [(left - x) / each, (left + width - x) / each],
+        y: [(top - y) / each, (top + height - y) / each],
+      };
+      const caught = boxes.flatMap(([one, box]) =>
+        !kept.includes(one) && isIn(box, within) ? [one] : [],
+      );
+      choose([...kept, ...caught]);
+    };
+    follow(event.pointerId, go, (done) => {
+      setNet(null);
+      if (!done) choose(kept);
+      else if (!going) tap?.();
+    });
   };
 
   /* Pressed. */
@@ -467,17 +565,11 @@ export function useThings(asked: Asked) {
   /** Goes on in the words of what's chosen: where it was pressed, or with all of them selected. */
   const enter = useCallback(
     (point?: Point) => {
-      const { thing } = now.current ?? {};
-      const [text] = thing ? textsIn(thing) : [];
+      const { thing, all = [] } = now.current ?? {};
+      const [text] = thing && all.length === 1 ? textsIn(thing) : [];
       if (!thing || !text) return;
-      if (point) {
-        const over = ring.current?.closest<HTMLElement>(".thing-layer");
-        over?.style.setProperty("display", "none");
-        const at = document.elementFromPoint(point.clientX, point.clientY);
-        const own = textsIn(thing).find((one) => one.contains(at));
-        caretAt(own ?? text, point.clientX, point.clientY);
-        over?.style.removeProperty("display");
-      } else {
+      if (point) enterAt(thing, point, ring.current);
+      else {
         text.focus({ preventScroll: true });
         const [p, ...more] = text.querySelectorAll("p");
         // Without words yet, those that come look as it's been said for them.
@@ -489,6 +581,20 @@ export function useThings(asked: Asked) {
     [choose],
   );
 
+  /** Chooses one more, or that one no more. They're all on one slide. */
+  const toggle = (thing: HTMLElement) => {
+    const { all = [] } = now.current ?? {};
+    if (all.includes(thing)) return choose(all.filter((one) => one !== thing));
+    const beside = all.filter((one) => slideOf(one) === slideOf(thing));
+    choose([...beside, thing]);
+  };
+  /** Whether what's pressed is meant beside what's chosen already. */
+  const isMore = (event: Keys) =>
+    event.shiftKey ||
+    event.metaKey ||
+    (event.ctrlKey && !MAC) ||
+    (more && pointer.current !== "mouse");
+
   /** A place on a slide was pressed. What isn't about its words isn't for the browser. */
   const press = (event: MouseEvent<HTMLElement>) => {
     const target = event.target as Element;
@@ -496,42 +602,92 @@ export function useThings(asked: Asked) {
     const surface = slideOf(target);
     if (surface) live.current.shown(slideNumber(surface));
     const one = found(event, surface);
-    if (!one) return choose(null);
-    if (one.words) return;
+    const mouse = pointer.current === "mouse";
+    const at = { ...pointed.current!, altKey: event.altKey };
+    const text = one && textsIn(one.thing).find((box) => isTyped(box));
+    if (isMore(event)) {
+      // Where it's being typed, more of that is selected.
+      if (one?.words && text) return;
+      event.preventDefault();
+      const { all = [], whole } = now.current ?? {};
+      if (one) toggle(one.thing);
+      else if (mouse && surface) cast(at, surface, whole ? all : []);
+      else setMore(false);
+      return;
+    }
+    if (!one) {
+      choose(null);
+      if (!surface) return;
+      // The browser would look for the next text to put the caret in.
+      event.preventDefault();
+      if (mouse) cast(at, surface, []);
+      return;
+    }
+    if (one.words) {
+      if (!mouse || !one.weak || text) return;
+      // Beside the words of a box that isn't seen, it may be a frame that's wanted.
+      event.preventDefault();
+      return cast(at, surface!, [], () => enterAt(one.thing, at));
+    }
     event.preventDefault();
     choose(one.thing);
-    if (pointer.current === "mouse")
-      pull({ ...pointed.current!, altKey: event.altKey }, "move");
+    if (mouse) pull(at, "move");
   };
-  const pointed = useRef<Parameters<typeof pull>[0] | null>(null);
+  const pointed = useRef<Pressed | null>(null);
 
-  /** What's chosen was pressed, where it is itself or by one of its handles. */
-  const hold = (event: React.PointerEvent<HTMLElement>, by: Pull) => {
+  /** What's chosen was pressed: one of its handles, or itself (`own`, of several). */
+  const hold = (
+    event: React.PointerEvent<HTMLElement>,
+    by: Pull,
+    own?: HTMLElement,
+  ) => {
     if (event.button || !now.current) return;
     pointer.current = event.pointerType;
     const { clientX, clientY, pointerId, pointerType, altKey } = event;
     const at = { clientX, clientY, pointerId, pointerType, altKey };
-    const { thing, whole } = now.current;
+    const { all, whole } = now.current;
+    const thing = own ?? now.current.thing;
+    const mouse = pointerType === "mouse";
+    // What a finger touched is done with: what the browser tells of a mouse after that isn't meant.
+    const once = (work: () => void) => () => {
+      noClick();
+      work();
+    };
     const over = () => found(at, slideOf(thing));
     if (by !== "move")
       // Something small is under a finger's handles: only touched there, it's what's meant.
       return pull(at, by, () => {
         const own = over()?.thing === thing && by !== "turn";
-        if (whole && own && pointerType !== "mouse") enter(at);
+        if (whole && own && !mouse && all.length === 1) enter(at);
       });
-    // The handle goes when it's chosen, and what's under it isn't meant.
-    const taken = () => {
-      noClick();
-      choose(thing);
-    };
-    if (!whole) return pull(at, "move", taken);
+    if (!whole)
+      return pull(
+        at,
+        "move",
+        once(() => choose(thing)),
+      );
     const above = ({ thing: one }: { thing: HTMLElement }) =>
       one !== thing &&
       !!(thing.compareDocumentPosition(one) & Node.DOCUMENT_POSITION_FOLLOWING);
     const other = over();
+    const there = other && above(other) ? other.thing : thing;
+    if (isMore(event)) {
+      if (mouse) return toggle(there);
+      return pull(
+        at,
+        "move",
+        once(() => toggle(there)),
+      );
+    }
     // Something smaller that lies over it.
-    if (pointerType === "mouse" && other && !other.words && above(other))
-      choose(other.thing);
+    if (mouse && there !== thing && !other!.words && !all.includes(there))
+      choose(there);
+    if (all.length > 1 && now.current.all === all)
+      return pull(
+        at,
+        "move",
+        once(() => choose(there)),
+      );
     pull(at, "move", () => {
       const one = over();
       if (one && one.thing !== now.current?.thing && above(one))
@@ -554,22 +710,24 @@ export function useThings(asked: Asked) {
       ...{ ArrowUp: [0, -1], ArrowDown: [0, 1] },
     };
     const way = ways[key];
-    const { thing } = now.current!;
+    const { thing, all } = now.current!;
+    const one = all.length === 1;
     if (way) {
       const [x, y] = way;
       const far = held ? LITTLE : NUDGE;
-      if (altKey) return x && canTurn(thing) ? () => turn(x * TURN) : null;
+      if (altKey) return x && all.every(canTurn) ? () => turn(x * TURN) : null;
       if (!shiftKey) return () => step([x * far, y * far]);
-      if (thing.hasAttribute("data-stiff") || isLine(thing)) return () => {};
+      if (all.some(isStiff) || (one && isLine(thing))) return () => {};
+      const as = { keeps: !one || isKeeping(thing), lies: isTable(thing) };
       return () =>
-        place("nudge", (box) => larger(thing, box, x * far, -y * far));
+        place("nudge", (box) => larger(box, [x * far, -y * far], as));
     }
     if (altKey) return null;
     if (key === "ContextMenu" || (key === "F10" && shiftKey))
       return () => card.current?.querySelector("button")?.focus();
     if (held) {
       const act = {
-        ...(!shiftKey && { d: () => copy() }),
+        ...(!shiftKey && { d: copy, a: () => chooseAll(figureOf(thing)!) }),
         "]": () => lay(shiftKey ? "front" : "forward"),
         "}": () => lay("front"),
         "[": () => lay(shiftKey ? "back" : "backward"),
@@ -587,19 +745,29 @@ export function useThings(asked: Asked) {
   /** Whether a key is for the words of what's chosen: one that writes something goes into them, in
    * place of what's there, as in PowerPoint. */
   const typed = ({ key, metaKey, ctrlKey, altKey }: KeyboardEvent) => {
-    const { thing } = now.current ?? {};
+    const { thing, all = [] } = now.current ?? {};
     // Letters may be made of several keys.
     const writes = [...key].length === 1 || /^(Dead|Process)$/.test(key);
     if (!thing || !writes || metaKey || ctrlKey || altKey) return false;
-    if (textsIn(thing).length !== 1) return false;
+    if (all.length > 1 || textsIn(thing).length !== 1) return false;
     enter();
     return true;
   };
 
   /* What else is done to it. */
 
-  const turn = (by: number) =>
-    place("nudge", (box) => ({ ...box, turn: (box.turn + by + 360) % 360 }));
+  /** Each about its own middle. */
+  const turn = (by: number) => {
+    const { all = [] } = now.current ?? {};
+    const { whole, picture, scale, changed } = live.current;
+    if (!all.length || all.some(isStill)) return;
+    whole("nudge", () => {
+      const to = taking(all, picture, scale);
+      loosen(all);
+      to((was) => ({ ...was, turn: (was.turn + by + 360) % 360 }));
+    });
+    changed();
+  };
 
   const next = (by: 1 | -1) => {
     const { thing } = now.current!;
@@ -609,42 +777,100 @@ export function useThings(asked: Asked) {
     other.scrollIntoView({ block: "nearest", inline: "nearest" });
   };
 
+  /** All that stands on a slide. */
+  const chooseAll = (figure: Element) => {
+    const surface = surfaceOf(figure as HTMLElement);
+    if (surface) choose(thingsOn(surface));
+    // They may have been already.
+    ring.current?.focus({ preventScroll: true });
+  };
+
   const drop = () => {
-    const { thing } = now.current ?? {};
-    if (!thing || thing.hasAttribute("data-still")) return;
-    live.current.whole("drop", () => thing.remove());
+    const all = (now.current?.all ?? []).filter((one) => !isStill(one));
+    if (!all.length) return;
+    live.current.whole("drop", () => all.forEach((one) => one.remove()));
     choose(null);
     live.current.changed();
   };
 
   const lay = (to: Layer) => {
-    const { thing } = now.current ?? {};
-    if (!thing) return;
-    live.current.whole("order", () => layTo(thing, to));
+    const { all } = now.current ?? {};
+    if (!all) return;
+    live.current.whole("order", () => layTo(all, to));
     live.current.changed();
   };
 
+  /** Those that go by themselves when what's chosen is put in line: not the lines between them. */
+  const apart = () => {
+    const { all = [] } = now.current ?? {};
+    if (!all.length || all.some(isStill)) return [];
+    const { led } = lead(all, live.current.picture);
+    return all.filter((one) => !led.has(one));
+  };
+  const seenOf = (all: HTMLElement[]) =>
+    all.map((one) => seenBox(one, live.current.scale));
+  /** Puts them in line with each other, or one with its slide. */
+  const row = (way: keyof Edges, side: Side) => {
+    const all = apart();
+    if (!all.length) return;
+    const { width: w, height: h } = live.current.size;
+    const slide = all.length > 1 ? undefined : { x: 0, y: 0, w, h, turn: 0 };
+    go(all, inRow(seenOf(all), way, side, slide));
+  };
+  /** Has them be as far from each other. */
+  const even = (way: keyof Edges) => {
+    const all = apart();
+    if (all.length > 2) go(all, spread(seenOf(all), way));
+  };
+
   /** Puts something new over all that's on a slide, a little beside what's there already. */
-  const add = (surface: HTMLElement, thing: HTMLElement) => {
+  const add = (surface: HTMLElement, all: HTMLElement[]) => {
     const { picture, size, changed, whole } = live.current;
     whole("add", () => {
-      const all = thingsOn(surface).map(boxOf);
-      let box = boxOf(thing);
-      while (all.some(({ x, y }) => near(x, box.x) && near(y, box.y)))
-        box = { ...box, x: box.x + NEXT, y: box.y + NEXT };
-      put(thing, inReach(box, size), picture);
-      surface.append(thing);
+      const there = thingsOn(surface).map(boxOf);
+      const boxes = all.map(boxOf);
+      const isTaken = (by: number) =>
+        boxes.every((box) =>
+          there.some(({ x, y }) => near(x, box.x + by) && near(y, box.y + by)),
+        );
+      let by = 0;
+      while (isTaken(by)) by += NEXT;
+      const from = around(boxes);
+      const to = inReach({ ...from, x: from.x + by, y: from.y + by }, size);
+      all.forEach((one, at) => {
+        const { x, y } = boxes[at]!;
+        const box = { x: x + to.x - from.x, y: y + to.y - from.y };
+        put(one, { ...boxes[at]!, ...box }, picture);
+      });
+      surface.append(...all);
       numbered(figureOf(surface)!);
     });
     changed();
   };
 
+  /** Others like some, from the lowest, that go their own way. A line between two of them is one
+   * between theirs. */
+  const copies = (all: HTMLElement[], name = named) => {
+    const names = new Map<string | undefined, string>();
+    const made = all.map((one) => {
+      const copy = copyOf(one, name());
+      names.set(one.dataset.thing, copy.dataset.thing!);
+      return [one, copy] as const;
+    });
+    for (const [{ dataset }, copy] of made)
+      for (const end of ["start", "end"] as const) {
+        const held = names.get(dataset[end]);
+        if (held) copy.dataset[end] = held;
+      }
+    return made.map(([, copy]) => copy);
+  };
+
   const copy = () => {
-    const { thing } = now.current ?? {};
-    if (!thing || !canCopy(thing)) return;
-    const other = copyOf(thing, named());
-    add(slideOf(thing)!, other);
-    choose(other);
+    const { all = [] } = now.current ?? {};
+    if (!all.length || !all.every(canCopy)) return;
+    const others = copies(inOrder(all));
+    add(slideOf(all[0]!)!, others);
+    choose(others);
   };
 
   const surfaceAt = (slide: number) => {
@@ -657,15 +883,17 @@ export function useThings(asked: Asked) {
   /** Puts what's chosen on the clipboard, for this deck, and its words for anywhere else. Says
    * whether it's there. */
   const take = (data: DataTransfer) => {
-    const { thing, whole } = now.current ?? {};
-    if (!thing || !whole) return false;
-    const words = textsIn(thing).map((one) => one.innerText.trim());
+    const { all = [], whole } = now.current ?? {};
+    if (!all.length || !whole) return false;
+    const own = inOrder(all);
+    const words = own.flatMap(textsIn).map((one) => one.innerText.trim());
     data.setData("text/plain", words.join("\n"));
-    if (!canCopy(thing)) return false;
+    if (!own.every(canCopy)) return false;
+    let at = 0;
     kept = {
       mark: `${Math.random()}`,
       of: live.current.opened,
-      thing: copyOf(thing, "+"),
+      all: copies(own, () => `+${at++}`),
     };
     data.setData(KEPT, kept.mark);
     return true;
@@ -675,14 +903,15 @@ export function useThings(asked: Asked) {
     const mine = !!kept && data.getData(KEPT) === kept.mark;
     const surface = surfaceAt(slide);
     if (!mine || !surface) return null;
-    if (kept!.of !== live.current.opened)
-      return kept!.thing.querySelector<HTMLImageElement>(
+    const { of, all } = kept!;
+    if (of !== live.current.opened)
+      return all[0]!.querySelector<HTMLImageElement>(
         ":scope > .slide-crop > img",
       );
-    const thing = copyOf(kept!.thing, named());
-    add(surface, thing);
-    choose(thing);
-    thing.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const fresh = copies(all);
+    add(surface, fresh);
+    choose(fresh);
+    fresh.at(-1)!.scrollIntoView({ block: "nearest", inline: "nearest" });
     return true;
   };
 
@@ -696,7 +925,7 @@ export function useThings(asked: Asked) {
     const [w, h] = [Math.round(size.width * 0.4), 28.8];
     const [x, y] = [(size.width - w) / 2, (size.height - h) / 2];
     const thing = newText(named(), name, { x, y, w, h }, known);
-    add(surface, thing);
+    add(surface, [thing]);
     choose(thing, false);
     const [text] = textsIn(thing);
     text!.focus({ preventScroll: true });
@@ -726,17 +955,17 @@ export function useThings(asked: Asked) {
     const op = { op: "add_thing" as const, id, slide, box, ...more };
     let told: Awaited<ReturnType<typeof lookOf>>;
     try {
-      told = await lookOf(slide, op);
+      told = await lookOf(slide, [op]);
     } catch (error) {
       const said = error instanceof ApiError && error.message;
       return void toast.error(said || "That couldn’t be added.");
     }
     const { looks, whole } = live.current;
-    const [[shape], known] = [told.shapes, looks()];
+    const [[shape] = [], known] = [told[id], looks()];
     // The deck may have been drawn anew meanwhile.
     if (!shape || !known || live.current.opened !== opened) return;
     if (!surface.isConnected) return;
-    const { levels } = told;
+    const levels = (told.levels ?? []) as unknown as SlideSaid[][];
     const thing = make(
       id,
       slide,
@@ -745,7 +974,7 @@ export function useThings(asked: Asked) {
     );
     whole("add", () => {
       if (room?.isConnected) room.remove();
-      add(surface, thing);
+      add(surface, [thing]);
     });
     return thing;
   };
@@ -796,21 +1025,26 @@ export function useThings(asked: Asked) {
   /** Gives what's chosen other colours. Words that wouldn't be seen on what's behind them any more
    * have another one from now on, too. */
   const dye = (more: Paint) => {
-    const { thing } = now.current ?? {};
+    const { fill } = more;
+    const can = fill === undefined ? canRule : canFill;
+    const all = (now.current?.all ?? []).filter(can);
     const { looks, picture, whole, changed } = live.current;
     const known = looks();
-    if (!thing || !known) return;
+    if (!all.length || !known) return;
+    const texts: HTMLElement[] = [];
     whole("paint", () => {
-      paint(thing, more, picture);
-      const { fill } = more;
-      if (fill?.startsWith("#"))
-        for (const text of textsIn(thing))
-          meaning(text, () => {
-            if (!isSeen(text, known, fill))
-              ink(text, known, { color: seenOn(fill, paletteOf(thing)) });
-          });
+      for (const thing of all) {
+        paint(thing, more, picture);
+        for (const text of fill?.startsWith("#") ? textsIn(thing) : []) {
+          if (isSeen(text, known, fill!)) continue;
+          const color = seenOn(fill!, paletteOf(thing));
+          meaning(text, () => ink(text, known, { color }));
+          texts.push(text);
+        }
+      }
     });
-    changed();
+    if (texts.length) live.current.wrote(texts);
+    else changed();
   };
   const paletteOf = (thing: HTMLElement) =>
     live.current.opened.slides.get(nameOf(figureOf(thing)!))?.palette;
@@ -827,7 +1061,7 @@ export function useThings(asked: Asked) {
     const thing = thingOf(cell);
     const { looks, size, whole, changed } = live.current;
     const known = looks();
-    if (!thing || !known || thing.hasAttribute("data-still")) return;
+    if (!thing || !known || isStill(thing)) return;
     if (isFull(cell as Cell, what))
       return void toast.error("A table on a slide can’t have more than that.");
     if (what === "table" || isWhole(cell as Cell, what)) {
@@ -894,7 +1128,7 @@ export function useThings(asked: Asked) {
     const thing = newPicture(named(), name, at, picture, cut);
     whole("add", () => {
       seat?.remove();
-      add(surface, thing);
+      add(surface, [thing]);
     });
     choose(thing);
     thing.scrollIntoView({ block: "nearest" });
@@ -924,9 +1158,10 @@ export function useThings(asked: Asked) {
   };
 
   return {
-    ...{ chosen, seen, pulling, ring, card },
-    ...{ measure, choose, press, hold, keyed, enter },
-    ...{ drop, lay, copy, describe, addText, addPicture, dropPicture },
+    ...{ chosen, seen, pulling, net, ring, card },
+    ...{ measure, choose, chooseAll, press, hold, keyed, enter },
+    ...{ drop, lay, row, even, copy, describe, more, setMore },
+    ...{ addText, addPicture, dropPicture },
     ...{ addTable, addShape, regrid, dressed, dye, paletteOf, typed },
     ...{ named, take, give },
     /** A pointer came down on the slides. */
@@ -957,11 +1192,27 @@ export function useThings(asked: Asked) {
 const slideNumber = (at: HTMLElement) =>
   Number(figureOf(at)?.dataset.index ?? 0);
 
+/** Whether something is being typed into a text. */
+const isTyped = (text: HTMLElement) => text.contains(document.activeElement);
+
+/** Puts the caret among the words of something, where it's pressed. What lies `over` the slides
+ * isn't meant. */
+function enterAt(thing: HTMLElement, point: Point, over?: HTMLElement | null) {
+  const layer = over?.closest<HTMLElement>(".thing-layer");
+  layer?.style.setProperty("display", "none");
+  const { clientX, clientY } = point;
+  const at = document.elementFromPoint(clientX, clientY);
+  const texts = textsIn(thing);
+  const own = texts.find((one) => one.contains(at)) ?? texts[0];
+  if (own) caretAt(own, clientX, clientY);
+  layer?.style.removeProperty("display");
+}
+
 /** What's pressed for something else: the frame, and what asks for a picture. */
 const ELSE = ".thing-layer, .column-line, .slide-seat > button";
-/** What was copied last, and what the clipboard has of it. */
+/** What was copied last, from the lowest, and what the clipboard has of it. */
 const KEPT = "application/x-aether-thing";
-let kept: { mark: string; of: Opened; thing: HTMLElement } | null = null;
+let kept: { mark: string; of: Opened; all: HTMLElement[] } | null = null;
 
 const near = (one: number, other: number) => Math.abs(one - other) < 1;
 
@@ -1012,128 +1263,3 @@ const isSeen = (text: HTMLElement, looks: SlideLooks, fill: string) =>
       (colour) => !colour.startsWith("#") || contrast(colour, fill) >= FAINT,
     );
   });
-
-/** So much wider or higher, from its top left. */
-function larger(thing: HTMLElement, box: Box, wide: number, high: number) {
-  const { w, h } = box;
-  const share = wide ? (w + wide) / w : (h + high) / h;
-  const size: Step = isKeeping(thing)
-    ? [w * share, h * share]
-    : [w + wide, isTable(thing) ? h : h + high];
-  return sized(box, [1, 1], size);
-}
-
-/** The same box, or as near to it as some of it is still on the slide. */
-function inReach(
-  box: Box,
-  { width, height }: { width: number; height: number },
-) {
-  const { x, y } = edgesOf(box);
-  const back = ([low, high]: readonly [number, number], most: number) =>
-    high < SEEN ? SEEN - high : low > most - SEEN ? most - SEEN - low : 0;
-  return { ...box, x: box.x + back(x, width), y: box.y + back(y, height) };
-}
-
-/** What something is like once it's been pulled to a point. */
-function pulledTo(
-  to: Step,
-  keys: {
-    shiftKey: boolean;
-    altKey: boolean;
-    metaKey: boolean;
-    ctrlKey: boolean;
-  },
-  {
-    began,
-    taller,
-    from,
-    by,
-    flip,
-    others,
-    near,
-    thing,
-  }: {
-    began: Box;
-    taller: number;
-    from: Step;
-    by: Pull;
-    flip: string;
-    others: Edges[];
-    near: number;
-    thing: HTMLElement;
-  },
-): { box: Box; flip: string; lines: Line[]; says?: string } {
-  const { shiftKey, altKey } = keys;
-  // Held, it goes where it's pulled and nowhere else.
-  const reach = keys.metaKey || keys.ctrlKey ? 0 : near;
-  let step: Step = [to[0] - from[0], to[1] - from[1]];
-  if (by === "turn") {
-    const turn = turnedTo(began, from, to, shiftKey);
-    return { box: { ...began, turn }, flip, lines: [], says: `${turn}°` };
-  }
-  if (by === "move") {
-    if (shiftKey)
-      step =
-        Math.abs(step[0]) > Math.abs(step[1]) ? [step[0], 0] : [0, step[1]];
-    const box = { ...began, x: began.x + step[0], y: began.y + step[1] };
-    const own = edgesOf({ ...box, h: box.h + taller });
-    const found = inLine(own, others, reach);
-    const [x, y] = [box.x + found.step[0], box.y + found.step[1]];
-    return { box: { ...box, x, y }, flip, lines: found.lines };
-  }
-  if (by === "start" || by === "end") {
-    const [first, last] = endsOf(began, flip);
-    const other = by === "start" ? last : first;
-    let end = to;
-    let lines: Line[] = [];
-    if (shiftKey) end = straight(other, to);
-    else {
-      const [x, y] = to;
-      const found = inLine({ x: [x, x], y: [y, y] }, others, reach);
-      end = [x + found.step[0], y + found.step[1]];
-      lines = found.lines;
-    }
-    const now =
-      by === "start"
-        ? between(end, other, began.turn)
-        : between(other, end, began.turn);
-    const far = Math.hypot(end[0] - other[0], end[1] - other[1]);
-    return { ...now, lines, says: `${inches(far)} in` };
-  }
-  const [right, down] = by;
-  const keep = isKeeping(thing) !== shiftKey && !!right && !!down;
-  let box = pulled(began, by, step, { keep, middle: altKey });
-  let lines: Line[] = [];
-  if (!began.turn) {
-    const own = {
-      x: right ? [right > 0 ? 2 : 0] : [],
-      y: down ? [down > 0 ? 2 : 0] : [],
-    };
-    const { step: more } = inLine(edgesOf(box), others, reach, own);
-    if (keep) {
-      // It goes along its diagonal: what's nearer has the say.
-      const [across, along] = [more[0] * right, more[1] * down];
-      const wide =
-        across && (!along || Math.abs(across) < Math.abs(along))
-          ? box.w + across
-          : along
-            ? ((box.h + along) * box.w) / box.h
-            : box.w;
-      box = sized(began, by, [wide, (wide * began.h) / began.w], altKey);
-    } else if (more[0] || more[1])
-      box = pulled(began, by, [step[0] + more[0], step[1] + more[1]], {
-        middle: altKey,
-      });
-    ({ lines } = inLine(edgesOf(box), others, 0.03, own));
-  }
-  const says = `${inches(box.w)} × ${inches(box.h)} in`;
-  return { box, flip, lines, says };
-}
-
-/** A point to which something goes straight, or half way between that. */
-function straight([x, y]: Step, [a, b]: Step): Step {
-  const far = Math.hypot(a - x, b - y);
-  const eighth = Math.PI / 4;
-  const angle = Math.round(Math.atan2(b - y, a - x) / eighth) * eighth;
-  return [x + Math.cos(angle) * far, y + Math.sin(angle) * far];
-}

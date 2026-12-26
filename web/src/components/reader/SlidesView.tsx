@@ -36,7 +36,7 @@ import { SlideList, type Listed } from "./SlideList";
 import type { AtSlide } from "./SlideMenu";
 import { SlideLooks } from "./slide-looks";
 import { SlidePanel, SlideTools } from "./SlideTools";
-import { useSteps } from "./steps";
+import { FIELDS, useSteps } from "./steps";
 import { ThingCard, ThingLayer } from "./ThingLayer";
 import { settled, textsIn, thingOf, WORDS } from "./things";
 import { tidyIn } from "./typed";
@@ -217,6 +217,7 @@ export default function SlidesView({
     ...{ deck, frame, scale, size: model.size, opened, picture },
     ...{ whole, holding, changed, looks, editable: !locked, phone },
     shown: setCurrent,
+    wrote: (texts) => now.current(texts),
   });
   const { measure } = things;
   const slides = useSlides({
@@ -265,8 +266,8 @@ export default function SlidesView({
   /** The texts of what's chosen as a whole. */
   const { current: chosen } = things;
   const meant = useCallback(() => {
-    const { thing, whole } = chosen.current ?? {};
-    return thing && whole ? textsIn(thing) : undefined;
+    const { all, whole } = chosen.current ?? {};
+    return all && whole ? all.flatMap(textsIn) : undefined;
   }, [chosen]);
   const tools = useTools({
     ...{ pages: typing, frame, whole, typed, follow, phone, meant },
@@ -510,11 +511,18 @@ export default function SlidesView({
     if (things.take(data) && type === "cut") things.drop();
   };
   /** The keys for whole slides: Control and M for a new one, as in PowerPoint and Google Slides, and
-   * ⌘⇧D for another like this one. */
+   * ⌘⇧D for another like this one. ⌘A is for all that stands on it, unless it's for some words. */
   const keyed = (event: KeyboardEvent) => {
     const key = event.key.toLowerCase();
     const { ctrlKey, metaKey, shiftKey, altKey } = event;
     if (locked || altKey) return;
+    if (key === "a" && (ctrlKey || metaKey) && !shiftKey) {
+      const figure = deck.current?.children[current];
+      const typed = (event.target as Element).closest(FIELDS);
+      if (typed || !figure) return;
+      event.preventDefault();
+      return things.chooseAll(figure);
+    }
     const fresh = key === "m" && ctrlKey && !metaKey && !shiftKey;
     const again = key === "d" && (ctrlKey || metaKey) && shiftKey;
     if (!fresh && !again) return;
@@ -607,6 +615,7 @@ export default function SlidesView({
       className="slides"
       data-slot="slides-view"
       data-strip={strip || undefined}
+      data-low={(phone || things.more) && things.chosen?.whole ? "" : undefined}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || !tools.panel) return;
         event.preventDefault();

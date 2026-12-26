@@ -374,6 +374,23 @@ def test_a_copy_of_a_placeholder_looks_the_same_and_is_none() -> None:
     assert other["placeholder"] == ""
 
 
+def test_a_line_between_two_copies_holds_on_to_them() -> None:
+    def like(name: str, other: str, **more: Any) -> Op:
+        return {"op": "add_thing", "id": name, "slide": "0", "like": other, **more}
+
+    both = [like("+1", "s0o3"), like("+2", "s0o4")]
+    ends = {"start": "+1", "end": "+2"}
+    data = after(beds(), like("+3", "s0o5", holds=ends), *both)
+    line, first, last = own(data)[-3:]
+    assert (line["start"], line["end"]) == (first["thing"], last["thing"])
+    assert own(data)[3]["start"] == "s0o3"  # The other one holds on to what it did.
+    # What isn't there, or is somewhere else, isn't held on to.
+    line, _ = own(after(beds(), like("+3", "s0o5", holds={"start": "+9"}), both[0]))[-2:]
+    assert "start" not in line and "end" not in line
+    there = like("+3", "s0o5", slide="1", holds=ends)
+    assert "start" not in own(after(beds(), there, *both), 1)[-1]
+
+
 def test_what_is_changed_in_a_copy_isnt_in_the_other() -> None:
     out = after(
         talk(),

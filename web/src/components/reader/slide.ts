@@ -20,6 +20,7 @@ import {
   emptyLine,
   lastLine,
   lengthOf,
+  PLAIN,
   type Inks,
 } from "./paragraphs";
 
@@ -783,7 +784,7 @@ function namesOf(id: string): Inks {
   return {
     other: () => null,
     dress: ({ dataset }, run) => {
-      dataset.run = run.as ?? `${id}:${at}`;
+      dataset.run = run.as ?? (id ? `${id}:${at}` : PLAIN);
       if (run.set) dataset.set = JSON.stringify(run.set);
       at += lengthOf(run.text ?? "");
     },

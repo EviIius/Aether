@@ -340,8 +340,8 @@ function back(changes: MutationRecord[]) {
   }
 }
 
-const FIELDS = "input, textarea, select, [contenteditable=true]";
-const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
+export const FIELDS = "input, textarea, select, [contenteditable=true]";
+export const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
 
 /** The keys, buttons and gestures for it. `after` puts right what else has to be once the text is
  * as it was. */

@@ -271,7 +271,9 @@ export class SlideLooks extends Typed implements Dressing {
   ): SlideParagraph {
     this.texts.set(name, { ...this.plain.get(slide)!, levels });
     this.blocks.set(name, block);
-    return { ...block, id: "" };
+    // Its letters may say something themselves, as the deck has it: they're called by its name.
+    const end = block.end && { ...block.end, as: `${name}:0` };
+    return { ...block, end, id: "" };
   }
 
   /** The table's style says something else of the words in a cell now, as that's in another row. */
