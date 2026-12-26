@@ -389,6 +389,12 @@ test("on a phone something is chosen with a tap and pulled with a finger", async
   await note.locator("p").tap();
   await expect(note.locator(".slide-text")).toBeFocused();
   await expect(grips(reader)).toHaveCount(0);
+  // A tap on that chooses all of it, whatever lies under the finger.
+  await page.touchscreen.tap(...(await middle(grips(reader, "move"))));
+  await expect(frame(reader)).toHaveAttribute("data-whole", "true");
+  await expect(frame(reader)).toBeFocused();
+  await page.touchscreen.tap(...(await middle(note)));
+  await expect(note.locator(".slide-text")).toBeFocused();
   await drag(await middle(grips(reader, "move")), [-40, 20]);
   await expect(frame(reader)).toHaveAttribute("data-whole", "true");
   expect((await box(note))[0]).toBeLessThan(684);

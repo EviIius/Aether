@@ -6,6 +6,7 @@ import {
   useState,
   type RefObject,
 } from "react";
+import { noClick } from "./quiet";
 import { placeAt, seamAt, type Slot } from "./sorting";
 
 /** What's in a list is put in another order by pulling it: with the mouse at once, with a finger
@@ -211,13 +212,7 @@ export function useSorting(
       delete item.dataset.pulled;
       delete element.dataset.vaulNoDrag;
       setSeam(null);
-      // Letting go of it isn't a click.
-      const quiet = (click: Event) => {
-        click.preventDefault();
-        click.stopPropagation();
-      };
-      element.addEventListener("click", quiet, { capture: true, once: true });
-      setTimeout(() => element.removeEventListener("click", quiet, true));
+      noClick();
       if (moved && one.to !== from) {
         loose.current = { item, by };
         return onMove(from, one.to);

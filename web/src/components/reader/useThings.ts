@@ -27,6 +27,7 @@ import type { Opened } from "./deck";
 import { figureOf, figuresIn, nameOf, surfaceOf } from "./figures";
 import type { Size } from "./photos";
 import { caretAt, under } from "./pointing";
+import { noClick } from "./quiet";
 import { isAsked, learn, PT, redraw } from "./slide";
 import type { SlideLooks } from "./slide-looks";
 import {
@@ -84,8 +85,9 @@ const LITTLE = 1;
 /** Some of it stays on the slide. */
 const SEEN = 12;
 const NEXT = 18;
-/** Room there is on either side of the slides, in pixels (slides.css). */
+/** Room there is on either side of the slides, and under all of them, in pixels (slides.css). */
 const BESIDE = 12;
+const UNDER = 72;
 const TURN = 15;
 
 const inches = (points: number) => (points / 72).toFixed(1);
@@ -141,6 +143,7 @@ export function useThings(asked: Asked) {
     const own = surface.getBoundingClientRect();
     const all = element.getBoundingClientRect();
     const slides = deck.current!.getBoundingClientRect();
+    const end = element.querySelector(".slides-more") ?? deck.current!;
     const [left, top] = [
       element.scrollLeft - all.left,
       element.scrollTop - all.top,
@@ -151,7 +154,7 @@ export function useThings(asked: Asked) {
       // What's beyond that isn't to make more room to scroll in.
       most: [
         Math.max(element.clientWidth, slides.right + left + BESIDE),
-        slides.bottom + top + BESIDE,
+        end.getBoundingClientRect().bottom + top + UNDER,
       ],
       ...{ box: seenBox(thing, scale), flip: thing.dataset.flip ?? "" },
     };
@@ -328,6 +331,7 @@ export function useThings(asked: Asked) {
     const end = (done: boolean) => {
       off.abort();
       if (!going) return void (done && tap?.());
+      noClick();
       holding.end(done ? "place" : undefined);
       setPulling(null);
       measure();
@@ -423,7 +427,12 @@ export function useThings(asked: Asked) {
     const at = { clientX, clientY, pointerId, pointerType, altKey };
     if (by !== "move") return pull(at, by);
     const { thing, whole } = now.current;
-    if (!whole) return pull(at, "move", () => choose(thing));
+    // The handle goes when it's chosen, and what's under it isn't meant.
+    const taken = () => {
+      noClick();
+      choose(thing);
+    };
+    if (!whole) return pull(at, "move", taken);
     const over = () => found(at, slideOf(thing));
     const above = ({ thing: one }: { thing: HTMLElement }) =>
       one !== thing &&
