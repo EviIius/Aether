@@ -21,6 +21,17 @@ compare = cast(
     Callable[[Any, Any], list[str]], importlib.import_module("check_api_additive").compare
 )
 violations = cast(Callable[[Path], list[str]], importlib.import_module("check_motion").violations)
+names = importlib.import_module("check_names")
+
+
+def test_a_mac_can_tell_all_files_apart() -> None:
+    names.main()
+    # It finds tools.ts for "./Tools", and one folder where there are two.
+    assert names.alike(["web/Tools.tsx", "web/tools.ts", "web/use.ts"]) == [
+        ["web/Tools", "web/tools"]
+    ]
+    assert names.alike(["web/Lib/a.ts", "web/lib/b.ts"]) == [["web/Lib", "web/lib"]]
+    assert not names.alike(["web/tools.ts", "web/tools.test.ts", "web/tools.css"])
 
 
 async def test_default_request_matches_phase3_golden(

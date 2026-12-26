@@ -36,7 +36,7 @@ import { ThingCard, ThingLayer } from "./ThingLayer";
 import { settled, textsIn, thingOf, WORDS } from "./things";
 import { tidyIn } from "./typed";
 import { typist } from "./typist";
-import { useTools, type Typing } from "./tools";
+import { useTools, type Typing } from "./useTools";
 import { useThings } from "./useThings";
 import { WordLink } from "./WordLink";
 import { near, useSize, Zoom } from "./zoom";

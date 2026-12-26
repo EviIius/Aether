@@ -8,7 +8,7 @@ import type { Pages } from "./pages";
 import type { Size } from "./photos";
 import { changePicture, fitted, pictureIn, putPicture } from "./pictures";
 import { besides, cut, isTable, paragraphAt } from "./shape";
-import type { Act, Extras } from "./tools";
+import type { Act, Extras } from "./useTools";
 
 /** What the tools can do to a document besides what they do to any text: its styles, tables and
  * pictures, and where its pages end. */

@@ -11,7 +11,7 @@ import { rangeIn } from "./lines";
 import { linkAt } from "./links";
 import { isLocked, KEPT } from "./paragraphs";
 import { paragraphAt } from "./shape";
-import type { Typing } from "./tools";
+import type { Typing } from "./useTools";
 import type { Acts } from "./Tools";
 import type { OpenLink } from "./WordLink";
 

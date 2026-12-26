@@ -22,6 +22,7 @@ check:
 	. scripts/tool-env.sh; uv run --directory server python ../scripts/generate_api_types.py --check
 	. scripts/tool-env.sh; uv run --directory server python ../scripts/check_api_additive.py
 	. scripts/tool-env.sh; uv run --directory server python ../scripts/check_motion.py
+	. scripts/tool-env.sh; uv run --directory server python ../scripts/check_names.py
 	. scripts/tool-env.sh; uv run --directory server python ../scripts/privacy_audit.py
 	. scripts/tool-env.sh; npm run check --prefix web
 	. scripts/tool-env.sh; npm run check --prefix desktop

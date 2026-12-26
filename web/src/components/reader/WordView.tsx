@@ -46,7 +46,7 @@ import { wholeOf } from "./looks";
 import { Pill } from "./Pill";
 import { useSteps } from "./steps";
 import { cellsOf, laid, widen } from "./tables";
-import { useTools } from "./tools";
+import { useTools } from "./useTools";
 import { WORD, wordKey } from "./word-acts";
 import { WordColumns } from "./WordColumns";
 import { WordLink } from "./WordLink";

@@ -37,7 +37,7 @@ import type { Kind } from "./dressing";
 import { fontStack, type Fonts as Offered } from "./fonts";
 import { sizeAfter, type Mark, type Shown } from "./format";
 import type { Picture } from "./pictures";
-import type { Panel } from "./tools";
+import type { Panel } from "./useTools";
 
 /** The tools over a text: a document's (WordTools.tsx) and a deck's (SlideTools.tsx). On a computer
  * they're in a row, with what's needed less often in two menus: how letters look, and how
