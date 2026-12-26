@@ -10,7 +10,8 @@ import { useUI } from "@/stores/ui";
 export const fileRef = {
   attachment: (id: string) => `attachment:${id}`,
   library: (id: string) => `library:${id}`,
-  answer: (id: string, kind: "docx" | "xlsx") => `answer:${id}:${kind}`,
+  answer: (id: string, kind: "docx" | "xlsx" | "pptx") =>
+    `answer:${id}:${kind}`,
   form: (draftId: string) => `form:${draftId}`,
   doc: (id: string) => `doc:${id}`,
   /** Not a file: a recording, with its transcript and notes (MeetingBody.tsx). */
@@ -83,6 +84,16 @@ export async function openFile(ref: string, name: string, draft?: ReaderDraft) {
   if (!(await mayLeave())) return;
   if (open?.ref !== ref) forgetPlace();
   useUI.getState().set({ reader: { ref, name, draft } });
+}
+
+/** Open a presentation at one of its slides, counted from 0. In an open one it goes there. */
+export async function openSlide(ref: string, name: string, at: number) {
+  if (useUI.getState().reader?.ref !== ref) {
+    if (!(await mayLeave())) return;
+    forgetPlace();
+  }
+  const slide = { at, key: performance.now() };
+  useUI.getState().set({ reader: { ref, name, slide } });
 }
 
 /** Open a recording in the reader: its notes, or at the moment something was said. Asked for

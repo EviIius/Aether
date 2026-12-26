@@ -5,6 +5,10 @@ deck; the colours are Aether's."""
 # ruff: noqa: E501 - XML parts read better whole.
 from __future__ import annotations
 
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime
+
 from .blank_parts import (
     DOC,
     PACKAGE_RELS,
@@ -34,6 +38,17 @@ EMPTY = '<a:p><a:endParaRPr lang="en-US" dirty="0"/></a:p>'
 INSETS = 'vert="horz" lIns="91440" tIns="45720" rIns="91440" bIns="45720" rtlCol="0"'
 GREY = '<a:solidFill><a:schemeClr val="tx1"><a:tint val="75000"/></a:schemeClr></a:solidFill>'
 PLAIN = '<a:solidFill><a:schemeClr val="tx1"/></a:solidFill>'
+
+
+@dataclass(frozen=True)
+class Design:
+    """How the slides of a deck look: its theme, its layouts with the title slide's first, and its
+    master, which is told how many layouts there are."""
+
+    theme: str
+    layouts: list[str]
+    master: Callable[[int], str]
+    table: str = ""  # A table style of its own.
 
 
 def group() -> str:
@@ -126,20 +141,22 @@ def nine(sizes: str) -> list[str]:
     return [*said, *[said[-1]] * (9 - len(said))]
 
 
-def theme() -> str:
+# The theme's own colours; black and white are the system's.
+COLOURS = {
+    **{"dk2": "1F2937", "lt2": "F3F4F6", "accent1": "2F5BEA", "accent2": "E8773A"},
+    **{"accent3": "2E9E6B", "accent4": "C9A227", "accent5": "7A5AE0", "accent6": "D2465B"},
+    **{"hlink": "2F5BEA", "folHlink": "7A5AE0"},
+}
+
+
+def theme(
+    name: str = "Aether", own: dict[str, str] | None = None, title: str = "Calibri Light"
+) -> str:
+    """`own`: its colours, and `title`: the letters of its titles."""
     colours = {
         "dk1": '<a:sysClr val="windowText" lastClr="000000"/>',
         "lt1": '<a:sysClr val="window" lastClr="FFFFFF"/>',
-        "dk2": '<a:srgbClr val="1F2937"/>',
-        "lt2": '<a:srgbClr val="F3F4F6"/>',
-        "accent1": '<a:srgbClr val="2F5BEA"/>',
-        "accent2": '<a:srgbClr val="E8773A"/>',
-        "accent3": '<a:srgbClr val="2E9E6B"/>',
-        "accent4": '<a:srgbClr val="C9A227"/>',
-        "accent5": '<a:srgbClr val="7A5AE0"/>',
-        "accent6": '<a:srgbClr val="D2465B"/>',
-        "hlink": '<a:srgbClr val="2F5BEA"/>',
-        "folHlink": '<a:srgbClr val="7A5AE0"/>',
+        **{key: f'<a:srgbClr val="{value}"/>' for key, value in (own or COLOURS).items()},
     }
     scheme = "".join(f"<a:{name}>{value}</a:{name}>" for name, value in colours.items())
     fill = '<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>'
@@ -148,13 +165,13 @@ def theme() -> str:
         '<a:prstDash val="solid"/><a:miter lim="800000"/></a:ln>'
     )
     return (
-        f'<a:theme xmlns:a="{A}" name="Aether">'
-        f'<a:themeElements><a:clrScheme name="Aether">{scheme}</a:clrScheme>'
-        '<a:fontScheme name="Aether">'
-        '<a:majorFont><a:latin typeface="Calibri Light"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont>'
+        f'<a:theme xmlns:a="{A}" name="{name}">'
+        f'<a:themeElements><a:clrScheme name="{name}">{scheme}</a:clrScheme>'
+        f'<a:fontScheme name="{name}">'
+        f'<a:majorFont><a:latin typeface="{title}"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont>'
         '<a:minorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont>'
         "</a:fontScheme>"
-        '<a:fmtScheme name="Aether">'
+        f'<a:fmtScheme name="{name}">'
         f"<a:fillStyleLst>{fill * 3}</a:fillStyleLst>"
         f"<a:lnStyleLst>{''.join(line.format(w=w) for w in (6350, 12700, 19050))}</a:lnStyleLst>"
         f"<a:effectStyleLst>{'<a:effectStyle><a:effectLst/></a:effectStyle>' * 3}</a:effectStyleLst>"
@@ -163,10 +180,17 @@ def theme() -> str:
     )
 
 
-def footers(first: int, numbers: tuple[int, int, int], boxes: bool = False) -> str:
-    """The date, the footer and the slide number: on a slide once it has them."""
-    small = f'<a:defRPr sz="1200">{GREY}</a:defRPr></a:lvl1pPr></a:lstStyle>'
-    middle = f'<a:bodyPr {INSETS} anchor="ctr"/>' if boxes else "<a:bodyPr/>"
+# Where from, how wide, and to which side.
+Places = tuple[tuple[int, int, str], tuple[int, int, str], tuple[int, int, str]]
+PLACES: Places = ((838200, 2743200, "l"), (4038600, 4114800, "ctr"), (8610600, 2743200, "r"))
+
+
+def footers(
+    first: int, numbers: tuple[int, int, int], places: Places | None = None, size: int = 12
+) -> str:
+    """The date, the footer and the slide number: on a slide once it has them. `places` is where
+    a master has them."""
+    middle = f'<a:bodyPr {INSETS} anchor="ctr"/>' if places else "<a:bodyPr/>"
     day = (
         '<a:p><a:fld id="{6E2B4C0A-3D51-4F7E-9A66-1C0B7D5E2F01}" type="datetimeFigureOut">'
         '<a:rPr lang="en-US"/><a:t>1/1/2026</a:t></a:fld><a:endParaRPr lang="en-US"/></a:p>'
@@ -176,22 +200,29 @@ def footers(first: int, numbers: tuple[int, int, int], boxes: bool = False) -> s
         '<a:rPr lang="en-US"/><a:t>&#8249;#&#8250;</a:t></a:fld><a:endParaRPr lang="en-US"/></a:p>'
     )
     some = (
-        ("Date Placeholder", 'type="dt" sz="half"', 838200, 2743200, "l", day),
-        ("Footer Placeholder", 'type="ftr" sz="quarter"', 4038600, 4114800, "ctr", EMPTY),
-        ("Slide Number Placeholder", 'type="sldNum" sz="quarter"', 8610600, 2743200, "r", count),
+        ("Date Placeholder", 'type="dt" sz="half"', day),
+        ("Footer Placeholder", 'type="ftr" sz="quarter"', EMPTY),
+        ("Slide Number Placeholder", 'type="sldNum" sz="quarter"', count),
     )
+
+    def style(align: str) -> str:
+        return (
+            f'<a:lstStyle><a:lvl1pPr algn="{align}"><a:defRPr sz="{size}00">{GREY}</a:defRPr>'
+            "</a:lvl1pPr></a:lstStyle>"
+        )
+
     return "".join(
         placeholder(
             first + at,
             name,
             f'{seat} idx="{number}"',
-            (x, 6356350, w, 365125) if boxes else None,
+            (place[0], 6356350, place[1], 365125) if place else None,
             middle,
-            f'<a:lstStyle><a:lvl1pPr algn="{align}">{small}' if boxes else "<a:lstStyle/>",
+            style(place[2]) if place else "<a:lstStyle/>",
             text,
         )
-        for at, (number, (name, seat, x, w, align, text)) in enumerate(
-            zip(numbers, some, strict=True)
+        for at, (number, (name, seat, text), place) in enumerate(
+            zip(numbers, some, places or (None,) * 3, strict=True)
         )
     )
 
@@ -284,17 +315,19 @@ def layouts() -> list[str]:
     ]
 
 
+def mapping() -> str:
+    """Which of the theme's colours a slide means by its names for them."""
+    names = {
+        **{"bg1": "lt1", "tx1": "dk1", "bg2": "lt2", "tx2": "dk2"},
+        **{f"accent{n}": f"accent{n}" for n in range(1, 7)},
+        **{"hlink": "hlink", "folHlink": "folHlink"},
+    }
+    return f"<p:clrMap{''.join(f' {key}="{value}"' for key, value in names.items())}/>"
+
+
 def master(count: int) -> str:
     listed = "".join(
         f'<p:sldLayoutId id="{2147483649 + n}" r:id="rId{n + 1}"/>' for n in range(count)
-    )
-    names = "".join(
-        f' {key}="{value}"'
-        for key, value in {
-            **{"bg1": "lt1", "tx1": "dk1", "bg2": "lt2", "tx2": "dk2"},
-            **{f"accent{n}": f"accent{n}" for n in range(1, 7)},
-            **{"hlink": "hlink", "folHlink": "folHlink"},
-        }.items()
     )
     fits = "<a:normAutofit/></a:bodyPr>"
     points = "".join(
@@ -320,8 +353,8 @@ def master(count: int) -> str:
                 *(f"{one} level" for one in ("Second", "Third", "Fourth", "Fifth")),
             ),
         )
-        + footers(4, (2, 3, 4), boxes=True)
-        + f"</p:spTree></p:cSld><p:clrMap{names}/><p:sldLayoutIdLst>{listed}</p:sldLayoutIdLst>"
+        + footers(4, (2, 3, 4), PLACES)
+        + f"</p:spTree></p:cSld>{mapping()}<p:sldLayoutIdLst>{listed}</p:sldLayoutIdLst>"
         f"<p:txStyles><p:titleStyle>{level(1, 4400, 'mj')}</p:titleStyle>"
         f"<p:bodyStyle>{points}</p:bodyStyle><p:otherStyle>{boxes()}</p:otherStyle>"
         "</p:txStyles></p:sldMaster>"
@@ -334,8 +367,10 @@ def boxes() -> str:
     return first + "".join(level(n, 1800) for n in range(1, 10))
 
 
-def deck(title: str = "") -> bytes:
-    made = layouts()
+def deck(title: str = "", design: Design | None = None, made_at: datetime | None = None) -> bytes:
+    """A deck with one empty title slide, in PowerPoint's plain design or another one."""
+    look = design or Design(theme(), layouts(), master)
+    made = look.layouts
     slide = (
         f"<p:sld {NS}><p:cSld><p:spTree>{group()}"
         + placeholder(2, "Title", 'type="ctrTitle"')
@@ -389,9 +424,10 @@ def deck(title: str = "") -> bytes:
                 '<p:gridSpacing cx="76200" cy="76200"/></p:viewPr>'
             ),
             "ppt/tableStyles.xml": (
-                f'<a:tblStyleLst xmlns:a="{A}" def="{{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}}"/>'
+                f'<a:tblStyleLst xmlns:a="{A}" def="{{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}}">'
+                f"{look.table}</a:tblStyleLst>"
             ),
-            "ppt/slideMasters/slideMaster1.xml": master(len(made)),
+            "ppt/slideMasters/slideMaster1.xml": look.master(len(made)),
             "ppt/slideMasters/_rels/slideMaster1.xml.rels": rels(
                 *((f"rId{n}", f"{R}/slideLayout", f"../{name}") for n, name in enumerate(names, 1)),
                 (f"rId{len(names) + 1}", f"{R}/theme", "../theme/theme1.xml"),
@@ -401,7 +437,7 @@ def deck(title: str = "") -> bytes:
             "ppt/slides/_rels/slide1.xml.rels": rels(
                 ("rId1", f"{R}/slideLayout", "../slideLayouts/slideLayout1.xml")
             ),
-            "ppt/theme/theme1.xml": theme(),
-            **properties(title, "Microsoft Office PowerPoint"),
+            "ppt/theme/theme1.xml": look.theme,
+            **properties(title, "Microsoft Office PowerPoint", made_at),
         }
     )

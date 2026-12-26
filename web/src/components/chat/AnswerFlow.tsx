@@ -1,5 +1,6 @@
-import { useEffect } from "react";
-import { TriangleAlert } from "lucide-react";
+import { useEffect, useId, useState, type ReactNode } from "react";
+import { ChevronRight, TriangleAlert } from "lucide-react";
+import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
 import type {
   FormDraft,
   MemoryItem,
@@ -9,6 +10,7 @@ import type {
   WebRead,
 } from "@/lib/api";
 import { revealBrowser } from "@/lib/browser";
+import { sketches, writesSlides } from "@/lib/deck";
 import { draftedChanges, type FileDraft } from "@/lib/file-drafts";
 import { researchNow, type ResearchChange } from "@/lib/research";
 import { workingPhase, type SearchStep } from "@/lib/status-words";
@@ -128,6 +130,57 @@ function Answer(props: {
   );
 }
 
+/** The words of a presentation. Its slides show them (Deck.tsx), so one line says which one is
+ * being written, and a tap shows them all as they were. */
+function SlideWords({
+  text,
+  live,
+  children,
+}: {
+  text: string;
+  live: boolean;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const words = useId();
+  // A title is said once it's written to its end.
+  const written = live ? sketches(text.slice(0, text.lastIndexOf("\n"))) : [];
+  const now = `Writing slide ${Math.max(1, written.length)}`;
+  const label = !live
+    ? "Wrote the slides"
+    : [now, written.at(-1)?.title].filter(Boolean).join(": ");
+  return (
+    <Collapsible
+      open={open}
+      className="work-group"
+      data-slot="slide-words"
+      data-live={live || undefined}
+    >
+      <span role="status" className="sr-only">
+        {live ? now : ""}
+      </span>
+      <div className="work-line">
+        <button
+          type="button"
+          className="work-toggle"
+          aria-expanded={open}
+          aria-controls={open ? words : undefined}
+          onClick={() => setOpen(!open)}
+        >
+          <span className="work-mark" data-on={live || undefined} aria-hidden>
+            {live && <AtelierMark think />}
+          </span>
+          <WorkLabel text={label} live={live} />
+          <ChevronRight className="work-chevron" aria-hidden />
+        </button>
+      </div>
+      <CollapsibleContent id={words} className="slide-words">
+        {children}
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
 const stepsOf = (items: WorkItem[]) =>
   items.flatMap((item) => (item.kind === "step" ? [item.step] : []));
 
@@ -210,6 +263,9 @@ export function AnswerFlow({
     );
   const blocks = answerBlocks(message, reads);
   const last = blocks.at(-1);
+  const slides =
+    writesSlides(message) &&
+    blocks.filter((block) => block.kind === "text").at(-1);
   // What it drafted waits for him on cards under the answer.
   const made = message.agent?.steps ?? [];
   const filled = drafted(made);
@@ -226,16 +282,25 @@ export function AnswerFlow({
     <div className="answer-flow">
       {!noticed && <AnswerNotice message={message} onRetry={onRetry} />}
       {blocks.map((block) => {
-        if (block.kind === "text")
-          return (
+        if (block.kind === "text") {
+          const live = streaming && block === last;
+          const answer = (
             <Answer
               key={block.key}
               text={block.text}
               sources={sources}
-              streaming={streaming && block === last}
+              streaming={live}
               changeable={!!message.document}
             />
           );
+          return block !== slides ? (
+            answer
+          ) : (
+            <SlideWords key={block.key} text={block.text} live={live}>
+              {answer}
+            </SlideWords>
+          );
+        }
         const made = stepsOf(block.items);
         const remembered = suggestions(made);
         return (
@@ -281,7 +346,7 @@ export function AnswerFlow({
           </p>
         )}
       {/* Still writing: the mark keeps moving under the words. */}
-      {streaming && last?.kind === "text" && (
+      {streaming && last?.kind === "text" && !slides && (
         <div className="writing-mark" data-slot="writing" aria-hidden>
           <AtelierMark think />
         </div>

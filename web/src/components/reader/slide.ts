@@ -753,7 +753,11 @@ export function drawParagraph(
   if (paragraph.level) p.dataset.level = String(paragraph.level);
   if (paragraph.count) p.dataset.count = paragraph.count.join(" ");
   if (paragraph.bullet) {
-    p.dataset.bullet = paragraph.bullet;
+    // A checked box and the like are letters: phones would draw them as small pictures.
+    p.dataset.bullet = paragraph.bullet.replace(
+      /[\u2611\u2714\u263a]/,
+      "$&\ufe0e",
+    );
     const at = Math.max(0, paragraph.left + paragraph.indent);
     const before = paragraph.rtl ? "right" : "left";
     if (paragraph.left <= at || ![before, "justify"].includes(paragraph.align))

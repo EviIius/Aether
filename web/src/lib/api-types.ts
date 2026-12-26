@@ -1784,7 +1784,8 @@ export interface paths {
         };
         /**
          * Download
-         * @description An answer as a Word document or an Excel workbook, made when asked for.
+         * @description An answer as a Word document, an Excel workbook or a PowerPoint presentation, made when
+         *     asked for.
          */
         get: operations["download_api_messages__identifier__download_get"];
         put?: never;
@@ -5721,7 +5722,7 @@ export interface components {
             /** Images */
             images?: components["schemas"]["ImageJob"][] | null;
             /** Files */
-            files?: ("docx" | "xlsx")[];
+            files?: ("docx" | "xlsx" | "pptx")[];
             document?: components["schemas"]["AnswerDocument"] | null;
             /** Transcript Of */
             transcript_of?: string | null;
@@ -5732,7 +5733,7 @@ export interface components {
             research?: components["schemas"]["ResearchInfo"] | null;
             watch?: components["schemas"]["WatchInfo"] | null;
             /** Tool */
-            tool?: ("research" | "search" | "library" | "recordings" | "word" | "excel" | "watch") | null;
+            tool?: ("research" | "search" | "library" | "recordings" | "word" | "excel" | "powerpoint" | "watch") | null;
         };
         /** MessageErrorData */
         MessageErrorData: {
@@ -6703,7 +6704,7 @@ export interface components {
             /** Library */
             library?: boolean | null;
             /** Tool */
-            tool?: ("research" | "search" | "library" | "recordings" | "word" | "excel" | "watch") | null;
+            tool?: ("research" | "search" | "library" | "recordings" | "word" | "excel" | "powerpoint" | "watch") | null;
             /**
              * Depth
              * @default standard
@@ -7141,14 +7142,15 @@ export interface components {
         /**
          * ToolEvent
          * @description What an agent answer does between its words: a tool, a stretch of thinking, a daily
-         *     brief's material being in before the model writes it up, or research moving on.
+         *     brief's material being in before the model writes it up, or research moving on. Before its
+         *     first word, which files are made from it.
          */
         ToolEvent: {
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
-            type: "brief.gathered" | "research.updated" | "thought.finished" | "thought.started" | "tool.finished" | "tool.started";
+            type: "answer.files" | "brief.gathered" | "research.updated" | "thought.finished" | "thought.started" | "tool.finished" | "tool.started";
             /** Data */
             data: {
                 [key: string]: unknown;

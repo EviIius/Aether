@@ -43,8 +43,8 @@ def types(defaults: dict[str, str], overrides: dict[str, str]) -> str:
     return f'<Types xmlns="{PKG}/content-types">{body}</Types>'
 
 
-def properties(title: str, application: str) -> dict[str, str]:
-    moment = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+def properties(title: str, application: str, made: datetime | None = None) -> dict[str, str]:
+    moment = (made or datetime.now(UTC)).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     core = (
         f'<cp:coreProperties xmlns:cp="{PKG}/metadata/core-properties" '
         'xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" '

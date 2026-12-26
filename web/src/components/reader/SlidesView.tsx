@@ -10,6 +10,7 @@ import { Plus } from "lucide-react";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { files, readerState, type SlidesModel } from "@/lib/files";
+import { useUI } from "@/stores/ui";
 import type { EditorProps } from "./views";
 import { Opened } from "./deck";
 import { forFile } from "./escape";
@@ -54,6 +55,10 @@ const remembered = () => {
     return true; // Without the browser's storage it's as at first.
   }
 };
+
+/** The last time a slide was asked for that was gone to: a view that's drawn anew stays where it
+ * was. */
+let went = 0;
 
 /** Puts right what the browser made of what was typed in a box, and what hangs on its words: the
  * numbers in front of its paragraphs, and whether it says what it's for. */
@@ -333,7 +338,7 @@ export default function SlidesView({
     setCurrent(best);
   };
 
-  const toSlide = (index: number) => {
+  const toSlide = (index: number, atOnce = still) => {
     const element = frame.current;
     const figure = deck.current?.querySelector(`[data-index="${index}"]`);
     if (!element || !figure) return;
@@ -346,9 +351,27 @@ export default function SlidesView({
     element.scrollBy({
       top: down,
       behavior:
-        !still && Math.abs(down) < 3 * element.clientHeight ? "smooth" : "auto",
+        !atOnce && Math.abs(down) < 3 * element.clientHeight
+          ? "smooth"
+          : "auto",
     });
   };
+
+  // A tap on one of its slides in the chat comes here: at once where it's only now opened.
+  const tapped = useUI((ui) =>
+    ui.reader?.ref === ref_ ? ui.reader.slide : undefined,
+  );
+  const open = useRef(false);
+  useLayoutEffect(() => {
+    if (!width) return;
+    if (tapped && tapped.key !== went) {
+      went = tapped.key;
+      laid();
+      toSlide(tapped.at, still || !open.current);
+    }
+    open.current = true;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each time it's asked.
+  }, [tapped, width]);
 
   /** The slide that a link goes to which stays in the deck. */
   const slideOf = (a: HTMLElement) => {

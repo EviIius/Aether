@@ -1,4 +1,4 @@
-"""Answers and chats as Word or Excel files, with their sources."""
+"""Answers as Word, Excel or PowerPoint files, and chats as Word ones, with their sources."""
 
 from __future__ import annotations
 
@@ -8,10 +8,10 @@ from urllib.parse import quote
 
 from ..schemas import Chat, Message, Source
 from ..search import citations
-from . import docx, naming, xlsx
+from . import docx, naming, pptx, xlsx
 from .markdown import Block, Heading, Paragraph, Run, first_heading, parse
 
-MIME = {"docx": docx.MIME, "xlsx": xlsx.MIME}
+MIME = {"docx": docx.MIME, "xlsx": xlsx.MIME, "pptx": pptx.MIME}
 UNSAFE_NAME = re.compile(r'[\x00-\x1f\x7f/\\:*?"<>|#%&{}$!\'@+`=]')
 
 
@@ -33,11 +33,12 @@ def in_order(content: str, sources: list[Source]) -> tuple[str, list[Source]]:
 
 
 def with_sources(content: str, sources: list[Source], kind: str) -> str:
-    """The answer, followed by its sources: a list for Word, a sheet for Excel."""
+    """The answer, followed by its sources: a list for Word, a sheet for Excel, a slide for
+    PowerPoint."""
     if not sources:
         return content
     content, sources = in_order(content, sources)
-    if kind == "docx":
+    if kind != "xlsx":
         lines = []
         for source in sources:
             where = source.site_name or source.domain
@@ -80,6 +81,8 @@ def answer(
     moment = datetime.fromisoformat(message.created_at.replace("Z", "+00:00"))
     if kind == "docx":
         body = docx.build(text, title, moment, naming.is_notes(message))
+    elif kind == "pptx":
+        body = pptx.build(text, title, moment)
     else:
         body = xlsx.build(text, title, moment)
     return body, f"{naming.of(message, chat)}.{kind}"

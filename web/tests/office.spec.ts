@@ -78,7 +78,7 @@ for (const width of [390, 1280])
           name: /^Download Weekly_Sync\w*_Notes_2026-12-06 as a Word document$/,
         }),
       ).toBeVisible();
-      await expect(section.getByRole("link")).toHaveCount(4);
+      await expect(section.getByRole("link")).toHaveCount(5);
       await section.screenshot({
         animations: "disabled",
         path: `../artifacts/office/files-${width}-${theme}.png`,

@@ -104,14 +104,23 @@ class Listing:
         self.slides.insert(at, part)
         self.nodes.insert(at, node)
 
-    def fresh(self, layout: str, after: str = "", title: str = "", points: Any = ()) -> str:
+    def fresh(
+        self,
+        layout: str,
+        after: str = "",
+        title: str = "",
+        points: Any = (),
+        beside: ET.Element | None = None,
+    ) -> str:
         """A new slide with a layout's own placeholders: empty, ready to type into, or with a title
-        and points. It has a number, a date and a footer if the one it comes after does."""
+        and points. It has a number, a date and a footer if the one it comes after does, or those
+        of `beside`."""
         part = self.free("ppt/slides/slide1.xml")
         size = self.root.find(p("sldSz"))
         w, h = ((size.get(key) if size is not None else None) for key in ("cx", "cy"))
         room = int(w or 960 * EMU), int(h or 540 * EMU)
-        beside = self.package.xml(after) if after else None
+        if beside is None and after:
+            beside = self.package.xml(after)
         self.package.put(part, blank(self.package.xml(layout), room, title, list(points), beside))
         typed(self.package, part, SLIDE_TYPE)
         related(self.package, part, posixpath.relpath(layout, "ppt/slides"), LAYOUT)

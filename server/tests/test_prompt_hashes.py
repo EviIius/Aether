@@ -18,7 +18,7 @@ from app.brief.prompt import PROMPT as BRIEF
 from app.browser.hint import HINT as BROWSER_HINT
 from app.db.settings import DEFAULTS
 from app.library.prompt import PROMPT as LIBRARY
-from app.office.intent import EXCEL_LINE, FLOW_LINE, WORD_LINE, notes_line
+from app.office.intent import DECK_LINE, EXCEL_LINE, FLOW_LINE, WORD_LINE, notes_line
 from app.office.naming import ASK as NAME_ASK
 from app.office.owners import ASK as OWNERS_ASK
 from app.office.owners import CHECK as OWNERS_CHECK
@@ -135,6 +135,9 @@ def test_phase3_prompt_hashes() -> None:
     # only when the user's own words ask for a file, so no other prompt changes.
     # How much a page holds (22 December 2026): "one page" about two reports came out as two.
     values["office/intent.py file lines"] = json.dumps([WORD_LINE, EXCEL_LINE])
+    # Answers that are PowerPoint slides (26 December 2026): only when they're asked for. Tried on
+    # Qwen4 with two invented talks; what it wrote is in SPEC §F11.
+    values["office/intent.py slides"] = DECK_LINE
     # Notes in Jake's template and drafted flows (7 December 2026): added to the system
     # prompt only when the user's own words ask for notes or a diagram.
     # Notes precision (8 December 2026): the notes guide is sized to its source and checks who

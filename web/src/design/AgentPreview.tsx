@@ -14,6 +14,7 @@ import type {
   Message,
   Source,
 } from "@/lib/api";
+import deck from "./fixtures/deck.json";
 
 /** Synthetic agent states for /design. No real queries, pages or chats. */
 const step = (patch: Partial<AgentStep>): AgentStep => ({
@@ -293,6 +294,27 @@ export const answerFileStates: [string, Message][] = [
       content:
         "# Quarterly planning notes for the invented widgets team, with every decision\n\n| a | b |\n|---|---|\n| 1 | 2 |",
       files: ["docx", "xlsx"],
+    }),
+  ],
+  [
+    "Presentation",
+    message([], {
+      id: "design-deck",
+      content: deck.content,
+      files: ["pptx"],
+      document: {
+        name: "Saving_Water_in_the_Garden_2026-12-26",
+        notes: false,
+      },
+    }),
+  ],
+  [
+    "Presentation, while it's written",
+    message([], {
+      id: "design-deck-written",
+      status: "streaming",
+      content: deck.content.slice(0, deck.content.indexOf("| By hand")),
+      files: ["pptx"],
     }),
   ],
 ];

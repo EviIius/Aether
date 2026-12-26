@@ -1,7 +1,7 @@
 """The files on /design's previews of the reader, made by the server's own readers and its own
 drafts of changes from invented files, so that they're drawn from what the app really gets:
-web/src/design/fixtures/reader.json and edits.json. The deck in talk.json isn't shown: the page
-works out how a paragraph on a slide looks once more while it's typed into, and its tests hold
+web/src/design/fixtures/reader.json and edits.json, and deck.json with a presentation that's made
+from an answer. The deck in talk.json isn't shown: the page works out how a paragraph on a slide looks once more while it's typed into, and its tests hold
 that against what the server says (slide-looks.test.ts).
 
     cd server && uv run python ../scripts/make_reader_preview.py [--check]
@@ -24,7 +24,7 @@ from app.edits.service import Page, drafted, page_of, previewed  # noqa: E402
 from app.edits.text import LineChange  # noqa: E402
 from app.files.service import Opened, mime_of, model_of  # noqa: E402
 from app.files.sheet import Workbook  # noqa: E402
-from app.office import docx, xlsx  # noqa: E402
+from app.office import docx, pptx, xlsx  # noqa: E402
 from app.schemas import FileDraft  # noqa: E402
 
 FIXTURES = ROOT / "server/tests/fixtures"
@@ -135,6 +135,43 @@ def drafts() -> dict[str, Any]:
     }  # fmt: skip
 
 
+SLIDES = """# Saving Water in the Garden
+Grow more with less this summer
+
+## Three ways to water
+- Drip: slow, right at the roots
+- Soaker hose: along the rows
+- By hand: for seedlings and pots
+Notes: Ask who has tried one of them.
+
+## What each one costs
+| Way | Cost | Water saved |
+| --- | ---: | ---: |
+| Drip | $240 | 40% |
+| Soaker hose | $90 | 25% |
+| By hand | $0 | 10% |
+
+## How a Saturday goes
+1. Meet: at the gate, at nine
+2. Share out: everyone takes a bed
+3. Water: until ten, before it's hot
+4. Write it down: in the shed
+
+## Before spring
+- [x] Ask the town about a rain barrel
+- [ ] Buy two timers
+- [ ] Mend the hose by the compost
+"""
+
+
+def deck() -> dict[str, Any]:
+    """An answer that's a presentation, and what the reader draws of the file made from it."""
+    data = pptx.build(SLIDES, "Saving Water in the Garden", AT)
+    model = model_of(opened("answer:design-deck:pptx", "Saving Water.pptx", data))
+    model["version"] = "design-deck"  # Which a file is depends on how it was packed.
+    return {"content": SLIDES, "model": model}
+
+
 def lines(*changes: dict[str, Any]) -> list[LineChange]:
     return [LineChange(**change) for change in changes]
 
@@ -159,7 +196,7 @@ def made(kind: str, name: str, data: bytes, asked: list[Any]) -> dict[str, Any]:
 
 
 if __name__ == "__main__":
-    made_of = {"reader.json": reader, "edits.json": drafts, "talk.json": talk}
+    made_of = {"reader.json": reader, "edits.json": drafts, "talk.json": talk, "deck.json": deck}
     for name, make in made_of.items():
         held = make()
         words = json.dumps(held, ensure_ascii=False, separators=(",", ":")) + "\n"

@@ -67,16 +67,17 @@ async def editable(store: Store, messages: list[Message], project: Project) -> l
 
 
 async def document(store: Store, message: Message) -> Editable | None:
-    """An answer that's a document: its own text, or once the Word file made from it was
-    changed by hand, that file."""
+    """An answer that's a document or a presentation: its own text, or once the file made from it
+    was changed by hand, that file."""
     written = message.document is not None or naming.is_notes(message)
     if not written or message.status not in ("complete", "stopped"):
         return None
     if message.files == ["xlsx"]:
         return None
-    name, ref = f"{naming.of(message, None)}.docx", f"answer:{message.id}:docx"
+    made = "pptx" if "pptx" in message.files else "docx"
+    name, ref = f"{naming.of(message, None)}.{made}", f"answer:{message.id}:{made}"
     if await store.one("SELECT ref FROM file_edits WHERE ref=?", (ref,)):
-        return Editable(ref, name, "word", True)
+        return Editable(ref, name, kind_of(name), True)
     return Editable(f"answer:{message.id}:md", name, "text", True)
 
 

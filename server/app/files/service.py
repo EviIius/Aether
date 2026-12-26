@@ -1,7 +1,7 @@
 """Which file a reader reference names, and Jake's edited copy of it.
 
 A reference is `attachment:<id>` (a file sent in a chat), `library:<id>` (a Library
-document), `answer:<message id>:docx|xlsx` (a file made from an answer), `form:<draft id>`
+document), `answer:<message id>:docx|xlsx|pptx` (a file made from an answer), `form:<draft id>`
 (a filled copy of a PDF form) or `doc:<id>` (a file in Aether's own Files). The originals of
 the first four are never changed: saving writes an edited copy under `<data>/files/`, which
 the reader opens and Download gives until Jake goes back to the original. A file in Files is
@@ -36,7 +36,7 @@ from .photos import Photos
 
 REF = re.compile(
     r"^(attachment|library|form|doc):([A-Za-z0-9_-]{1,64})$"
-    r"|^answer:([A-Za-z0-9_-]{1,64}):(docx|xlsx|md)$"
+    r"|^answer:([A-Za-z0-9_-]{1,64}):(docx|xlsx|pptx|md)$"
 )
 TEXT_OF_ANSWER = re.compile(r"^answer:([A-Za-z0-9_-]{1,64}):md$")
 READABLE = {"word", "sheet", "slides", "pdf", "image", "text"}
@@ -110,6 +110,7 @@ class Opened:
     edited: bool
     updated_at: str | None
     owned: bool = False
+    made: str = "docx"  # Of an answer's own text: the kind of file that's made from it.
 
     @property
     def kind(self) -> str:
@@ -117,9 +118,9 @@ class Opened:
 
     @property
     def called(self) -> str:
-        """The name it's known by: an answer's own text is the Word file made from it."""
+        """The name it's known by: an answer's own text is the file made from it."""
         if TEXT_OF_ANSWER.match(self.ref):
-            return f"{self.name.removesuffix('.md')}.docx"
+            return f"{self.name.removesuffix('.md')}.{self.made}"
         return self.name
 
     def info(self) -> dict[str, Any]:
@@ -226,8 +227,10 @@ class Files:
             data = await read(self.data_dir / str(doc["path"]))
             return Opened(ref, name, mime_of(name), data, False, str(doc["updated_at"]), True)
         name, mime, data = await self.original(ref)
-        if TEXT_OF_ANSWER.match(ref):
-            return Opened(ref, name, mime, data, False, None, True)
+        if answer := TEXT_OF_ANSWER.match(ref):
+            message = await messages.message(self.store, answer.group(1))
+            made = "pptx" if "pptx" in message.files else "docx"
+            return Opened(ref, name, mime, data, False, None, True, made)
         row = await self.store.one("SELECT * FROM file_edits WHERE ref=?", (ref,))
         if row:
             path = self.data_dir / str(row["path"])
@@ -278,7 +281,7 @@ class Files:
             if not text.strip():
                 raise AppError("bad_input", "That would leave nothing of it.", 422)
             await messages.rewrite(self.store, answer.group(1), text)
-            return Opened(opened.ref, opened.name, opened.mime, data, False, now(), True)
+            return replace(opened, data=data, updated_at=now())
         if opened.owned:
             doc = await self.doc_row(opened.ref[4:])
             await asyncio.to_thread(write, self.data_dir / str(doc["path"]), data)

@@ -687,6 +687,7 @@ export function Composer({
           : []),
         entry("word"),
         entry("excel"),
+        entry("powerpoint"),
         {
           id: "schedule",
           label: "Schedule",

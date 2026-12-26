@@ -17,6 +17,7 @@ import "./styles/composer.css";
 import "./styles/shell.css";
 import "./styles/thread.css";
 import "./styles/answer.css";
+import "./styles/deck.css";
 import "./styles/settings.css";
 import "./styles/forms.css";
 import "./styles/edits.css";

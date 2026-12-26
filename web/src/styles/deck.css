@@ -1,0 +1,262 @@
+/* A presentation in the chat (26 December 2026): its slides side by side, coming as they're
+   written, over the line of its file. What they look like before the file is there is only close
+   to it; the file's own ones (reader.css, slides.css) come over them. */
+
+.deck-card {
+  --high: 162px;
+  position: relative;
+  flex: 1 1 100%;
+  min-width: 0;
+  overflow: clip;
+  border-radius: 14px;
+  background: var(--group-bg);
+  box-shadow:
+    0 0 0 1px var(--line),
+    var(--edge);
+}
+.deck-window {
+  position: relative;
+}
+.deck-row {
+  display: flex;
+  gap: 10px;
+  padding: 12px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-padding: 12px;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+.deck-row::-webkit-scrollbar {
+  display: none;
+}
+.deck-card[data-live] .deck-row {
+  scroll-snap-type: none;
+}
+.deck-card[data-live] .deck-slide {
+  cursor: default;
+}
+.deck-slide {
+  position: relative;
+  flex: none;
+  height: var(--high);
+  overflow: hidden;
+  border-radius: 7px;
+  background: #fff;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--text) 12%, transparent),
+    0 2px 10px rgb(0 0 0 / 0.08);
+  scroll-snap-align: start;
+}
+.deck-slide:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.deck-slide > .reader-thumb.reader-thumb {
+  position: absolute;
+  inset: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+/* Until it's drawn, what its words say is seen. */
+.deck-slide > .reader-thumb:empty {
+  opacity: 0;
+}
+.deck-number {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 0.62);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  line-height: 18px;
+  color: #fff;
+  opacity: 0;
+}
+.deck-slide:focus-visible > .deck-number {
+  opacity: 1;
+}
+.deck-turn {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  display: none;
+  width: 34px;
+  height: 34px;
+  margin-top: -17px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 4px 14px rgb(0 0 0 / 0.18);
+  color: var(--text);
+}
+.deck-turn > svg {
+  width: 18px;
+  height: 18px;
+}
+.deck-turn-start {
+  left: 8px;
+}
+.deck-turn-end {
+  right: 8px;
+}
+@media (hover: hover) {
+  .deck-card:not([data-live]) .deck-slide:hover {
+    box-shadow:
+      0 0 0 2px var(--brand),
+      0 4px 14px rgb(0 0 0 / 0.12);
+  }
+  .deck-slide:hover > .deck-number {
+    opacity: 1;
+  }
+  .deck-turn {
+    display: grid;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .deck-card:hover .deck-turn:not([data-gone]) {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+/* The line of its file is part of the card. */
+.deck-card > .answer-file {
+  width: auto;
+  min-width: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.deck-card > .answer-file:active {
+  transform: none;
+}
+.answer-file[data-kind="pptx"] .answer-file-icon {
+  background: linear-gradient(180deg, #ea7a48, #c5421b);
+}
+
+/* ---------- A slide as its words say it ---------- */
+
+/* Laid out at the size of a real one, 960 pixels wide: the smallest letters of a phone would be
+   larger than they should be otherwise. */
+.sketch {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  width: 960px;
+  height: 540px;
+  padding: 58px 50px 0;
+  background: #fff;
+  font-family: Calibri, Carlito, "Like Calibri", var(--font-ui);
+  font-size: 25px;
+  line-height: 1.2;
+  text-align: left;
+  color: #262626;
+  transform: scale(0.3);
+  transform-origin: 0 0;
+}
+.sketch-title {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 31px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: #1f3864;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.sketch-bar {
+  display: block;
+  width: 58px;
+  height: 4px;
+  margin-top: 5px;
+  background: #2e75b6;
+}
+.sketch-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  justify-content: center;
+  min-height: 295px;
+  margin-top: 22px;
+  padding: 16px 30px;
+  border-radius: 10px;
+  background: #eaf1f8;
+}
+.sketch-lines > span {
+  display: flex;
+  gap: 12px;
+}
+.sketch-lines > [data-level] {
+  margin: -8px 0 0 30px;
+  font-size: 20px;
+}
+.sketch-lines i {
+  flex: none;
+  min-width: 14px;
+  font-style: normal;
+  color: #2e75b6;
+}
+.sketch-table {
+  display: grid;
+  margin-top: 26px;
+  border-bottom: 1px solid #1f3864;
+  font-size: 18px;
+}
+.sketch-table > span {
+  overflow: hidden;
+  padding: 9px 11px;
+  border-top: 1px solid #bfbfbf;
+}
+.sketch-table > [data-head] {
+  border-top: 0;
+  background: #1f3864;
+  font-weight: 700;
+  color: #fff;
+}
+.sketch:is([data-kind="title"], [data-kind="part"]) {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0 130px 40px 86px;
+  border-left: 18px solid #2e75b6;
+}
+.sketch[data-kind="title"] {
+  background: #1f3864;
+  color: #eaf1f8;
+}
+.sketch[data-kind="part"] {
+  background: #eaf1f8;
+}
+.sketch[data-kind="title"] .sketch-title {
+  font-size: 48px;
+  color: #fff;
+}
+.sketch[data-kind="part"] .sketch-title {
+  font-size: 40px;
+}
+.sketch:is([data-kind="title"], [data-kind="part"]) .sketch-bar {
+  width: 72px;
+  margin: 18px 0 16px;
+}
+.sketch:is([data-kind="title"], [data-kind="part"]) .sketch-lines {
+  display: block;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  font-size: 22px;
+}
+
+/* Its words as they were written, under their line. */
+.slide-words {
+  padding-top: 10px;
+}

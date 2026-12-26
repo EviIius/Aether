@@ -5,6 +5,7 @@ import {
   Ellipsis,
   FileSpreadsheet,
   FileText,
+  Presentation,
   Globe,
   Info,
   RefreshCw,
@@ -35,7 +36,7 @@ import type { components } from "@/lib/api-types";
 import { modelLabel } from "@/lib/chat-presentation";
 import { focusBack } from "@/lib/focus-back";
 import { ChatProject } from "@/lib/projects";
-import { downloadUrl, hasTable } from "./AnswerFiles";
+import { downloadUrl, hasParts, hasTable } from "./AnswerFiles";
 import { saveToLibrary, saveToProject } from "./SaveToLibrary";
 
 /** What the model reported about an answer, as label and value. */
@@ -234,6 +235,17 @@ function SheetRows({
               </span>
             </a>
           )}
+          {hasParts(message.content) && (
+            <a
+              className="drawer-row"
+              href={downloadUrl(message, "pptx")}
+              download
+              onClick={close}
+            >
+              <Presentation aria-hidden />
+              <span className="drawer-row-text">Download as PowerPoint</span>
+            </a>
+          )}
           {project && (
             <button
               type="button"
@@ -315,6 +327,14 @@ function MenuItems({ message, onRegenerateWith, onSearch }: Props) {
               <a href={downloadUrl(message, "xlsx")} download>
                 <FileSpreadsheet />
                 Download as Excel workbook
+              </a>
+            </DropdownMenuItem>
+          )}
+          {hasParts(message.content) && (
+            <DropdownMenuItem asChild>
+              <a href={downloadUrl(message, "pptx")} download>
+                <Presentation />
+                Download as PowerPoint
               </a>
             </DropdownMenuItem>
           )}

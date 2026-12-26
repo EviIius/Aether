@@ -42,6 +42,8 @@ type UI = {
     draft?: ReaderDraft;
     /** Of a recording: where it opens. A new `key` goes there again. */
     moment?: Moment & { key: number };
+    /** Of a presentation: the slide it opens at, from 0, likewise. */
+    slide?: { at: number; key: number };
   } | null;
   /** A meeting is to be recorded: the message box that comes up next starts it. */
   record: boolean;

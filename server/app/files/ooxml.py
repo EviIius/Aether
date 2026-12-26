@@ -17,6 +17,7 @@ from xml.etree import ElementTree as ET
 from xml.sax.saxutils import quoteattr
 
 from ..errors import AppError
+from .blank_parts import STAMP
 
 MAX_MEMBERS = 4000
 MAX_UNPACKED = 300 * 1024**2  # All parts together, unpacked.
@@ -154,7 +155,12 @@ class Package:
                 written.add(name)
             for name, data in self.changed.items():
                 if name not in written:
-                    target.writestr(name, data)
+                    # Not the time it's written: a file that's made from an answer each time it's
+                    # opened is the same one.
+                    item = zipfile.ZipInfo(name, STAMP)
+                    item.compress_type = zipfile.ZIP_DEFLATED
+                    item.external_attr = 0o600 << 16
+                    target.writestr(item, data)
         return out.getvalue()
 
 

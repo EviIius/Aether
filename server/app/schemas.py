@@ -777,7 +777,9 @@ class AgentInfo(BaseModel):
 
 ResearchDepth = Literal["quick", "standard", "thorough"]
 # What a message was sent with: picked by name in the message box, for that message alone.
-MessageTool = Literal["research", "search", "library", "recordings", "word", "excel", "watch"]
+MessageTool = Literal[
+    "research", "search", "library", "recordings", "word", "excel", "powerpoint", "watch"
+]
 
 
 class ResearchQuestion(BaseModel):
@@ -985,7 +987,7 @@ class Message(BaseModel):
     kind: Literal["text", "image"] = "text"
     images: list[ImageJob] | None = None
     # Word or Excel files the user's message asked for; made from the answer on download.
-    files: list[Literal["docx", "xlsx"]] = Field(default_factory=list)
+    files: list[Literal["docx", "xlsx", "pptx"]] = Field(default_factory=list)
     document: AnswerDocument | None = None  # On notes, and answers with files.
     # A recording whose transcript this message carries (meeting notes).
     transcript_of: str | None = None
@@ -1148,7 +1150,8 @@ class ClosedEvent(BaseModel):
 
 class ToolEvent(BaseModel):
     """What an agent answer does between its words: a tool, a stretch of thinking, a daily
-    brief's material being in before the model writes it up, or research moving on."""
+    brief's material being in before the model writes it up, or research moving on. Before its
+    first word, which files are made from it."""
 
     type: Literal[
         "tool.started",
@@ -1157,8 +1160,9 @@ class ToolEvent(BaseModel):
         "thought.finished",
         "brief.gathered",
         "research.updated",
+        "answer.files",
     ]
-    # {index, step, agent[, sources]}, {index, thought}, {brief} or {research}.
+    # {index, step, agent[, sources]}, {index, thought}, {brief}, {research} or {files}.
     data: dict[str, Any]
 
 

@@ -1,14 +1,13 @@
 import { LibraryPreview } from "./LibraryPreview";
 import {
   AgentPreview,
-  answerFileStates,
   notesPreview,
   notesRequests,
   waitingStates,
 } from "./AgentPreview";
 import { HomeFeed } from "@/components/app/HomeFeed";
 import { notesSample } from "./notesSample";
-import { AnswerFiles } from "@/components/chat/AnswerFiles";
+import { AnswerFilesPreview } from "./AnswerFilesPreview";
 import { DictationPreview, FilesPreview, ReaderPreview } from "./ReaderPreview";
 import { RecordingReference } from "@/components/chat/RecordingReference";
 import { MeetingNotesPane } from "@/components/settings/MeetingNotesPane";
@@ -331,22 +330,7 @@ export function DesignPage() {
       <ReaderPreview />
       <FilesPreview />
       <DictationPreview />
-      <section className="design-card mb-8" aria-label="Answer files">
-        <h2 className="mb-2 text-lg font-medium">
-          Files from answers · Word and Excel
-        </h2>
-        <p className="mb-4 text-sm text-fg-3">
-          Under meeting notes, and answers whose question asked for a file. Made
-          from the answer when opened or downloaded, and called after its title
-          and its day.
-        </p>
-        {answerFileStates.map(([name, message]) => (
-          <div key={name} className="mb-5">
-            <p className="meta mb-1">{name}</p>
-            <AnswerFiles message={message} />
-          </div>
-        ))}
-      </section>
+      <AnswerFilesPreview />
       <section className="design-card mb-8" aria-label="Meeting notes states">
         <h2 className="mb-2 text-lg font-medium">
           Meeting notes · automatic, from new recordings

@@ -110,6 +110,7 @@ export function attachRun(
     "thought.finished",
     "brief.gathered",
     "research.updated",
+    "answer.files",
   ]) {
     source.addEventListener(type, (event) => {
       if (closed) return;
@@ -255,6 +256,13 @@ export function attachRun(
           useRuns.getState().patch(id, {
             message: { ...run.message, research: data.research },
             stage: "waiting",
+          });
+      }
+      if (type === "answer.files") {
+        const run = useRuns.getState().runs[id];
+        if (run)
+          useRuns.getState().patch(id, {
+            message: { ...run.message, files: data.files },
           });
       }
       if (type.startsWith("library.")) {

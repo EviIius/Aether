@@ -18,7 +18,18 @@ from ..browser import hint as browser_hint
 from ..browser import sites as browser_sites
 from ..db import chats, messages, settings
 from ..errors import AppError
-from ..office import days, docx, intent, naming, owners, reading, spoken, template, terms
+from ..office import (
+    days,
+    docx,
+    intent,
+    naming,
+    outline,
+    owners,
+    reading,
+    spoken,
+    template,
+    terms,
+)
 from ..office.markdown import first_heading, parse
 from ..providers.base import (
     ChatRequest,
@@ -68,7 +79,11 @@ async def names_and_terms(manager: RunManager, connection_id: str, source: str) 
 
 
 # A file picked by name comes whatever the words ask for.
-NAMED_FILES: dict[str, list[intent.Kind]] = {"word": ["docx"], "excel": ["xlsx"]}
+NAMED_FILES: dict[str, list[intent.Kind]] = {
+    "word": ["docx"],
+    "excel": ["xlsx"],
+    "powerpoint": ["pptx"],
+}
 OWNER_CHECK_SECONDS = 300  # At low thinking the check takes about a minute.
 OWNER_CHECK_REASONING = "low"
 NAME_SECONDS = 20
@@ -527,16 +542,20 @@ async def generate(
             asked = await manager.store.one(
                 "SELECT content FROM messages WHERE id=?", (run.message.parent_id,)
             )
-            files = intent.wanted(str(asked["content"])) if asked else []
+            deck = any(file.name.lower().endswith((".pptx", ".pptm")) for file in context.files)
+            files = intent.wanted(str(asked["content"]), deck) if asked else []
             files = NAMED_FILES.get(run.tool or "", files)
             plain = context.messages[0].content
             if files and run.message.kind == "text" and context.messages[0].role == "system":
                 run.message.files = files
                 context.messages[0].content += intent.prompt(files)
+                await run.emit("answer.files", {"files": files})
             # Notes follow their layout; a request for a flow gets the flow syntax.
             typed = str(asked["content"]) if asked else ""
             source, beside = source_of(context)
             found = intent.guides(typed, any(f.written for f in context.files) and not beside)
+            if "pptx" in files:  # "Make slides from my notes" asks for slides.
+                found = [guide for guide in found if guide != "notes"]
             system, known = context.messages[0], ""
             written = run.message.kind == "text" and system.role == "system"
             notes = written and "notes" in found
@@ -665,6 +684,8 @@ async def generate(
             if notes and run.message.content.strip():
                 await finish_notes(manager, run, adapter, model, params, source, read=close)
                 run.message.files = run.message.files or ["docx"]
+            if "pptx" in run.message.files and not outline.written(run.message.content):
+                run.message.files.remove("pptx")  # It asked something back.
             if run.message.files and run.message.content.strip():
                 run.message.document = await named(run, adapter, model, context, notes)
                 docx.prepare(run.message.content)

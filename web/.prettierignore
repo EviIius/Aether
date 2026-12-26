@@ -1,4 +1,5 @@
 src/lib/api-types.ts
+src/design/fixtures/deck.json
 src/design/fixtures/edits.json
 src/design/fixtures/reader.json
 src/design/fixtures/talk.json

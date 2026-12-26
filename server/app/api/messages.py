@@ -114,11 +114,12 @@ async def start_regeneration(identifier: str, body: Regenerate, request: Request
 
 @router.get("/{identifier}/download")
 async def download(identifier: str, request: Request, format: str = "docx") -> Response:
-    """An answer as a Word document or an Excel workbook, made when asked for."""
+    """An answer as a Word document, an Excel workbook or a PowerPoint presentation, made when
+    asked for."""
     store = request.app.state.store
     message = await messages.message(store, identifier)
     if format not in export.MIME:
-        raise AppError("validation_error", "Download format must be docx or xlsx.", 422)
+        raise AppError("validation_error", "Download format must be docx, xlsx or pptx.", 422)
     if message.role != "assistant" or message.kind != "text":
         raise AppError("validation_error", "Only answers can be downloaded as files.", 422)
     if message.status == "streaming" or not message.content.strip():

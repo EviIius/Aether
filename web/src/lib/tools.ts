@@ -4,6 +4,7 @@ import {
   FileAudio,
   FileSpreadsheet,
   FileText,
+  Presentation,
   Globe,
   Telescope,
   type LucideIcon,
@@ -73,6 +74,13 @@ export const TOOLS: Record<
     icon: FileSpreadsheet,
     words: "excel xlsx table sheet",
     hint: "What should the spreadsheet hold?",
+  },
+  powerpoint: {
+    label: "Presentation",
+    note: "Answers with PowerPoint slides",
+    icon: Presentation,
+    words: "powerpoint pptx slides deck slideshow",
+    hint: "What should the slides be about?",
   },
 };
 

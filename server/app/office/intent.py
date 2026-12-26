@@ -1,5 +1,5 @@
-"""When the user's own words ask for a Word or Excel file, the answer comes with one; when
-they ask for notes, the notes follow Jake's layout; when they ask for a flow or a diagram,
+"""When the user's own words ask for a Word, Excel or PowerPoint file, the answer comes with one;
+when they ask for notes, the notes follow Jake's layout; when they ask for a flow or a diagram,
 the answer can draw one.
 
 Frozen in tests/test_prompt_hashes.py ("office/intent.py file lines", "office/intent.py notes
@@ -13,7 +13,7 @@ import math
 import re
 from typing import Literal
 
-Kind = Literal["docx", "xlsx"]
+Kind = Literal["docx", "xlsx", "pptx"]
 Guide = Literal["notes", "flow"]
 Read = Literal["training", "meeting", ""]
 
@@ -31,8 +31,64 @@ EXCEL = re.compile(
 )
 HOW_TO = re.compile(
     r"^\s*(?:how|why|what|where|when|which|is|does|do|can i)\b[^.?!\n]*"
-    r"\b(?:in|with)\s+(?:ms\s+|microsoft\s+)?(?:word|excel)\b",
+    r"\b(?:in|with)\s+(?:ms\s+|microsoft\s+)?(?:word|excel|power\s?points?|a\s+presentation)\b",
     re.I,
+)
+# "A presentation" is something to write, "the presentation" one that's there already. A deck
+# alone is as often made of wood.
+DECK = (
+    r"(?:slide\s?(?:decks?|shows?)|(?:pitch|board|sales|training|kickoff|project)\s+decks?"
+    r"|presentations?"
+    r"|decks?(?=\s+(?:about|summari[sz]ing|covering|explaining|presenting|showing|that\s+\w+s"
+    r"|(?:with|of)\s+(?:\d+|\w+)\s+slides)\b))"
+)
+SLIDES = r"(?:slides(?!\s+(?:\d|to\b|into\b|in\b))|\w+[\s-]slide\s+(?:deck|presentation|summary))"
+SEVERAL = (
+    r"(?:\d+|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|some|a\s+few"
+    r"|a\s+couple\s+of|a\s+set\s+of)"
+)
+THERE = r"(?:the|this|that|these|those|my|our|your|his|her|their|its|existing|same|more)"
+LOOKS = rf"(?:(?!(?:{THERE[3:-1]}|of|for|in|on|to|from|about|and|or)\b)[\w'’-]+,?\s+){{0,4}}?"
+WRITES = (
+    r"\b(?:make|create|build|write|draft|prepare|generate|design|produce|do|give|get|want|need"
+    r"|put\s+together|whip\s+up|work\s+up|come\s+up\s+with|outline)\s+"
+    r"(?:(?:me|us|this|that|it|them)\s+)?"
+)
+TURNS = (
+    r"\b(?:turn|convert|make|put|export|save|rewrite|rework|change|transform|summari[sz]e|get|have"
+    r"|want|need|format|lay\s+out|do|write|give|send|show|present)\b[^.?!\n]{0,80}?"
+    r"\b(?:into|as|to)\s+"
+)
+SHOWN = r"\b(?:ms\s+|microsoft\s+)?power\s?points?\b(?!\s+(?:at|in)\b)|\.?\bpptx\b"
+
+
+def deck(noun: str) -> str:
+    return (
+        rf"|{WRITES}(?:(?:an?|another|one|{SEVERAL})\s+)?{LOOKS}{noun}"
+        rf"|{TURNS}(?:(?:an?|{SEVERAL})\s+)?{LOOKS}{noun}"
+    )
+
+
+# "Good. Now make the slides."
+AT_LAST = (
+    rf"|\b(?:make|create|build|generate|write|produce|draft|do)\s+(?:me\s+)?(?:the|that|my|our)"
+    rf"\s+{LOOKS}(?:slides|{DECK})(?=\s*(?:$|[.,;!?)]|(?:now|please|too|then)\b))"
+)
+TALK_OF = re.compile(SHOWN + deck(DECK) + deck(SLIDES) + AT_LAST, re.I)
+# Where there's a deck in the chat already, "make three slides about it" is about that one.
+ANOTHER = re.compile(SHOWN + deck(DECK), re.I)
+# "The presentation" is one that's there, but for "Good. Now make the presentation."
+BETWEEN = r"(?:(?!(?:an?|in|into|as|to|from|and|or|with)\b)[\w'’-]+\s+){0,2}$"
+OF_THEIRS = re.compile(rf"\b(?:{THERE[3:-1]}|attached|each|both|which)\s+{BETWEEN}", re.I)
+MAKES = re.compile(
+    r"\b(?:make|create|build|generate|write|produce|draft|prepare|do|(?:give|get|send)\s+me)\s+"
+    rf"(?:me\s+)?(?:the|that|this|my|our)\s+{BETWEEN}",
+    re.I,
+)
+OWN = 700  # Letters at both ends of a long message.
+DONE = re.compile(r"\s*(?:$|[.,;!?)]|(?:now|please|too|then|for|about|with|from|of|on)\b)", re.I)
+ASKS = re.compile(
+    r"\b(?:as|into|to)\s+(?:an?\s+)?(?:ms\s+|microsoft\s+)?power\s?point|\bpptx\b", re.I
 )
 
 WORD_LINE = (
@@ -41,6 +97,16 @@ WORD_LINE = (
     "before the title or after the document ends. A page holds about 400 words, or 250 beside a "
     "table: when they say how many pages, stay within that. Aether turns your answer into a "
     ".docx file with a download button."
+)
+DECK_LINE = (
+    "The user wants this as a PowerPoint presentation. Write the slides themselves in Markdown. "
+    "Start with a # title and, on the next line, a short subtitle. Then give each slide a ## "
+    "heading that says its point in at most eight words, and under it three to five bullets of "
+    "at most twelve words each, or one small table where things are compared (up to four columns "
+    "and six rows). End each slide with a line that starts with Notes: and says in two or three "
+    "sentences what to tell the audience. Put nothing before the title or after the last slide. "
+    "When they say how many slides, the title counts as one. Aether turns your answer into a "
+    ".pptx file they can open, change and download here."
 )
 EXCEL_LINE = (
     "The user wants this as an Excel workbook. Put the data in Markdown tables, one table per "
@@ -330,18 +396,35 @@ def guide_prompt(found: list[Guide], words: int = 0, when: str = "", kind: Read 
     return "\n\n" + "\n\n".join(lines) if lines else ""
 
 
-def wanted(content: str) -> list[Kind]:
-    """The files a message asks for, in the order Word, Excel."""
+def fresh(pattern: re.Pattern[str], content: str) -> bool:
+    """Whether what's named is to be made: "a spreadsheet", not "the spreadsheet from Monday"."""
+    for match in pattern.finditer(content):
+        before, after = content[: match.start()], content[match.end() :]
+        if not OF_THEIRS.search(before) or MAKES.search(before) and DONE.match(after):
+            return True
+    return False
+
+
+def wanted(content: str, deck: bool = False) -> list[Kind]:
+    """The files a message asks for, in the order Word, Excel, PowerPoint. `deck`: there's one in
+    the chat already."""
+    if len(content) > 3 * OWN:  # Something long was pasted: what they say comes before or after.
+        content = f"{content[:OWN]}\n{content[-OWN:]}"
     if HOW_TO.search(content):
         return []  # "How do I add a table in Word?" asks about Word, not for a file.
     kinds: list[Kind] = []
-    if WORD.search(content):
+    if fresh(WORD, content):
         kinds.append("docx")
-    if EXCEL.search(content):
+    if fresh(EXCEL, content):
         kinds.append("xlsx")
+    if fresh(ANOTHER if deck else TALK_OF, content):
+        if ASKS.search(content) or not QUESTION.match(content):  # "What makes a good …?"
+            kinds.append("pptx")
     return kinds
 
 
 def prompt(kinds: list[Kind]) -> str:
-    lines = [WORD_LINE if kind == "docx" else EXCEL_LINE for kind in kinds]
-    return "\n\n" + "\n".join(lines) if lines else ""
+    """Slides are written as such: the other files are made from them as well."""
+    lines = {"docx": WORD_LINE, "xlsx": EXCEL_LINE, "pptx": DECK_LINE}
+    found = [lines[kind] for kind in (["pptx"] if "pptx" in kinds else kinds)]
+    return "\n\n" + "\n".join(found) if found else ""

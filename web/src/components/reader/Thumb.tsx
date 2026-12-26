@@ -10,16 +10,18 @@ const PAUSE = 250;
 
 /** A slide in small, drawn once it's near the view. `picture` is what it's drawn from, which may
  * take a while; `shape` is how wide it is for its height. A `live` one goes on looking as what it's
- * drawn from does. */
+ * drawn from does; another one is drawn anew when it's `of` something else. */
 export function Thumb({
   picture,
   shape,
   live = false,
+  of,
   onDrawn,
 }: {
   picture: () => Element | null | Promise<Element | null>;
   shape: number;
   live?: boolean;
+  of?: string;
   onDrawn?: () => void;
 }) {
   const box = useRef<HTMLSpanElement>(null);
@@ -67,7 +69,7 @@ export function Thumb({
       watch.disconnect();
       seen.disconnect();
     };
-  }, [live]);
+  }, [live, of]);
   return (
     <span
       ref={box}
