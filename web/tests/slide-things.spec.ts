@@ -399,12 +399,39 @@ test("on a phone something is chosen with a tap and pulled with a finger", async
   await expect(frame(reader)).toHaveAttribute("data-whole", "true");
   expect((await box(note))[0]).toBeLessThan(684);
 
+  await expect(card(page)).toBeVisible();
   await tool(reader, "Insert").tap();
+  await expect(card(page)).toHaveCount(0); // The panel has the room under the slide.
   await page.getByRole("button", { name: "Text box" }).tap();
   await page.keyboard.type("Hello");
   await expect(thing(reader, "Hello")).toBeVisible();
   const [slide] = await saved(reader, request, ref);
   expect(words(slide!.shapes.at(-1)!)).toBe("Hello");
+
+  // What takes it is within reach, however far down it goes.
+  await thing(reader, "Hello").locator("p").tap();
+  await page.evaluate(() => {
+    const data = new DataTransfer();
+    data.setData("text/plain", "\nand more".repeat(90));
+    getSelection()!.anchorNode!.parentElement!.dispatchEvent(
+      new ClipboardEvent("paste", {
+        ...{ clipboardData: data, bubbles: true, cancelable: true },
+      }),
+    );
+  });
+  const taking = grips(reader, "move");
+  await taking.scrollIntoViewIfNeeded();
+  const [left, top] = await middle(taking);
+  expect(
+    await page.evaluate(
+      ([x, y]) =>
+        document
+          .elementFromPoint(x!, y!)
+          ?.closest("[data-grip]")
+          ?.getAttribute("data-grip"),
+      [left, top],
+    ),
+  ).toBe("move");
   await context.close();
 });
 

@@ -384,10 +384,15 @@
 }
 .composer-send-tools {
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
   align-items: center;
   gap: 6px;
+  min-width: 0;
   margin-left: auto;
+}
+/* Beside an open file there's little room: the model's name gives way, never Send. */
+.composer-send-tools > :not(.model-pill) {
+  flex: none;
 }
 /* Round, quiet and the same size: +, the microphone and Send. */
 .composer {
@@ -577,6 +582,9 @@
     order: -1;
     flex-basis: 100%;
     padding: 2px 2px 0;
+  }
+  .composer-context-pct {
+    display: none;
   }
 }
 

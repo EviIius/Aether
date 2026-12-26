@@ -109,7 +109,7 @@
 
 /* What turns it, under it; on a phone, what moves it while it's typed into. */
 .thing-frame > :is([data-grip="turn"], [data-grip="move"]) {
-  top: calc(100% + 24px);
+  top: min(100% + 24px, var(--low, 100% + 24px));
   left: 50%;
   display: grid;
   place-items: center;
@@ -180,7 +180,7 @@
   }
   /* There's more of them for a finger than is seen. */
   .thing-frame > :is([data-grip="turn"], [data-grip="move"]) {
-    top: calc(100% + 28px);
+    top: min(100% + 28px, var(--low, 100% + 28px));
     width: 32px;
     height: 32px;
     margin: -16px;

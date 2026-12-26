@@ -1,5 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
-import { useRouteError } from "react-router";
+import { isRouteErrorResponse, Link, useRouteError } from "react-router";
 import { RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -38,12 +38,23 @@ export class Guard extends Component<Props, { failed: boolean; of: unknown }> {
 /** A page that can't be drawn: what to do, and what went wrong for whoever looks into it. */
 export function PageTrouble() {
   const problem = useRouteError();
+  const place =
+    "grid min-h-[60dvh] flex-1 place-content-center justify-items-center gap-3 p-6 text-center";
+  if (isRouteErrorResponse(problem) && problem.status === 404)
+    return (
+      <main className={place}>
+        <h1 className="text-lg font-medium">There's no page here</h1>
+        <p className="max-w-sm text-sm text-fg-2">
+          The address may be an old one, or have a slip in it.
+        </p>
+        <Button asChild className="mt-2">
+          <Link to="/">Go to the start</Link>
+        </Button>
+      </main>
+    );
   const said = problem instanceof Error ? problem.message : String(problem);
   return (
-    <main
-      role="alert"
-      className="grid min-h-[60dvh] flex-1 place-content-center justify-items-center gap-3 p-6 text-center"
-    >
+    <main role="alert" className={place}>
       <h1 className="text-lg font-medium">This page couldn't be shown</h1>
       <p className="max-w-sm text-sm text-fg-2">
         Nothing of yours is lost. Load it again; if it comes back, this is what

@@ -44,8 +44,9 @@
 }
 .slide-caption {
   margin-top: max(8px, calc(5px / var(--shown, 1)));
-  /* On a phone too it can be read. */
-  font-size: max(26px, calc(11.5px / var(--shown, 1)));
+  /* On a phone too it can be read, and it isn't larger where the slides are small themselves. */
+  font-size: clamp(11.5px / var(--shown, 1), 26px, 16px / var(--shown, 1));
+  line-height: 1.4;
   color: var(--text-3);
 }
 .slide-caption > b {

@@ -762,7 +762,7 @@ export default function SlidesView({
           onClose={() => tools.toggle()}
         />
       )}
-      {!marks && <ThingCard {...{ things, phone }} />}
+      {!marks && !tools.panel && <ThingCard {...{ things, phone }} />}
       <WordLink {...links.shown} phone={phone} />
     </div>
   );

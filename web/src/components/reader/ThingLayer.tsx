@@ -40,6 +40,8 @@ const SIDES: Grip[] = [
 ];
 /** Handles in the middle of a side need room between those of its corners, in pixels. */
 const ROOM = 44;
+/** The middle of a handle under it is at least so far from where the layer ends. */
+const LOWEST = 28;
 /** Room for the handle that turns it. */
 const HANDLE = 46;
 const GAP = 12;
@@ -128,6 +130,10 @@ export function ThingLayer({
             height: box.h * each,
             // The ends of a line are where they are.
             transform: box.turn && !line ? `rotate(${box.turn}deg)` : undefined,
+            // The handle under something that goes on below all there is, is still there.
+            ...(!box.turn && {
+              "--low": `${seen.most[1] - seen.y - box.y * each - LOWEST}px`,
+            }),
           }}
           // Where the focus goes is seen to.
           onMouseDown={(event) => event.preventDefault()}
