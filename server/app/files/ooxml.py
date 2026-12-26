@@ -213,10 +213,15 @@ def serialize(original: bytes, root: ET.Element, default: str | None = None) -> 
     return (DECLARATION + body).encode("utf-8")
 
 
+def leads(part: str) -> str:
+    """The part that says what else a part leads to: its relationships."""
+    folder, _, name = part.rpartition("/")
+    return f"{folder}/_rels/{name}.rels" if folder else f"_rels/{name}.rels"
+
+
 def relationships(package: Package, part: str) -> dict[str, tuple[str, str, bool]]:
     """A part's relationships: id -> (type, target path in the package, external)."""
-    folder, _, name = part.rpartition("/")
-    rels = f"{folder}/_rels/{name}.rels" if folder else f"_rels/{name}.rels"
+    folder, rels = part.rpartition("/")[0], leads(part)
     if not package.has(rels):
         return {}
     found: dict[str, tuple[str, str, bool]] = {}
@@ -232,8 +237,7 @@ def relationships(package: Package, part: str) -> dict[str, tuple[str, str, bool
 def related(package: Package, part: str, target: str, kind: str, outside: bool = False) -> str:
     """Says in one part of a package that there's another, or an address outside, and by which name
     it knows that."""
-    folder, _, leaf = part.rpartition("/")
-    name = f"{folder}/_rels/{leaf}.rels".lstrip("/")
+    name = leads(part)
     raw = package.read(name) if package.has(name) else b""
     root = ET.fromstring(raw) if raw else ET.Element(f"{{{RELATED}}}Relationships")
     taken = [
@@ -246,6 +250,47 @@ def related(package: Package, part: str, target: str, kind: str, outside: bool =
     ET.SubElement(root, f"{{{RELATED}}}Relationship", said)
     package.put(name, serialize(raw, root, default=RELATED))
     return ident
+
+
+def unrelated(package: Package, part: str, names: set[str]) -> None:
+    """A part leads to those no more."""
+    if not names or not package.has(leads(part)):
+        return
+    raw = package.read(leads(part))
+    root = ET.fromstring(raw)
+    for one in list(root):
+        if one.get("Id") in names:
+            root.remove(one)
+    package.put(leads(part), serialize(raw, root, default=RELATED))
+
+
+def reached(package: Package) -> set[str]:
+    """All parts that something leads to, from the file's beginning on."""
+    found: set[str] = set()
+    ahead = [""]
+    while ahead:
+        for _, target, outside in relationships(package, ahead.pop()).values():
+            if not outside and target not in found and package.has(target):
+                found.add(target)
+                ahead.append(target)
+    return found
+
+
+def sweep(package: Package, before: set[str]) -> None:
+    """Takes the parts out of a file that nothing leads to any more, as it did before."""
+    gone = before - reached(package)
+    if not gone:
+        return
+    gone |= {name for part in gone if package.has(name := leads(part))}
+    for name in gone:
+        package.remove(name)
+    raw = package.read(CONTENT_TYPES)
+    root = ET.fromstring(raw)
+    for one in list(root):
+        said = one.get("PartName") or ""
+        if said and package.at(resolve("", said)) in gone:
+            root.remove(one)
+    package.put(CONTENT_TYPES, serialize(raw, root, default=TYPED))
 
 
 def ended(package: Package, ending: str, kind: str) -> None:

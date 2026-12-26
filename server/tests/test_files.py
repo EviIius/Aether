@@ -76,7 +76,8 @@ def deck() -> bytes:
     )
     master = (
         f'<p:sldMaster {ns}><p:cSld><p:bg><p:bgPr><a:solidFill><a:schemeClr val="bg1"/></a:solidFill><a:effectLst/></p:bgPr></p:bg>'
-        '<p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/></p:spTree></p:cSld></p:sldMaster>'
+        '<p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/></p:spTree></p:cSld>'
+        '<p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId2"/></p:sldLayoutIdLst></p:sldMaster>'
     )
     theme = (
         f'<a:theme xmlns:a="{A}" name="T"><a:themeElements><a:clrScheme name="C">'
@@ -135,7 +136,8 @@ def deck() -> bytes:
         ),
         "ppt/slideMasters/slideMaster1.xml": master,
         "ppt/slideMasters/_rels/slideMaster1.xml.rels": rels(
-            ("rId1", "theme", "../theme/theme1.xml")
+            ("rId1", "theme", "../theme/theme1.xml"),
+            ("rId2", "slideLayout", "../slideLayouts/slideLayout1.xml"),
         ),
         "ppt/theme/theme1.xml": theme,
     }
@@ -631,6 +633,31 @@ async def test_a_picture_comes_onto_a_slide_and_something_grows(chat_app: Client
     notes = await attach(client, "notes.md", b"# Notes")
     wrong = await client.post("/api/files/things", json={**asked, "ref": notes})
     assert wrong.status_code == 422
+
+
+async def test_a_new_slide_looks_as_it_was_shown_first(chat_app: Client) -> None:  # noqa: F811
+    _, client, _ = chat_app
+    ref = await attach(client, "Co-op.pptx", deck())
+    model = (await client.get("/api/files/model", params={"ref": ref})).json()
+    [layout] = model["layouts"]
+    new = {"op": "new_slide", "id": "+1", "layout": layout["id"], "after": 0}
+    asked = {"ref": ref, "base": model["version"], "ops": [new]}
+    shown = (await client.post("/api/files/slides", json=asked)).json()
+    [title] = shown["slides"]["+1"]["shapes"]
+    assert title["paragraphs"][0]["id"] == "s+1p0" and shown["levels"][title["levels"]]
+    # That was only asked. Then it's written on, and put first.
+    ops = [
+        new,
+        {"op": "set", "id": "s+1p0", "runs": [{"text": "Seeds first"}]},
+        {"op": "order_slides", "all": ["+1", 0, 1]},
+    ]
+    edit = {"ref": ref, "version": model["version"], "ops": ops}
+    assert (await client.post("/api/files/edit", json=edit)).status_code == 200
+    fresh = (await client.get("/api/files/model", params={"ref": ref})).json()
+    assert len(fresh["slides"]) == 3
+    [first] = fresh["slides"][0]["shapes"]
+    assert (first["x"], first["y"]) == (title["x"], title["y"])
+    assert first["paragraphs"][0]["runs"][0]["text"] == "Seeds first"
 
 
 def test_the_previews_files_are_of_todays_kind() -> None:

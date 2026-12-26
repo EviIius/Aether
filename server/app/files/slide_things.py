@@ -45,14 +45,14 @@ PICTURE = (
 
 
 class Things:
-    """What's done to those of a deck. `slides` are its parts in their order, and `find` gives a
-    picture's file by its name."""
+    """What's done to those of a deck. `slides` are its parts by what they're called, and `find`
+    gives a picture's file by its name."""
 
     def __init__(
         self,
         package: Package,
         reader: Reader,
-        slides: list[str],
+        slides: dict[str, str],
         find: Callable[[str], bytes] | None = None,
     ) -> None:
         self.package, self.reader, self.slides, self.find = package, reader, slides, find
@@ -74,9 +74,16 @@ class Things:
         for op in ops:
             if op.get("op") == "order_things":
                 self.order([str(name) for name in op.get("all") or []])
+        gone: dict[str, set[str]] = {}
         for op in ops:
             if op.get("op") == "drop_thing":
-                self.drop(self.thing(op))
+                thing = self.thing(op)
+                thing.tree.remove(thing.node)
+                ids = gone.setdefault(thing.layer.part, set())
+                ids |= {one.get("id") or "" for one in named(thing.node)}
+        for part, ids in gone.items():
+            forget(self.reader.own[part].root, ids)
+            loose(self.reader.own[part].root, gone=ids)
 
     def thing(self, op: dict[str, Any]) -> Thing:
         found = self.known.get(str(op.get("id") or ""))
@@ -89,9 +96,9 @@ class Things:
 
     def stand(self, thing: Thing, said: dict[str, Any]) -> None:
         """Puts something where it's to be: `box` is x, y, width and height, `turn` by how many
-        degrees it's turned, `flip` which way a line goes, and `loose` the ends of one that hold
-        on to nothing any more. What isn't another than it was stays as the file has it, to the
-        last digit."""
+        degrees it's turned, `flip` which way a line goes, `cut` which shares of a picture aren't
+        seen, and `loose` the ends of a line that hold on to nothing any more. What isn't another
+        than it was stays as the file has it, to the last digit."""
         now = thing.box
         asked = {key: float(now.get(key, 0)) for key in ("x", "y", "w", "h", "rotate")}
         if "box" in said:
@@ -108,6 +115,8 @@ class Things:
                 self.move(thing, node, moved, flips)
             if "alt" in said:
                 describe(node, str(said["alt"]))
+            if "cut" in said:
+                cropped(node, said["cut"])
             if ends := said.get("loose"):
                 loose(node, tuple(f"{end}Cxn" for end in ("st", "end") if end in ends))
 
@@ -167,10 +176,10 @@ class Things:
 
     def add(self, op: dict[str, Any]) -> None:
         """A new text box or picture, or one like another, over all that's there."""
-        name, at = str(op.get("id") or ""), op.get("slide")
-        if not isinstance(at, int) or not 0 <= at < len(self.slides) or not name.startswith("+"):
+        name, part = str(op.get("id") or ""), self.slides.get(str(op.get("slide")))
+        if part is None or not name.startswith("+"):
             raise changed()
-        layer = self.reader.own[self.slides[at]]
+        layer = self.reader.own[part]
         tree = layer.root.find(f"{p('cSld')}/{p('spTree')}")
         if tree is None:
             raise changed()
@@ -231,7 +240,7 @@ class Things:
             loose(fresh)
         return fresh
 
-    # Over the others, and away
+    # Over the others
 
     def order(self, names: list[str]) -> None:
         """Lays those of a slide over each other, from the lowest. What the page doesn't know of
@@ -244,12 +253,6 @@ class Things:
         for at, thing in zip(places, things, strict=True):
             tree[at] = thing.node
         self.touched.add(things[0].layer.part)
-
-    def drop(self, thing: Thing) -> None:
-        gone = {one.get("id") or "" for one in named(thing.node)}
-        thing.tree.remove(thing.node)
-        forget(thing.layer.root, gone)
-        loose(thing.tree, gone=gone)
 
 
 def within(value: object) -> float:
@@ -306,6 +309,25 @@ def describe(node: ET.Element, words: str) -> None:
         about.attrib.pop("descr", None)
         if said := " ".join(words.split())[:1000]:
             about.set("descr", said)
+
+
+def cropped(node: ET.Element, cut: Any) -> None:
+    """Says how much of a picture isn't seen: shares of its width and height, from the left, the
+    top, the right and the bottom."""
+    shares = [within(one) for one in cut] if isinstance(cut, list) else []
+    if len(shares) != 4 or min(shares) < 0 or shares[0] + shares[2] > 0.99:
+        raise AppError("bad_input", "Some of a picture has to be seen.", 422)
+    if shares[1] + shares[3] > 0.99:
+        raise AppError("bad_input", "Some of a picture has to be seen.", 422)
+    fill = child(node, "blipFill")
+    blip = child(fill, "blip")
+    if fill is None or blip is None:
+        raise AppError("bad_input", "Only a picture can be cropped.", 422)
+    for old in [one for one in fill if local(one) == "srcRect"]:
+        fill.remove(old)
+    said = {key: str(round(one * 100_000)) for key, one in zip("ltrb", shares, strict=True) if one}
+    if said:
+        fill.insert(list(fill).index(blip) + 1, ET.Element(a("srcRect"), said))
 
 
 def known_as(package: Package, part: str, kind: str, target: str, outside: bool = False) -> str:

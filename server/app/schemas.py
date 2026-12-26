@@ -1947,8 +1947,9 @@ class TableAsked(Input):
 
 
 class ThingsAsked(Input):
-    """What's moved, made larger or put on the slides of a deck: how that will look with the
-    changes to it so far, which are made to what the reader opened and aren't saved by this."""
+    """What's moved, made larger or put on the slides of a deck, or new slides of it: how that will
+    look with the changes to it so far, which are made to what the reader opened and aren't saved by
+    this."""
 
     ref: str = Field(min_length=3, max_length=120)
     base: str = Field(min_length=8, max_length=64)

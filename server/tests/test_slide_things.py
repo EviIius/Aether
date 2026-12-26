@@ -300,6 +300,21 @@ def test_a_picture_is_put_on_two_slides_and_is_one_file() -> None:
         )
 
 
+def test_a_picture_is_seen_in_part() -> None:
+    picture = {"op": "add_thing", "picture": "ab12.png", "id": "+1", "slide": 1}
+    out = after(talk(), {**picture, "box": [10, 20, 40, 40], "cut": [0.25, 0, 0.25, 0]})
+    seen = own(out, 1)[-1]
+    assert seen["cut"] == [0.25, 0, 0.25, 0] and place(seen) == [10, 20, 40, 40]
+    # The schema wants it between the picture and how that fills its place.
+    fill = part(out, "slides/slide2.xml").partition("<p:blipFill")[2]
+    assert fill.index("<a:blip") < fill.index("<a:srcRect") < fill.index("<a:stretch")
+    out = after(out, {**put("s1o3"), "cut": [0, 0.1, 0, 0.123456]})
+    assert own(out, 1)[-1]["cut"] == [0, 0.1, 0, 0.1235]
+    assert part(out, "slides/slide2.xml").count("srcRect") == 1
+    out = after(out, {**put("s1o3"), "cut": [0, 0, 0, 0]})
+    assert "cut" not in own(out, 1)[-1] and "srcRect" not in part(out, "slides/slide2.xml")
+
+
 def test_new_ones_can_go_under_the_others() -> None:
     out = after(
         made(shape((1, 1, 1, 1), "A") + shape((2, 1, 1, 1), "B")),
@@ -411,6 +426,11 @@ def test_a_chart_cant_be_copied_here() -> None:
 
 # What can't be
 
+PICTURE = {
+    **{"op": "add_thing", "id": "+1", "slide": 0, "picture": "ab12.png"},
+    "box": [0, 0, 9, 9],
+}
+
 
 @pytest.mark.parametrize(
     "op",
@@ -421,6 +441,12 @@ def test_a_chart_cant_be_copied_here() -> None:
         put("s0o2", ["a", 0, 1, 1]),  # type: ignore[list-item]
         put("s0o2", [1e9, 0, 1, 1]),
         put("s0o2", turn=True),
+        {**put("s0o2"), "cut": [0.1, 0, 0, 0]},
+        {**PICTURE, "cut": [0.5, 0, 0.5, 0]},
+        {**PICTURE, "cut": [0, 0.9, 0, 0.2]},
+        {**PICTURE, "cut": [-0.1, 0, 0, 0]},
+        {**PICTURE, "cut": [0.1, 0]},
+        {**PICTURE, "cut": "all"},
         {"op": "drop_thing", "id": "s4o2"},
         {"op": "add_thing", "id": "+1", "slide": 7, "box": [0, 0, 9, 9]},
         {"op": "add_thing", "id": "1", "slide": 0, "box": [0, 0, 9, 9]},

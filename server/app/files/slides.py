@@ -1,6 +1,6 @@
 """PowerPoint decks (.pptx) in Aether's file reader: the text edited paragraph by paragraph, what
 stands on the slides moved, added and taken away (slide_things.py), and slides added, removed and
-moved. How a slide looks is read in slide_model.py.
+moved (slide_listing.py). How a slide looks is read in slide_model.py.
 
 Editing rewrites a paragraph's runs, and every word that was there keeps its size, colour, font
 and link, with bold, italic and underline as asked (slide_writing.py); a paragraph with a field (a
@@ -11,33 +11,29 @@ as they are.
 from __future__ import annotations
 
 import copy
-import posixpath
+import json
 import re
 import secrets
 from collections.abc import Callable
 from typing import Any
 from xml.etree import ElementTree as ET
-from xml.sax.saxutils import escape, quoteattr
 
 from ..errors import AppError
-from .drawing import EMU, A, R, a, points
-from .ooxml import Package, damaged, fit, relationships, resolve, serialize
+from .drawing import R, a, points
+from .ooxml import Package, damaged, reached, relationships, serialize, sweep, unrelated
 from .pictures import held
-from .slide_model import LAYOUT, MASTER, NOTES, P, Reader, p
+from .slide_listing import MOST, Listing, layouts
+from .slide_model import SLIDE, Reader, p
 from .slide_things import KINDS, Things
 from .slide_writing import Pen, changed, first_props
 
 OFFICE_DOCUMENT = (
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument"
 )
-SLIDE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide"
-RELS = "http://schemas.openxmlformats.org/package/2006/relationships"
-TYPES = "http://schemas.openxmlformats.org/package/2006/content-types"
-SLIDE_TYPE = "application/vnd.openxmlformats-officedocument.presentationml.slide+xml"
+# By where the slides are, one after the other, as a model says it.
 STRUCTURE = {"add_slide", "delete_slide", "move_slide"}
-# Placeholders a new slide leaves to the master (dates, footers, slide numbers).
-FURNITURE = {"dt", "ftr", "sldNum", "hdr"}
-MAX_SLIDES = 400
+# By what they're called, as the page says it.
+ARRANGED = {"drop_slide", "order_slides"}
 
 
 class Deck:
@@ -62,8 +58,10 @@ class Deck:
             kind, target, external = rels.get(node.get(f"{{{R}}}id") or "", ("", "", True))
             if kind == SLIDE and not external and self.package.has(target):
                 self.slides.append(target)
-        if len(self.slides) > MAX_SLIDES:
+        if len(self.slides) > MOST:
             raise AppError("file_too_large", "This deck has too many slides to open here.", 413)
+        # What an edit calls them: by their numbers as the deck was opened, and new ones "+1".
+        self.names = {str(at): part for at, part in enumerate(self.slides)}
 
     # Reading
 
@@ -74,6 +72,8 @@ class Deck:
             "size": {"width": self.width, "height": self.height},
             "slides": [reader.slide(index, part) for index, part in enumerate(self.slides)],
             "levels": reader.sets,
+            "layouts": list(layouts(self.package, self.part)),
+            "first": reader.first,
         }
 
     def reader(self) -> Reader:
@@ -87,21 +87,31 @@ class Deck:
     # Editing
 
     def apply(self, ops: list[dict[str, Any]]) -> bytes:
-        """What's on the slides first, by the names it had as the deck was read, then slides
-        added, removed or moved, in order."""
-        text = [op for op in ops if op.get("op") not in STRUCTURE]
+        """New slides first, then what's on them, by the names it had as the deck was read, and
+        then slides taken away and put in order."""
+        made = [op for op in ops if op.get("op") == "new_slide"]
         slides = [op for op in ops if op.get("op") in STRUCTURE]
-        if text:
-            self.edit(text)
-        if slides:
-            self.restructure(slides)
+        arranged = [op for op in ops if op.get("op") in ARRANGED]
+        text = [op for op in ops if op.get("op") not in {"new_slide", *STRUCTURE, *ARRANGED}]
+        for some, work in (
+            (made, self.make),
+            (text, self.edit),
+            (slides, self.restructure),
+            (arranged, self.arrange),
+        ):
+            if some:
+                work(some)
+        if made or slides or arranged:
+            listing = self.listing()
+            listing.sections()
+            listing.save()
         return self.package.save()
 
     def edit(self, ops: list[dict[str, Any]]) -> None:
         # The same walk that gave everything its name says which element that is.
         reader = self.reader()
-        for number, part in enumerate(self.slides):
-            reader.slide(number, part)
+        for name, part in self.told(ops).items():
+            reader.slide(0, part, name)
         pen, things = Pen(self.package, reader, ops), self.things(reader)
         things.begin(ops)
         texts = dict(reader.texts)
@@ -158,38 +168,63 @@ class Deck:
                 raise AppError("bad_input", "That edit isn't one Aether knows.", 422)
             things.touched.add(part)
         things.end(ops)
+        before = reached(self.package)
         for part in things.touched:
-            root = reader.own[part].root
-            self.package.put(part, serialize(self.package.read(part), root))
+            was = self.package.read(part)
+            self.package.put(part, serialize(was, reader.own[part].root))
+            unrelated(self.package, part, self.unnamed(part, was))
+        sweep(self.package, before)
+
+    def told(self, ops: list[dict[str, Any]]) -> dict[str, str]:
+        """The slides that edits say anything of, by what they're called."""
+        names = set(re.findall(r"\bs(\+?\d+)[opt]\d", json.dumps(ops)))
+        names |= {str(op["slide"]) for op in ops if "slide" in op}
+        return {name: part for name, part in self.names.items() if name in names}
+
+    def unnamed(self, part: str, was: bytes) -> set[str]:
+        """What a slide had and has no more: a picture's file goes with the picture."""
+        rels, now = relationships(self.package, part), self.package.read(part)
+        said = {name: f'"{name}"'.encode() for name in rels}
+        gone = {name for name, one in said.items() if one in was and one not in now}
+        for name in list(gone):
+            kind, target, _ = rels[name]
+            if kind.endswith("/diagramData"):  # It says itself where it's drawn.
+                drawn = re.search(rb'relId="(\w+)"', self.package.read(target))
+                gone |= {drawn[1].decode()} & rels.keys() if drawn else set()
+        return gone
 
     def things(self, reader: Reader) -> Things:
-        return Things(self.package, reader, self.slides, self.find)
+        return Things(self.package, reader, self.names, self.find)
 
     def looks(self, ops: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
         """How the shapes will look of what some edits put somewhere: an arrow that's made longer
         has another outline, and a chart room for more marks. They aren't made."""
-        named = (
-            re.match(r"s(\d+)o", str(op.get(key) or "")) for op in ops for key in ("id", "like")
-        )
-        places = {int(one[1]) for one in named if one}
-        places |= {op["slide"] for op in ops if isinstance(op.get("slide"), int)}
-        wanted = [at for at in sorted(places) if 0 <= at < len(self.slides)]
+        if made := [op for op in ops if op.get("op") == "new_slide"]:
+            self.make(made)
+        wanted = self.told(ops)
         reader = self.reader()
-        for at in wanted:
-            reader.slide(at, self.slides[at])
+        for name, part in wanted.items():
+            reader.slide(0, part, name)
         things = self.things(reader)
-        things.begin(ops)
-        for at in wanted:
-            part = self.slides[at]
+        things.begin([op for op in ops if op.get("op") != "new_slide"])
+        for part in wanted.values():
             self.package.put(part, serialize(self.package.read(part), reader.own[part].root))
         fresh, found = self.reader(), {}
-        told = {at: fresh.slide(at, self.slides[at])["shapes"] for at in wanted}
+        told = {part: (name, fresh.slide(0, part, name)["shapes"]) for name, part in wanted.items()}
         for name in {str(op.get("id") or "") for op in ops if op.get("op") in KINDS[:2]}:
             thing = things.known[name]
-            at = self.slides.index(thing.layer.part)
-            place = f"s{at}o{list(thing.tree).index(thing.node)}"
-            found[name] = [one for one in told[at] if one.get("thing") == place]
+            slide, shapes = told[thing.layer.part]
+            place = f"s{slide}o{list(thing.tree).index(thing.node)}"
+            found[name] = [one for one in shapes if one.get("thing") == place]
         return found
+
+    def drafts(self, ops: list[dict[str, Any]]) -> dict[str, Any]:
+        """How new slides will look, by what the page calls them. They aren't made."""
+        self.make(ops)
+        reader = self.reader()
+        names = [name for name in self.names if name.startswith("+")]
+        slides = {name: reader.slide(len(self.slides), self.names[name], name) for name in names}
+        return {"slides": slides, "levels": reader.sets}
 
     def spot(
         self,
@@ -275,192 +310,87 @@ class Deck:
 
     # Slides added, removed and moved
 
+    def listing(self) -> Listing:
+        return Listing(self.package, self.part, self.slides)
+
+    def make(self, ops: list[dict[str, Any]]) -> None:
+        """New slides, at the end for now: from a layout, or like one that was there when the deck
+        was opened, and as that was."""
+        listing = self.listing()
+        for op in ops:
+            name = str(op.get("id") or "")
+            if not name.startswith("+") or name in self.names:
+                raise changed()
+            if "like" in op:
+                part = listing.like(self.named(op["like"]))
+            else:
+                last = listing.slides[-1] if listing.slides else ""
+                after = self.named(op["after"]) if "after" in op else last
+                part = listing.fresh(self.layout(op, listing.usual(after)), after)
+            listing.put(part, len(listing.slides))
+            self.names[name] = part
+        listing.save()
+        self.slides = listing.slides
+
+    def layout(self, op: dict[str, Any], usual: str) -> str:
+        """The layout that's asked for, or the one a slide has when none is."""
+        asked = str(op.get("layout") or usual)
+        if not asked:
+            raise AppError("slide_layout_missing", "This deck has no layout to add from.", 422)
+        if asked != usual and all(one["id"] != asked for one in layouts(self.package, self.part)):
+            raise changed()
+        return asked
+
+    def arrange(self, ops: list[dict[str, Any]]) -> None:
+        """Takes slides away, and puts those that stay in their order."""
+        listing = self.listing()
+        for op in ops:
+            if op.get("op") == "drop_slide":
+                part = self.named(op.get("slide"))
+                if part not in listing.slides:
+                    raise changed()
+                listing.drop(part)
+        for op in ops:
+            if op.get("op") == "order_slides":
+                listing.order([self.named(name) for name in op.get("all") or []])
+        listing.save()
+        self.slides = listing.slides
+
+    def named(self, name: object) -> str:
+        """The part of a slide, by the number it had when the deck was opened, or by the name the
+        page gave a new one."""
+        found = self.names.get(str(name))
+        if found is None:
+            raise changed()
+        return found
+
     def restructure(self, ops: list[dict[str, Any]]) -> None:
-        pres_raw = self.package.read(self.part)
-        pres = ET.fromstring(pres_raw)
-        folder, _, name = self.part.rpartition("/")
-        rels_part = f"{folder}/_rels/{name}.rels" if folder else f"_rels/{name}.rels"
-        rels_raw = self.package.read(rels_part)
-        rels = ET.fromstring(rels_raw)
-        types_raw = self.package.read("[Content_Types].xml")
-        types = ET.fromstring(types_raw)
-        listing = pres.find(p("sldIdLst"))
-        if listing is None:
-            raise damaged("presentation")
-        slides = list(self.slides)
-        nodes = self.slide_nodes(listing, rels, folder)
+        """One after the other, by where the slides are then."""
+        listing = self.listing()
         for op in ops[:100]:
-            kind = op.get("op")
+            kind, count = op.get("op"), len(listing.slides)
             if kind == "add_slide":
-                if len(slides) >= MAX_SLIDES:
-                    raise AppError("file_too_large", "This deck has as many slides as it can.", 413)
-                after = max(-1, min(int(op.get("after", len(slides) - 1)), len(slides) - 1))
-                model = slides[after] if after >= 0 else (slides[0] if slides else "")
-                layout = self.layout_for_new(model)
-                if not layout:
-                    raise AppError(
-                        "slide_layout_missing", "This deck has no layout to add from.", 422
-                    )
-                taken = {*self.package.infos, *self.package.changed}
-                number = 1
-                while f"ppt/slides/slide{number}.xml" in taken:
-                    number += 1
-                part = f"ppt/slides/slide{number}.xml"
-                self.package.put(
-                    part, self.new_slide(layout, str(op.get("title") or ""), op.get("points") or [])
-                )
-                self.package.put(
-                    f"ppt/slides/_rels/slide{number}.xml.rels",
-                    (
-                        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n'
-                        f'<Relationships xmlns="{RELS}"><Relationship Id="rId1" Type="{LAYOUT}" '
-                        f"Target={quoteattr(posixpath.relpath(layout, 'ppt/slides'))}/>"
-                        "</Relationships>"
-                    ).encode(),
-                )
-                ids = [item.get("Id") or "" for item in rels]
-                serial = 1 + max(
-                    [int(m.group(1)) for i in ids if (m := re.fullmatch(r"rId(\d+)", i))] or [0]
-                )
-                rid = f"rId{serial}"
-                ET.SubElement(
-                    rels,
-                    f"{{{RELS}}}Relationship",
-                    {"Id": rid, "Type": SLIDE, "Target": posixpath.relpath(part, folder or ".")},
-                )
-                ident = 1 + max([int(n.get("id") or 0) for n in listing] or [255])
-                node = ET.Element(p("sldId"), {"id": str(max(ident, 256)), f"{{{R}}}id": rid})
-                listing.insert(after + 1, node)
-                nodes.insert(after + 1, node)
-                slides.insert(after + 1, part)
-                ET.SubElement(
-                    types,
-                    f"{{{TYPES}}}Override",
-                    {"PartName": f"/{part}", "ContentType": SLIDE_TYPE},
-                )
+                after = max(-1, min(int(op.get("after", count - 1)), count - 1))
+                beside = listing.slides[max(after, 0)] if count else ""
+                layout = self.layout({}, listing.usual(beside))
+                words = str(op.get("title") or ""), op.get("points") or []
+                listing.put(listing.fresh(layout, beside, *words), after + 1)
             elif kind == "delete_slide":
                 index = int(op.get("slide", -1))
-                if not 0 <= index < len(slides):
-                    raise AppError("file_changed", "The deck changed since it was opened.", 409)
-                if len(slides) <= 1:
-                    raise AppError("last_slide", "A deck keeps at least one slide.", 422)
-                part = slides.pop(index)
-                node = nodes.pop(index)
-                listing.remove(node)
-                link = node.get(f"{{{R}}}id")
-                for relation in list(rels):
-                    if relation.get("Id") == link:
-                        rels.remove(relation)
-                gone = {part}
-                for k, target, external in relationships(self.package, part).values():
-                    if k == NOTES and not external:
-                        gone.add(target)
-                for member in list(gone):
-                    owner, _, leaf = member.rpartition("/")
-                    gone.add(f"{owner}/_rels/{leaf}.rels")
-                for member in gone:
-                    if self.package.has(member):
-                        self.package.remove(member)
-                for override in list(types):
-                    if (override.get("PartName") or "").lstrip("/") in gone:
-                        types.remove(override)
+                if not 0 <= index < count:
+                    raise changed()
+                listing.drop(listing.slides[index])
             elif kind == "move_slide":
-                index = int(op.get("slide", -1))
-                to = int(op.get("to", -1))
-                if not (0 <= index < len(slides) and 0 <= to < len(slides)):
-                    raise AppError("file_changed", "The deck changed since it was opened.", 409)
-                node = nodes.pop(index)
-                slides.insert(to, slides.pop(index))
-                nodes.insert(to, node)
-                listing.remove(node)
-                listing.insert(to, node)
+                index, to = int(op.get("slide", -1)), int(op.get("to", -1))
+                if not (0 <= index < count and 0 <= to < count):
+                    raise changed()
+                parts = list(listing.slides)
+                parts.insert(to, parts.pop(index))
+                listing.order(parts)
             else:
                 raise AppError("bad_input", "That edit isn't one Aether knows.", 422)
-        self.slides = slides
-        self.package.put(self.part, serialize(pres_raw, pres))
-        self.package.put(rels_part, serialize(rels_raw, rels, default=RELS))
-        self.package.put("[Content_Types].xml", serialize(types_raw, types, default=TYPES))
-
-    def slide_nodes(self, listing: ET.Element, rels: ET.Element, folder: str) -> list[ET.Element]:
-        """The sldId elements in the same order as `self.slides`."""
-        targets = {
-            item.get("Id"): resolve(folder, item.get("Target") or "")
-            for item in rels
-            if item.get("Type") == SLIDE
-        }
-        nodes = [
-            node for node in listing if targets.get(node.get(f"{{{R}}}id")) in set(self.slides)
-        ]
-        if len(nodes) != len(self.slides):
-            raise damaged("presentation")
-        return nodes
-
-    def layout_for_new(self, model: str) -> str:
-        """The Title and Content layout of the slide's master, else the slide's own layout."""
-        if not model:
-            return ""
-        own = next(
-            (t for k, t, e in relationships(self.package, model).values() if k == LAYOUT and not e),
-            "",
-        )
-        if not own or not self.package.has(own):
-            return ""
-        master = next(
-            (t for k, t, e in relationships(self.package, own).values() if k == MASTER and not e),
-            "",
-        )
-        if master and self.package.has(master):
-            for k, target, external in relationships(self.package, master).values():
-                if k == LAYOUT and not external and self.package.has(target):
-                    if self.package.xml(target).get("type") == "obj":
-                        return target
-        return own
-
-    def new_slide(self, layout: str, title: str = "", points: list[str] | None = None) -> bytes:
-        """A slide with the layout's own placeholders: empty, ready to type into, or with a
-        title and points, one paragraph each (two spaces in front put one a level lower)."""
-        root = self.package.xml(layout)
-        shapes = []
-        number = 2
-        lines = [line for line in points or [] if line.strip()]
-        for shape in root.iter(p("sp")):
-            ph = shape.find(f"{p('nvSpPr')}/{p('nvPr')}/{p('ph')}")
-            kind = (ph.get("type") or "") if ph is not None else ""
-            if ph is None or kind in FURNITURE:
-                continue
-            attrs = "".join(f" {key}={quoteattr(value)}" for key, value in ph.attrib.items())
-            named = shape.find(f"{p('nvSpPr')}/{p('cNvPr')}")
-            label = quoteattr((named.get("name") if named is not None else "") or "Placeholder")
-            text: list[str] = []
-            if kind in ("title", "ctrTitle"):
-                text, title = [title] if title else [], ""
-            elif kind in ("", "obj", "body", "subTitle"):
-                text, lines = lines, []
-            shapes.append(
-                f'<p:sp><p:nvSpPr><p:cNvPr id="{number}" name={label}/>'
-                '<p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr>'
-                f"<p:nvPr><p:ph{attrs}/></p:nvPr></p:nvSpPr><p:spPr/>" + body_of(text) + "</p:sp>"
-            )
-            number += 1
-        left = [line for line in [title, *lines] if line]
-        if left:  # The layout has no place for them: a text box where the content goes.
-            width, height = int(self.width * EMU), int(self.height * EMU)
-            shapes.append(
-                f'<p:sp><p:nvSpPr><p:cNvPr id="{number}" name="Text"/><p:cNvSpPr txBox="1"/>'
-                f'<p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="{width * 7 // 100}" '
-                f'y="{height * 27 // 100}"/><a:ext cx="{width * 86 // 100}" '
-                f'cy="{height * 60 // 100}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/>'
-                "</a:prstGeom><a:noFill/></p:spPr>" + body_of(left) + "</p:sp>"
-            )
-        return (
-            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n'
-            f'<p:sld xmlns:a="{A}" xmlns:r="{R}" xmlns:p="{P}"><p:cSld><p:spTree>'
-            '<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>'
-            '<p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/>'
-            '<a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>'
-            + "".join(shapes)
-            + "</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>"
-        ).encode()
+        listing.save()
+        self.slides = listing.slides
 
     def editable(self, para: ET.Element) -> bool:
         return all(child.tag in (a("pPr"), a("r"), a("br"), a("endParaRPr")) for child in para)
@@ -478,17 +408,3 @@ def grown(frame: ET.Element, height: int) -> None:
     size = frame.find(f"{p('xfrm')}/{a('ext')}")
     if size is not None:
         size.set("cy", str(max(0, int(size.get("cy") or 0) + height)))
-
-
-def body_of(lines: list[str]) -> str:
-    """A shape's text: a paragraph for each line, or one empty one to type into."""
-    paragraphs = []
-    for line in lines:
-        text = fit(line.strip())
-        level = ' lvl="1"' if line.startswith(("  ", "\t")) else ""
-        paragraphs.append(
-            f'<a:p><a:pPr{level}/><a:r><a:rPr lang="en-US" dirty="0"/>'
-            f"<a:t>{escape(text)}</a:t></a:r></a:p>"
-        )
-    empty = '<a:p><a:endParaRPr lang="en-US" dirty="0"/></a:p>'
-    return "<p:txBody><a:bodyPr/><a:lstStyle/>" + ("".join(paragraphs) or empty) + "</p:txBody>"

@@ -151,13 +151,23 @@ async def table(body: TableAsked, request: Request) -> dict[str, Any]:
 async def things(body: ThingsAsked, request: Request) -> dict[str, list[dict[str, Any]]]:
     """How what stands on slides looks once it's been made larger, by its name. Nothing is
     saved."""
+    return await asyncio.to_thread((await deck(body, request)).looks, body.ops)
+
+
+@router.post("/slides", response_model=dict[str, Any])
+async def drafts(body: ThingsAsked, request: Request) -> dict[str, Any]:
+    """How new slides look, from the layouts that are asked for, by what the page calls them.
+    Nothing is saved."""
+    return await asyncio.to_thread((await deck(body, request)).drafts, body.ops)
+
+
+async def deck(body: ThingsAsked, request: Request) -> slides.Deck:
     store = files(request)
     opened = await store.open(body.ref)
     if opened.kind != "slides":
         raise AppError("not_editable", "Only a deck has things like that.", 422)
     source = await store.built_on(opened, body.base)
-    deck = slides.Deck(source.data, store.photos.read)
-    return await asyncio.to_thread(deck.looks, body.ops)
+    return slides.Deck(source.data, store.photos.read)
 
 
 @router.post("/pictures", status_code=201)

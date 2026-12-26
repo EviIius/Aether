@@ -273,11 +273,13 @@ def made(
         ),
         "ppt/slideMasters/slideMaster1.xml": (
             f"<p:sldMaster {NS}><p:cSld><p:bg><p:bgPr>{ground or solid('bg1')}<a:effectLst/>"
-            f"</p:bgPr></p:bg>{tree.format(design)}</p:cSld><p:clrMap{seen}/><p:txStyles>"
+            f"</p:bgPr></p:bg>{tree.format(design)}</p:cSld><p:clrMap{seen}/><p:sldLayoutIdLst>"
+            '<p:sldLayoutId id="2147483649" r:id="rId2"/></p:sldLayoutIdLst><p:txStyles>'
             f"<p:bodyStyle>{sizes}</p:bodyStyle></p:txStyles></p:sldMaster>"
         ),
         "ppt/slideMasters/_rels/slideMaster1.xml.rels": rels(
-            ("rId1", "theme", "../theme/theme1.xml")
+            ("rId1", "theme", "../theme/theme1.xml"),
+            ("rId2", "slideLayout", "../slideLayouts/slideLayout1.xml"),
         ),
         "ppt/theme/theme1.xml": (
             f'<a:theme xmlns:a="{A}" name="T"><a:themeElements><a:clrScheme name="Office">{colours}'
@@ -348,7 +350,7 @@ def season() -> bytes:
 
 
 def steps() -> bytes:
-    """One slide with a list that counts, and one in it."""
+    """A slide with a list that counts, and one in it; and a slide whose words lead back to it."""
 
     def point(words: str, kind: str = "arabicPeriod", level: int = 0) -> str:
         indent = f'lvl="{level}" marL="{457200 * (level + 1)}" indent="-457200"'
@@ -363,9 +365,15 @@ def steps() -> bytes:
         point("Sow in trays"),
         point("Plant out"),
     ]
+    back = said(
+        "See the steps", "", '<a:hlinkClick r:id="rId31" action="ppaction://hlinksldjump"/>'
+    )
     return made(
         shape((1, 0.4, 8, 0.7), "What to do", text="", name="Heading")
-        + shape((1, 1.5, 9, 4), text="".join(listed), name="Steps")
+        + shape((1, 1.5, 9, 4), text="".join(listed), name="Steps"),
+        shape((1, 0.4, 8, 0.7), "Before you go", name="Heading")
+        + shape((1, 1.5, 9, 1), text=para(back), name="Back"),
+        more=[("slide", "slides/slide1.xml", "")],
     )
 
 

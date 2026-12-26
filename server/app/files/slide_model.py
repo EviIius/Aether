@@ -118,6 +118,22 @@ def kind_of(seat: ET.Element) -> str:
     return "title" if kind in TITLES else kind if kind in FURNITURE else "body"
 
 
+def matching(shapes: list[ET.Element], seat: ET.Element, master: bool) -> ET.Element | None:
+    """The placeholder that another one takes its look from: a layout's by its number, and else by
+    its kind. A master's only by its kind, as numbers mean something else there: 2 is the date, and
+    in a layout the right one of two."""
+    index, kind = seat.get("idx"), seat.get("type") or "obj"
+    seats = [(shape, own) for shape in shapes if (own := holder(shape)) is not None]
+    for same in (
+        [shape for shape, own in seats if index and own.get("idx") == index and not master],
+        [shape for shape, own in seats if (own.get("type") or "obj") == kind],
+        [shape for shape, own in seats if kind_of(own) == kind_of(seat)],
+    ):
+        if same:
+            return same[0]
+    return None
+
+
 def child(node: ET.Element | None, name: str) -> ET.Element | None:
     """By its name alone: a diagram's shapes are in a namespace of their own."""
     for one in node if node is not None else ():
@@ -128,6 +144,18 @@ def child(node: ET.Element | None, name: str) -> ET.Element | None:
             if inside is not None:
                 return inside
     return None
+
+
+def prompt(places: list[Place]) -> str:
+    """What a layout asks for in a placeholder, when it's something of its own."""
+    for _, shape in places:
+        seat = holder(shape)
+        if seat is None or seat.get("hasCustomPrompt") not in ("1", "true"):
+            continue
+        for para in shape.iter(a("p")):
+            if words := "".join(one.text or "" for one in para.iter(a("t"))).strip():
+                return words
+    return ""
 
 
 def two_ways(node: ET.Element) -> bool:
@@ -179,6 +207,7 @@ class Reader:
     ) -> None:
         self.package = package
         self.presentation = package.xml(presentation) if root is None else root
+        self.first = int(number(self.presentation.get("firstSlideNum"), 1))
         # Puts the numbers a chart stands on into it, when the sheet they're on is at hand.
         self.fresh: Callable[[ET.Element], None] | None = None
         self.layers: dict[str, Layer] = {}
@@ -246,20 +275,7 @@ class Reader:
         found: list[Place] = []
         above = layer.above
         while above and seat is not None:
-            seats = [(shape, holder(shape)) for shape in above.seats]
-            index, kind = seat.get("idx") or "", seat.get("type") or "obj"
-            match = next(
-                (s for s, h in seats if h is not None and index and h.get("idx") == index), None
-            )
-            if match is None:
-                match = next(
-                    (s for s, h in seats if h is not None and (h.get("type") or "obj") == kind),
-                    None,
-                )
-            if match is None:
-                match = next(
-                    (s for s, h in seats if h is not None and kind_of(h) == kind_of(seat)), None
-                )
+            match = matching(above.seats, seat, above.above is None)
             if match is not None:
                 found.append((above, match))
                 own = holder(match)
@@ -269,7 +285,10 @@ class Reader:
 
     # A slide
 
-    def slide(self, index: int, part: str) -> dict[str, Any]:
+    def slide(self, index: int, part: str, name: str = "") -> dict[str, Any]:
+        """`name` is what it's called in the names of what's on it: its number, or a new one's name
+        on the page."""
+        name = name or str(index)
         layer = self.layer(part, kept=False)
         self.own[part] = layer
         shapes: list[dict[str, Any]] = []
@@ -277,13 +296,14 @@ class Reader:
         for number_, one in enumerate(layers[1:], 1):  # What stands behind: the layout, the master.
             if any(below.root.get("showMasterSp") == "0" for below in layers[:number_]):
                 break
-            back = Walk(self, one, layer.theme, index)
+            back = Walk(self, one, layer.theme, index, name)
             back.tree(one.root.find(f"{p('cSld')}/{p('spTree')}"))
             shapes = back.shapes + shapes
-        own = Walk(self, layer, layer.theme, index, editable=True)
+        own = Walk(self, layer, layer.theme, index, name, editable=True)
         things = own.things(layer.root.find(f"{p('cSld')}/{p('spTree')}"))
         slide: dict[str, Any] = {
             "index": index,
+            "layout": layer.above.part if layer.above else "",
             "background": "#FFFFFF",
             "shapes": shapes + own.shapes,
             "things": things,
@@ -530,10 +550,16 @@ class Walk:
     """The shapes of one layer, in the order they lie on each other."""
 
     def __init__(
-        self, reader: Reader, layer: Layer, theme: Theme, index: int, editable: bool = False
+        self,
+        reader: Reader,
+        layer: Layer,
+        theme: Theme,
+        index: int,
+        name: str = "",
+        editable: bool = False,
     ) -> None:
         self.reader, self.layer, self.theme, self.index = reader, layer, theme, index
-        self.editable = editable
+        self.name, self.editable = name or str(index), editable
         # What the layout and the master draw. A diagram isn't typed into either, but says
         # something of its own.
         self.design = layer.root.tag in (p("sldLayout"), p("sldMaster"))
@@ -547,7 +573,7 @@ class Walk:
         said = []
         for at, node in enumerate(listed(tree)):
             before = len(self.shapes)
-            self.thing = f"s{self.index}o{at}"
+            self.thing = f"s{self.name}o{at}"
             self.tree([node])
             shapes = self.shapes[before:]
             if tree is None or not shapes:
@@ -652,6 +678,8 @@ class Walk:
         self.text(shape, places, kind_of(seat) if seat is not None else "", room)
         if box is None and not shape["paragraphs"]:
             return
+        if asked := prompt(places[1:]) if self.editable else "":
+            shape["prompt"] = asked
         self.add(shape)
 
     def box(self, places: list[Place], frame: Frame) -> dict[str, Any] | None:
@@ -793,7 +821,7 @@ class Walk:
         found = []
         counted: dict[int, int] = {}
         for para in body.findall(a("p")) if body is not None else ():
-            ident = f"s{self.index}{count}{self.counts[count]}"
+            ident = f"s{self.name}{count}{self.counts[count]}"
             self.counts[count] += 1
             one = self.paragraph(para, levels, title, tighter, base or {}, counted)
             if self.editable and body is not None:
@@ -829,8 +857,10 @@ class Walk:
                 if name == "fld":
                     locked = True
                     if (part.get("type") or "") == "slidenum":
-                        text = str(self.index + 1)
+                        text = str(self.index + self.reader.first)
                 runs.append({"text": text, **run_look(own, self.theme), **self.linked(own)})
+                if name == "fld" and (part.get("type") or "") == "slidenum":
+                    runs[-1]["field"] = "slide"  # Another one once the slide is elsewhere.
             elif name == "br":
                 # A line without words is as high as the break that ends it.
                 size = run_look(part.find(a("rPr")), self.theme).get("size")
