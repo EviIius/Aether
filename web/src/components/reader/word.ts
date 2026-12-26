@@ -122,7 +122,12 @@ export function drawParagraph(
   const above = lifted(block.look);
   if (words || block.locked || !Object.keys(above).length)
     lastLine(p, block.runs);
-  else p.append(emptyLine({ ...above, as: PLAIN }, kit.picture, 1, inks));
+  else {
+    const line = emptyLine({ ...above, as: PLAIN }, kit.picture, 1, inks);
+    // It's what the paragraph says itself (`readRuns`).
+    line.querySelector("[data-run]")?.toggleAttribute("data-usual", true);
+    p.append(line);
+  }
   // As the page numbers in a list of contents, beyond where its words end.
   if (block.tabs?.at(-1)?.[1] === "right") setApart(p);
   if (turns) p.querySelector<HTMLElement>("[data-break]")!.hidden = true;

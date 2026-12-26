@@ -45,7 +45,7 @@ test("a text box is put on a slide, written in, and moved with the keys @smoke",
   await keyboard.press("Escape");
   await expect(frame(reader)).toBeFocused();
   await expect(frame(reader)).toHaveAccessibleName(
-    "Text box: Bring glovesa hat",
+    "Text box: Bring gloves a hat",
   );
   await keyboard.press("ArrowRight");
   await keyboard.press("ArrowRight");
@@ -372,6 +372,9 @@ test("on a phone something is chosen with a tap and pulled with a finger", async
     await touch("touchStart", [x, y]);
     for (const part of [0.3, 0.6, 1])
       await touch("touchMove", [x + right * part, y + down * part]);
+    // It's let go of standing still: the browser takes no tap right after a flick.
+    await page.waitForTimeout(150);
+    await touch("touchMove", [x + right, y + down]);
     await touch("touchEnd");
   };
 

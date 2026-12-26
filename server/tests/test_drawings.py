@@ -258,9 +258,12 @@ def legacy_slide(kind: str) -> bytes:
 
 @pytest.mark.parametrize("kind", ["beside", "inside"])
 def test_an_object_on_a_slide_shows_its_picture(kind: str) -> None:
-    _, picture = Deck(legacy_slide(kind)).model()["slides"][0]["shapes"]
+    [slide] = Deck(legacy_slide(kind)).model()["slides"]
+    _, picture = slide["shapes"]
     assert (picture["type"], picture["x"], picture["w"]) == ("picture", 72, 144)
     assert picture["image"] == "ppt/media/image1.emf" and picture["says"] == ["Crop\tJune"]
+    # That picture has no line around it that could be another.
+    assert [one["id"] for one in slide["things"] if one.get("plain")] == [picture["thing"]]
 
 
 def test_pictures_only_some_programs_know() -> None:

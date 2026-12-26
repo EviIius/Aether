@@ -261,6 +261,19 @@ export class SlideLooks extends Typed implements Dressing {
     return shaped(text.levels[0] ?? {}, 0, [], text);
   }
 
+  /** The first paragraph of a new shape, as the server says that it looks there, with the levels
+   * of what's written in it. */
+  taken(
+    name: string,
+    slide: string,
+    block: SlideParagraph,
+    levels: SlideSaid[],
+  ): SlideParagraph {
+    this.texts.set(name, { ...this.plain.get(slide)!, levels });
+    this.blocks.set(name, block);
+    return { ...block, id: "" };
+  }
+
   /** The table's style says something else of the words in a cell now, as that's in another row. */
   rebase(cell: HTMLElement, base: Look) {
     const all = [...cell.querySelectorAll<HTMLElement>("p")].filter(

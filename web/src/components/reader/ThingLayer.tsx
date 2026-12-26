@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   BringToFront,
   Captions,
@@ -16,7 +16,8 @@ import {
   PopoverContent,
 } from "@/components/ui/popover";
 import { edgesOf, endsOf, pointerFor, type Box, type Grip } from "./boxes";
-import { canTurn, isLine, layersOf, sayOf, textsIn } from "./things";
+import { Dot, nameOf, PaintCard, type Way } from "./PaintCard";
+import { canFill, canTurn, isLine, layersOf, sayOf, textsIn } from "./things";
 import type { Pull, useThings } from "./useThings";
 import { WordsFor } from "./WordPicture";
 
@@ -38,22 +39,29 @@ const SIDES: Grip[] = [
   [0, 1],
   [-1, 0],
 ];
-/** Handles in the middle of a side need room between those of its corners, in pixels. */
-const ROOM = 44;
+/** Handles in the middle of a side need room between those of its corners, in pixels: more of it
+ * for a finger. */
+const ROOM = { mouse: 44, touch: 104 };
 /** The middle of a handle under it is at least so far from where the layer ends. */
 const LOWEST = 28;
 /** Room for the handle that turns it. */
 const HANDLE = 46;
 const GAP = 12;
+/** So far it stays from the edges of what the slides are in. */
+const EDGE = 8;
 
 /** The handles something has. What's as high as its words is only made wider. */
-function gripsOf({ dataset }: HTMLElement, wide: number, high: number) {
+function gripsOf(
+  { dataset }: HTMLElement,
+  [wide, high]: [number, number],
+  room: number,
+) {
   const { kind, grows } = dataset;
   if ("stiff" in dataset || "still" in dataset || grows === "both") return [];
   const across = SIDES.filter(([x]) => x);
   if (grows || kind === "table") return across;
   if (kind === "picture") return CORNERS;
-  const sides = SIDES.filter(([x]) => (x ? high : wide) >= ROOM);
+  const sides = SIDES.filter(([x]) => (x ? high : wide) >= room);
   return [...CORNERS, ...sides];
 }
 
@@ -81,7 +89,9 @@ export function ThingLayer({
   const still = thing.hasAttribute("data-still");
   // While it's typed into on a phone, the marks of what's selected need the room.
   const bare = phone && !whole;
-  const grips = line || bare ? [] : gripsOf(thing, box.w * each, box.h * each);
+  const size: [number, number] = [box.w * each, box.h * each];
+  const room = ROOM[phone ? "touch" : "mouse"];
+  const grips = line || bare ? [] : gripsOf(thing, size, room);
   return (
     <div
       className="thing-layer"
@@ -237,6 +247,14 @@ function Along({
   );
 }
 
+/** How much more room there is over something, and under it, than a card as high as that needs. */
+function beside(own: DOMRect, frame: Element | null, high: number) {
+  if (!frame) return [0, 0] as const;
+  const { top, bottom } = frame.getBoundingClientRect();
+  const need = high + EDGE;
+  return [own.top - top - GAP - need, bottom - own.bottom - HANDLE - need];
+}
+
 /** What else can be done to what's chosen. It stands beside the slides, not in them: what's pressed
  * and pasted there isn't for them. */
 export function ThingCard({
@@ -249,26 +267,50 @@ export function ThingCard({
   const { chosen, pulling, ring, seen } = things;
   const thing = chosen?.whole ? chosen.thing : null;
   const [writing, setWriting] = useState<HTMLElement | null>(null);
-  // Something else was chosen: what this one shows isn't written any more.
+  /** What's coloured of it. */
+  const [painting, setPainting] = useState<[Way, HTMLElement] | null>(null);
+  // Something else was chosen: this isn't about that.
   if (writing && writing !== thing) setWriting(null);
+  if (painting && painting[1] !== thing) setPainting(null);
+  /** The keys of the last thing pressed, not a mouse or a finger: then they go on here. */
+  const keys = useRef(false);
+  const [over, setOver] = useState(true);
+  /** What it stays in, and how high it is, in pixels. */
+  const [frame, setFrame] = useState<Element | null>(null);
+  const [high, setHigh] = useState(0);
+  const { card } = things;
+  const shown = useCallback(
+    (own: HTMLDivElement | null) => {
+      card.current = own;
+      if (own) setHigh(own.offsetHeight);
+    },
+    [card],
+  );
+  const gap = over || !(thing && canTurn(thing)) ? GAP : HANDLE;
   const near = useMemo(
     () => ({
-      getBoundingClientRect: () =>
-        ring.current?.getBoundingClientRect() ?? new DOMRect(),
+      getBoundingClientRect: () => {
+        const own = ring.current?.getBoundingClientRect() ?? new DOMRect();
+        const [above, below] = beside(own, frame, high);
+        if (above >= 0 || below >= 0) return own;
+        // There's room for it neither over what's chosen nor under it: it goes as far into that as
+        // it has to.
+        const by = over ? 1 - above : below + HANDLE - gap - 1;
+        return new DOMRect(own.x, own.y + by, own.width, own.height);
+      },
     }),
     // It's looked for anew wherever it goes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [ring, seen, thing],
+    [ring, seen, thing, frame, over, gap, high],
   );
-  const [over, setOver] = useState(true);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const frame = ring.current?.closest(".slides-frame");
     if (!thing || !frame) return;
-    const [own, all] = [ring.current!, frame].map((one) =>
-      one!.getBoundingClientRect(),
-    );
-    setOver(own!.top - all!.top > 60);
-  }, [ring, seen, thing]);
+    const own = ring.current!.getBoundingClientRect();
+    const [above, below] = beside(own, frame, high);
+    setOver(above >= 0 || above > below);
+    setFrame(frame);
+  }, [ring, seen, thing, high]);
   if (!thing) return null;
   const picture = thing.querySelector("img");
   // Only where something would be seen of it.
@@ -276,8 +318,11 @@ export function ThingCard({
   const { still, once } = thing.dataset;
   const back = () => {
     setWriting(null);
+    setPainting(null);
     ring.current?.focus({ preventScroll: true });
   };
+  const paints = seen?.paint;
+  const way = painting?.[0];
   const words = (
     <WordsFor
       picture={{ alt: picture?.alt ?? "" }}
@@ -295,21 +340,47 @@ export function ThingCard({
       <Popover open={!pulling && !(phone && writing)}>
         <PopoverAnchor virtualRef={{ current: near }} />
         <PopoverContent
-          ref={things.card}
-          key={String(!!writing)}
+          ref={shown}
+          key={writing ? "words" : (way ?? "")}
           aria-label={sayOf(thing)}
-          className={writing ? "picture-words" : "picture-card thing-card"}
+          className={
+            writing
+              ? "picture-words"
+              : way
+                ? "thing-paints"
+                : "picture-card thing-card"
+          }
           side={over ? "top" : "bottom"}
-          sideOffset={over || !canTurn(thing) ? GAP : HANDLE}
-          collisionPadding={8}
-          onOpenAutoFocus={(event) => !writing && event.preventDefault()}
+          sideOffset={gap}
+          collisionPadding={EDGE}
+          collisionBoundary={frame}
+          onOpenAutoFocus={(event) =>
+            !writing && !(way && keys.current) && event.preventDefault()
+          }
           onCloseAutoFocus={(event) => event.preventDefault()}
           onMouseDown={(event) => !writing && event.preventDefault()}
-          onEscapeKeyDown={(event) => event.preventDefault()}
+          onPointerDownCapture={() => (keys.current = false)}
+          onEscapeKeyDown={(event) => {
+            event.preventDefault();
+            if (!way) return;
+            // It goes back to the rest of the card, wherever the focus is.
+            event.stopPropagation();
+            back();
+          }}
+          onKeyDownCapture={() => (keys.current = true)}
           onKeyDown={(event) => event.key === "Escape" && back()}
         >
           {writing ? (
             words
+          ) : way && paints ? (
+            <PaintCard
+              way={way}
+              lone={isLine(thing)}
+              palette={things.paletteOf(thing)}
+              now={paints}
+              onPaint={things.dye}
+              onBack={() => setPainting(null)}
+            />
           ) : (
             <>
               {textsIn(thing).length === 1 && (
@@ -318,6 +389,22 @@ export function ThingCard({
                   onClick={() => things.enter()}
                 >
                   <TextCursorInput />
+                </IconButton>
+              )}
+              {paints && canFill(thing) && (
+                <IconButton
+                  label="Fill"
+                  onClick={() => setPainting(["fill", thing])}
+                >
+                  <Dot way="fill" now={paints} />
+                </IconButton>
+              )}
+              {paints && (
+                <IconButton
+                  label={nameOf("line", isLine(thing))}
+                  onClick={() => setPainting(["line", thing])}
+                >
+                  <Dot way="line" now={paints} />
                 </IconButton>
               )}
               {picture && (

@@ -429,6 +429,35 @@
   background: var(--brand-soft);
 }
 
+.shape-pad {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+}
+.shape-pad > button {
+  display: grid;
+  place-items: center;
+  min-width: 28px;
+  height: 30px;
+  border-radius: 7px;
+  color: var(--text-2);
+}
+.shape-pad svg {
+  width: 20px;
+  height: 16px;
+  overflow: visible;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+@media (hover: hover) {
+  .shape-pad > button:hover {
+    background: color-mix(in srgb, var(--text) 7%, transparent);
+    color: var(--text);
+  }
+}
+
 /* ---------- Links ---------- */
 
 /* Where one goes, beside it. */
@@ -817,6 +846,16 @@
 }
 .word-panel .word-things button[aria-expanded="true"] svg {
   color: inherit;
+}
+.word-panel .shape-pad {
+  margin: 0 -6px;
+}
+.word-panel .shape-pad > button {
+  height: 44px;
+}
+.word-panel .shape-pad svg {
+  width: 25px;
+  height: 20px;
 }
 .word-panel .word-pad {
   gap: 5px;

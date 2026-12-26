@@ -113,8 +113,8 @@ export function Things<Name extends string>({
   lasting?: boolean;
   /** Those that can't be chosen now. */
   off?: Name[];
-  /** One that shows more to choose from under them, and whether it does. */
-  folds?: { name: Name; open: boolean };
+  /** Those that show more to choose from under them, and whether they do. */
+  folds?: Partial<Record<Name, boolean>>;
 }) {
   return (
     <ul
@@ -127,7 +127,7 @@ export function Things<Name extends string>({
           <button
             type="button"
             disabled={off.includes(name)}
-            aria-expanded={folds?.name === name ? folds.open : undefined}
+            aria-expanded={folds?.[name]}
             onClick={() => onChoose(name)}
           >
             <Icon aria-hidden />

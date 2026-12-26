@@ -219,6 +219,8 @@ def test_a_line_without_words_keeps_the_look_it_s_given() -> None:
     data = paper(p("Rake") + p())
     blocks, _ = saved(data, {"op": "set", "id": "p1", "runs": runs})
     assert blocks[1]["look"]["size"] == 20 and blocks[1]["look"]["color"] == "#C00000"
+    blocks, _ = saved(data, {"op": "set", "id": "p1", "runs": [{"text": "", "b": True, "as": "-"}]})
+    assert blocks[1]["look"]["b"] and "b" not in blocks[0]["look"]
 
 
 @pytest.mark.parametrize("said", [{"size": 0}, {"color": "red"}, {"hl": "#12"}, {"font": "a\nb"}])

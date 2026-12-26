@@ -1,6 +1,6 @@
 import type { Dress, Inked, Look, WordRun } from "@/lib/files";
 import { dyed, type Dressing, type Kind } from "./dressing";
-import { rangeIn } from "./lines";
+import { isMeant, rangeIn } from "./lines";
 import { PLAIN } from "./paragraphs";
 import {
   besideIn,
@@ -87,13 +87,15 @@ export function shownIn(text: HTMLElement, looks: Dressing): Shown | null {
         return { size, font, color, hl, tone: color || look.color || "" };
       });
     });
-  // With nothing selected it's what's typed next that counts, and that's for the browser to know.
+  // With nothing selected it's what's typed next that counts, and that's for the browser to know,
+  // unless the caret isn't there.
   const typing = parts.length === 1 && parts[0]!.from === parts[0]!.to;
-  const marks = typing
-    ? (Object.keys(SAID) as Mark[]).filter((name) =>
-        document.queryCommandState(name),
-      )
-    : marksIn(parts, looks);
+  const marks =
+    typing && !isMeant(text)
+      ? (Object.keys(SAID) as Mark[]).filter((name) =>
+          document.queryCommandState(name),
+        )
+      : marksIn(parts, looks);
   return { ...shared(all), ...shared(letters), marks };
 }
 
@@ -172,14 +174,17 @@ const has = (run: WordRun, mark: Mark, look: Look) => {
   return !!(key === "b" || key === "i" ? (run[key] ?? look[key]) : run[key]);
 };
 
-/** The marks that all of the letters have that are selected. */
+/** The marks that all of the letters have that are selected, or that those will have which come
+ * where there are no words yet. */
 function marksIn(parts: Part[], looks: Dressing): Mark[] {
-  const all = parts
-    .filter(({ one, from, to }) => isFree(one) && from < to)
+  const free = parts.filter(({ one }) => isFree(one));
+  const bare = free.every(({ length }) => !length);
+  const all = free
+    .filter(({ from, to }) => bare || from < to)
     .flatMap((part) => {
       const { look } = looks.of(part.one);
       return lettersOf(part, looks)
-        .filter(({ kept, text }) => !kept && text?.trim())
+        .filter(({ kept, text }) => bare || (!kept && text?.trim()))
         .map((run) => ({ run, look }));
     });
   return (Object.keys(SAID) as Mark[]).filter(

@@ -920,14 +920,16 @@ export type SlideShape = Partial<SlideWords> &
   };
 
 /** Something on a slide of more than one shape, with the box around them, or that not everything
- * can be done to: its shapes stay as they are (`stiff`), it isn't to be moved (`still`), or there
- * can't be another like it (`once`). */
+ * can be done to: its shapes stay as they are (`stiff`), it isn't to be moved (`still`), there
+ * can't be another like it (`once`), or it's the picture of something else, without colours and
+ * lines of its own (`plain`). */
 export type SlideThing = {
   id: string;
   box?: Pick<SlideShape, "x" | "y" | "w" | "h" | "rotate" | "flip">;
   stiff?: boolean;
   still?: boolean;
   once?: boolean;
+  plain?: boolean;
 };
 
 export type Slide = SlideCover & {
@@ -937,7 +939,8 @@ export type Slide = SlideCover & {
   shapes: SlideShape[];
   notes: string;
   /** The colour of its links; the font of its titles, which numbers have, too; and the colours
-   * of its theme: of its ground and its words, twice, and six to accent things with. */
+   * of its theme: of its ground and its words, twice, and six to accent things with. After those
+   * come five rows of variants, of the first two and of the six (colours.ts). */
   links?: string;
   major?: string;
   /** More of some that stand on it, and the set of levels that a new text box has. */
@@ -1089,6 +1092,8 @@ export type ThingOp =
       slide: string;
       like?: string;
       picture?: string;
+      /** The outline of a new shape (shapes.ts). */
+      shape?: string;
     } & Stand)
   | { op: "order_things"; slide: string; all: string[] }
   | { op: "drop_thing"; id: string };
@@ -1104,6 +1109,10 @@ type Stand = {
   loose?: ("st" | "end")[];
   /** The rows, columns and cells of a table, which is as large as those are. */
   grid?: SlideGrid;
+  /** The colours it's filled with and has around it, "" for none, and how wide that is. */
+  fill?: string;
+  line?: string;
+  width?: number;
 };
 
 const q = (ref: string) => `ref=${encodeURIComponent(ref)}`;
@@ -1130,7 +1139,8 @@ export const files = {
     ref: string,
     asked: { base: string; ops: ParagraphOp[]; table: number },
   ) => api<TableLooks>("/files/table", { ref, ...asked }),
-  /** How the shapes of things on slides will look, by the names of those: nothing is saved. */
+  /** How the shapes of things on slides will look, by the names of those, and beside them the
+   * `levels` that new ones have their words at: nothing is saved. */
   things: (ref: string, asked: { base: string; ops: (ThingOp | SlideOp)[] }) =>
     api<Record<string, SlideShape[]>>("/files/things", { ref, ...asked }),
   /** How new slides will look, by their names, and the levels their texts have. */

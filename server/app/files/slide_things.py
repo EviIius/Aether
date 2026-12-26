@@ -1,7 +1,7 @@
 """What stands on a slide, taken as a whole: a text box, a picture, a table, a group. It's put
 somewhere else, made larger or smaller, turned, described, laid over the others or under them,
-copied and taken away. New text boxes, pictures and tables are put there, too, and tables get other
-rows and columns (slide_grid.py).
+copied and taken away. New text boxes, pictures, shapes (slide_shapes.py) and tables are put there,
+too, and tables get other rows and columns (slide_grid.py).
 
 What was there when the deck was read has a name from then ("s2o5", slide_model.py), and what an
 edit puts there gets one from the page, with a plus before it ("+1"). Where the words of something
@@ -23,6 +23,7 @@ from .pictures import put
 from .slide_copies import freed
 from .slide_grid import Grid, framed, table_in
 from .slide_model import IMAGE, Layer, P, Reader, Text, Thing, child, holder, p
+from .slide_shapes import called, made, painted
 from .slide_timing import forget
 from .slide_writing import changed
 
@@ -60,6 +61,8 @@ class Things:
         self.package, self.reader, self.slides, self.find = package, reader, slides, find
         self.known = dict(reader.things)
         self.bodies: dict[str, tuple[str, ET.Element]] = {}  # Where the words of new ones go.
+        self.props: dict[str, ET.Element | None] = {}  # How those stand in them,
+        self.ends: dict[str, ET.Element | None] = {}  # and what their letters say.
         self.media: dict[str, str] = {}  # The parts of new pictures, by their names.
         self.touched: set[str] = set()
 
@@ -99,8 +102,9 @@ class Things:
     def stand(self, thing: Thing, said: dict[str, Any]) -> None:
         """Puts something where it's to be: `box` is x, y, width and height, `turn` by how many
         degrees it's turned, `flip` which way a line goes, `cut` which shares of a picture aren't
-        seen, and `loose` the ends of a line that hold on to nothing any more. What isn't another
-        than it was stays as the file has it, to the last digit."""
+        seen, `loose` the ends of a line that hold on to nothing any more, and `fill`, `line` and
+        `width` its colours. What isn't another than it was stays as the file has it, to the last
+        digit."""
         now = thing.box
         asked = {key: float(now.get(key, 0)) for key in ("x", "y", "w", "h", "rotate")}
         if "box" in said:
@@ -119,6 +123,8 @@ class Things:
                 describe(node, str(said["alt"]))
             if "cut" in said:
                 cropped(node, said["cut"])
+            if {"fill", "line", "width"} & said.keys():
+                painted(node, said, self.reader.tones.get(thing.layer.part, {}))
             if ends := said.get("loose"):
                 loose(node, tuple(f"{end}Cxn" for end in ("st", "end") if end in ends))
         if "grid" in said:
@@ -203,7 +209,7 @@ class Things:
     # What's put there
 
     def add(self, op: dict[str, Any]) -> None:
-        """A new text box, picture or table, or one like another, over all that's there."""
+        """A new text box, shape, picture or table, or one like another, over all that's there."""
         name, part = str(op.get("id") or ""), self.slides.get(str(op.get("slide")))
         if part is None or not name.startswith("+"):
             raise changed()
@@ -212,24 +218,30 @@ class Things:
         if tree is None:
             raise changed()
         box: dict[str, Any] = {"x": 0, "y": 0, "w": 0, "h": 0}
+        kind = ""
         if like := str(op.get("like") or ""):
             if like not in self.reader.things:
                 raise changed()
             box = dict(self.reader.things[like].box)
             node = self.copied(self.reader.things[like], name, layer)
         elif op.get("picture"):
-            node = ET.fromstring(PICTURE)
+            node, kind = ET.fromstring(PICTURE), "Picture"
             for one in node.iter(a("blip")):
                 one.set(f"{{{R}}}embed", self.picture(layer.part, str(op["picture"])))
         elif "grid" in op:
-            node = framed(self.reader.tables.usual)
+            node, kind = framed(self.reader.tables.usual), "Table"
         else:
-            node = ET.fromstring(WORDS)
+            form = str(op.get("shape") or "")
+            node = made(form, layer.theme) if form else ET.fromstring(WORDS)
+            kind = called(form) if form else "TextBox"
             for body in node.iter(p("txBody")):
                 self.bodies[name] = layer.part, body
-            self.reader.texts[name] = Text(self.reader.levels(layer, None, "", {}), {})
-        kind = "Picture" if op.get("picture") else "Table" if "grid" in op else "TextBox"
-        numbered(node, layer.root, "" if like else kind)
+                self.reader.texts[name] = Text(
+                    self.reader.lettered(layer, node, "", layer.theme), {}
+                )
+                self.props[name] = next(body.iter(a("pPr")), None)
+                self.ends[name] = next(body.iter(a("endParaRPr")), None)
+        numbered(node, layer.root, kind)
         last = len(tree) - (len(tree) > 0 and local(tree[-1]) == "extLst")
         tree.insert(last, node)
         self.known[name] = Thing(layer, tree, node, box)

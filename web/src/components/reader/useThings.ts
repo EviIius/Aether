@@ -12,7 +12,7 @@ import { toast } from "sonner";
 import { ApiError } from "@/lib/api";
 import {
   files,
-  type SlideGrid,
+  type SlideSaid,
   type SlideShape,
   type ThingOp,
 } from "@/lib/files";
@@ -31,18 +31,30 @@ import {
   type Step,
 } from "./boxes";
 import type { Box as Cell, Cells } from "./cells";
+import { contrast, seenOn } from "./colours";
 import type { Opened } from "./deck";
 import { figureOf, figuresIn, nameOf, numbered, surfaceOf } from "./figures";
+import { ink } from "./format";
+import { meaning } from "./lines";
 import type { Size } from "./photos";
 import { caretAt, under } from "./pointing";
 import { noClick } from "./quiet";
-import { goTo } from "./shape";
-import { boxOf, isAsked, learn, PT, redraw } from "./slide";
+import { goTo, lengthIn } from "./shape";
+import type { Form } from "./shapes";
+import {
+  boxOf,
+  isAsked,
+  learn,
+  paint,
+  paintOf,
+  PT,
+  redraw,
+  type Paint,
+} from "./slide";
 import {
   change,
   dress,
   gridFor,
-  gridOf,
   HIGH,
   isFull,
   isWhole,
@@ -51,6 +63,8 @@ import {
 } from "./slide-grid";
 import type { SlideLooks } from "./slide-looks";
 import {
+  canCopy,
+  canRule,
   canTurn,
   copyOf,
   fitWords,
@@ -63,17 +77,20 @@ import {
   lead,
   letGo,
   newPicture,
+  newShape,
   newText,
   put,
   roomOn,
   seatFor,
   seenBox,
   slideOf,
+  standOf,
   textsIn,
   thingOf,
   thingsOn,
   type At,
   type Layer,
+  type Stands,
 } from "./things";
 
 /** What stands on a slide is chosen with a click or a tap, and pulled: somewhere else, larger or
@@ -89,6 +106,8 @@ export type Seen = At & {
   most: readonly [number, number];
   box: Box;
   flip: string;
+  /** The colours it has, if it can have others. */
+  paint: Paint | null;
 };
 /** What it's pulled by: itself, the handle that turns it, one of its sides or corners, or an end
  * of a line. */
@@ -107,6 +126,10 @@ const SEEN = 12;
 const NEXT = 18;
 /** A table that gets more columns leaves so much of a slide's width free beside it. */
 const MARGIN = 0.05;
+/** So far is a new shape from the one it's put beside, in points. */
+const APART = 30;
+/** Words that stand out less than this aren't seen (colours.ts). */
+const FAINT = 1.9;
 /** Room there is on either side of the slides, and under all of them, in pixels (slides.css). */
 const BESIDE = 12;
 const UNDER = 72;
@@ -180,6 +203,7 @@ export function useThings(asked: Asked) {
         end.getBoundingClientRect().bottom + top + UNDER,
       ],
       ...{ box: seenBox(thing, scale), flip: thing.dataset.flip ?? "" },
+      paint: canRule(thing) ? paintOf(thing) : null,
     };
     setSeen((old) =>
       JSON.stringify(old) === JSON.stringify(next) ? old : next,
@@ -227,25 +251,20 @@ export function useThings(asked: Asked) {
     return () => observer.disconnect();
   }, [deck, frame, measure]);
 
-  /** Has the server say how something on a slide looks that stands so. */
-  const lookOf = useCallback(
-    async (
-      slide: string,
-      { thing: id = "", like }: { thing?: string; like?: string },
-      stands: { box: number[]; grid?: SlideGrid },
-    ): Promise<SlideShape[] | undefined> => {
-      const { opened } = live.current;
-      // The slides that it's on, and that what it's like is on, if they were added.
-      const other = /^s(\+\d+)o/.exec(like ?? "")?.[1];
-      const begun = opened.begun(new Set([slide, other ?? slide]));
-      const op: ThingOp = id.startsWith("+")
-        ? { op: "add_thing", id, slide, ...(like && { like }), ...stands }
-        : { op: "put_thing", id, ...stands };
-      const { ref, version: base } = opened;
-      return (await files.things(ref, { base, ops: [...begun, op] }))[id];
-    },
-    [],
-  );
+  /** Has the server say how something on a slide looks that stands so; and the levels of what's
+   * written in it, if that's new. */
+  const lookOf = useCallback(async (slide: string, op: Stands) => {
+    const { opened } = live.current;
+    const { id } = op;
+    // The slides that it's on, and that what it's like is on, if they were added.
+    const like = "like" in op ? op.like : undefined;
+    const other = /^s(\+\d+)o/.exec(like ?? "")?.[1];
+    const begun = opened.begun(new Set([slide, other ?? slide]));
+    const { ref, version: base } = opened;
+    const told = await files.things(ref, { base, ops: [...begun, op] });
+    const levels = told.levels as unknown as SlideSaid[][] | undefined;
+    return { shapes: told[id] ?? [], levels: levels ?? [] };
+  }, []);
 
   /** The same for one that's of another size now, if the page can't know. */
   const learned = useCallback(
@@ -253,11 +272,10 @@ export function useThings(asked: Asked) {
       const { x, y, w, h } = boxOf(thing);
       if (!isAsked(thing, w, h)) return;
       const slide = nameOf(figureOf(thing)!);
-      const box = [x, y, w, h];
       // If it can't say, it's shown as the page has it.
-      const asked = lookOf(slide, thing.dataset, { box }).catch(() => {});
-      const shapes = await asked;
-      if (!shapes) return;
+      const asked = lookOf(slide, standOf(thing, slide)).catch(() => {});
+      const { shapes = [] } = (await asked) ?? {};
+      if (!shapes.length) return;
       const inner = thing.matches(".slide-group")
         ? shapes.map((one) => ({ ...one, x: one.x - x, y: one.y - y }))
         : shapes;
@@ -287,11 +305,9 @@ export function useThings(asked: Asked) {
       for (let table = next(); table; table = next()) {
         const thing = thingOf(table)!;
         const sign = signOf(thing);
-        const { x, y, w, h } = boxOf(thing);
-        const stands = { box: [x, y, w, h], grid: gridOf(thing) };
         const slide = nameOf(figureOf(thing)!);
-        const asked = lookOf(slide, thing.dataset, stands).catch(() => {});
-        const [shape] = (await asked) ?? [];
+        const asked = lookOf(slide, standOf(thing, slide)).catch(() => {});
+        const [shape] = (await asked)?.shapes ?? [];
         const { looks, picture, changed } = live.current;
         const known = looks();
         // It looks like what it's beside, until it's asked for again.
@@ -371,7 +387,7 @@ export function useThings(asked: Asked) {
         going = true;
         if (by === "move") choose(thing);
         holding.begin();
-        if (by === "move" && event.altKey) {
+        if (by === "move" && event.altKey && canCopy(thing)) {
           // As in PowerPoint and Keynote: another one goes, and this one stays.
           const copy = copyOf(thing, named());
           surface.append(copy);
@@ -463,7 +479,10 @@ export function useThings(asked: Asked) {
         over?.style.removeProperty("display");
       } else {
         text.focus({ preventScroll: true });
-        getSelection()!.selectAllChildren(text);
+        const [p, ...more] = text.querySelectorAll("p");
+        // Without words yet, those that come look as it's been said for them.
+        if (p && !more.length && !lengthIn(p)) goTo({ p, at: 0 });
+        else getSelection()!.selectAllChildren(text);
       }
       choose(thing, false);
     },
@@ -492,15 +511,20 @@ export function useThings(asked: Asked) {
     pointer.current = event.pointerType;
     const { clientX, clientY, pointerId, pointerType, altKey } = event;
     const at = { clientX, clientY, pointerId, pointerType, altKey };
-    if (by !== "move") return pull(at, by);
     const { thing, whole } = now.current;
+    const over = () => found(at, slideOf(thing));
+    if (by !== "move")
+      // Something small is under a finger's handles: only touched there, it's what's meant.
+      return pull(at, by, () => {
+        const own = over()?.thing === thing && by !== "turn";
+        if (whole && own && pointerType !== "mouse") enter(at);
+      });
     // The handle goes when it's chosen, and what's under it isn't meant.
     const taken = () => {
       noClick();
       choose(thing);
     };
     if (!whole) return pull(at, "move", taken);
-    const over = () => found(at, slideOf(thing));
     const above = ({ thing: one }: { thing: HTMLElement }) =>
       one !== thing &&
       !!(thing.compareDocumentPosition(one) & Node.DOCUMENT_POSITION_FOLLOWING);
@@ -560,6 +584,18 @@ export function useThings(asked: Asked) {
     return null;
   };
 
+  /** Whether a key is for the words of what's chosen: one that writes something goes into them, in
+   * place of what's there, as in PowerPoint. */
+  const typed = ({ key, metaKey, ctrlKey, altKey }: KeyboardEvent) => {
+    const { thing } = now.current ?? {};
+    // Letters may be made of several keys.
+    const writes = [...key].length === 1 || /^(Dead|Process)$/.test(key);
+    if (!thing || !writes || metaKey || ctrlKey || altKey) return false;
+    if (textsIn(thing).length !== 1) return false;
+    enter();
+    return true;
+  };
+
   /* What else is done to it. */
 
   const turn = (by: number) =>
@@ -605,7 +641,7 @@ export function useThings(asked: Asked) {
 
   const copy = () => {
     const { thing } = now.current ?? {};
-    if (!thing || thing.hasAttribute("data-once")) return;
+    if (!thing || !canCopy(thing)) return;
     const other = copyOf(thing, named());
     add(slideOf(thing)!, other);
     choose(other);
@@ -625,7 +661,7 @@ export function useThings(asked: Asked) {
     if (!thing || !whole) return false;
     const words = textsIn(thing).map((one) => one.innerText.trim());
     data.setData("text/plain", words.join("\n"));
-    if (thing.hasAttribute("data-once")) return false;
+    if (!canCopy(thing)) return false;
     kept = {
       mark: `${Math.random()}`,
       of: live.current.opened,
@@ -670,44 +706,114 @@ export function useThings(asked: Asked) {
     return text;
   };
 
-  /** A new table: in a place that nothing is in yet, or in the middle of a slide. */
-  const addTable = async (slide: number, size: [number, number]) => {
-    const { opened, size: whole, scale } = live.current;
-    const surface = surfaceAt(slide);
-    if (!surface) return;
-    const wide = (whole.width * 2) / 3;
-    const high = size[0] * HIGH;
-    const room = roomOn(surface);
-    const { x, y, w } = room
-      ? boxOf(room)
-      : freeOn(surface, [wide, high], whole, scale);
-    const name = named();
-    const on = nameOf(figureOf(surface)!);
-    const grid = gridFor(size, w, named);
-    const stands = { box: [x, y, w, high], grid };
-    let shape: SlideShape | undefined;
+  /** Puts something new on a slide that only the server knows the look of: `make` draws it once
+   * that has been said. */
+  const addAsked = async (
+    surface: HTMLElement,
+    at: At,
+    more: Pick<Extract<ThingOp, { op: "add_thing" }>, "grid" | "shape">,
+    make: (
+      name: string,
+      slide: string,
+      told: { shape: SlideShape; levels: SlideSaid[][] },
+      looks: SlideLooks,
+    ) => HTMLElement,
+    room?: HTMLElement | null,
+  ) => {
+    const { opened } = live.current;
+    const [id, slide] = [named(), nameOf(figureOf(surface)!)];
+    const box = [at.x, at.y, at.w, at.h];
+    const op = { op: "add_thing" as const, id, slide, box, ...more };
+    let told: Awaited<ReturnType<typeof lookOf>>;
     try {
-      [shape] = (await lookOf(on, { thing: name }, stands)) ?? [];
+      told = await lookOf(slide, op);
     } catch (error) {
       const said = error instanceof ApiError && error.message;
-      return void toast.error(said || "The table couldn’t be added.");
+      return void toast.error(said || "That couldn’t be added.");
     }
-    const { looks, picture, whole: step, phone } = live.current;
-    const known = looks();
+    const { looks, whole } = live.current;
+    const [[shape], known] = [told.shapes, looks()];
     // The deck may have been drawn anew meanwhile.
     if (!shape || !known || live.current.opened !== opened) return;
     if (!surface.isConnected) return;
-    const at = { ...shape, x, y, w, h: high };
-    const thing = newTable(name, on, grid, at, known, picture);
-    step("add", () => {
+    const { levels } = told;
+    const thing = make(
+      id,
+      slide,
+      { shape: { ...shape, ...at }, levels },
+      known,
+    );
+    whole("add", () => {
       if (room?.isConnected) room.remove();
       add(surface, thing);
     });
+    return thing;
+  };
+
+  /** A new table: in a place that nothing is in yet, or in the middle of a slide. */
+  const addTable = async (slide: number, size: [number, number]) => {
+    const { size: whole, scale, picture, phone } = live.current;
+    const surface = surfaceAt(slide);
+    if (!surface) return;
+    const h = size[0] * HIGH;
+    const room = roomOn(surface);
+    const { x, y, w } = room
+      ? boxOf(room)
+      : freeOn(surface, [(whole.width * 2) / 3, h], whole, scale);
+    const grid = gridFor(size, w, named);
+    const thing = await addAsked(
+      ...([surface, { x, y, w, h }, { grid }] as const),
+      (name, on, { shape }, looks) =>
+        newTable(name, on, grid, shape, looks, picture),
+      room,
+    );
+    if (!thing) return;
     // A phone's keyboard would only come with the next tap.
     if (phone) choose(thing);
     else goInto(textsIn(thing)[0]!);
     thing.scrollIntoView({ block: "nearest" });
   };
+
+  /** A new shape: beside what's chosen on that slide, so that one follows the other, or else in its
+   * middle. What's typed next is written in it. */
+  const addShape = async (slide: number, { form, size: own }: Form) => {
+    const { size: whole, picture } = live.current;
+    const surface = surfaceAt(slide);
+    if (!surface) return;
+    const [w, h] = own.map((one) => (one * whole.width) / 960) as Size;
+    const { thing: chosen } = now.current ?? {};
+    const beside = chosen && slideOf(chosen) === surface ? chosen : null;
+    const thing = await addAsked(
+      ...([surface, besideOf(beside, [w, h], whole), { shape: form }] as const),
+      (name, on, { shape, levels }, looks) =>
+        newShape(name, form, on, shape, levels, looks, picture),
+    );
+    if (!thing) return;
+    choose(thing);
+    thing.scrollIntoView({ block: "nearest", inline: "nearest" });
+  };
+
+  /** Gives what's chosen other colours. Words that wouldn't be seen on what's behind them any more
+   * have another one from now on, too. */
+  const dye = (more: Paint) => {
+    const { thing } = now.current ?? {};
+    const { looks, picture, whole, changed } = live.current;
+    const known = looks();
+    if (!thing || !known) return;
+    whole("paint", () => {
+      paint(thing, more, picture);
+      const { fill } = more;
+      if (fill?.startsWith("#"))
+        for (const text of textsIn(thing))
+          meaning(text, () => {
+            if (!isSeen(text, known, fill))
+              ink(text, known, { color: seenOn(fill, paletteOf(thing)) });
+          });
+    });
+    changed();
+  };
+  const paletteOf = (thing: HTMLElement) =>
+    live.current.opened.slides.get(nameOf(figureOf(thing)!))?.palette;
 
   /** Puts the caret into a cell. */
   const goInto = (cell: HTMLElement) => {
@@ -821,7 +927,8 @@ export function useThings(asked: Asked) {
     ...{ chosen, seen, pulling, ring, card },
     ...{ measure, choose, press, hold, keyed, enter },
     ...{ drop, lay, copy, describe, addText, addPicture, dropPicture },
-    ...{ addTable, regrid, dressed, named, take, give },
+    ...{ addTable, addShape, regrid, dressed, dye, paletteOf, typed },
+    ...{ named, take, give },
     /** A pointer came down on the slides. */
     point: ({
       clientX,
@@ -876,6 +983,35 @@ function freeOn(
   const fits = covers && under + h + NEXT <= height;
   return { x, y: fits ? under : y, w, h };
 }
+
+/** Where something new stands beside something else: right of it or, if there's no room, under it;
+ * and in the middle of the slide without any. */
+function besideOf(
+  thing: HTMLElement | null,
+  [w, h]: Size,
+  { width, height }: { width: number; height: number },
+): At {
+  const middle = { x: (width - w) / 2, y: (height - h) / 2, w, h };
+  if (!thing) return middle;
+  const { x, y } = edgesOf(boxOf(thing));
+  const at = (span: readonly [number, number], long: number) =>
+    (span[0] + span[1] - long) / 2;
+  if (x[1] + APART + w + SEEN <= width)
+    return { ...middle, x: x[1] + APART, y: at(y, h) };
+  if (y[1] + APART + h + SEEN <= height)
+    return { ...middle, x: at(x, w), y: y[1] + APART };
+  return middle;
+}
+
+/** Whether all words of a text are seen on what it's filled with now. */
+const isSeen = (text: HTMLElement, looks: SlideLooks, fill: string) =>
+  [...text.querySelectorAll<HTMLElement>("p")].every((p) => {
+    const usual = looks.of(p).look.color ?? "#000000";
+    const all = looks.words(p).map((run) => run.color ?? usual);
+    return (all.length ? all : [usual]).every(
+      (colour) => !colour.startsWith("#") || contrast(colour, fill) >= FAINT,
+    );
+  });
 
 /** So much wider or higher, from its top left. */
 function larger(thing: HTMLElement, box: Box, wide: number, high: number) {

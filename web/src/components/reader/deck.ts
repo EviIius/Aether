@@ -61,7 +61,7 @@ export class Opened {
           first.id,
           known.map(({ id }) => id),
         );
-        for (const { id, runs, end, locked } of known) {
+        for (const { id, runs, end, locked, bold, italic } of known) {
           this.homes.set(id, first.id);
           this.stands.set(id, shape.thing ?? "");
           this.on.set(id, name);
@@ -70,7 +70,9 @@ export class Opened {
           const bare = end && !runs.some((run) => run.text);
           this.original.set(
             id,
-            bare ? [{ text: "", as: `${id}:0` }] : normalize(runs, {}, id),
+            bare
+              ? [{ b: bold, i: italic, ...end, text: "", as: `${id}:0` }]
+              : normalize(runs, {}, id),
           );
           if (locked) this.locked.add(id);
         }

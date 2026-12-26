@@ -216,6 +216,8 @@ type Marks = { b: boolean; i: boolean; u: boolean; s: boolean };
 const HEAVY = /^(bold|bolder|[6-9]\d\d)$/;
 const SLANTED = /^(italic|oblique)/;
 
+const MARKS = ["b", "i", "u", "s"] as const;
+
 /** What the boxes around some letters make of them, up to their paragraph. The browser is only
  * asked where that's from further out, as on slides: once something has been drawn it works out
  * the look of the whole text anew for each answer. */
@@ -239,6 +241,14 @@ function marksOf(node: Node, stop: HTMLElement): Marks {
     i ??= SLANTED.test(fontStyle);
   }
   return { b: !!b, i: !!i, u: !!u, s: !!s };
+}
+
+/** Whether it's been said of a line without words that those to come are bold, say. What its
+ * paragraph has them be isn't that. */
+function isMarked(run: WordRun, p: HTMLElement) {
+  if (p.querySelector("[data-usual]")) return false;
+  const usual = marksOf(p.firstChild!, p);
+  return MARKS.some((mark) => !!run[mark] !== usual[mark]);
 }
 
 /** How long a text is in letters, as the server counts them. */
@@ -299,8 +309,7 @@ export function readRuns(
         if (alt !== undefined) run.alt = alt;
       }
       const marks = marksOf(node, piece);
-      for (const key of ["b", "i", "u", "s"] as const)
-        if (marks[key] && !run.kept) run[key] = true;
+      for (const key of MARKS) if (marks[key] && !run.kept) run[key] = true;
       const around = node.parentElement!;
       const link = around.closest("a");
       if (link && piece.contains(link)) {
@@ -325,8 +334,9 @@ export function readRuns(
   const last = runs.at(-1);
   if (last?.text?.endsWith("\n")) {
     last.text = last.text.slice(0, -1);
-    const says = last.set || (last.as && last.as !== PLAIN);
-    if (!last.text && (runs.length > 1 || !says)) runs.pop();
+    const says = () =>
+      last.set || (last.as && last.as !== PLAIN) || isMarked(last, paragraph);
+    if (!last.text && (runs.length > 1 || !says())) runs.pop();
   }
   return runs;
 }

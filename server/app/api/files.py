@@ -150,8 +150,8 @@ async def table(body: TableAsked, request: Request) -> dict[str, Any]:
     )
 
 
-@router.post("/things", response_model=dict[str, list[dict[str, Any]]])
-async def things(body: ThingsAsked, request: Request) -> dict[str, list[dict[str, Any]]]:
+@router.post("/things", response_model=dict[str, list[Any]])
+async def things(body: ThingsAsked, request: Request) -> dict[str, list[Any]]:
     """How what stands on slides looks once it's been made larger, by its name. Nothing is
     saved."""
     return await asyncio.to_thread((await deck(body, request)).looks, body.ops)

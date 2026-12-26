@@ -135,7 +135,7 @@ function About({
   );
 }
 
-function Swatches({
+export function Swatches({
   all,
   chosen,
   onChoose,

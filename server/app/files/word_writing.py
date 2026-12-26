@@ -297,7 +297,7 @@ class Writer:
         letter = self.letter(named) if (named := name_of(item)) else None
         if letter and not letter.link and not letter.kept:
             base = letter.props
-        elif is_plain(item) and item.get("set"):
+        elif is_plain(item) and (item.get("set") or any(item.get(key) for key in FLAGS)):
             base = self.bare(one)
         else:
             return

@@ -163,6 +163,82 @@
   gap: 2px;
 }
 
+/* Its colours, in place of the rest of the card. */
+.thing-paints.thing-paints {
+  width: 288px;
+  max-width: calc(100vw - 16px);
+  padding: 8px;
+  border-radius: 14px;
+}
+.paint-card > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+.paint-card > header > .word-back {
+  margin: 0;
+}
+.paint-none {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 10px 0 8px;
+  border-radius: 999px;
+  color: var(--text-2);
+  font-size: 13px;
+}
+.paint-none[aria-pressed="true"] {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+.paint-card > .word-choices {
+  display: flex;
+  margin-top: 8px;
+}
+.paint-card > .word-choices i {
+  width: 22px;
+  border-radius: 1px;
+  background: currentColor;
+}
+/* As if it were laid on what's behind it: a dot, or a ring. */
+.paint-dot {
+  position: relative;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: currentColor;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 20%, transparent);
+}
+.paint-dot[data-way="line"] {
+  border: 4px solid currentColor;
+  background: none;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 16%, transparent);
+}
+.paint-dot[data-none] {
+  border: 0;
+  background: #fff;
+}
+.paint-dot[data-way="line"][data-none] {
+  border: 1.5px dashed color-mix(in srgb, var(--text) 45%, transparent);
+  background: none;
+  box-shadow: none;
+}
+.paint-dot[data-way="fill"][data-none]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to top right,
+    transparent calc(50% - 1px),
+    #c0392b calc(50% - 1px) calc(50% + 1px),
+    transparent calc(50% + 1px)
+  );
+}
+
 /* What there is to choose, under the mouse. */
 .slides-deck[data-edits] [data-thing] {
   cursor: default;
@@ -199,5 +275,25 @@
   .thing-frame > :is([data-grip="turn"], [data-grip="move"]) > svg {
     width: 16px;
     height: 16px;
+  }
+  .thing-paints.thing-paints {
+    width: calc(100vw - 16px);
+    max-width: 392px;
+  }
+  .paint-card :is(.word-back, .paint-none, .word-choices > button) {
+    height: 44px;
+  }
+  .paint-card > header > .word-back {
+    font-size: 16px;
+  }
+  .paint-none {
+    font-size: 15px;
+  }
+  .paint-card .word-swatches > button {
+    height: 44px;
+  }
+  .paint-card .word-swatches > button > span {
+    width: 27px;
+    height: 27px;
   }
 }

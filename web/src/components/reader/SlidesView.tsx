@@ -13,6 +13,7 @@ import { files, readerState, type SlidesModel } from "@/lib/files";
 import { useUI } from "@/stores/ui";
 import type { EditorProps } from "./views";
 import type { Box as Cell, Cells } from "./cells";
+import { inksOf } from "./colours";
 import { ColumnLine } from "./ColumnLine";
 import { Opened } from "./deck";
 import { forFile } from "./escape";
@@ -34,7 +35,7 @@ import { edgeAt, widen, widthsIn } from "./slide-grid";
 import { SlideList, type Listed } from "./SlideList";
 import type { AtSlide } from "./SlideMenu";
 import { SlideLooks } from "./slide-looks";
-import { colorsOf, SlidePanel, SlideTools } from "./SlideTools";
+import { SlidePanel, SlideTools } from "./SlideTools";
 import { useSteps } from "./steps";
 import { ThingCard, ThingLayer } from "./ThingLayer";
 import { settled, textsIn, thingOf, WORDS } from "./things";
@@ -271,6 +272,9 @@ export default function SlidesView({
     ...{ pages: typing, frame, whole, typed, follow, phone, meant },
     ...{ editable: !locked, extras: CELLS },
   });
+  const { look } = tools;
+  // The browser says when the caret goes elsewhere, not when something else is chosen.
+  useEffect(() => look(), [things.chosen, look]);
   /** Does something to the table that the caret is in, or was in before a menu was opened. */
   const inTable = (what: Cells) => {
     const cell = tools.back();
@@ -561,6 +565,7 @@ export default function SlidesView({
     shape: model.size.width / model.size.height,
     onText: () => things.addText(current),
     onTable: (size) => void things.addTable(current, size),
+    onShape: (form) => void things.addShape(current, form),
     onPicture: () => choosePicture(),
     onSlide: (what) => slides.act(current, what),
     onNew: (layout) => void slides.add(current, layout),
@@ -594,7 +599,7 @@ export default function SlidesView({
   };
   const linking = !!tools.now && !things.chosen?.whole;
   const fonts = useMemo(() => fontsOn(model), [model]);
-  const colors = colorsOf(opened.slides.get(own)?.palette);
+  const colors = inksOf(opened.slides.get(own)?.palette);
 
   return (
     <div
@@ -781,6 +786,7 @@ export default function SlidesView({
             <ThingLayer
               {...{ things, phone }}
               onKeyDown={(event) => {
+                if (things.typed(event)) return;
                 const asked = things.keyed(event) ?? tools.keyed(event);
                 if (!asked) return;
                 event.preventDefault();

@@ -76,6 +76,7 @@ class Theme:
     lines: list[ET.Element] = field(default_factory=list)
     effects: list[ET.Element] = field(default_factory=list)
     backgrounds: list[ET.Element] = field(default_factory=list)
+    defaults: ET.Element | None = None  # How the deck has its new shapes and lines.
 
     def named(self, name: str) -> str:
         key = self.mapping.get(name, name)
@@ -97,6 +98,7 @@ class Theme:
             self.lines,
             self.effects,
             self.backgrounds,
+            self.defaults,
         )
 
     def font(self, name: str | None) -> str:
@@ -130,6 +132,7 @@ def theme_of(root: ET.Element | None, mapping: dict[str, str]) -> Theme:
     ):
         found = root.find(f".//{a('fmtScheme')}/{a(name + 'StyleLst')}")
         setattr(theme, kind, list(found) if found is not None else [])
+    theme.defaults = root.find(a("objectDefaults"))
     return theme
 
 
@@ -170,6 +173,33 @@ def changed(rgb: RGB, node: ET.Element) -> tuple[RGB, float]:
         elif name == "inv":
             rgb = (1 - rgb[0], 1 - rgb[1], 1 - rgb[2])
     return rgb, alpha
+
+
+def varied(tone: str) -> list[tuple[int, int]]:
+    """The five variants PowerPoint offers of a colour, by how light that is: how much of its light
+    each has, and how much more, in percent."""
+    rgb = hexed(tone[1:])
+    light = colorsys.rgb_to_hls(*rgb)[1] if rgb else 0.5
+    if light > 0.995:
+        return [(95, 0), (85, 0), (75, 0), (65, 0), (50, 0)]
+    if light > 0.8:
+        return [(90, 0), (75, 0), (50, 0), (25, 0), (10, 0)]
+    if light < 0.005:
+        return [(50, 50), (65, 35), (75, 25), (85, 15), (95, 5)]
+    if light < 0.2:
+        return [(10, 90), (25, 75), (50, 50), (75, 25), (90, 10)]
+    return [(20, 80), (40, 60), (60, 40), (75, 0), (50, 0)]
+
+
+def variant(tone: str, share: int, more: int) -> str:
+    """One of them, worked out as it is once a file says so."""
+    if (rgb := hexed(tone[1:])) is None:
+        return ""
+    said = ET.Element(a("schemeClr"))
+    for name, value in (("lumMod", share), ("lumOff", more)):
+        if value:
+            ET.SubElement(said, a(name), {"val": f"{value}000"})
+    return css(*changed(rgb, said))
 
 
 def css(rgb: RGB, alpha: float = 1) -> str:

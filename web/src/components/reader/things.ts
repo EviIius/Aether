@@ -1,4 +1,10 @@
-import type { Slide, SlideShape, ThingOp, WordRun } from "@/lib/files";
+import type {
+  Slide,
+  SlideSaid,
+  SlideShape,
+  ThingOp,
+  WordRun,
+} from "@/lib/files";
 import { between, carried, edgesOf, endsOf, sized, type Box } from "./boxes";
 import { rectsOf } from "./lines";
 import { equal, readRuns } from "./paragraphs";
@@ -37,11 +43,18 @@ export const isLine = (thing: HTMLElement) => thing.dataset.kind === "line";
 /** A picture and a group are as wide for their height as they were. */
 export const isKeeping = (thing: HTMLElement) =>
   thing.matches('.slide-group, [data-kind="picture"]');
-/** PowerPoint doesn't turn tables, charts and diagrams. */
+/** A shape, a picture or a line, and not something else that's seen by its picture. */
+const OWN =
+  ':is([data-kind="text"], [data-kind="picture"], [data-kind="line"]):not([data-plain])';
+/** What can be filled with another colour, and what can have a line around it. */
+export const canFill = (thing: HTMLElement) =>
+  thing.matches(`${OWN}[data-kind="text"]`);
+export const canRule = (thing: HTMLElement) => thing.matches(OWN);
+/** PowerPoint doesn't turn tables, charts, diagrams and what's from another program. */
 export const canTurn = (thing: HTMLElement) =>
-  thing.matches(
-    '.slide-group:not([data-stiff]), [data-kind="text"], [data-kind="picture"], [data-kind="line"]',
-  );
+  thing.matches(`.slide-group:not([data-stiff]), ${OWN}`);
+/** What has a file of its own can't be there twice. */
+export const canCopy = (thing: HTMLElement) => !thing.hasAttribute("data-once");
 const isNew = ({ dataset }: HTMLElement) => dataset.thing!.startsWith("+");
 /** Whether a text is a cell that wasn't in its table when the deck was opened. */
 const isAdded = (text: HTMLElement) =>
@@ -51,7 +64,9 @@ const isAdded = (text: HTMLElement) =>
 export function sayOf(thing: HTMLElement) {
   const { kind = "group" } = thing.dataset;
   const alt = thing.querySelector("img")?.alt;
-  const words = thing.textContent?.trim().replace(/\s+/g, " ").slice(0, 60);
+  const lines = [...thing.querySelectorAll("p")].map((p) => p.textContent);
+  const whole = lines.length ? lines.join(" ") : (thing.textContent ?? "");
+  const words = whole.trim().replace(/\s+/g, " ").slice(0, 60);
   const ground = thing.querySelector(":scope > .slide-ground");
   const names: Record<string, string> = {
     ...{ text: ground ? "Shape" : "Text box", picture: "Picture" },
@@ -211,6 +226,32 @@ export function newText(
   return thing;
 }
 
+/** A new shape, as the server says that it looks, with what its words are like in it if it can have
+ * some. */
+export function newShape(
+  name: string,
+  form: string,
+  slide: string,
+  shape: SlideShape,
+  levels: SlideSaid[][],
+  looks: SlideLooks,
+  picture: Picture,
+) {
+  const [first] = shape.paragraphs ?? [];
+  const own = levels[shape.levels ?? -1] ?? [{}];
+  const paragraphs = first && [looks.taken(name, slide, first, own)];
+  const thing = drawNew(name, { ...shape, paragraphs }, picture);
+  thing.dataset.form = form;
+  for (const box of textsIn(thing)) {
+    box.dataset.cell = box.dataset.first = name;
+    for (const p of box.querySelectorAll("p")) p.dataset.like = name;
+    // Letters may say something themselves, as the deck has it: they're called by its name, too.
+    for (const { dataset } of box.querySelectorAll<HTMLElement>("[data-run]"))
+      dataset.run = dataset.run!.replace(/^:/, `${name}:`);
+  }
+  return thing;
+}
+
 /** A new picture. `cut` are the shares of it that aren't seen. */
 export function newPicture(
   name: string,
@@ -309,7 +350,7 @@ function toldOf({ shapes, things = [] }: Slide) {
 function saidOf(thing: HTMLElement, from?: Told) {
   const { x, y, w, h, turn } = boxOf(thing);
   const grid = gridOf(thing);
-  const { flip = "", alt, cut, start, end } = thing.dataset;
+  const { flip = "", alt, cut, start, end, fill, line, width } = thing.dataset;
   const loose = [
     ...(from?.start && !start ? (["st"] as const) : []),
     ...(from?.end && !end ? (["end"] as const) : []),
@@ -329,8 +370,24 @@ function saidOf(thing: HTMLElement, from?: Told) {
     ...(cut !== undefined && { cut: cut.split(" ").map(Number) }),
     ...(loose.length && { loose }),
     ...(grid && { grid }),
+    ...(fill !== undefined && { fill }),
+    ...(line !== undefined && { line }),
+    ...(width !== undefined && { width: Number(width) }),
   };
 }
+
+/** How something stands on a slide, for the server to say how it looks. */
+export type Stands = Extract<ThingOp, { op: "add_thing" | "put_thing" }>;
+export const standOf = (thing: HTMLElement, slide: string): Stands => {
+  const { thing: id = "", like, form } = thing.dataset;
+  const stands = saidOf(thing);
+  return isNew(thing)
+    ? {
+        ...{ op: "add_thing", id, slide, ...stands },
+        ...(like ? { like } : form && { shape: form }),
+      }
+    : { op: "put_thing", id, ...stands };
+};
 
 /** What has become of all that stood on a slide. `taken` is what the server calls a new picture once
  * it has taken it in. */
@@ -346,7 +403,7 @@ export function thingOps(
     (thing) => !isNew(thing) || isThere(thing, taken),
   );
   for (const thing of all) {
-    const { thing: id = "", like, picture = "" } = thing.dataset;
+    const { thing: id = "", like, picture = "", form } = thing.dataset;
     const from = was.get(id);
     const said = saidOf(thing, from);
     const image = !like && taken(picture);
@@ -355,6 +412,7 @@ export function thingOps(
         ...{ op: "add_thing", id, slide },
         ...(like && { like }),
         ...(image && { picture: image }),
+        ...(form && !like && { shape: form }),
         ...said,
       });
     else if (Object.keys(said).length)
@@ -377,10 +435,10 @@ export function thingOps(
 export const hasWords = (thing: HTMLElement) => !!thing.textContent?.trim();
 
 /** Whether a new one is something by itself: a text box without words isn't. */
-export const isThing = (thing: HTMLElement) =>
-  !!(thing.dataset.like ?? thing.dataset.picture) ||
-  isTable(thing) ||
-  hasWords(thing);
+export const isThing = (thing: HTMLElement) => {
+  const { like, picture, form } = thing.dataset;
+  return !!(like ?? picture ?? form) || isTable(thing) || hasWords(thing);
+};
 
 /** Whether it can be told of yet: not a picture that the server hasn't taken in. */
 function isThere(thing: HTMLElement, taken: (name: string) => unknown) {
@@ -414,7 +472,13 @@ export function wordsOf(
       const { cell = "", first = "" } = text.dataset;
       if (!cell.startsWith("+")) return true;
       if (isAdded(text)) return !isBare(text);
-      if (!cell.includes(":")) return hasWords(thingOf(text)!);
+      if (!cell.includes(":")) {
+        const thing = thingOf(text)!;
+        // Without words it may say how those will look that come.
+        const says = (p: HTMLElement) => p.dataset.look || readRuns(p).length;
+        const lines = [...text.querySelectorAll("p")];
+        return hasWords(thing) || (isThing(thing) && lines.some(says));
+      }
       const was = own.get(first) ?? [];
       const all = [...text.querySelectorAll("p")];
       return !(

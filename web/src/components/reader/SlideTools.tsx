@@ -1,23 +1,11 @@
 import { Plus, Table } from "lucide-react";
 import type { Cells } from "./cells";
 import { Puts, SlideActs, type AtSlide } from "./SlideMenu";
-import { Menu, Tools, ToolsPanel, type Swatch } from "./Tools";
+import { Menu, Tools, ToolsPanel } from "./Tools";
 import { CellTools } from "./WordInsert";
 
 /** The tools over a deck: those there are for any text, what there is to put on a slide, and what's
  * done to a whole one (SlideMenu.tsx). On a phone, both are in one panel. */
-
-/** The colours of a slide's theme, as letters can have them: that of its ground, for words on
- * something dark, and those it accents things with. */
-export const colorsOf = (palette: string[] = []): Swatch[] => {
-  const [ground, , , , ...accents] = palette;
-  if (!ground) return [];
-  return [
-    ["", "Automatic"],
-    [ground, "Background"],
-    ...accents.map((color, at): Swatch => [color, `Accent ${at + 1}`]),
-  ];
-};
 
 type Own = {
   at: AtSlide;

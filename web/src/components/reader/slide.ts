@@ -83,7 +83,7 @@ export function drawSlide(
       thing = box ? document.createElement("div") : element;
       if (box) thing.className = "slide-group";
       thing.dataset.thing = name;
-      for (const what of ["still", "stiff", "once"] as const)
+      for (const what of ["still", "stiff", "once", "plain"] as const)
         thing.toggleAttribute(`data-${what}`, !!more[what]);
       if (shape.start && !box) thing.dataset.start = shape.start;
       if (shape.end && !box) thing.dataset.end = shape.end;
@@ -182,6 +182,52 @@ const setPlace = (
   style.transform = rotate ? `rotate(${rotate}deg)` : "";
 };
 
+/** What something is filled with, the colour of the line around it, "" for none, and how wide that
+ * is in points. */
+export type Paint = { fill?: string; line?: string; width?: number };
+
+/** What's been said of its colours since the deck was opened. It's on the page (`data-fill`). */
+const saidOf = ({ dataset: { fill, line, width } }: HTMLElement): Paint => ({
+  ...(fill !== undefined && { fill }),
+  ...(line !== undefined && { line }),
+  ...(width !== undefined && { width: Number(width) }),
+});
+
+/** A shape in those colours. */
+function painted(shape: SlideShape, { fill, line, width }: Paint): SlideShape {
+  const now = { ...shape };
+  if (fill !== undefined) {
+    now.fill = fill;
+    // A picture has its own (`image`), which isn't what it's filled with.
+    for (const key of ["gradient", "image", "put", "tiles", "opacity"] as const)
+      delete now[key];
+  }
+  if (line === "") delete now.line;
+  else if (line ?? width) {
+    const was = shape.line ?? { color: line!, width: 0.75 };
+    now.line = {
+      ...was,
+      ...(line && { color: line }),
+      ...(width && { width }),
+    };
+  }
+  return now;
+}
+
+/** The colours something has now. */
+export function paintOf(thing: HTMLElement): Required<Paint> {
+  const { fill = "", line } = painted(shapeOf(thing)!, saidOf(thing));
+  return { fill, line: line?.color ?? "", width: line?.width ?? 0 };
+}
+
+/** Gives it others, and draws it so. */
+export function paint(thing: HTMLElement, more: Paint, picture: Picture) {
+  for (const [name, value] of Object.entries(more))
+    thing.dataset[name] = String(value);
+  const { w, h } = boxOf(thing);
+  redraw(thing, { w, h, flip: thing.dataset.flip }, picture);
+}
+
 /** Draws the shapes of a thing as they are at another size, or the other way round. A table has its
  * own way for that (slide-grid.ts). */
 export function redraw(
@@ -203,7 +249,8 @@ export function redraw(
     if (!shape) return;
     // What's flat says nothing of how much higher it is.
     const to = single ? [w, h] : [shape.w * across, shape.h * down];
-    const now = grown(shape, across, down, to as [number, number]);
+    const sized = grown(shape, across, down, to as [number, number]);
+    const now = single ? painted(sized, saidOf(thing)) : sized;
     if (single) now.flip = flip;
     else setPlace(element, now);
     const fresh = document.createElement("div");

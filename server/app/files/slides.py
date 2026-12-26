@@ -114,8 +114,12 @@ class Deck:
             reader.slide(0, part, name)
         pen, things = Pen(self.package, reader, ops), self.things(reader)
         things.begin(ops)
+        pen.props |= things.props
+        pen.ends |= things.ends
+        pen.letters |= {name: [] for name in things.ends}
         texts = dict(reader.texts)
         made: dict[str, tuple[str, ET.Element, ET.Element]] = {}
+        kin: dict[str, str] = {}  # What each that was put in is like.
 
         def find(name: object) -> tuple[str, ET.Element, ET.Element]:
             found = made.get(str(name)) or reader.places.get(str(name))
@@ -130,9 +134,12 @@ class Deck:
             if kind == "insert":
                 part, body, at = self.spot(op, find, things)
                 into = str(op.get("into") or "")
-                like = str(op.get("like") or op.get("before") or op.get("after") or into)
-                if into and like not in reader.places and like not in reader.texts:
-                    like = into  # What it's like has gone since.
+                beside = str(op.get("before") or op.get("after") or into)
+                like = str(op.get("like") or beside)
+                if like not in reader.places and like not in reader.texts and like not in made:
+                    like = into or kin.get(beside, beside)  # What it's like has gone since.
+                kin[ident] = like
+                runs = [pen.known(run, like) for run in op.get("runs") or []]
                 own = texts.get(into)  # Or it's another cell.
                 model = (made.get(like) or reader.places.get(like) or (None, None, None))[2]
                 fresh = ET.Element(a("p"))
@@ -144,7 +151,7 @@ class Deck:
                 if "runs" not in op and model is not None:
                     fresh = copy.deepcopy(model)  # One that can't be typed into.
                 else:
-                    pen.write(part, fresh, op.get("runs") or [], own or texts.get(like), base=base)
+                    pen.write(part, fresh, runs, own or texts.get(like), base=base)
                 body.insert(at, fresh)
                 made[ident] = part, body, fresh
                 if own or like in texts:
@@ -200,7 +207,7 @@ class Deck:
     def things(self, reader: Reader) -> Things:
         return Things(self.package, reader, self.names, self.find)
 
-    def looks(self, ops: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    def looks(self, ops: list[dict[str, Any]]) -> dict[str, list[Any]]:
         """How the shapes will look of what some edits put somewhere: an arrow that's made longer
         has another outline, and a chart room for more marks. They aren't made."""
         if made := [op for op in ops if op.get("op") == "new_slide"]:
@@ -213,8 +220,10 @@ class Deck:
         things.begin([op for op in ops if op.get("op") != "new_slide"])
         for part in wanted.values():
             self.package.put(part, serialize(self.package.read(part), reader.own[part].root))
-        fresh, found = self.reader(), {}
+        fresh, found = self.reader(), dict[str, list[Any]]()
         told = {part: (name, fresh.slide(0, part, name)["shapes"]) for name, part in wanted.items()}
+        if any("shape" in op for op in ops):  # What's written in those is at their own levels.
+            found["levels"] = fresh.sets
         for name in {str(op.get("id") or "") for op in ops if op.get("op") in KINDS[:2]}:
             thing = things.known[name]
             slide, shapes = told[thing.layer.part]

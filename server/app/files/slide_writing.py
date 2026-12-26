@@ -164,6 +164,14 @@ class Pen:
         if end is not None:
             para.append(end)
 
+    def known(self, run: dict[str, Any], like: str) -> dict[str, Any]:
+        """Some words as they are, or as those of the paragraph they're in, where they were like
+        those of something new that has gone since."""
+        own = str(run.get("as") or "").rpartition(":")[0]
+        if not own.startswith("+") or own in self.letters:
+            return run
+        return {**run, "as": f"{like}:0" if like in self.letters else PLAIN}
+
     def like(self, name: str, lang: str) -> ET.Element:
         """What a letter of the opened deck says of its look."""
         own, _, at = name.rpartition(":")
@@ -301,17 +309,32 @@ def dye(props: ET.Element, asked: dict[str, Any], tones: dict[str, str]) -> None
             drop(click, "extLst")
         if not asked[key]:
             continue
-        if not isinstance(asked[key], str) or not (found := HEX.match(asked[key])):
-            raise AppError("bad_input", "Letters can't look like that.", 422)
-        element = ET.Element(a("solidFill" if key == "color" else "highlight"))
-        colour = found[1].upper()
-        if key == "color" and f"#{colour}" in tones:
-            ET.SubElement(element, a("schemeClr"), {"val": tones[f"#{colour}"]})
-        else:
-            ET.SubElement(element, a("srgbClr"), {"val": colour})
+        element = solid(asked[key], tones if key == "color" else {})
+        if key == "hl":
+            element.tag = a("highlight")
         put(props, element, LETTERS)
         if key == "color" and click is not None:
             click.append(own_colour())
+
+
+def solid(colour: object, tones: dict[str, str]) -> ET.Element:
+    """One colour all over ("#4472C4"), or nothing (""). One of the theme's is called what that
+    calls it, "accent1 40 60" with how much of its light it has and how much more."""
+    if colour == "":
+        return ET.Element(a("noFill"))
+    found = HEX.match(colour) if isinstance(colour, str) else None
+    if found is None:
+        raise AppError("bad_input", "Nothing can look like that.", 422)
+    element, value = ET.Element(a("solidFill")), found[1].upper()
+    if known := tones.get(f"#{value}"):
+        name, *more = known.split()
+        tone = ET.SubElement(element, a("schemeClr"), {"val": name})
+        for change, share in zip(("lumMod", "lumOff"), more, strict=False):
+            if int(share):
+                ET.SubElement(tone, a(change), {"val": f"{share}000"})
+    else:
+        ET.SubElement(element, a("srgbClr"), {"val": value})
+    return element
 
 
 def own_colour() -> ET.Element:

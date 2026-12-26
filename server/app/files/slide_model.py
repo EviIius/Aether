@@ -50,6 +50,8 @@ from .drawing import (
     placed,
     points,
     theme_of,
+    variant,
+    varied,
 )
 from .ooxml import Package, relationships
 from .pictures import NAMELESS, PICTURES, ending, written
@@ -66,13 +68,17 @@ DIAGRAM = "http://schemas.microsoft.com/office/2007/relationships/diagramDrawing
 SHARED = (IMAGE, SLIDE, HYPERLINK, "")  # Parts that more than one thing can lean on.
 FURNITURE = {"dt", "ftr", "sldNum", "hdr"}
 TITLES = {"title", "ctrTitle"}
-# The colours there are to choose from on a slide, by what its theme calls them.
-PALETTE = ("bg1", "tx1", "bg2", "tx2", *(f"accent{n}" for n in range(1, 7)))
+# The colours there are to choose from on a slide, by what its theme calls them; and those that
+# have lighter and darker variants beside them.
+ACCENTS = tuple(f"accent{n}" for n in range(1, 7))
+PALETTE = ("bg1", "tx1", "bg2", "tx2", *ACCENTS)
+VARIED = ("bg1", "tx1", *ACCENTS)
 ALIGN = {"ctr": "center", "r": "right", "just": "justify", "dist": "justify"}
 ANCHOR = {"ctr": "middle", "b": "bottom"}
 Frame = tuple[float, float, float, float]  # Where a group's children land: x, y and scale.
 WHOLE: Frame = (0.0, 0.0, 1.0, 1.0)  # On the slide itself.
 PLACE = ("x", "y", "w", "h", "rotate", "flip")
+OWN = ("sp", "pic", "cxnSp")  # What has colours and lines of its own.
 FITS = ("normAutofit", "spAutoFit", "noAutofit")
 Place = tuple["Layer", ET.Element]  # A shape and the layer it's in.
 
@@ -215,6 +221,7 @@ class Reader:
         self.texts: dict[str, Text] = {}
         self.things: dict[str, Thing] = {}
         self.tones: dict[str, dict[str, str]] = {}  # What its theme calls a slide's colours.
+        self.palettes: dict[int, tuple[Theme, dict[str, str]]] = {}
         self.order: list[str] = []  # Its slides, where they may lead to each other.
         self.sets: list[list[dict[str, Any]]] = []  # What the page gets of their levels.
         self.known: dict[str, int] = {}
@@ -323,12 +330,24 @@ class Reader:
             slide |= placed(back_ground["node"], w, h, lambda: self.measured(image))
         if layer.root.get("show") == "0":
             slide["hidden"] = True
-        tones = {name: layer.theme.tone(name) for name in PALETTE}
+        tones = self.palette(layer.theme)
         self.tones[part] = {tone: name for name, tone in reversed(tones.items())}
         slide["links"] = layer.theme.tone("hlink")
         slide["major"] = layer.theme.major
         slide["palette"] = list(tones.values())
         return slide
+
+    def palette(self, theme: Theme) -> dict[str, str]:
+        """The colours of a theme by what it calls them: "accent1", and then five rows of variants,
+        "accent1 40 60" with how much of its light one has and how much more."""
+        if id(theme) not in self.palettes:
+            tones = {name: theme.tone(name) for name in PALETTE}
+            for at in range(5):
+                for name in VARIED:
+                    share, more = varied(tones[name])[at]
+                    tones[f"{name} {share} {more}"] = variant(tones[name], share, more)
+            self.palettes[id(theme)] = theme, tones
+        return self.palettes[id(theme)][1]
 
     def background(self, layers: list[Layer]) -> dict[str, Any]:
         theme = layers[0].theme
@@ -400,6 +419,19 @@ class Reader:
         if own is None or not len(own):
             return shared
         return [merged([one, level(own, at)]) for at, one in enumerate(shared, 1)]
+
+    def lettered(
+        self, layer: Layer, node: ET.Element, seat: str, theme: Theme
+    ) -> list[dict[str, Any]]:
+        """The levels of what's written in a shape, whose style may name a colour and a font."""
+        style = child(node, "style")
+        letters = style.find(a("fontRef")) if style is not None else None
+        idx = letters.get("idx") if letters is not None else ""
+        named = {
+            "color": colour(letters, theme),
+            "font": {"major": theme.major, "minor": theme.minor}.get(idx or "", ""),
+        }
+        return self.levels(layer, node, seat, {key: value for key, value in named.items() if value})
 
     def leveled(self, levels: list[dict[str, Any]], theme: Theme) -> int:
         """Which of the deck's sets these levels are."""
@@ -592,11 +624,17 @@ class Walk:
                 thing["still"] = True
             if once := not self.alone(node):
                 thing["once"] = True
+            place = {key: shapes[0][key] for key in PLACE if key in shapes[0]}
+            found = Thing(self.layer, tree, node, thing.get("box") or place, once)
+            self.reader.things[self.thing] = found
+            # A sheet of Excel's, say, or a chart of a kind that few programs know: seen by its
+            # picture, it has no colours and lines of its own.
+            if shapes[0]["type"] == "picture" and any(
+                local(one) not in OWN for one in found.nodes()
+            ):
+                thing["plain"] = True
             if thing:
                 said.append({"id": self.thing, **thing})
-            place = {key: shapes[0][key] for key in PLACE if key in shapes[0]}
-            box = thing.get("box") or place
-            self.reader.things[self.thing] = Thing(self.layer, tree, node, box, once)
         self.thing = ""
         self.held()
         return said
@@ -791,17 +829,7 @@ class Walk:
             tighter = number(fitted.get("lnSpcReduction")) / 100_000
             if tighter:
                 shape["tighter"] = tighter
-        style = child(node, "style")
-        letters = style.find(a("fontRef")) if style is not None else None
-        named = {
-            "color": colour(letters, self.theme),
-            "font": {"major": self.theme.major, "minor": self.theme.minor}.get(
-                (letters.get("idx") if letters is not None else "") or ""
-            ),
-        }
-        levels = self.reader.levels(
-            self.layer, node, seat, {key: value for key, value in named.items() if value}
-        )
+        levels = self.reader.lettered(self.layer, node, seat, self.theme)
         if self.editable:
             shape["levels"] = self.reader.leveled(levels, self.theme)
         shape["paragraphs"] = self.paragraphs(

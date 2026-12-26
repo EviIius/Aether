@@ -6,11 +6,13 @@ import {
   GalleryVertical,
   Image,
   Link2,
+  Shapes as ShapesIcon,
   Table,
   Trash2,
   Type,
 } from "lucide-react";
 import type { SlideLayout } from "@/lib/files";
+import { FORMS, type Form } from "./shapes";
 import { Thumb } from "./Thumb";
 import type { What } from "./useSlides";
 import { NewTable, Things, type Entry } from "./WordInsert";
@@ -30,18 +32,26 @@ export type AtSlide = {
   onPicture: () => void;
   /** So many rows and columns. */
   onTable: (size: [number, number]) => void;
+  onShape: (form: Form) => void;
   layouts: SlideLayout[];
   /** How a slide looks that begins with a layout, and how wide slides are for their height. */
   drawn: (layout: string) => Promise<Element | null>;
   shape: number;
 };
 
-type New = "text" | "picture" | "table" | "link";
+type New = "text" | "picture" | "link";
+/** What there's more to choose from of. */
+type More = "shape" | "table";
 const PUTS: Entry<New>[] = [
   ["text", "Text box", Type],
   ["picture", "Picture", Image],
-  ["table", "Table", Table],
   ["link", "Link", Link2],
+];
+/** The same in a panel, where some of it is under a tile. */
+const TILES: Entry<New | More>[] = [
+  ...PUTS.slice(0, 2),
+  ["shape", "Shape", ShapesIcon],
+  ["table", "Table", Table],
 ];
 const DONE: Entry<What | "new">[] = [
   ["new", "New slide", GalleryVertical],
@@ -52,7 +62,8 @@ const DONE: Entry<What | "new">[] = [
 const GONE: Entry<What> = ["delete", "Delete slide", Trash2];
 
 /** Puts something new on a slide. A link is made of words that are selected (`linking`). Where
- * there's more under these (`folded`), a table's size is only asked for once one is wanted. */
+ * there's more under these (`folded`), a shape or a table's size is only asked for once one is
+ * wanted. */
 export function Puts({
   at,
   linking,
@@ -66,22 +77,40 @@ export function Puts({
   onLink: () => void;
   onDone: () => void;
 }) {
-  const [sizing, setSizing] = useState(false);
+  const [open, setOpen] = useState<More | null>(null);
   const put = { text: at.onText, picture: at.onPicture, link: onLink };
+  const choose = (what: New | More) => {
+    if (what === "shape" || what === "table")
+      return setOpen(open === what ? null : what);
+    onDone();
+    put[what]();
+  };
   return (
     <>
-      <Things
-        label="Insert"
-        all={folded ? PUTS : PUTS.filter(([name]) => name !== "table")}
-        off={linking ? [] : ["link"]}
-        folds={{ name: "table", open: sizing }}
-        onChoose={(what) => {
-          if (what === "table") return setSizing(!sizing);
-          onDone();
-          put[what]();
-        }}
-      />
-      {(sizing || !folded) && (
+      {folded ? (
+        <Things
+          label="Insert"
+          all={linking ? [...TILES, PUTS[2]!] : TILES}
+          folds={{ shape: open === "shape", table: open === "table" }}
+          onChoose={choose}
+        />
+      ) : (
+        <Things
+          label="Insert"
+          all={PUTS}
+          off={linking ? [] : ["link"]}
+          onChoose={choose}
+        />
+      )}
+      {(!folded || open === "shape") && (
+        <NewShape
+          onChoose={(form) => {
+            onDone();
+            at.onShape(form);
+          }}
+        />
+      )}
+      {(!folded || open === "table") && (
         <NewTable
           onChoose={(size) => {
             onDone();
@@ -90,6 +119,30 @@ export function Puts({
         />
       )}
     </>
+  );
+}
+
+/** The shapes there are, in small. */
+function NewShape({ onChoose }: { onChoose: (form: Form) => void }) {
+  return (
+    <div className="word-new" role="group" aria-label="New shape">
+      <h3>Shape</h3>
+      <div className="shape-pad">
+        {FORMS.map((form) => (
+          <button
+            key={form.form}
+            type="button"
+            aria-label={form.name}
+            title={form.name}
+            onClick={() => onChoose(form)}
+          >
+            <svg viewBox="0 0 20 16" aria-hidden>
+              <path d={form.icon} />
+            </svg>
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 
