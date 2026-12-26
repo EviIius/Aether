@@ -1,6 +1,7 @@
 """An answer as a PowerPoint presentation. office/outline.py reads its slides, and each is made of
-a layout of the deck they're put into: Aether's own (files/house_deck.py), or any other one. What
-doesn't fit is written smaller, as PowerPoint does it, or goes on with another slide."""
+a layout of the deck they're put into: Aether's own (files/house_deck.py), or one whose design was
+taken (files/deck_design.py). What doesn't fit is written smaller, as PowerPoint does it, or goes on
+with another slide."""
 
 from __future__ import annotations
 
@@ -11,13 +12,13 @@ from datetime import datetime
 from xml.etree import ElementTree as ET
 from xml.sax.saxutils import escape
 
-from ..errors import AppError
 from ..files import blank_deck, house_deck, slide_notes
+from ..files.deck_design import NOWHERE, called, entitled, roomiest
 from ..files.drawing import EMU, A, R, a
 from ..files.ooxml import fit, related, serialize
 from ..files.pictures import put
 from ..files.slide_listing import Listing, layouts
-from ..files.slide_model import HYPERLINK, IMAGE, P, holder, p
+from ..files.slide_model import FURNITURE, HYPERLINK, IMAGE, P, holder, p
 from ..files.slide_things import PICTURE, known_as
 from ..files.slides import Deck
 from . import flows
@@ -45,8 +46,8 @@ OWN = {
 FEW = 5  # As many points are few, if none has any under it.
 SIGNS = {"open": "\u00a8", "done": "\u00fe"}  # The boxes to check that Wingdings has.
 TITLES = ("title", "ctrTitle")
+SEATS = ("", "obj", "body", "subTitle")  # The places for words, but for the title.
 STYLE = "{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}"  # Medium Style 2 - Accent 1.
-HOUSE = house_deck.STYLE
 TABLES = "ppt/tableStyles.xml"
 SIZES = (18, 16, 14, 12, 11, 10)  # Of a table's letters.
 CITED = re.compile(r"((?:\s?\[\d{1,3}\](?!\())+)")
@@ -55,7 +56,7 @@ MONO = "Consolas"
 QUIET = 16  # The size of a list of sources.
 APART = 24.0  # Between a table and what's said over or under it, in points.
 PADDED = {"marL": "137160", "marR": "137160"}  # Of a table's cells.
-FURNITURE = (
+FOOT = (
     f'<p:sld xmlns:a="{A}" xmlns:p="{P}"><p:sp><p:nvSpPr><p:cNvPr id="2" name="Footer"/>'
     '<p:cNvSpPr/><p:nvPr><p:ph type="ftr"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/>'
     '<a:lstStyle/><a:p><a:r><a:rPr lang="en-US" dirty="0"/><a:t>{title}</a:t></a:r></a:p>'
@@ -67,15 +68,16 @@ FURNITURE = (
 )
 
 
-NOWHERE = AppError(
-    "slide_layout_missing", "This deck has no layout with a title and a place for words.", 422
-)
-
-
 def build(content: str, title: str, moment: datetime, design: bytes | None = None) -> bytes:
-    """`design`: a deck whose layouts are used. Its own slides aren't in what's made."""
-    base = design or blank_deck.deck(title, house_deck.house(fit(title)), moment)
-    return Talk(base, title).made(pages(content, title))
+    """`design`: a deck whose layouts are used, and the foot of its slides. They aren't in what's
+    made."""
+    if design is None:
+        house = house_deck.house(fit(title))
+        return Talk(blank_deck.deck(title, house, moment), title).made(pages(content, title))
+    talk = Talk(design, title)
+    talk.foot = talk.package.xml(talk.deck.slides[0])
+    entitled(talk.deck, title, moment)
+    return talk.made(pages(content, title))
 
 
 class Talk:
@@ -86,7 +88,10 @@ class Talk:
         self.package = self.deck.package
         self.listing = Listing(self.package, self.deck.part, self.deck.slides)
         self.title = title
+        # The slide whose date, footer and number the others have. There's none in Aether's own.
+        self.foot: ET.Element | None = None
         self.known = list(layouts(self.package, self.deck.part))
+        self.roomy = ""  # The layout for words where none is known by its type or name.
         self.layouts = {kind: self.layout(kind) for kind in LAYOUTS}
         self.own = {
             kind: str(one["id"])
@@ -94,24 +99,40 @@ class Talk:
             for one in self.known
             if one["name"] == name and not one["type"]
         }
+        self.order: dict[str, list[int]] = {}
         self.rooms = self.measured(base)
         if len(self.rooms[self.layouts["points"]]) < 2 or not self.rooms[self.layouts["title"]]:
             raise NOWHERE
 
+    def style(self) -> str:
+        """The look that new tables of a deck have."""
+        raw = self.package.read(TABLES) if self.package.has(TABLES) else b""
+        said = re.search(rb'<a:tblStyleLst[^>]*\bdef="([^"]+)"', raw)
+        return said[1].decode() if said else STYLE
+
+    def beneath(self, number: int) -> ET.Element | None:
+        """What stands at the foot of a slide."""
+        if self.foot is None:
+            return ET.fromstring(FOOT.format(title=escape(fit(self.title)), number=number))
+        for one in self.foot.iter(a("fld")):
+            if one.get("type") == "slidenum" and (text := one.find(a("t"))) is not None:
+                text.text = str(number)
+        return self.foot
+
     def layout(self, kind: Kind) -> str:
-        """The layout for a kind of slide. Decks that name theirs otherwise are read for what's on
-        them: a title alone, one place under it, or two."""
-        for name in LAYOUTS[kind]:
-            for one in self.known:
-                if one["type"] == name:
-                    return str(one["id"])
+        """The layout for a kind of slide."""
         if not self.known:
             raise NOWHERE
-        wanted = 2 if kind == "sides" else 1
-        for one in self.known:
-            if len(self.seats(self.package.xml(str(one["id"])))) == wanted:
-                return str(one["id"])
-        return str(self.known[0]["id"])
+        if found := called(self.known, LAYOUTS[kind]):
+            return found
+        first = called(self.known, LAYOUTS["title"]) or str(self.known[0]["id"])
+        if kind in ("title", "part"):
+            return first
+        if not self.roomy:
+            own = set(OWN.values())
+            others = [one for one in self.known if one["name"] not in own and one["id"] != first]
+            self.roomy = roomiest(self.deck, others) or first
+        return self.roomy
 
     @staticmethod
     def seats(root: ET.Element) -> list[ET.Element]:
@@ -119,36 +140,67 @@ class Talk:
         return [
             shape
             for shape in root.iter(p("sp"))
-            if (seat := holder(shape)) is not None
-            and (seat.get("type") or "") in ("", "obj", "body", "subTitle")
+            if (seat := holder(shape)) is not None and (seat.get("type") or "") in SEATS
         ]
 
     def measured(self, base: bytes) -> dict[str, list[Room]]:
-        """How much room each layout has for words: the title's first."""
+        """How much room each layout has for words: the title's first, then the others in the
+        order they're filled."""
         names = sorted({*self.layouts.values(), *self.own.values()})
         ops = [
             {"op": "new_slide", "id": f"+{n}", "layout": name} for n, name in enumerate(names, 1)
         ]
         told = Deck(base).drafts(ops)
-        return {
-            name: [
-                room(shape, told["levels"])
-                for shape in told["slides"][f"+{n}"]["shapes"]
-                if shape.get("placeholder") and not shape.get("fixed") and shape.get("paragraphs")
+        found = {}
+        for n, name in enumerate(names, 1):
+            title: list[Room] = []
+            others: list[Room] = []
+            for shape in told["slides"][f"+{n}"]["shapes"]:
+                kind = shape.get("placeholder")
+                if kind is None or shape.get("fixed") or kind in FURNITURE:
+                    continue
+                if kind in TITLES:
+                    title.append(room(shape, told["levels"]))
+                elif kind in SEATS:
+                    others.append(room(shape, told["levels"]))
+            self.order[name] = self.arranged(name, others)
+            found[name] = [*title[:1], *(others[at] for at in self.order[name])]
+        return found
+
+    def arranged(self, name: str, rooms: list[Room]) -> list[int]:
+        """The places of a layout in the order they're filled. A deck may list them otherwise."""
+        root = self.package.xml(name)
+        held = [seat for shape in self.seats(root) if (seat := holder(shape)) is not None]
+        kinds = [seat.get("type") or "" for seat in held]
+        by_number = sorted(range(len(rooms)), key=lambda at: int(held[at].get("idx") or 0))
+        by_size = sorted(by_number, key=lambda at: -rooms[at].box[2] * rooms[at].box[3])
+
+        def left(at: int) -> float:
+            return rooms[at].box[0]
+
+        kind = root.get("type") or ""
+        if kind in LAYOUTS["title"] or kind in LAYOUTS["part"]:
+            return sorted(by_number, key=lambda at: kinds[at] != "subTitle")
+        if kind == "twoTxTwoObj" and len(rooms) == 4:
+            pairs = [
+                [at for at in by_number if (kinds[at] == "body") is over] for over in (True, False)
             ]
-            for n, name in enumerate(names, 1)
-        }
+            if [len(pair) for pair in pairs] == [2, 2]:  # A name, and what's under it, twice.
+                heads, unders = (sorted(pair, key=left) for pair in pairs)
+                return [at for pair in zip(heads, unders, strict=True) for at in pair]
+        if kind == "twoObj":
+            return [*sorted(by_size[:2], key=left), *by_size[2:]]
+        return by_number if name in self.own.values() else by_size
 
     # Slides
 
     def made(self, found: list[Page]) -> bytes:
-        old = list(self.listing.slides)
         for page in found:
             if page.kind in ("cards", "steps") and self.count(page) not in self.own:
                 page = replace(page, kind="points", sides=[])
             for number, part in enumerate(self.parted(page)):
                 self.add(part, page.notes if number == 0 else "")
-        for slide in old:
+        for slide in self.deck.slides:
             self.listing.drop(slide)
         self.listing.sections()
         self.listing.save()
@@ -164,7 +216,7 @@ class Talk:
             high = places[1].box[3] - self.beside(page, places[1])
             cells = [page.table.header, *page.table.rows]
             _, _, tall = laid(cells, places[1].box[2], high)
-            if sum(tall) <= high * 1.02:
+            if sum(tall) <= high * 1.02 or len(page.table.rows) < 2:
                 return [page]
             # As many rows as there's room for, under the same header.
             some, count = tall[0], 0
@@ -205,9 +257,7 @@ class Talk:
 
     def add(self, page: Page, notes: str) -> None:
         number = len(self.listing.slides) - len(self.deck.slides) + 1
-        beside = None
-        if page.kind not in ("title", "part"):
-            beside = ET.fromstring(FURNITURE.format(title=escape(fit(self.title)), number=number))
+        beside = None if page.kind in ("title", "part") else self.beneath(number)
         part = self.listing.fresh(self.of(page), beside=beside)
         raw = self.package.read(part)
         root = ET.fromstring(raw)
@@ -223,7 +273,8 @@ class Talk:
         )
         if heading is not None:
             write.fill(heading, [Point(plainly(page.title), sign="")], places[0], bare=True)
-        seats = self.seats(root)
+        there = self.seats(root)
+        seats = [there[at] for at in self.order[self.of(page)]]
         if page.kind == "table" and page.table:
             self.table(root, page, seats, places, write)
         elif page.kind == "figure":
@@ -234,9 +285,12 @@ class Talk:
             bare = page.kind in ("title", "part")
             write.fill(seats[0], page.points, places[1], bare, QUIET if quiet(page) else 0)
         if (tree := root.find(f"{p('cSld')}/{p('spTree')}")) is not None:
-            for seat in self.seats(root):  # "Click to add text" is for people.
-                if not any(one.text for one in seat.iter(a("t"))):
-                    tree.remove(seat)
+            for shape in tree.findall(p("sp")):  # "Click to add text" is for people.
+                seat = holder(shape)
+                if seat is None or (seat.get("type") or "") in FURNITURE:
+                    continue
+                if not any(one.text for one in shape.iter(a("t"))):
+                    tree.remove(shape)
         self.package.put(part, serialize(raw, root))
         self.listing.put(part, len(self.listing.slides))
         if notes:
@@ -278,12 +332,10 @@ class Talk:
         less = self.beside(page, places[1])
         cells = [page.table.header, *page.table.rows]
         x, y, wide, high = places[1].box
-        own = self.package.has(TABLES) and HOUSE.encode() in self.package.read(TABLES)
-        style = HOUSE if own else STYLE
         _, _, tall = laid(cells, wide, high - less)
         top = self.along(tree, page, seats, places[1], write, sum(tall))
         box = x, y + top, wide
-        tree.append(write.table(free(tree), cells, page.table, box, high - less, style))
+        tree.append(write.table(free(tree), cells, page.table, box, high - less, self.style()))
 
     def figure(
         self,
@@ -377,6 +429,12 @@ def laid(
     return size, widths, [one + more for one in tall] if more > 0 else tall
 
 
+def hanging(size: float) -> int:
+    """How far numbers of that size stand in front of the words, as PowerPoint has it."""
+    steps = ((20, 342900), (23, 400050), (26, 457200), (31, 514350))
+    return next((far for most, far in steps if size <= most), 571500)
+
+
 def plainly(runs: list[Run]) -> list[Run]:
     """A title is bold as its layout has it, or not."""
     return [replace(run, bold=False, code=False) for run in runs]
@@ -410,7 +468,8 @@ class Writer:
             before = some[at - 1] if at else None
             if point.sign == "number" and (before is None or before.sign != "number"):
                 first = point.number
-            body.append(self.paragraph(point, first, bare, size))
+            letters = size or place.levels[min(point.level, 8)].size
+            body.append(self.paragraph(point, first, bare, size, hanging(letters)))
         scale, less = fitted(some, place.small(size) if size else place)
         if scale == 1:
             return
@@ -423,14 +482,15 @@ class Writer:
                 smaller["lnSpcReduction"] = str(round(less * 100_000))
             ET.SubElement(props, a("normAutofit"), smaller)
 
-    def paragraph(self, point: Point, first: int, bare: bool, size: int = 0) -> ET.Element:
+    def paragraph(self, point: Point, first: int, bare: bool, size: int, hang: int) -> ET.Element:
+        """`hang`: how far a number stands in front of the words."""
         node = ET.Element(a("p"))
         said = {"lvl": str(min(point.level, 8))} if point.level else {}
         if point.sign == "" and not bare:
             props = ET.SubElement(node, a("pPr"), {"marL": "0", "indent": "0", **said})
             ET.SubElement(props, a("buNone"))
         elif point.sign == "number":
-            props = ET.SubElement(node, a("pPr"), {"marL": "342900", "indent": "-342900", **said})
+            props = ET.SubElement(node, a("pPr"), {"marL": f"{hang}", "indent": f"-{hang}", **said})
             if point.level:
                 props.attrib.pop("marL")
                 props.attrib.pop("indent")
@@ -438,7 +498,8 @@ class Writer:
             start = {"startAt": str(first)} if first > 1 and not point.level else {}
             ET.SubElement(props, a("buAutoNum"), {"type": "arabicPeriod", **start})
         elif point.sign in SIGNS:
-            props = ET.SubElement(node, a("pPr"), {"marL": "400050", "indent": "-400050", **said})
+            hang += 57150
+            props = ET.SubElement(node, a("pPr"), {"marL": f"{hang}", "indent": f"-{hang}", **said})
             symbol = {"typeface": "Wingdings", "pitchFamily": "2", "charset": "2"}
             ET.SubElement(props, a("buFont"), symbol)
             ET.SubElement(props, a("buChar"), {"char": SIGNS[point.sign]})

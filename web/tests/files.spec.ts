@@ -5,6 +5,7 @@ import { test, expect, type APIRequestContext } from "@playwright/test";
 const fixtures = "../server/tests/fixtures/documents/";
 
 async function clear(request: APIRequestContext) {
+  await request.delete("/api/files/design");
   for (const item of await (await request.get("/api/docs")).json())
     await request.delete(`/api/docs/${item.id}`);
   const pending = await (await request.get("/api/attachments/pending")).json();
@@ -138,4 +139,67 @@ test("on a phone, Files is two across and a file opens full screen", async ({
   await expect(
     page.getByRole("button", { name: "Open Untitled document.docx" }),
   ).toBeVisible();
+});
+
+test("one of your presentations is the design of new ones, until you stop using it", async ({
+  page,
+  request,
+}) => {
+  await request.post("/api/docs", {
+    data: { kind: "slides", name: "Larch fences" },
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/files");
+  const files = page.getByRole("region", { name: "Files" });
+  const tile = files.locator(".files-new-card[data-kind=slides]");
+  await expect(tile.locator("svg")).toBeVisible();
+  await files.getByRole("button", { name: /^More for Larch/ }).click();
+  await page
+    .getByRole("menuitem", { name: "Use its design for new ones" })
+    .click();
+  const line = files.locator(".files-design");
+  await expect(line).toContainText(
+    "New presentations have the design of Larch fences",
+  );
+  // The tile shows how one begins.
+  await expect(tile.locator(".slide-surface")).toContainText("Your title here");
+  await expect(tile).toHaveAccessibleName("Blank presentation");
+
+  // Its slides can be looked at, and copied; there's nothing to type into.
+  await line.getByRole("button", { name: "See it" }).click();
+  const reader = page.locator("[data-slot=reader]");
+  await expect(reader.locator(".reader-status")).toHaveText(
+    "What new presentations look like",
+  );
+  const slides = reader.locator(".slides-deck .slide-surface");
+  await expect(slides.nth(1)).toContainText("Named things stand on cards");
+  await expect(reader.locator("[contenteditable=true]")).toHaveCount(0);
+  await expect(reader.getByRole("button", { name: /^Ask about/ })).toHaveCount(
+    0,
+  );
+  // The small one on the tile is as wide as that is now, with the file open beside it.
+  const [small, own] = await Promise.all(
+    [".reader-thumb", ".slide-surface"].map((one) =>
+      tile.locator(one).boundingBox(),
+    ),
+  );
+  expect(Math.abs(small!.width - own!.width)).toBeLessThan(1);
+  await reader.getByRole("button", { name: "More for this file" }).click();
+  await expect(page.getByRole("menuitem")).toHaveText(["Keep a copy in Files"]);
+  await page.keyboard.press("Escape");
+  await reader.getByRole("button", { name: "Close the file" }).click();
+
+  // From an open one it's the same.
+  await files.getByRole("button", { name: "Open Larch fences.pptx" }).click();
+  await reader.getByRole("button", { name: "More for this file" }).click();
+  await expect(
+    page.getByRole("menuitem", { name: "Use its design for new ones" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await line.getByRole("button", { name: "Stop using it" }).click();
+  await expect(line).toHaveCount(0);
+  await expect(tile.locator("svg")).toBeVisible();
+  expect(await (await request.get("/api/files/design")).json()).toEqual({
+    design: null,
+  });
 });

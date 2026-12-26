@@ -32,6 +32,9 @@ from ..files.service import (
 from ..images.uploads import is_heif
 from ..office.export import disposition
 from ..schemas import (
+    DeckDesign,
+    DeckDesigned,
+    DeckDesignFrom,
     Doc,
     DocCopy,
     DocCreate,
@@ -194,6 +197,24 @@ async def put_picture_file(name: str, request: Request) -> Response:
         media_type=TYPES[suffix(name)],
         headers={**SAFE, "Cache-Control": "private, max-age=86400, immutable"},
     )
+
+
+@router.get("/design")
+async def design(request: Request) -> DeckDesigned:
+    """Whose design new presentations have: one of his decks', or Aether's own."""
+    return DeckDesigned.model_validate({"design": files(request).designs.told()})
+
+
+@router.put("/design")
+async def take_design(body: DeckDesignFrom, request: Request) -> DeckDesign:
+    """New presentations get the design of this one: its layouts, fonts, colours and foot."""
+    return DeckDesign.model_validate(await files(request).take_design(body.ref))
+
+
+@router.delete("/design", status_code=204)
+async def drop_design(request: Request) -> Response:
+    files(request).designs.drop()
+    return Response(status_code=204)
 
 
 @router.put("/content")

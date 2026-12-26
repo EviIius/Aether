@@ -18,6 +18,9 @@ export const fileRef = {
   recording: (id: string) => `recording:${id}`,
 };
 
+/** The design that new presentations have, as a few slides to look at. */
+export const DESIGN = "design";
+
 /** A file in Aether's own Files (edited in place). */
 export type Doc = components["schemas"]["Doc"];
 export type FilePicture = components["schemas"]["FilePicture"];
@@ -1129,6 +1132,14 @@ export const files = {
     ),
   revert: (ref: string) =>
     api<FileInfo>(`/files/edits?${q(ref)}`, undefined, "DELETE"),
+  /** Whose design new presentations have. */
+  design: () =>
+    api<components["schemas"]["DeckDesigned"]>("/files/design").then(
+      ({ design }) => design,
+    ),
+  takeDesign: (ref: string) =>
+    api<components["schemas"]["DeckDesign"]>("/files/design", { ref }, "PUT"),
+  dropDesign: () => api<void>("/files/design", undefined, "DELETE"),
   content: (ref: string, version?: string) =>
     `/api/files/content?${q(ref)}${version ? `&v=${version}` : ""}`,
   picture: (ref: string, name: string) =>

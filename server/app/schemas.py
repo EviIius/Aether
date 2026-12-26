@@ -1892,6 +1892,21 @@ class DocCreate(Input):
     name: str = Field(default="", max_length=120)
 
 
+class DeckDesign(BaseModel):
+    """The deck whose design new presentations have."""
+
+    name: str
+    taken_at: str
+
+
+class DeckDesigned(BaseModel):
+    design: DeckDesign | None  # None: Aether's own.
+
+
+class DeckDesignFrom(Input):
+    ref: str = Field(min_length=1, max_length=120)
+
+
 class DocCopy(Input):
     """Keep a copy of a file the reader opened (an attachment, a Library file, an answer's
     file or a filled form) in Files, as it is now (with Jake's edits). Of a file in Files,

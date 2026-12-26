@@ -439,6 +439,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/files/design": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Design
+         * @description Whose design new presentations have: one of his decks', or Aether's own.
+         */
+        get: operations["design_api_files_design_get"];
+        /**
+         * Take Design
+         * @description New presentations get the design of this one: its layouts, fonts, colours and foot.
+         */
+        put: operations["take_design_api_files_design_put"];
+        post?: never;
+        /** Drop Design */
+        delete: operations["drop_design_api_files_design_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/files/edits": {
         parameters: {
             query?: never;
@@ -4305,6 +4330,25 @@ export interface components {
             replaced_with: string;
             /** Count */
             count: number;
+        };
+        /**
+         * DeckDesign
+         * @description The deck whose design new presentations have.
+         */
+        DeckDesign: {
+            /** Name */
+            name: string;
+            /** Taken At */
+            taken_at: string;
+        };
+        /** DeckDesignFrom */
+        DeckDesignFrom: {
+            /** Ref */
+            ref: string;
+        };
+        /** DeckDesigned */
+        DeckDesigned: {
+            design: components["schemas"]["DeckDesign"] | null;
         };
         /** DeleteChats */
         DeleteChats: {
@@ -8265,6 +8309,77 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    design_api_files_design_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeckDesigned"];
+                };
+            };
+        };
+    };
+    take_design_api_files_design_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeckDesignFrom"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeckDesign"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    drop_design_api_files_design_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

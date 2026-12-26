@@ -1,11 +1,14 @@
 """The design of presentations that come from a chat: the house style of the notes and Word
 documents (office/docx.py) on slides. Navy titles with a short blue bar under them, a navy title
-slide, parts on pale blue, cards for what's compared or named, and tables with a navy header."""
+slide, parts on pale blue, cards for what's compared or named, and tables with a navy header.
+
+Its cards and steps are for any other deck, too, in that one's colours (deck_design.py)."""
 
 # ruff: noqa: E501 - XML parts read better whole.
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from xml.sax.saxutils import escape
 
 from .blank_deck import (
@@ -45,25 +48,24 @@ HEADED = 457200  # The name of a card.
 STYLE = "{3F2B8C61-7D4E-4A95-B0C2-9E51D6A7F384}"  # Its own table style.
 
 
-def across(count: int) -> list[tuple[int, int]]:
-    """Where so many beside each other begin, and how wide they are."""
-    wide = (ROOM - (count - 1) * GAP) // count
-    return [(SIDE + at * (wide + GAP), wide) for at in range(count)]
-
-
 def colour(name: str, change: str = "") -> str:
     return f'<a:solidFill><a:schemeClr val="{name}">{change}</a:schemeClr></a:solidFill>'
 
 
 def drawn(
-    ident: int, box: Box, fill: str, kind: str = "rect", guides: str = "", words: str = ""
+    ident: int,
+    box: Box,
+    fill: str,
+    kind: str = "rect",
+    guides: str = "",
+    number: tuple[int, int] | None = None,
 ) -> str:
-    """A shape of the design itself."""
+    """A shape of the design itself. `number`: what stands in it, and how large."""
     x, y, w, h = box
     said = '<a:endParaRPr lang="en-US"/>'
-    if words:
-        look = f'<a:rPr lang="en-US" sz="2200" b="1">{colour("bg1")}</a:rPr>'
-        said = f'<a:pPr algn="ctr"/><a:r>{look}<a:t>{words}</a:t></a:r>'
+    if number:
+        look = f'<a:rPr lang="en-US" sz="{number[1]}00" b="1">{colour("bg1")}</a:rPr>'
+        said = f'<a:pPr algn="ctr"/><a:r>{look}<a:t>{number[0]}</a:t></a:r>'
     return (
         f'<p:sp><p:nvSpPr><p:cNvPr id="{ident}" name="Design {ident}"/><p:cNvSpPr/>'
         '<p:nvPr userDrawn="1"/></p:nvSpPr><p:spPr>'
@@ -103,87 +105,134 @@ def look(size: int, fill: str) -> str:
     )
 
 
-def cards(name: str, rows: int, count: int, sizes: str) -> str:
-    """A layout with cards, each with a name and some words. The words are in places of the slide,
-    and the cards are the layout's."""
+LIGHTER = '<a:lumMod val="60000"/><a:lumOff val="40000"/>'
+
+
+@dataclass(frozen=True)
+class Frame:
+    """Where a layout has its cards and steps: `area` is all there is under the title. `each`: how
+    wide a slide is, for one of 13.33 inches. The colours are the theme's."""
+
+    area: Box = BODY
+    each: float = 1
+    card: str = colour("bg2")
+    name: str = colour("accent2")
+    number: str = colour("tx2")
+    line: str = colour("accent2", LIGHTER)
+
+    def by(self, size: int) -> int:
+        return round(size * self.each)
+
+    def sizes(self, said: str) -> str:
+        """Of letters. On a narrower slide they aren't as much smaller as all else."""
+        share = (1 + self.each) / 2
+        return " ".join(str(max(9, round(int(size) * share))) for size in said.split())
+
+    def across(self, count: int) -> list[tuple[int, int]]:
+        """Where so many beside each other begin, and how wide they are."""
+        x, _, room, _ = self.area
+        gap = self.by(GAP)
+        wide = (room - (count - 1) * gap) // count
+        return [(x + at * (wide + gap), wide) for at in range(count)]
+
+    def ground(self, ident: int, box: Box) -> str:
+        """A card."""
+        corner = f'<a:gd name="adj" fmla="val {round(9_600_000_000 * self.each / min(box[2:]))}"/>'
+        return drawn(ident, box, self.card, "roundRect", corner)
+
+
+Special = tuple[str, str]  # What's drawn behind, and the places for words.
+
+
+def cards(frame: Frame, rows: int, count: int, sizes: str) -> Special:
+    """Cards, each with a name and some words. The words are in places of the slide, and the cards
+    are the layout's."""
+    _, top, _, high = frame.area
+    gap, inset, headed, edge = (frame.by(one) for one in (GAP, INSET, HEADED, 91440))
     # A single row needn't go down all the way: there's little on each.
-    tall = 3200400 if rows == 1 else (TALL - (rows - 1) * GAP) // rows
+    tall = min(frame.by(3200400), high) if rows == 1 else (high - (rows - 1) * gap) // rows
     grounds, places = "", ""
     for at in range(rows * count):
-        x, wide = across(count)[at % count]
-        y = TOP + (at // count) * (tall + GAP)
-        corner = f'<a:gd name="adj" fmla="val {round(9_600_000_000 / min(wide, tall))}"/>'
-        grounds += drawn(20 + at, (x, y, wide, tall), colour("bg2"), "roundRect", corner)
-        inside, low = x + INSET, y + 91440 + HEADED
+        x, wide = frame.across(count)[at % count]
+        y = top + (at // count) * (tall + gap)
+        grounds += frame.ground(20 + at, (x, y, wide, tall))
+        inside, low = x + inset, y + edge + headed
         places += naming(
-            *(at, (inside, y + 91440, wide - 2 * INSET, HEADED)),
-            *((inside, low, wide - 2 * INSET, y + tall - 91440 - low), sizes),
+            *(frame, at, (inside, y + edge, wide - 2 * inset, headed)),
+            *((inside, low, wide - 2 * inset, y + tall - edge - low), sizes),
         )
-    title = placeholder(2, "Title", 'type="title"', paragraphs=prompt("Click to add title"))
-    return layout("", name, grounds, title, places)
+    return grounds, places
 
 
-def naming(at: int, name: Box, text: Box, sizes: str) -> str:
+def naming(frame: Frame, at: int, name: Box, text: Box, sizes: str) -> str:
     """The places for a name and for what's said of it. `sizes`: of the name's letters first."""
-    size, others = sizes.split(" ", 1)
-    heading = own(f"{size} 18 16 14", colour=colour("accent2"), bold=True)
+    size, others = frame.sizes(sizes).split(" ", 1)
+    heading = own(f"{size} {frame.sizes('18 16 14')}", colour=frame.name, bold=True)
     seats = [f'type="body" sz="quarter" idx="{number + 2 * at}"' for number in (13, 14)]
     called = "Text Placeholder"
     return placeholder(
         3 + 2 * at, called, seats[0], name, LOW, heading, prompt("Click to add name")
     ) + placeholder(
-        4 + 2 * at,
-        called,
-        seats[1],
-        text,
-        "<a:bodyPr/>",
-        own(others, colour=INK),
-        prompt("Click to add text"),
+        *(4 + 2 * at, called, seats[1], text, "<a:bodyPr><a:normAutofit/></a:bodyPr>"),
+        *(own(others, colour=INK), prompt("Click to add text")),
     )
 
 
-def steps(name: str, count: int, sizes: str) -> str:
-    """A layout for what follows one after the other: a number, a name and some words for each,
-    and a line from each number to the next."""
-    top = TOP + 594360
-    low = top + ROUND + 45720
+def steps(frame: Frame, count: int, sizes: str) -> Special:
+    """What follows one after the other: a number, a name and some words for each, and a line from
+    each number to the next."""
+    _, y, _, high = frame.area
+    wheel, headed, gap = (frame.by(one) for one in (ROUND, HEADED, GAP))
+    top = y + min(frame.by(594360), max(0, high - frame.by(3200400)) // 2)
+    low = top + wheel + frame.by(45720)
     numbers, places = "", ""
-    for at, (x, wide) in enumerate(across(count)):
-        numbers += drawn(30 + at, (x, top, ROUND, ROUND), colour("tx2"), "ellipse", "", str(at + 1))
+    for at, (x, wide) in enumerate(frame.across(count)):
+        said = (at + 1, int(frame.sizes("22")))
+        numbers += drawn(30 + at, (x, top, wheel, wheel), frame.number, "ellipse", "", said)
         if at + 1 < count:
-            line = (x + ROUND + 114300, top + ROUND // 2 - 9525, wide + GAP - ROUND - 228600, 19050)
-            numbers += drawn(20 + at, line, colour("accent2", LIGHTER))
-        text = (x, low + HEADED, wide - 91440, TOP + TALL - low - HEADED)
-        places += naming(at, (x, low, wide - 91440, HEADED), text, sizes)
-    title = placeholder(2, "Title", 'type="title"', paragraphs=prompt("Click to add title"))
-    return layout("", name, numbers, title, places)
+            start, thick = x + wheel + gap // 2, 19050
+            line = (start, top + (wheel - thick) // 2, wide - wheel, thick)
+            numbers += drawn(20 + at, line, frame.line)
+        inside = wide - frame.by(91440)
+        text = (x, low + headed, inside, y + high - low - headed)
+        places += naming(frame, at, (x, low, inside, headed), text, sizes)
+    return numbers, places
 
 
 ROUND = 640080  # How wide the ground of a number is.
-LIGHTER = '<a:lumMod val="60000"/><a:lumOff val="40000"/>'
 
 
-def few() -> str:
-    """A layout for a few points: larger, on a card, in the middle of that."""
-    corner = f'<a:gd name="adj" fmla="val {round(9_600_000_000 / FEW)}"/>'
+def few(frame: Frame) -> Special:
+    """A few points: larger, on a card, in the middle of that."""
+    x, y, wide, high = frame.area
+    tall, inset = min(frame.by(FEW), high), frame.by(INSET)
+    left = frame.by(342900)
     levels = "".join(
-        f"<a:lvl{n}pPr{' marL="342900" indent="-342900"' if n == 1 else ''}><a:spcBef>"
-        f'<a:spcPts val="{2000 if n == 1 else 700}"/></a:spcBef><a:defRPr sz="{size}00"/>'
-        f"</a:lvl{n}pPr>"
-        for n, size in enumerate(nine("26 20 18 16"), 1)
+        f"<a:lvl{n}pPr{f' marL="{left}" indent="-{left}"' if n == 1 else ''}><a:spcBef>"
+        f'<a:spcPts val="{2000 if n == 1 else 700}"/></a:spcBef><a:defRPr sz="{size}00">{INK}'
+        f"</a:defRPr></a:lvl{n}pPr>"
+        for n, size in enumerate(nine(frame.sizes("26 20 18 16")), 1)
     )
-    return layout(
-        *("", "Key Points"),
-        drawn(20, (SIDE, TOP, ROOM, FEW), colour("bg2"), "roundRect", corner),
-        placeholder(2, "Title", 'type="title"', paragraphs=prompt("Click to add title")),
-        placeholder(
-            *(3, "Text Placeholder", 'type="body" idx="13"'),
-            (SIDE + 2 * INSET, TOP + INSET, ROOM - 4 * INSET, FEW - 2 * INSET),
-            '<a:bodyPr anchor="ctr"><a:normAutofit/></a:bodyPr>',
-            f"<a:lstStyle>{levels}</a:lstStyle>",
-            prompt("Click to add text", "Second level"),
-        ),
+    return frame.ground(20, (x, y, wide, tall)), placeholder(
+        *(3, "Text Placeholder", 'type="body" idx="13"'),
+        (x + 2 * inset, y + inset, wide - 4 * inset, tall - 2 * inset),
+        '<a:bodyPr anchor="ctr"><a:normAutofit/></a:bodyPr>',
+        f"<a:lstStyle>{levels}</a:lstStyle>",
+        prompt("Click to add text", "Second level"),
     )
+
+
+def specials(frame: Frame) -> dict[str, Special]:
+    """The layouts that PowerPoint has none like, by their names (office/pptx.py picks them)."""
+    return {
+        "Key Points": few(frame),
+        "Three Cards": cards(frame, 1, 3, "24 22 20 18 16"),
+        "Four Cards": cards(frame, 2, 2, "22 20 18 16 14"),
+        "Six Cards": cards(frame, 2, 3, "20 18 16 14 12"),
+        "Three Steps": steps(frame, 3, "24 22 20 18 16"),
+        "Four Steps": steps(frame, 4, "24 20 18 16 14"),
+        "Five Steps": steps(frame, 5, "20 18 16 14 12"),
+    }
 
 
 FEW = 3749040  # How high that card is.
@@ -212,11 +261,10 @@ def layouts() -> list[str]:
     faint = colour("bg1", '<a:alpha val="6000"/>')
     inside, wide = 1097280, 9235440
     band = drawn(22, (0, 0, 228600, HIGH), colour("accent2"))
-    (left, half), (right, _) = across(2)
-    corner = f'<a:gd name="adj" fmla="val {round(9_600_000_000 / TALL)}"/>'
+    frame = Frame()
+    (left, half), (right, _) = frame.across(2)
     grounds = "".join(
-        drawn(20 + n, (x, TOP, half, TALL), colour("bg2"), "roundRect", corner)
-        for n, x in enumerate((left, right))
+        frame.ground(20 + n, (x, TOP, half, TALL)) for n, x in enumerate((left, right))
     )
     room = half - 2 * INSET
     low = TOP + 91440 + HEADED
@@ -284,13 +332,10 @@ def layouts() -> list[str]:
                 )
             ),
         ),
-        few(),
-        cards("Three Cards", 1, 3, "24 22 20 18 16"),
-        cards("Four Cards", 2, 2, "22 20 18 16 14"),
-        cards("Six Cards", 2, 3, "20 18 16 14 12"),
-        steps("Three Steps", 3, "24 22 20 18 16"),
-        steps("Four Steps", 4, "24 20 18 16 14"),
-        steps("Five Steps", 5, "20 18 16 14 12"),
+        *(
+            layout("", name, behind, title, places)
+            for name, (behind, places) in specials(frame).items()
+        ),
         layout("titleOnly", "Title Only", title),
         layout("blank", "Blank", back="bg1"),
         layout(
@@ -368,8 +413,8 @@ def master(count: int) -> str:
 PLACES = ((8138160, 2560320, "r"), (SIDE - 91440, 7315200, "l"), (10728960, 914400, "r"))
 
 
-def table_style() -> str:
-    """Tables with a navy header, thin lines between their rows and every other one pale."""
+def table_style(frame: Frame) -> str:
+    """Tables with a dark header, thin lines between their rows and every other one pale."""
 
     def edge(name: str, wide: int, fill: str) -> str:
         return f'<a:{name}><a:ln w="{wide}" cmpd="sng">{fill}</a:ln></a:{name}>'
@@ -379,26 +424,26 @@ def table_style() -> str:
         f"<a:{name}><a:ln><a:noFill/></a:ln></a:{name}>" for name in ("left", "right", "insideV")
     )
     sides = none.split("<a:insideV>")
-    navy = colour("tx2")
+    dark = frame.number
     whole = (
         '<a:wholeTbl><a:tcTxStyle><a:fontRef idx="minor"><a:prstClr val="black"/></a:fontRef>'
-        '<a:schemeClr val="dk1"/></a:tcTxStyle><a:tcStyle><a:tcBdr>'
+        '<a:schemeClr val="tx1"/></a:tcTxStyle><a:tcStyle><a:tcBdr>'
         + sides[0]
         + edge("top", 6350, quiet)
-        + edge("bottom", 12700, navy)
+        + edge("bottom", 12700, dark)
         + edge("insideH", 6350, quiet)
         + f"<a:insideV>{sides[1]}"
         + "</a:tcBdr><a:fill><a:noFill/></a:fill></a:tcStyle></a:wholeTbl>"
     )
-    pale = f"<a:tcStyle><a:tcBdr/><a:fill>{colour('bg2')}</a:fill></a:tcStyle>"
+    pale = f"<a:tcStyle><a:tcBdr/><a:fill>{frame.card}</a:fill></a:tcStyle>"
     strong = '<a:tcTxStyle b="on"><a:fontRef idx="minor"><a:prstClr val="black"/></a:fontRef>'
     return (
         f'<a:tblStyle styleId="{STYLE}" styleName="Aether House">{whole}'
         f"<a:band2H>{pale}</a:band2H>"
-        f'<a:lastRow>{strong}<a:schemeClr val="tx2"/></a:tcTxStyle><a:tcStyle><a:tcBdr>'
-        f"{edge('top', 12700, navy)}</a:tcBdr></a:tcStyle></a:lastRow>"
+        f'<a:lastRow>{strong}<a:schemeClr val="tx1"/></a:tcTxStyle><a:tcStyle><a:tcBdr>'
+        f"{edge('top', 12700, dark)}</a:tcBdr></a:tcStyle></a:lastRow>"
         f'<a:firstRow>{strong}<a:schemeClr val="bg1"/></a:tcTxStyle><a:tcStyle><a:tcBdr/>'
-        f"<a:fill>{navy}</a:fill></a:tcStyle></a:firstRow></a:tblStyle>"
+        f"<a:fill>{dark}</a:fill></a:tcStyle></a:firstRow></a:tblStyle>"
     )
 
 
@@ -408,7 +453,8 @@ def house(words: str = "") -> Design:
         theme("Aether House", COLOURS, "Calibri"),
         [footed(one, words) for one in layouts()],
         lambda count: footed(master(count), words),
-        table_style(),
+        table_style(Frame()),
+        STYLE,
     )
 
 

@@ -74,15 +74,20 @@ def disposition(name: str) -> str:
 
 
 def answer(
-    message: Message, chat: Chat | None, sources: list[Source], kind: str
+    message: Message,
+    chat: Chat | None,
+    sources: list[Source],
+    kind: str,
+    design: bytes | None = None,
 ) -> tuple[bytes, str]:
+    """The file and its name, without the ending's dot. `design`: that of a presentation."""
     title = title_of(message.content, chat)
     text = with_sources(message.content, sources, kind)
     moment = datetime.fromisoformat(message.created_at.replace("Z", "+00:00"))
     if kind == "docx":
         body = docx.build(text, title, moment, naming.is_notes(message))
     elif kind == "pptx":
-        body = pptx.build(text, title, moment)
+        body = pptx.build(text, title, moment, design)
     else:
         body = xlsx.build(text, title, moment)
     return body, f"{naming.of(message, chat)}.{kind}"

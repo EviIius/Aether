@@ -220,14 +220,32 @@ class Listing:
                     show.remove(one)
         unrelated(self.package, self.part, {name})
         for other in self.before - {part, self.part}:
-            self.unlink(other, part)
+            self.unlink(other, {part})
 
-    def unlink(self, part: str, gone: str) -> None:
+    def only(self, part: str) -> None:
+        """Takes all slides away but one, which has no words that lead to them."""
+        gone = {one for one in self.slides if one != part}
+        if not gone:
+            return
+        if self.before is None:
+            self.before = reached(self.package)
+        names = set()
+        for slide, node in list(zip(self.slides, self.nodes, strict=True)):
+            if slide in gone:
+                self.list.remove(node)
+                names.add(node.get(f"{{{R}}}id") or "")
+        self.nodes = [self.nodes[self.slides.index(part)]]
+        self.slides = [part]
+        unrelated(self.package, self.part, names)
+        for other in self.before - gone - {self.part}:
+            self.unlink(other, gone)
+
+    def unlink(self, part: str, gone: set[str]) -> None:
         """Words that led to a slide are only words now."""
         names = {
             name
             for name, (kind, target, outside) in relationships(self.package, part).items()
-            if kind == SLIDE and target == gone and not outside
+            if kind == SLIDE and target in gone and not outside
         }
         if not names:
             return

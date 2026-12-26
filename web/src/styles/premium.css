@@ -2067,6 +2067,29 @@
   font-weight: 500;
   padding-left: 2px;
 }
+/* The design that new presentations have: its first slide on the tile, and whose it is. */
+.files-new-sheet > .reader-thumb.reader-thumb {
+  width: 80%;
+}
+.files-design {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 12px;
+  margin-top: 14px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.files-design b {
+  font-weight: 500;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.files-design > span {
+  display: flex;
+  margin-inline: -10px;
+}
 .files-filter {
   position: relative;
   display: flex;
@@ -2210,6 +2233,9 @@
   }
   .files-new-sheet {
     aspect-ratio: 16 / 9;
+  }
+  .files-new-sheet > .reader-thumb.reader-thumb {
+    width: 62%;
   }
 }
 

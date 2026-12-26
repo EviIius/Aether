@@ -49,6 +49,7 @@ class Design:
     layouts: list[str]
     master: Callable[[int], str]
     table: str = ""  # A table style of its own.
+    style: str = "{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}"  # What new tables have.
 
 
 def group() -> str:
@@ -424,8 +425,7 @@ def deck(title: str = "", design: Design | None = None, made_at: datetime | None
                 '<p:gridSpacing cx="76200" cy="76200"/></p:viewPr>'
             ),
             "ppt/tableStyles.xml": (
-                f'<a:tblStyleLst xmlns:a="{A}" def="{{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}}">'
-                f"{look.table}</a:tblStyleLst>"
+                f'<a:tblStyleLst xmlns:a="{A}" def="{look.style}">{look.table}</a:tblStyleLst>'
             ),
             "ppt/slideMasters/slideMaster1.xml": look.master(len(made)),
             "ppt/slideMasters/_rels/slideMaster1.xml.rels": rels(

@@ -29,6 +29,8 @@ ROOT = re.compile(r"<(?![?!])[^>]*>", re.S)
 UNFIT = re.compile("[\x00-\x08\x0b-\x1f\ud800-\udfff\ufffe\uffff]")
 # ElementTree's prefix registry is global: one part at a time, with its own prefixes.
 PREFIXES = threading.Lock()
+# The names of an element's attributes that have no prefix.
+PLAIN = re.compile(r"\s([A-Za-z_][\w.-]*)\s*=\s*(?:\"[^\"]*\"|'[^']*')")
 STAND_IN = "aethermain"
 CONTENT_TYPES = "[Content_Types].xml"
 TYPED = "http://schemas.openxmlformats.org/package/2006/content-types"
@@ -207,10 +209,17 @@ def serialize(original: bytes, root: ET.Element, default: str | None = None) -> 
             if (prefix or "") not in declared
         )
         tag = original_tag
-        for name, value in root.attrib.items():  # What was changed on the root itself.
-            if not name.startswith("{"):
-                quoted = f" {name}={quoteattr(value)}".replace("\\", r"\\")
-                tag = re.sub(rf"\s{re.escape(name)}\s*=\s*(?:\"[^\"]*\"|'[^']*')", quoted, tag)
+        had = {name for name in PLAIN.findall(tag) if name != "xmlns"}
+        for name in sorted(had | {name for name in root.attrib if not name.startswith("{")}):
+            # What was changed on the root itself, put there or taken away.
+            value = root.get(name)
+            quoted = f" {name}={quoteattr(value)}" if value is not None else ""
+            if name in had:
+                own = rf"\s{re.escape(name)}\s*=\s*(?:\"[^\"]*\"|'[^']*')"
+                tag = re.sub(own, quoted.replace("\\", r"\\"), tag)
+            else:
+                end = -2 if tag.endswith("/>") else -1
+                tag = f"{tag[:end]}{quoted}{tag[end:]}"
         if extra:
             end = -2 if tag.endswith("/>") else -1
             tag = f"{tag[:end]} {extra}{tag[end:]}"

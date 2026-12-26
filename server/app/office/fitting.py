@@ -100,6 +100,7 @@ def room(shape: dict[str, Any], sets: Sequence[list[dict[str, Any]]]) -> Room:
 
 def lines(runs: list[Run], size: float, room: float, bold: bool = False, mono: bool = False) -> int:
     """How many lines words take in so much room."""
+    room = max(room, size)  # There's none on some layouts.
     count = 0
     for part in split(runs):
         at = 0.0

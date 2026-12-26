@@ -109,6 +109,8 @@ export default function SlidesView({
   register,
   marks,
 }: EditorProps<SlidesModel>) {
+  /** It's only looked at: with changes that aren't made yet, or a sample of a design. */
+  const locked = Boolean(marks) || !model.file.editable;
   const root = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const desk = useRef<HTMLDivElement>(null);
@@ -192,7 +194,7 @@ export default function SlidesView({
   const looks = () => typing.current?.looks;
   const things = useThings({
     ...{ deck, frame, scale, size: model.size, opened, picture },
-    ...{ whole, holding, changed, looks, editable: !marks },
+    ...{ whole, holding, changed, looks, editable: !locked },
     shown: setCurrent,
   });
   const { measure } = things;
@@ -248,7 +250,7 @@ export default function SlidesView({
   }, [chosen]);
   const tools = useTools({
     ...{ pages: typing, frame, whole, typed, follow, phone, meant },
-    editable: !marks,
+    editable: !locked,
   });
   const links = useLinks({
     ...{ pages: typing, root: ".slides-deck" },
@@ -285,7 +287,7 @@ export default function SlidesView({
     };
     element.replaceChildren(
       ...model.slides.map((slide, at) =>
-        drawFigure(String(at), slide, model.size, picture, !drafted),
+        drawFigure(String(at), slide, model.size, picture, !locked),
       ),
     );
     number(element, model.first);
@@ -302,7 +304,18 @@ export default function SlidesView({
     measure();
     document.execCommand("defaultParagraphSeparator", false, "p");
     return () => photos.forget();
-  }, [model, picture, photos, drafted, opened, forget, laid, measure, sync]);
+  }, [
+    model,
+    picture,
+    photos,
+    drafted,
+    locked,
+    opened,
+    forget,
+    laid,
+    measure,
+    sync,
+  ]);
   const size = useSize(
     frame,
     scale,
@@ -439,7 +452,7 @@ export default function SlidesView({
   const paste = (event: ClipboardEvent) => {
     const { clipboardData: data } = event;
     const { looks } = typing.current ?? {};
-    if (marks || !data || !looks || event.defaultPrevented) return;
+    if (locked || !data || !looks || event.defaultPrevented) return;
     const box = (event.target as Element).closest<HTMLElement>(OPEN);
     const given = !box && things.give(data, current);
     if (given) {
@@ -464,7 +477,7 @@ export default function SlidesView({
   /** What's chosen goes on the clipboard, and is cut from its slide if it can be put back. */
   const take = (event: ClipboardEvent) => {
     const { clipboardData: data, type } = event;
-    if (marks || !data || !chosen.current?.whole) return;
+    if (locked || !data || !chosen.current?.whole) return;
     event.preventDefault();
     if (things.take(data) && type === "cut") things.drop();
   };
@@ -473,7 +486,7 @@ export default function SlidesView({
   const keyed = (event: KeyboardEvent) => {
     const key = event.key.toLowerCase();
     const { ctrlKey, metaKey, shiftKey, altKey } = event;
-    if (marks || altKey) return;
+    if (locked || altKey) return;
     const fresh = key === "m" && ctrlKey && !metaKey && !shiftKey;
     const again = key === "d" && (ctrlKey || metaKey) && shiftKey;
     if (!fresh && !again) return;
@@ -531,7 +544,7 @@ export default function SlidesView({
       return drawSlide((await begun!).slide, model.size, picture, true);
     },
   };
-  const strip = roomy && wanted && !marks;
+  const strip = roomy && wanted && !locked;
   const toStrip = () => {
     setWanted(!strip);
     try {
@@ -548,7 +561,7 @@ export default function SlidesView({
       things.choose(null);
       toSlide(at);
     },
-    ...(!marks && {
+    ...(!locked && {
       onMove: slides.to,
       onDo: (at, what) =>
         what === "new" ? void slides.add(at) : slides.act(at, what),
@@ -583,7 +596,7 @@ export default function SlidesView({
         }}
       />
       {finding.bar}
-      {!marks && !finding.bar && (
+      {!locked && !finding.bar && (
         <SlideTools
           {...{ now: tools.now, fonts, colors, acts: tools.acts, phone }}
           at={slide}
@@ -605,18 +618,18 @@ export default function SlidesView({
           ref={frame}
           className="slides-frame"
           onScroll={seen}
-          tabIndex={marks ? 0 : undefined}
+          tabIndex={locked ? 0 : undefined}
           onPointerDown={things.point}
           onMouseDown={things.press}
           onDragOver={(event) => {
-            if (marks || !event.dataTransfer.types.includes("Files")) return;
+            if (locked || !event.dataTransfer.types.includes("Files")) return;
             event.preventDefault();
             event.stopPropagation();
             event.dataTransfer.dropEffect = "copy";
           }}
           onDrop={(event) => {
             const chosen = [...event.dataTransfer.files];
-            if (marks || !chosen.length) return;
+            if (locked || !chosen.length) return;
             event.preventDefault();
             event.stopPropagation();
             putIn(chosen, { target: event.target as Element, point: event });
@@ -630,7 +643,7 @@ export default function SlidesView({
             <div
               ref={deck}
               className="slides-deck"
-              data-edits={marks ? undefined : ""}
+              data-edits={locked ? undefined : ""}
               data-pulling={things.pulling ? "" : undefined}
               style={
                 {
@@ -639,7 +652,7 @@ export default function SlidesView({
                 } as React.CSSProperties
               }
               onPointerMove={(event) => {
-                if (marks || event.pointerType !== "mouse" || event.buttons)
+                if (locked || event.pointerType !== "mouse" || event.buttons)
                   return;
                 event.currentTarget.toggleAttribute(
                   "data-grab",
@@ -717,7 +730,7 @@ export default function SlidesView({
               }}
             />
           </div>
-          {!marks && (
+          {!locked && (
             <button
               type="button"
               className="slides-more"
@@ -728,7 +741,7 @@ export default function SlidesView({
               New slide
             </button>
           )}
-          {!marks && (
+          {!locked && (
             <ThingLayer
               {...{ things, phone }}
               onKeyDown={(event) => {
@@ -748,7 +761,7 @@ export default function SlidesView({
         noun="Slide"
         onFind={finding.open}
         goals={
-          count > 1 || strip || (roomy && !marks)
+          count > 1 || strip || (roomy && !locked)
             ? {
                 list: (close) => (
                   <SlideList
@@ -760,7 +773,7 @@ export default function SlidesView({
                   />
                 ),
                 strip:
-                  roomy && !marks
+                  roomy && !locked
                     ? { shown: strip, onChange: toStrip }
                     : undefined,
               }
@@ -785,7 +798,7 @@ export default function SlidesView({
           onClose={() => tools.toggle()}
         />
       )}
-      {!marks && !tools.panel && <ThingCard {...{ things, phone }} />}
+      {!locked && !tools.panel && <ThingCard {...{ things, phone }} />}
       <WordLink {...links.shown} phone={phone} />
     </div>
   );

@@ -9,7 +9,7 @@ import {
 } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { Thumb } from "@/components/reader/Thumb";
+import { SlideThumb } from "@/components/reader/Thumb";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import type { Message } from "@/lib/api";
 import { sketches, type Sketch } from "@/lib/deck";
@@ -168,7 +168,6 @@ export function Deck({
         >
           {Array.from({ length: count }, (_, at) => {
             const sketch = said[at];
-            const real = model?.slides[at];
             return (
               <button
                 key={at}
@@ -185,19 +184,8 @@ export function Deck({
                 }}
               >
                 {sketch && count === said.length && <Drawn {...sketch} />}
-                {real && (
-                  <Thumb
-                    of={model!.version}
-                    shape={width / height}
-                    picture={async () => {
-                      const { drawSlide } =
-                        await import("@/components/reader/slide");
-                      const { size } = model!;
-                      const picture = (part: string) =>
-                        files.picture(ref, part);
-                      return drawSlide(real, size, picture, false);
-                    }}
-                  />
+                {model?.slides[at] && (
+                  <SlideThumb file={ref} model={model} at={at} />
                 )}
                 <span className="deck-number" aria-hidden>
                   {at + 1}

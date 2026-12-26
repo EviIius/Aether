@@ -7,6 +7,7 @@ the first four are never changed: saving writes an edited copy under `<data>/fil
 the reader opens and Download gives until Jake goes back to the original. A file in Files is
 his own and is saved in place (`<data>/files/docs/`). `answer:<message id>:md` is the answer
 itself, its text in the chat: saving it changes that, and the files made from it follow.
+`design` shows the one that new presentations have (designs.py), only to look at.
 """
 
 from __future__ import annotations
@@ -31,6 +32,7 @@ from ..documents.kinds import DOCUMENT_TYPES
 from ..errors import AppError
 from ..forms import service as forms
 from ..office import export, naming
+from .designs import Designs
 from .earlier import Earlier, version
 from .photos import Photos
 
@@ -38,6 +40,7 @@ REF = re.compile(
     r"^(attachment|library|form|doc):([A-Za-z0-9_-]{1,64})$"
     r"|^answer:([A-Za-z0-9_-]{1,64}):(docx|xlsx|pptx|md)$"
 )
+DESIGN = "design"
 TEXT_OF_ANSWER = re.compile(r"^answer:([A-Za-z0-9_-]{1,64}):md$")
 READABLE = {"word", "sheet", "slides", "pdf", "image", "text"}
 WORD = {".docx", ".docm"}
@@ -134,8 +137,11 @@ class Opened:
             "version": version(self.data),
             "edited": self.edited,
             "updated_at": self.updated_at,
-            "editable": kind in ("word", "sheet", "slides", "pdf", "image")
-            or (kind == "text" and len(self.data) <= TEXT_LIMIT),
+            "editable": self.ref != DESIGN
+            and (
+                kind in ("word", "sheet", "slides", "pdf", "image")
+                or (kind == "text" and len(self.data) <= TEXT_LIMIT)
+            ),
             "download": edited_name(self.name) if self.edited else self.name,
             "owned": self.owned,
         }
@@ -149,12 +155,16 @@ class Files:
         self.library_folder = library_folder
         self.earlier = Earlier(store, self.data_dir)
         self.photos = Photos(self.folder / "pictures")
+        self.designs = Designs(self.folder / "design")
         self.locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
         # What reads a file's text again once it's changed (files/current.py).
         self.changed: Callable[[Opened], Awaitable[None]] | None = None
 
     async def original(self, ref: str) -> tuple[str, str, bytes]:
         """The file as it was: (name, mime type, bytes)."""
+        if ref == DESIGN:
+            name = f"{(self.designs.told() or {}).get('name') or 'Design'}.pptx"
+            return name, mime_of(name), await asyncio.to_thread(self.designs.sample)
         match = REF.match(ref)
         if not match:
             raise AppError("bad_input", "That isn't a file Aether knows.", 422)
@@ -216,7 +226,8 @@ class Files:
         sources = (await messages.sources(self.store, message.chat_id)).get(message.id, [])
         if text is not None:
             message.content = text
-        body, name = await asyncio.to_thread(export.answer, message, chat, sources, kind)
+        design = await asyncio.to_thread(self.designs.data) if kind == "pptx" else None
+        body, name = await asyncio.to_thread(export.answer, message, chat, sources, kind, design)
         return name, export.MIME[kind], body
 
     async def open(self, ref: str) -> Opened:
@@ -251,6 +262,8 @@ class Files:
     ) -> Opened:
         """Writes a file. What it was is kept (files/earlier.py): always where it's `base`, which
         the reader goes on building on, or something else than typing writes `over` it."""
+        if opened.ref == DESIGN:
+            raise AppError("not_editable", "This only shows a design.", 422)
         if opened.ref.startswith("doc:"):
             if data == opened.data:
                 return opened
@@ -378,8 +391,19 @@ class Files:
         )
         if suffix(title) != ext:
             title += ext
-        data = await asyncio.to_thread(build, title[: -len(ext)])
+        stem = title[: -len(ext)]
+        data = await asyncio.to_thread(self.designs.blank, stem) if kind == "slides" else None
+        if data is None:
+            data = await asyncio.to_thread(build, stem)
         return await self.keep(title, data)
+
+    async def take_design(self, ref: str) -> dict[str, Any]:
+        """Has new presentations look like this one."""
+        opened = await self.open(ref)
+        if opened.kind != "slides" or ref == DESIGN:
+            raise AppError("bad_input", "Only a presentation has a design to use.", 422)
+        name = opened.name[: -len(suffix(opened.name))]
+        return await asyncio.to_thread(self.designs.take, name, opened.data)
 
     async def copy(self, ref: str, wanted: str | None = None) -> dict[str, Any]:
         """A copy in Files: of the file as it is, or as it was."""

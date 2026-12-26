@@ -5,6 +5,7 @@ import {
   FileSpreadsheet,
   FileText,
   MoreHorizontal,
+  Palette,
   Pencil,
   Presentation,
   Search,
@@ -22,10 +23,13 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { IconButton } from "@/components/app/IconButton";
+import { SlideThumb } from "@/components/reader/Thumb";
+import { Button } from "@/components/ui/button";
 import { ask } from "@/lib/ask";
 import { fileSize } from "@/lib/file-kinds";
-import { docs, files, openFile, readable, type Doc } from "@/lib/files";
+import { DESIGN, docs, files, openFile, readable, type Doc } from "@/lib/files";
 import { useUI } from "@/stores/ui";
+import { useDesign, useSetDesign } from "./design";
 import { KINDS } from "./kinds";
 import { when } from "./when";
 
@@ -50,6 +54,8 @@ export function FilesPage({ fixture }: { fixture?: Doc[] }) {
   const [dropping, setDropping] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const reader = useUI((ui) => ui.reader);
+  const { design, model } = useDesign(!fixture);
+  const setDesign = useSetDesign();
   const items = fixture ?? list.data ?? [];
   const shown = filter.trim()
     ? items.filter((item) =>
@@ -174,7 +180,11 @@ export function FilesPage({ fixture }: { fixture?: Doc[] }) {
                 onClick={() => void make(kind)}
               >
                 <span className="files-new-sheet" aria-hidden>
-                  <Icon />
+                  {kind === "slides" && model?.slides.length ? (
+                    <SlideThumb file={DESIGN} model={model} at={0} />
+                  ) : (
+                    <Icon />
+                  )}
                 </span>
                 <span className="files-new-label">{label}</span>
               </button>
@@ -204,6 +214,29 @@ export function FilesPage({ fixture }: { fixture?: Doc[] }) {
               }}
             />
           </div>
+          {design && (
+            <div className="files-design">
+              <p>
+                New presentations have the design of <b>{design.name}</b>
+              </p>
+              <span>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => void openFile(DESIGN, `${design.name}.pptx`)}
+                >
+                  See it
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => void setDesign()}
+                >
+                  Stop using it
+                </Button>
+              </span>
+            </div>
+          )}
         </div>
         <div className="mt-7 mb-2 flex items-center justify-between gap-3">
           <h2 className="micro-label">Recent</h2>
@@ -285,6 +318,13 @@ export function FilesPage({ fixture }: { fixture?: Doc[] }) {
                           <Download aria-hidden /> Download
                         </a>
                       </DropdownMenuItem>
+                      {item.kind === "slides" && (
+                        <DropdownMenuItem
+                          onSelect={() => void setDesign(item.ref)}
+                        >
+                          <Palette aria-hidden /> Use its design for new ones
+                        </DropdownMenuItem>
+                      )}
                       <DropdownMenuSeparator />
                       <DropdownMenuItem
                         variant="destructive"

@@ -127,7 +127,8 @@ async def download(identifier: str, request: Request, format: str = "docx") -> R
     chat = await chats.chat(store, message.chat_id)
     sources = (await messages.sources(store, message.chat_id)).get(message.id, [])
     # Figures are drawn with Matplotlib: off the event loop.
-    body, name = await asyncio.to_thread(export.answer, message, chat, sources, format)
+    design = request.app.state.files.designs.data() if format == "pptx" else None
+    body, name = await asyncio.to_thread(export.answer, message, chat, sources, format, design)
     return Response(
         body,
         media_type=export.MIME[format],

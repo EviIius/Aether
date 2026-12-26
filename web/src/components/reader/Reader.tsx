@@ -15,6 +15,7 @@ import {
   MessageSquareText,
   FileText,
   MoreHorizontal,
+  Palette,
   RotateCcw,
   Save,
   X,
@@ -25,6 +26,7 @@ import { SidePanel } from "@/components/app/SidePanel";
 import { MeetingBody } from "@/components/meetings/MeetingBody";
 import { IconButton } from "@/components/app/IconButton";
 import { FileName } from "@/components/chat/AttachmentTile";
+import { useSetDesign } from "@/components/files/design";
 import { Button } from "@/components/ui/button";
 import { Loading } from "@/components/ui/loading";
 import {
@@ -44,6 +46,7 @@ import { ask } from "@/lib/ask";
 import {
   askAboutFile,
   closeReader,
+  DESIGN,
   docs,
   files,
   openFile,
@@ -91,6 +94,7 @@ export function ReaderBody({
   const [saving, setSaving] = useState(false);
   const [looking, setLooking] = useState(false);
   const more = useRef<HTMLButtonElement>(null);
+  const setDesign = useSetDesign();
   const editor = useRef<Editor | null>(null);
   const info = useQuery({
     queryKey: ["file-info", fileRef],
@@ -375,7 +379,9 @@ export function ReaderBody({
             ? "Your edited copy"
             : file.editable
               ? "Original"
-              : "View only";
+              : fileRef === DESIGN
+                ? "What new presentations look like"
+                : "View only";
   const keep = async () => {
     try {
       await settled();
@@ -387,6 +393,16 @@ export function ReaderBody({
       toast.error(
         problem instanceof Error ? problem.message : "Couldn't keep a copy.",
       );
+    }
+  };
+
+  /** Has new presentations look like this one. */
+  const useIts = async () => {
+    try {
+      if (own) await settled();
+      await setDesign(fileRef);
+    } catch (problem) {
+      toast.error((problem as Error).message);
     }
   };
 
@@ -423,16 +439,18 @@ export function ReaderBody({
           </span>
         </span>
         <span className="flex flex-none items-center gap-1">
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={saving}
-            aria-label={`Ask about ${file.name}, or have it changed`}
-            onClick={() => void askAbout()}
-          >
-            <MessageSquareText aria-hidden />
-            <span className="reader-label">Ask</span>
-          </Button>
+          {fileRef !== DESIGN && (
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={saving}
+              aria-label={`Ask about ${file.name}, or have it changed`}
+              onClick={() => void askAbout()}
+            >
+              <MessageSquareText aria-hidden />
+              <span className="reader-label">Ask</span>
+            </Button>
+          )}
           {file.editable && !own && (
             <Button
               size="sm"
@@ -477,7 +495,7 @@ export function ReaderBody({
                   <FolderPlus aria-hidden /> Keep a copy in Files
                 </DropdownMenuItem>
               )}
-              {!file.owned && (
+              {!file.owned && file.editable && (
                 <DropdownMenuItem
                   disabled={!file.edited}
                   onSelect={() => void revert()}
@@ -493,6 +511,11 @@ export function ReaderBody({
               {fileRef.startsWith("doc:") && (
                 <DropdownMenuItem onSelect={() => setLooking(true)}>
                   <History aria-hidden /> Earlier versions
+                </DropdownMenuItem>
+              )}
+              {file.kind === "slides" && fileRef !== DESIGN && (
+                <DropdownMenuItem onSelect={() => void useIts()}>
+                  <Palette aria-hidden /> Use its design for new ones
                 </DropdownMenuItem>
               )}
             </DropdownMenuContent>
