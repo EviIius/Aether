@@ -37,7 +37,8 @@ export function drawFigure(
 
 /** Numbers the slides as they follow each other now: what's said of them, and what's on them.
  * `first` is the number of the first one. */
-export function number(deck: Element, first = 1) {
+export function number(deck: HTMLElement, first = 1) {
+  deck.dataset.first = String(first);
   figuresIn(deck).forEach((figure, at) => {
     const { dataset } = figure;
     if (dataset.index === String(at)) return;
@@ -46,11 +47,18 @@ export function number(deck: Element, first = 1) {
     figure.querySelector(".slide-caption > b")!.textContent =
       `${at + 1}${hidden}`;
     surfaceOf(figure).setAttribute("aria-label", `Slide ${at + 1}`);
-    for (const field of figure.querySelectorAll<HTMLElement>(
-      "[data-field=slide]",
-    ))
-      says(field, String(first + at));
+    numbered(figure);
   });
+}
+
+/** What on a slide says its number says the one it has. */
+export function numbered(figure: HTMLElement) {
+  const { first = "1" } = figure.parentElement!.dataset;
+  const own = String(Number(first) + Number(figure.dataset.index));
+  for (const field of figure.querySelectorAll<HTMLElement>(
+    "[data-field=slide]",
+  ))
+    if (field.textContent !== own) says(field, own);
 }
 
 /** A name on one slide as it is on another that's like it. */

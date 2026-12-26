@@ -24,7 +24,7 @@ import {
   type Step,
 } from "./boxes";
 import type { Opened } from "./deck";
-import { figureOf, figuresIn, nameOf, surfaceOf } from "./figures";
+import { figureOf, figuresIn, nameOf, numbered, surfaceOf } from "./figures";
 import type { Size } from "./photos";
 import { caretAt, under } from "./pointing";
 import { noClick } from "./quiet";
@@ -531,6 +531,7 @@ export function useThings(asked: Asked) {
         box = { ...box, x: box.x + NEXT, y: box.y + NEXT };
       put(thing, inReach(box, size), picture);
       surface.append(thing);
+      numbered(figureOf(surface)!);
     });
     changed();
   };
