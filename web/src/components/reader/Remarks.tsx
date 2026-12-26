@@ -114,6 +114,8 @@ export function RemarkCard({
           event.preventDefault();
           if (shown.asked) button.current?.focus({ preventScroll: true });
         }}
+        // Also when the tip of one of its buttons shows, which would only end that.
+        onKeyDown={(event) => event.key === "Escape" && onClose()}
       >
         {body}
         {steps}

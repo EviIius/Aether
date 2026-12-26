@@ -304,6 +304,7 @@ for (const colorScheme of ["light", "dark"] as const)
       .getByRole("button", { name: "Picture with Caption" })
       .click();
     await expect(slides(reader)).toHaveCount(2);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     // With the keys, too.
     await tool(reader, "Slide 2").focus();
     await page.keyboard.press("Enter");
