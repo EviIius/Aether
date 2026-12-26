@@ -54,6 +54,15 @@ async function asked(
 const slides = (page: Page) => page.locator(".deck-slide");
 const drawn = (page: Page) => page.locator(".deck-slide .slide-surface");
 const reader = (page: Page) => page.locator("[data-slot=reader]");
+/** Send is all there in the message box. */
+async function sendable(page: Page) {
+  const [box, send] = await Promise.all(
+    [".composer", ".composer-send-wrap"].map((one) =>
+      page.locator(one).boundingBox(),
+    ),
+  );
+  expect(send!.x + send!.width).toBeLessThan(box!.x + box!.width - 4);
+}
 
 test("slides that are asked for come as they're written, and open @smoke", async ({
   page,
@@ -96,12 +105,7 @@ test("slides that are asked for come as they're written, and open @smoke", async
   await slides(page).first().click();
   await expect(on).toContainText(/1\s*\/\s*5/);
   // Beside the reader the message can still be sent.
-  const [box, send] = await Promise.all(
-    [".composer", ".composer-send-wrap"].map((one) =>
-      page.locator(one).boundingBox(),
-    ),
-  );
-  expect(send!.x + send!.width).toBeLessThan(box!.x + box!.width);
+  await sendable(page);
 });
 
 test("what's changed in the file is seen in the chat", async ({
@@ -147,6 +151,7 @@ test("on a phone a slide opens with a tap", async ({ browser, request }) => {
   const page = await context.newPage();
   await asked(page, request, { size: phone });
   await expect(drawn(page).first()).toContainText("Saving Water");
+  await sendable(page);
   await slides(page).nth(1).tap();
   const pill = page.locator(".reader-pill");
   await expect(pill).toContainText(/2\s*\/\s*5/);
