@@ -50,6 +50,7 @@ class Design:
     master: Callable[[int], str]
     table: str = ""  # A table style of its own.
     style: str = "{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}"  # What new tables have.
+    size: tuple[int, int] = (12192000, 6858000)
 
 
 def group() -> str:
@@ -151,9 +152,12 @@ COLOURS = {
 
 
 def theme(
-    name: str = "Aether", own: dict[str, str] | None = None, title: str = "Calibri Light"
+    name: str = "Aether",
+    own: dict[str, str] | None = None,
+    title: str = "Calibri Light",
+    words: str = "Calibri",
 ) -> str:
-    """`own`: its colours, and `title`: the letters of its titles."""
+    """`own`: its colours. `title` and `words`: the fonts of its titles and of all else."""
     colours = {
         "dk1": '<a:sysClr val="windowText" lastClr="000000"/>',
         "lt1": '<a:sysClr val="window" lastClr="FFFFFF"/>',
@@ -170,7 +174,7 @@ def theme(
         f'<a:themeElements><a:clrScheme name="{name}">{scheme}</a:clrScheme>'
         f'<a:fontScheme name="{name}">'
         f'<a:majorFont><a:latin typeface="{title}"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont>'
-        '<a:minorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont>'
+        f'<a:minorFont><a:latin typeface="{words}"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont>'
         "</a:fontScheme>"
         f'<a:fmtScheme name="{name}">'
         f"<a:fillStyleLst>{fill * 3}</a:fillStyleLst>"
@@ -186,25 +190,29 @@ Places = tuple[tuple[int, int, str], tuple[int, int, str], tuple[int, int, str]]
 PLACES: Places = ((838200, 2743200, "l"), (4038600, 4114800, "ctr"), (8610600, 2743200, "r"))
 
 
+# The date, the footer and the number of a slide: a name, which place it is, and its words.
+FOOT = (
+    (
+        "Date Placeholder",
+        'type="dt" sz="half"',
+        '<a:p><a:fld id="{6E2B4C0A-3D51-4F7E-9A66-1C0B7D5E2F01}" type="datetimeFigureOut">'
+        '<a:rPr lang="en-US"/><a:t>1/1/2026</a:t></a:fld><a:endParaRPr lang="en-US"/></a:p>',
+    ),
+    ("Footer Placeholder", 'type="ftr" sz="quarter"', EMPTY),
+    (
+        "Slide Number Placeholder",
+        'type="sldNum" sz="quarter"',
+        '<a:p><a:fld id="{8D1F0B72-5C3E-4A19-8E47-92A6C4D3B502}" type="slidenum">'
+        '<a:rPr lang="en-US"/><a:t>&#8249;#&#8250;</a:t></a:fld><a:endParaRPr lang="en-US"/></a:p>',
+    ),
+)
+
+
 def footers(
     first: int, numbers: tuple[int, int, int], places: Places | None = None, size: int = 12
 ) -> str:
-    """The date, the footer and the slide number: on a slide once it has them. `places` is where
-    a master has them."""
+    """What stands at the foot of a slide, once it has that. `places` is where a master has it."""
     middle = f'<a:bodyPr {INSETS} anchor="ctr"/>' if places else "<a:bodyPr/>"
-    day = (
-        '<a:p><a:fld id="{6E2B4C0A-3D51-4F7E-9A66-1C0B7D5E2F01}" type="datetimeFigureOut">'
-        '<a:rPr lang="en-US"/><a:t>1/1/2026</a:t></a:fld><a:endParaRPr lang="en-US"/></a:p>'
-    )
-    count = (
-        '<a:p><a:fld id="{8D1F0B72-5C3E-4A19-8E47-92A6C4D3B502}" type="slidenum">'
-        '<a:rPr lang="en-US"/><a:t>&#8249;#&#8250;</a:t></a:fld><a:endParaRPr lang="en-US"/></a:p>'
-    )
-    some = (
-        ("Date Placeholder", 'type="dt" sz="half"', day),
-        ("Footer Placeholder", 'type="ftr" sz="quarter"', EMPTY),
-        ("Slide Number Placeholder", 'type="sldNum" sz="quarter"', count),
-    )
 
     def style(align: str) -> str:
         return (
@@ -223,7 +231,7 @@ def footers(
             text,
         )
         for at, (number, (name, seat, text), place) in enumerate(
-            zip(numbers, some, places or (None,) * 3, strict=True)
+            zip(numbers, FOOT, places or (None,) * 3, strict=True)
         )
     )
 
@@ -382,7 +390,8 @@ def deck(title: str = "", design: Design | None = None, made_at: datetime | None
         f'<p:presentation {NS} saveSubsetFonts="1">'
         '<p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst>'
         '<p:sldIdLst><p:sldId id="256" r:id="rId2"/></p:sldIdLst>'
-        '<p:sldSz cx="12192000" cy="6858000"/><p:notesSz cx="6858000" cy="9144000"/>'
+        f'<p:sldSz cx="{look.size[0]}" cy="{look.size[1]}"/>'
+        '<p:notesSz cx="6858000" cy="9144000"/>'
         f"<p:defaultTextStyle>{boxes()}</p:defaultTextStyle></p:presentation>"
     )
     names = [f"slideLayouts/slideLayout{n}.xml" for n in range(1, len(made) + 1)]

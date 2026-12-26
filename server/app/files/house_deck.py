@@ -111,7 +111,8 @@ LIGHTER = '<a:lumMod val="60000"/><a:lumOff val="40000"/>'
 @dataclass(frozen=True)
 class Frame:
     """Where a layout has its cards and steps: `area` is all there is under the title. `each`: how
-    wide a slide is, for one of 13.33 inches. The colours are the theme's."""
+    wide a slide is, for one of 13.33 inches. `share`: how large its letters are, for those here.
+    The colours are the theme's."""
 
     area: Box = BODY
     each: float = 1
@@ -119,13 +120,14 @@ class Frame:
     name: str = colour("accent2")
     number: str = colour("tx2")
     line: str = colour("accent2", LIGHTER)
+    share: float = 1
 
     def by(self, size: int) -> int:
         return round(size * self.each)
 
     def sizes(self, said: str) -> str:
         """Of letters. On a narrower slide they aren't as much smaller as all else."""
-        share = (1 + self.each) / 2
+        share = self.share * (1 + self.each) / 2
         return " ".join(str(max(9, round(int(size) * share))) for size in said.split())
 
     def across(self, count: int) -> list[tuple[int, int]]:

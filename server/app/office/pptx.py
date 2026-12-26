@@ -114,9 +114,10 @@ class Talk:
         """What stands at the foot of a slide."""
         if self.foot is None:
             return ET.fromstring(FOOT.format(title=escape(fit(self.title)), number=number))
+        first = int(self.listing.root.get("firstSlideNum") or 1)
         for one in self.foot.iter(a("fld")):
             if one.get("type") == "slidenum" and (text := one.find(a("t"))) is not None:
-                text.text = str(number)
+                text.text = str(number + first - 1)
         return self.foot
 
     def layout(self, kind: Kind) -> str:

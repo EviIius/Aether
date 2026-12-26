@@ -18,7 +18,9 @@ from xml.etree import ElementTree as ET
 from ..errors import AppError
 from .blank_deck import NS
 from .blank_parts import HEAD, properties
+from .colours import contrast, mixed
 from .drawing import EMU, R, Theme, a, local
+from .drawn_deck import drawn, redrawn
 from .house_deck import LIGHTER, STYLE, Frame, colour, specials, table_style
 from .ooxml import (
     CONTENT_TYPES,
@@ -44,13 +46,16 @@ NOWHERE = AppError(
 LEFT_OUT = ("/vbaProject", "/thumbnail", "/commentAuthors", "/authors", "/tags")
 # No style with no grid, and one with a grid: their cells have a look by themselves.
 UNSTYLED = ("{2D5ABB26-0587-4C30-8999-92F81FD0307C}", "{5940675A-B579-460E-94D1-54222C63F5DA}")
+USUAL = 22  # Letters as large as Aether's own design has them for a few words.
 TINT = '<a:lumMod val="20000"/><a:lumOff val="80000"/>'
 RAISED = '<a:lumMod val="85000"/><a:lumOff val="15000"/>'
 
 
 def taken(data: bytes) -> bytes:
     """What's kept of a deck for its design."""
-    deck = Deck(data)
+    deck, style = Deck(data), ""
+    if drawn(deck) and (own := redrawn(deck)):
+        deck, style = Deck(own), STYLE
     if not any(
         usable(deck.package.xml(str(one["id"]))) for one in layouts(deck.package, deck.part)
     ):
@@ -61,7 +66,7 @@ def taken(data: bytes) -> bytes:
     listing.before = reached(deck.package)
     ordered(deck, listing)
     learned(deck, listing)
-    kept, style = with_foot(deck), tabled(deck)
+    kept, style = with_foot(deck), style or tabled(deck)
     listing.only(kept)
     emptied(deck, kept)
     parted(deck, listing)
@@ -420,42 +425,25 @@ def framed(deck: Deck, layout: str) -> Frame | None:
     x, y, w, h = (round(one * EMU) for one in box)
     card, name, number = tones(deck.reader().layer(layout).theme)
     each = deck.width / 960
+    size = told["levels"][body["levels"]][0]["run"].get("size") or USUAL
+    share = min(1.0, max(0.75, size / USUAL / ((1 + each) / 2)))
     line = colour(number, LIGHTER)
-    return Frame((x, y, w, h), each, colour(*card), colour(name), colour(number), line)
+    return Frame((x, y, w, h), each, colour(*card), colour(name), colour(number), line, share)
 
 
 def tones(theme: Theme) -> tuple[tuple[str, str], str, str]:
     """The colours of a card, of the names on it, and of the ground that a number stands on."""
     paper, ink = theme.tone("bg1"), theme.tone("tx1")
     some = {name: theme.tone(name) for name in ("bg2", "tx2", "accent1", "accent2", "tx1")}
-    if contrast(paper, "#FFFFFF") > 4:  # A dark deck.
-        card, ground = ("bg1", RAISED), mixed(paper, "#FFFFFF", 0.15)
-    elif 1.04 < contrast(some["bg2"], paper) < 1.5 and contrast(some["bg2"], ink) > 7:
+    if 1.04 < contrast(some["bg2"], paper) < 1.6 and contrast(some["bg2"], ink) > 7:
         card, ground = ("bg2", ""), some["bg2"]
+    elif contrast(paper, "#FFFFFF") > 4:  # A dark deck.
+        card, ground = ("bg1", RAISED), mixed(paper, "#FFFFFF", 0.15)
     else:
         card, ground = ("accent1", TINT), mixed(paper, some["accent1"], 0.2)
     read = [one for one in ("accent1", "tx2", "accent2") if contrast(some[one], ground) >= 4.5]
     seen = [one for one in ("accent1", "tx2", "accent2") if contrast(some[one], paper) >= 3]
     return card, (read or ["tx1"])[0], (seen or ["tx1"])[0]
-
-
-def light(tone: str) -> float:
-    parts = [int(tone[at : at + 2], 16) / 255 for at in (1, 3, 5)]
-    r, g, b = (one / 12.92 if one <= 0.04045 else ((one + 0.055) / 1.055) ** 2.4 for one in parts)
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b
-
-
-def contrast(one: str, other: str) -> float:
-    if not one or not other:
-        return 1
-    low, high = sorted((light(one), light(other)))
-    return (high + 0.05) / (low + 0.05)
-
-
-def mixed(one: str, other: str, share: float) -> str:
-    """A bit of the other in one."""
-    parts = [(int(one[at : at + 2], 16), int(other[at : at + 2], 16)) for at in (1, 3, 5)]
-    return "#" + "".join(f"{round(low + (high - low) * share):02X}" for low, high in parts)
 
 
 # A new deck
