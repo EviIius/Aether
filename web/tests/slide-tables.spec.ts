@@ -364,9 +364,9 @@ test("on a phone a table comes from the panel, and so do its rows", async ({
   // hasn't been tapped.
   await expect(frame(reader)).toHaveAttribute("data-whole", "true");
   await expect(card(page)).toBeVisible();
-  await expect(reader.getByRole("group", { name: "View" })).toContainText(
-    /^1 \/ 2/,
-  );
+  await expect(reader.locator(".slides-deck > .slide").first()).toBeInViewport({
+    ratio: 0.9,
+  });
   await page.touchscreen.tap(...(await middle(cell(table, 0, 0))));
   await expect(cell(table, 0, 0)).toBeFocused();
   await page.keyboard.type("Bed");

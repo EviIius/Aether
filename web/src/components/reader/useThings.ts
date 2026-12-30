@@ -605,6 +605,9 @@ export function useThings(asked: Asked) {
     const mouse = pointer.current === "mouse";
     const at = { ...pointed.current!, altKey: event.altKey };
     const text = one && textsIn(one.thing).find((box) => isTyped(box));
+    // With the same key a link is followed.
+    if (!event.shiftKey && (event.metaKey || event.ctrlKey))
+      if (target.closest("a")) return;
     if (isMore(event)) {
       // Where it's being typed, more of that is selected.
       if (one?.words && text) return;
