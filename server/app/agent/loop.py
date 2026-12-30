@@ -140,6 +140,9 @@ class Slot:
             self.semaphore.release()
 
 
+# What gives the same when it's asked again a moment later; a page in the browser may not.
+LASTING = {"search", "read", "calculate", "library", "transcript", "project", "weather"}
+SAME_CALLS = 3  # Made again so often, it has to answer.
 USER_LINKS = re.compile(r"https?://[^\s<>\"'`]+")
 FILE_BLOCKS = re.compile(r"<(file|transcript|image_text)\b[^>]*>.*?</\1>\n?", re.S | re.I)
 
@@ -448,6 +451,9 @@ class AgentRun:
         # Addresses a search service returned in this answer. Only these may go to a reader
         # service when the Mac can't read them; links the user typed are read directly only.
         self.found: set[str] = set()
+        # Calls that were answered, and how often one of them was made once more.
+        self.asked: set[tuple[str, str]] = set()
+        self.asked_again = 0
         # In a talk: pages it may want to read, on their way while it thinks about that.
         self.coming: dict[str, asyncio.Task[Page]] = {}
         # Only the user's own words authorize links, never files, tool results or answers.
@@ -666,6 +672,8 @@ class AgentRun:
                 finally:
                     await self.slot.acquire()
                 closing = True
+                if self.asked_again >= SAME_CALLS:
+                    break
             else:
                 self.info.limit_reached = "steps"
             if self.run.answer_now.is_set():
@@ -851,6 +859,14 @@ class AgentRun:
             # Nothing was done, so nothing is shown.
             nothing = "Refused: the user is only making small talk. Answer them, without tools."
             return self.wrap(call.name, Outcome(nothing, "refused"), left)
+        asked = (call.name, args.model_dump_json())
+        if asked in self.asked:
+            # It has the result already. Told so it mostly goes on; if not, it's to answer.
+            self.asked_again += 1
+            same = (
+                "Refused: you made this same call before. Its result is above: use it, or answer."
+            )
+            return self.wrap(call.name, Outcome(same, "refused"), left)
         summary = self.shown(tool.kind, tool.summary(args))[:200]
         step = await self.begin(call, tool.kind, tool.label, summary)
         limit = {
@@ -881,6 +897,8 @@ class AgentRun:
             )
         else:
             outcome = await self.race(tool.run(self, args), deadline)
+        if outcome.status == "done" and tool.kind in LASTING:
+            self.asked.add(asked)
         if outcome.label:
             step.detail = summary = outcome.label[:200]
         self.pictures = list(outcome.images)

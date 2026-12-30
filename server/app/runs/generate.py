@@ -55,7 +55,7 @@ from ..schemas import (
     WebInfo,
 )
 from ..speech import talk
-from . import ahead, earlier, outloud
+from . import ahead, circles, earlier
 from .context import Context, learned
 
 if TYPE_CHECKING:
@@ -345,7 +345,14 @@ async def generate(
             await run.emit("thought.finished", data)
 
         rules = (talk.BEGINS,) if run.spoken else ()
-        stream = outloud.plain(adapter, request, 3 if run.spoken else 1, rules)
+
+        def cut() -> None:
+            """It thought in circles. The next steps don't see that: it would go on there."""
+            log.warning("%s went round in circles; asked again", request.model_id)
+            result.thinking = ""
+
+        quick = reading.quick(model)
+        stream = circles.straight(adapter, request, quick, cut, 3 if run.spoken else 1, rules)
         try:
             async for event in stream:
                 clock = monotonic()
