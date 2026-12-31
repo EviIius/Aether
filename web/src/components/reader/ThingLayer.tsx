@@ -30,6 +30,7 @@ import {
 import { Dot, nameOf, PaintCard, type Way } from "./PaintCard";
 import type { Pull } from "./pulling";
 import {
+  calledOf,
   canCopy,
   canFill,
   canGroup,
@@ -174,7 +175,7 @@ export function ThingLayer({
             if (!one) return null;
             return (
               <span
-                key={one.dataset.thing}
+                key={calledOf(one)}
                 className="thing-one"
                 data-line={isLine(one) || undefined}
                 style={isLine(one) ? along(box, flip, each) : place(box)}
