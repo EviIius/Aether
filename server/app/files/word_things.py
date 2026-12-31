@@ -14,6 +14,7 @@ from xml.etree import ElementTree as ET
 
 from .drawing import EMU, A, R, Theme, a, hexed, local, number, preset
 from .ooxml import Package
+from .slide_frames import as_is
 from .slide_model import MC, Layer, P, Place, Reader, Walk, child, p
 from .word_looks import KINDS, q
 
@@ -153,7 +154,7 @@ class Things:
             ET.SubElement(xfrm, a("ext"), cx=str(round(w * EMU)), cy=str(round(h * EMU)))
             graphic = ET.SubElement(frame, a("graphic"))
             graphic.append(data)
-            walk.framed(frame, (0.0, 0.0, 1.0, 1.0))
+            walk.framed(frame, as_is)
         return [shape for shape in walk.shapes if seen(shape)]
 
 

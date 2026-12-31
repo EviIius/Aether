@@ -34,7 +34,6 @@ from PIL import Image
 
 from . import slide_charts, slide_tables
 from .drawing import (
-    EMU,
     R,
     Theme,
     a,
@@ -55,6 +54,7 @@ from .drawing import (
 )
 from .ooxml import Package, relationships
 from .pictures import NAMELESS, PICTURES, ending, written
+from .slide_frames import Frame, as_is, box_of, grouped, shifted
 from .symbols import signed, symbols
 
 P = "http://schemas.openxmlformats.org/presentationml/2006/main"
@@ -75,8 +75,6 @@ PALETTE = ("bg1", "tx1", "bg2", "tx2", *ACCENTS)
 VARIED = ("bg1", "tx1", *ACCENTS)
 ALIGN = {"ctr": "center", "r": "right", "just": "justify", "dist": "justify"}
 ANCHOR = {"ctr": "middle", "b": "bottom"}
-Frame = tuple[float, float, float, float]  # Where a group's children land: x, y and scale.
-WHOLE: Frame = (0.0, 0.0, 1.0, 1.0)  # On the slide itself.
 PLACE = ("x", "y", "w", "h", "rotate", "flip")
 OWN = ("sp", "pic", "cxnSp")  # What has colours and lines of its own.
 FITS = ("normAutofit", "spAutoFit", "noAutofit")
@@ -172,6 +170,27 @@ def chosen(node: ET.Element) -> ET.Element | None:
     """Something newer than most programs, or only a Mac's: what they show in its place."""
     other = node.find(f"{{{MC}}}Fallback")
     return other if other is not None and len(other) else node.find(f"{{{MC}}}Choice")
+
+
+def alone(layer: Layer, node: ET.Element) -> bool:
+    """Whether something needs nothing but pictures beside it, so that there can be another like it.
+    A chart has its numbers in a file of its own."""
+    named = (
+        value
+        for one in node.iter()
+        for key, value in one.attrib.items()
+        if key.startswith(f"{{{R}}}") and value
+    )
+    return all(layer.rels.get(name, ("",))[0] in SHARED for name in named)
+
+
+def lone(node: ET.Element) -> bool:
+    """Whether PowerPoint doesn't have it be in a group: a table, a place that its layout has, and
+    what says so itself. Nor does Aether have what's newer than most programs, and there twice."""
+    if two_ways(node) or holder(node) is not None or node.find(f".//{a('tbl')}") is not None:
+        return True
+    about = node[0].iter() if len(node) else ()
+    return any(local(one).endswith("Locks") and one.get("noGrp") == "1" for one in about)
 
 
 @dataclass
@@ -597,7 +616,8 @@ class Walk:
         self.design = layer.root.tag in (p("sldLayout"), p("sldMaster"))
         self.shapes: list[dict[str, Any]] = []
         self.counts = {"p": 0, "t": 0}
-        self.thing = ""  # What the shapes that are read now are, or are part of.
+        self.thing = ""  # What the shapes that are read now are, or are part of,
+        self.within: dict[str, Any] = {}  # and what the group that they're in is filled with.
 
     def things(self, tree: ET.Element | None) -> list[dict[str, Any]]:
         """All that stands on the slide itself, each under its name. Says of those that are more
@@ -606,7 +626,7 @@ class Walk:
         for at, node in enumerate(listed(tree)):
             before = len(self.shapes)
             self.thing = f"s{self.name}o{at}"
-            self.tree([node])
+            self.tree([node], own=True)
             shapes = self.shapes[before:]
             if tree is None or not shapes:
                 continue
@@ -622,8 +642,12 @@ class Walk:
                 local(one).endswith("Locks") and one.get("noMove") == "1" for one in node.iter()
             ):
                 thing["still"] = True
-            if once := not self.alone(node):
+            if once := not alone(self.layer, node):
                 thing["once"] = True
+            if lone(node):
+                thing["lone"] = True
+            elif local(node) == "grpSp":
+                thing["parts"] = True
             place = {key: shapes[0][key] for key in PLACE if key in shapes[0]}
             found = Thing(self.layer, tree, node, thing.get("box") or place, once)
             self.reader.things[self.thing] = found
@@ -660,25 +684,20 @@ class Walk:
         """Where a group or a diagram is."""
         shown = next(iter(listed(chosen(node))), None) if two_ways(node) else node
         props = child(shown, "grpSpPr")
-        return box_of(child(props if props is not None else shown, "xfrm"), WHOLE)
+        return box_of(child(props if props is not None else shown, "xfrm"))
 
-    def alone(self, node: ET.Element) -> bool:
-        """Whether something needs nothing but pictures beside it, so that there can be another
-        like it. A chart has its numbers in a file of its own."""
-        named = (
-            value
-            for one in node.iter()
-            for key, value in one.attrib.items()
-            if key.startswith(f"{{{R}}}") and value
-        )
-        return all(self.layer.rels.get(name, ("",))[0] in SHARED for name in named)
-
-    def tree(self, node: Iterable[ET.Element] | None, frame: Frame = WHOLE) -> None:
+    def tree(
+        self, node: Iterable[ET.Element] | None, frame: Frame = as_is, own: bool = False
+    ) -> None:
+        """`own`: a group in there is something by itself, and the page turns that."""
         for one in node if node is not None else ():
             name = local(one)
             if name == "grpSp":
-                xfrm = child(child(one, "grpSpPr"), "xfrm")
-                self.tree(one, group_frame(xfrm, frame) if xfrm is not None else frame)
+                props, outer = child(one, "grpSpPr"), self.within
+                if child(props, "grpFill") is None:
+                    self.within = fill(props, self.theme, picture=self.layer.picture) or {}
+                self.tree(one, grouped(child(props, "xfrm"), frame, not own))
+                self.within = outer
             elif name == "sp":
                 self.shape(one, frame)
             elif name == "cxnSp":
@@ -688,7 +707,7 @@ class Walk:
             elif name == "graphicFrame":
                 self.framed(one, frame)
             elif two_ways(one):
-                self.tree(chosen(one), frame)
+                self.tree(chosen(one), frame, own)
 
     def add(self, shape: dict[str, Any]) -> None:
         if self.thing:
@@ -728,12 +747,17 @@ class Walk:
         self, shape: dict[str, Any], places: list[Place], frame: Frame
     ) -> tuple[float, float, float, float]:
         """How much further in than its box a shape has its words. A diagram's shapes say it
-        themselves, and may turn the words back upright."""
+        themselves, and may turn the words back upright. In one that's mirrored they're as they
+        were, but they stand on their heads when it does."""
         box = box_of(child(places[0][1], "txXfrm"), frame)
         if box and box["rotate"]:
             shape["upright"] = box["rotate"]
         if box is None or shape["rotate"]:
-            return inside(self.form(places), shape["w"], shape["h"])
+            left, top, right, bottom = inside(self.form(places), shape["w"], shape["h"])
+            flip = shape.get("flip", "") if box is None else ""
+            if "v" in flip:
+                shape["upright"] = 180
+            return (right, top, left, bottom) if len(flip) == 1 else (left, top, right, bottom)
         return (
             box["x"] - shape["x"],
             box["y"] - shape["y"],
@@ -766,6 +790,8 @@ class Walk:
             props, style = child(node, "spPr"), child(node, "style")
             if ground is None:
                 ground = fill(props, self.theme, picture=layer.picture)
+            if ground is None and child(props, "grpFill") is not None:
+                ground = self.within
             if ground is None and style is not None:
                 ground = styled(style.find(a("fillRef")), self.theme)
             effects = child(props, "effectLst")
@@ -1184,7 +1210,7 @@ class Walk:
             self.layer.theme,
         )
         walk = Walk(self.reader, layer, self.theme, self.index)
-        walk.tree(child(layer.root, "spTree"), (box["x"], box["y"], 1.0, 1.0))
+        walk.tree(child(layer.root, "spTree"), shifted(box["x"], box["y"]))
         if not walk.shapes:
             return False
         for shape in walk.shapes:
@@ -1269,25 +1295,6 @@ def shadow(node: ET.Element, theme: Theme, own: str = "") -> str:
     return f"{x:.1f}pt {y:.1f}pt {soft:.1f}pt {colour(node, theme, own) or css((0, 0, 0), 0.4)}"
 
 
-def box_of(xfrm: ET.Element | None, frame: Frame) -> dict[str, Any] | None:
-    if xfrm is None:
-        return None
-    off, ext = xfrm.find(a("off")), xfrm.find(a("ext"))
-    if off is None or ext is None:
-        return None
-    found: dict[str, Any] = {
-        "x": round(frame[0] + number(off.get("x")) / EMU * frame[2], 1),
-        "y": round(frame[1] + number(off.get("y")) / EMU * frame[3], 1),
-        "w": round(number(ext.get("cx")) / EMU * frame[2], 1),
-        "h": round(number(ext.get("cy")) / EMU * frame[3], 1),
-        "rotate": round(number(xfrm.get("rot")) / 60_000, 1),
-    }
-    flipped = "".join(
-        side for side, key in (("h", "flipH"), ("v", "flipV")) if xfrm.get(key) in ("1", "true")
-    )
-    return {**found, "flip": flipped} if flipped else found
-
-
 def union(shapes: list[dict[str, Any]]) -> dict[str, Any]:
     """The box around some shapes."""
     left, top = min(one["x"] for one in shapes), min(one["y"] for one in shapes)
@@ -1302,19 +1309,6 @@ def union(shapes: list[dict[str, Any]]) -> dict[str, Any]:
         "h": round(bottom - top, 1),
         "rotate": 0,
     }
-
-
-def group_frame(xfrm: ET.Element, frame: Frame) -> Frame:
-    """Where a group's children land: its own place, scaled from its children's space."""
-    off, ext = xfrm.find(a("off")), xfrm.find(a("ext"))
-    inner, size = xfrm.find(a("chOff")), xfrm.find(a("chExt"))
-    if off is None or ext is None or inner is None or size is None:
-        return frame
-    sx = number(ext.get("cx"), 1) / max(number(size.get("cx"), 1), 1)
-    sy = number(ext.get("cy"), 1) / max(number(size.get("cy"), 1), 1)
-    ox = frame[0] + (number(off.get("x")) - number(inner.get("x")) * sx) / EMU * frame[2]
-    oy = frame[1] + (number(off.get("y")) - number(inner.get("y")) * sy) / EMU * frame[3]
-    return ox, oy, frame[2] * sx, frame[3] * sy
 
 
 def numbered(count: int, kind: str) -> str:

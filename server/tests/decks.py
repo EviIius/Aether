@@ -435,16 +435,31 @@ def line(at: tuple[float, float, float, float], *held: int) -> str:
     )
 
 
-def group(at: tuple[float, float, float, float], *inner: str, turn: int = 0) -> str:
-    """Some shapes that stand on a slide as one, half as large as they say themselves."""
+def group(
+    at: tuple[float, float, float, float],
+    *inner: str,
+    turn: int = 0,
+    flip: str = "",
+    space: tuple[float, float, float, float] | None = None,
+    look: str = "",
+    ident: int = 60,
+) -> str:
+    """Some shapes that stand on a slide as one, half as large as they say themselves, or as large
+    as the `space` that they say it in has them be."""
     x, y, w, h = (emu(one) for one in at)
-    turned = f' rot="{turn * 60_000}"' if turn else ""
+    cx, cy, cw, ch = (emu(one) for one in space or (0, 0, 2 * at[2], 2 * at[3]))
     return (
-        '<p:grpSp><p:nvGrpSpPr><p:cNvPr id="60" name="Group"/><p:cNvGrpSpPr/><p:nvPr/>'
-        f'</p:nvGrpSpPr><p:grpSpPr><a:xfrm{turned}><a:off x="{x}" y="{y}"/>'
-        f'<a:ext cx="{w}" cy="{h}"/><a:chOff x="0" y="0"/><a:chExt cx="{2 * w}" cy="{2 * h}"/>'
-        f"</a:xfrm></p:grpSpPr>{''.join(inner)}</p:grpSp>"
+        f'<p:grpSp><p:nvGrpSpPr><p:cNvPr id="{ident}" name="Group"/><p:cNvGrpSpPr/><p:nvPr/>'
+        f'</p:nvGrpSpPr><p:grpSpPr>{ways(turn, flip)}<a:off x="{x}" y="{y}"/>'
+        f'<a:ext cx="{w}" cy="{h}"/><a:chOff x="{cx}" y="{cy}"/><a:chExt cx="{cw}" cy="{ch}"/>'
+        f"</a:xfrm>{look}</p:grpSpPr>{''.join(inner)}</p:grpSp>"
     )
+
+
+def ways(turn: int = 0, flip: str = "") -> str:
+    """How far something is turned, and which way it's mirrored."""
+    turned = f' rot="{turn * 60_000}"' if turn else ""
+    return f"<a:xfrm{turned}{''.join(f' flip{side.upper()}="1"' for side in flip)}>"
 
 
 def photo(at: tuple[float, float, float, float], rid: str, words: str) -> str:

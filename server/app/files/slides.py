@@ -209,7 +209,8 @@ class Deck:
 
     def looks(self, ops: list[dict[str, Any]]) -> dict[str, list[Any]]:
         """How the shapes will look of what some edits put somewhere: an arrow that's made longer
-        has another outline, and a chart room for more marks. They aren't made."""
+        has another outline, and a chart room for more marks. They aren't made. Of a group that's
+        taken apart, it's all that came out (`parts`), and which lines hold on to that (`held`)."""
         if made := [op for op in ops if op.get("op") == "new_slide"]:
             self.make(made)
         wanted = self.told(ops)
@@ -221,14 +222,17 @@ class Deck:
         for part in wanted.values():
             self.package.put(part, serialize(self.package.read(part), reader.own[part].root))
         fresh, found = self.reader(), dict[str, list[Any]]()
-        told = {part: (name, fresh.slide(0, part, name)["shapes"]) for name, part in wanted.items()}
+        told = {part: (name, fresh.slide(0, part, name)) for name, part in wanted.items()}
         if any("shape" in op for op in ops):  # What's written in those is at their own levels.
             found["levels"] = fresh.sets
-        for name in {str(op.get("id") or "") for op in ops if op.get("op") in KINDS[:2]}:
-            thing = things.known[name]
-            slide, shapes = told[thing.layer.part]
-            place = f"s{slide}o{list(thing.tree).index(thing.node)}"
-            found[name] = [one for one in shapes if one.get("thing") == place]
+        asked = {str(op.get("id") or "") for op in ops if op.get("op") in KINDS[:2]}
+        names = things.called({part: name for part, (name, _) in told.items()})
+        for place, name in names.items():
+            if name in asked:
+                shapes = told[things.known[name].layer.part][1]["shapes"]
+                found[name] = [one for one in shapes if one.get("thing") == place]
+        if things.apart:
+            found |= things.came_out(names, [slide for _, slide in told.values()])
         return found
 
     def drafts(self, ops: list[dict[str, Any]]) -> dict[str, Any]:

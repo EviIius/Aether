@@ -84,7 +84,14 @@ export function drawSlide(
       thing = box ? document.createElement("div") : element;
       if (box) thing.className = "slide-group";
       thing.dataset.thing = name;
-      for (const what of ["still", "stiff", "once", "plain"] as const)
+      for (const what of [
+        "still",
+        "stiff",
+        "once",
+        "plain",
+        "lone",
+        "parts",
+      ] as const)
         thing.toggleAttribute(`data-${what}`, !!more[what]);
       if (shape.start && !box) thing.dataset.start = shape.start;
       if (shape.end && !box) thing.dataset.end = shape.end;
@@ -100,6 +107,13 @@ export function drawSlide(
   return surface;
 }
 
+/** What can't be done to something, and what can. */
+function flag(thing: HTMLElement, about: Partial<SlideThing>) {
+  for (const what of FLAGS)
+    thing.toggleAttribute(`data-${what}`, !!about[what]);
+}
+const FLAGS = ["still", "stiff", "once", "plain", "lone", "parts"] as const;
+
 /* What stands on a slide, at another size. */
 
 /** The shapes of a thing as the server told them, at the sizes it was asked about: where they are
@@ -111,8 +125,44 @@ const told = new WeakMap<HTMLElement, Told[]>();
 export const shapeOf = (thing: HTMLElement) => told.get(thing)?.[0]?.shapes[0];
 
 /** What else is known of something that looks like another. */
-export const alike = (thing: HTMLElement, other: HTMLElement) =>
-  void told.set(thing, told.get(other)!);
+export const alike = (thing: HTMLElement, other: HTMLElement) => {
+  if (told.has(other)) told.set(thing, told.get(other)!);
+  if (began.has(other)) began.set(thing, began.get(other)!);
+};
+
+/** Where the parts of a group that was made here were in it at first, and how large it was. */
+export type Began = { w: number; h: number; boxes: Box[] };
+export const began = new WeakMap<HTMLElement, Began>();
+
+/** What came out of a group, as the server says that it is now: a part with its shapes. Its
+ * `elements` are those that it had in there, and stay what they are, with what's typed in them. */
+export function drawPart(
+  about: SlideThing,
+  shapes: SlideShape[],
+  elements: HTMLElement[],
+  picture: Picture,
+): HTMLElement {
+  const [first] = shapes;
+  const { box } = about;
+  const thing = box ? document.createElement("div") : elements[0]!;
+  const at = box ?? first!;
+  if (box) {
+    thing.className = "slide-group";
+    thing.append(...elements);
+  }
+  const own = box
+    ? shapes.map((one) => ({ ...one, x: one.x - box.x, y: one.y - box.y }))
+    : shapes;
+  flag(thing, about);
+  stand(thing, at);
+  for (const end of ["start", "end"] as const)
+    if (first?.[end] && !box) thing.dataset[end] = first[end];
+    else delete thing.dataset[end];
+  told.set(thing, [{ w: at.w, h: at.h, shapes: own }]);
+  if (first?.type !== "table")
+    redraw(thing, { w: at.w, h: at.h, flip: at.flip }, picture);
+  return thing;
+}
 
 /** How the shapes of a thing look at a size, now that the server has said so. */
 export function learn(thing: HTMLElement, one: Told) {

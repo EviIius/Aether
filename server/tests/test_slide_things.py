@@ -86,7 +86,7 @@ def test_everything_on_a_slide_has_a_name_and_the_design_has_none() -> None:
     assert [one["thing"] for one in second["shapes"][1:]] == ["s1o2", "s1o3", "s1o4", "s1o5"]
     # A chart has its numbers in a file of its own: there can't be another like it.
     assert second["things"] == [{"id": "s1o5", "once": True}]
-    assert first["things"] == []
+    assert first["things"] == [{"id": "s0o3", "lone": True}]  # PowerPoint groups no tables.
 
 
 def test_a_group_is_one_thing_with_a_box_of_its_own() -> None:

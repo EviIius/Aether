@@ -930,6 +930,9 @@ export type SlideThing = {
   still?: boolean;
   once?: boolean;
   plain?: boolean;
+  /** It can't be in a group; it's one that can be taken apart. */
+  lone?: boolean;
+  parts?: boolean;
 };
 
 export type Slide = SlideCover & {
@@ -1095,6 +1098,17 @@ export type ThingOp =
       /** The outline of a new shape (shapes.ts). */
       shape?: string;
     } & Stand)
+  /** Things that are one from now on, from the lowest; and a group that's taken apart: what was in
+   * it is named by where it was in there ("s0o7.2"), and `gone` of that is what's there no more. */
+  | {
+      op: "group";
+      id: string;
+      slide: string;
+      all: string[];
+      box: number[];
+      turn?: number;
+    }
+  | { op: "ungroup"; id: string; gone?: string[] }
   | { op: "order_things"; slide: string; all: string[] }
   | { op: "drop_thing"; id: string };
 type Stand = {

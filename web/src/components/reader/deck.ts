@@ -11,7 +11,7 @@ import { diffParagraphs } from "./changes";
 import { figuresIn, isAdded, nameOf, surfaceOf } from "./figures";
 import { normalize } from "./paragraphs";
 import { isSeat } from "./slide";
-import { thingOps, wordsOf } from "./things";
+import { thingOps, WORDS, wordsOf } from "./things";
 
 /** A deck as it was opened, and what has become of it since: that's what is saved. */
 
@@ -26,12 +26,9 @@ export class Opened {
   readonly runs = new Map<string, WordRun[]>();
   /** The paragraphs of each text, by the first of them. */
   readonly own = new Map<string, string[]>();
-  /** For each paragraph the first of its text, what it stands in, and its slide. */
+  /** For each paragraph the first of its text, and its slide. */
   private readonly homes = new Map<string, string>();
-  private readonly stands = new Map<string, string>();
   private readonly on = new Map<string, string>();
-  /** The first of those that are in a cell. */
-  private readonly celled = new Set<string>();
 
   constructor(
     readonly ref: string,
@@ -56,14 +53,12 @@ export class Opened {
         const known = (text.paragraphs ?? []).filter(({ id }) => id);
         const [first] = known;
         if (!first) continue;
-        if (text !== shape) this.celled.add(first.id);
         this.own.set(
           first.id,
           known.map(({ id }) => id),
         );
         for (const { id, runs, end, locked, bold, italic } of known) {
           this.homes.set(id, first.id);
-          this.stands.set(id, shape.thing ?? "");
           this.on.set(id, name);
           this.runs.set(id, runs);
           // A line without words may say how those will look that come.
@@ -101,22 +96,13 @@ export class Opened {
       return thingOps(name, surfaceOf(figure), this.slides.get(name)!, taken);
     });
     // What was written on a slide that's gone, or in something or a cell that is, has gone with it.
-    const gone = new Set(
-      things.flatMap((op) => (op.op === "drop_thing" ? [op.id] : [])),
-    );
-    const cells = new Set(
-      [...deck.querySelectorAll<HTMLElement>(".slide-cell[data-is]")].map(
+    const texts = new Set(
+      [...deck.querySelectorAll<HTMLElement>(WORDS)].map(
         ({ dataset }) => dataset.cell,
       ),
     );
-    const isHere = (id: string) => {
-      const home = this.homes.get(id)!;
-      return (
-        here.has(this.on.get(id)!) &&
-        !gone.has(this.stands.get(id)!) &&
-        (cells.has(home) || !this.celled.has(home))
-      );
-    };
+    const isHere = (id: string) =>
+      here.has(this.on.get(id)!) && texts.has(this.homes.get(id));
     const original = new Map([...this.original].filter(([id]) => isHere(id)));
     const blocks = wordsOf(deck, this.original, this.own);
     const words = diffParagraphs(

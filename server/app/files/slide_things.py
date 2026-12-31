@@ -1,12 +1,13 @@
 """What stands on a slide, taken as a whole: a text box, a picture, a table, a group. It's put
 somewhere else, made larger or smaller, turned, described, laid over the others or under them,
 copied and taken away. New text boxes, pictures, shapes (slide_shapes.py) and tables are put there,
-too, and tables get other rows and columns (slide_grid.py).
+too, and tables get other rows and columns (slide_grid.py). Some of them can be one together, and
+groups be taken apart (slide_groups.py).
 
 What was there when the deck was read has a name from then ("s2o5", slide_model.py), and what an
-edit puts there gets one from the page, with a plus before it ("+1"). Where the words of something
-new go is called the same; of a copy each text is named by the first paragraph of the one that it's
-like ("+2:s0p3")."""
+edit puts there gets one from the page, with a plus before it ("+1"). What was in a group is named
+by where it was in there ("s2o5.3"). Where the words of something new go is called the same; of a
+copy each text is named by the first paragraph of the one that it's like ("+2:s0p3")."""
 
 from __future__ import annotations
 
@@ -22,12 +23,13 @@ from .ooxml import Package, related, relationships
 from .pictures import put
 from .slide_copies import freed
 from .slide_grid import Grid, framed, table_in
-from .slide_model import IMAGE, Layer, P, Reader, Text, Thing, child, holder, p
+from .slide_groups import is_group, out_of, outside, parts_of, seen, together
+from .slide_model import IMAGE, Layer, P, Reader, Text, Thing, alone, child, holder, lone, p
 from .slide_shapes import called, made, painted
 from .slide_timing import forget
 from .slide_writing import changed
 
-KINDS = ("add_thing", "put_thing", "order_things", "drop_thing")
+KINDS = ("add_thing", "put_thing", "group", "ungroup", "order_things", "drop_thing")
 FARTHEST = 40_000  # Points. A slide is at most 4032 wide.
 SAME = 0.06  # The page is told of places to a tenth of a point.
 XFRM = '<a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></a:xfrm>'
@@ -63,32 +65,40 @@ class Things:
         self.bodies: dict[str, tuple[str, ET.Element]] = {}  # Where the words of new ones go.
         self.props: dict[str, ET.Element | None] = {}  # How those stand in them,
         self.ends: dict[str, ET.Element | None] = {}  # and what their letters say.
+        self.numbers: dict[str, list[str]] = {}  # What a copy's shapes were numbered in the other.
         self.media: dict[str, str] = {}  # The parts of new pictures, by their names.
+        self.apart: dict[str, list[str]] = {}  # What came out of each group.
         self.touched: set[str] = set()
 
     def begin(self, ops: list[dict[str, Any]]) -> None:
-        """Before anything is written: what's copied is as it was when the deck was read."""
+        """Before anything is written: what's copied is as it was when the deck was read. The rest
+        is done as it's named."""
         for op in ops:
             if op.get("op") == "add_thing":
                 self.add(op)
         for op in ops:
+            if op.get("op") == "ungroup":
+                self.ungroup(op)
+            elif op.get("op") == "put_thing":
+                self.stand(self.thing(op), op)
+            elif op.get("op") == "group":
+                self.group(op)
+        for op in ops:
             if op.get("op") == "add_thing" and "holds" in op:
                 self.hold(self.thing(op), op["holds"])
-        for op in ops:
-            if op.get("op") == "put_thing":
-                self.stand(self.thing(op), op)
 
     def end(self, ops: list[dict[str, Any]]) -> None:
         for op in ops:
             if op.get("op") == "order_things":
                 self.order([str(name) for name in op.get("all") or []])
+        self.drop([self.thing(op) for op in ops if op.get("op") == "drop_thing"])
+
+    def drop(self, things: list[Thing]) -> None:
+        """Takes some away, and what's said of them elsewhere on their slides."""
         gone: dict[str, set[str]] = {}
-        for op in ops:
-            if op.get("op") == "drop_thing":
-                thing = self.thing(op)
-                thing.tree.remove(thing.node)
-                ids = gone.setdefault(thing.layer.part, set())
-                ids |= {one.get("id") or "" for one in named(thing.node)}
+        for thing in things:
+            thing.tree.remove(thing.node)
+            gone.setdefault(thing.layer.part, set()).update(numbers(thing.node))
         for part, ids in gone.items():
             forget(self.reader.own[part].root, ids)
             loose(self.reader.own[part].root, gone=ids)
@@ -223,10 +233,10 @@ class Things:
         box: dict[str, Any] = {"x": 0, "y": 0, "w": 0, "h": 0}
         kind = ""
         if like := str(op.get("like") or ""):
-            if like not in self.reader.things:
-                raise changed()
-            box = dict(self.reader.things[like].box)
-            node = self.copied(self.reader.things[like], name, layer, "holds" in op)
+            own, groups = self.own(like)
+            node, box = self.copied(own, name, layer, "holds" in op), dict(own.box)
+            out_of(node, groups)
+            box = seen(node) if groups else box
         elif op.get("picture"):
             node, kind = ET.fromstring(PICTURE), "Picture"
             for one in node.iter(a("blip")):
@@ -244,12 +254,113 @@ class Things:
                 )
                 self.props[name] = next(body.iter(a("pPr")), None)
                 self.ends[name] = next(body.iter(a("endParaRPr")), None)
+        self.numbers[name] = numbers(node)
         numbered(node, layer.root, kind)
-        last = len(tree) - (len(tree) > 0 and local(tree[-1]) == "extLst")
-        tree.insert(last, node)
+        tree.insert(over(tree), node)
         self.known[name] = Thing(layer, tree, node, box)
         self.stand(self.known[name], op)
         self.touched.add(layer.part)
+
+    def own(self, name: str) -> tuple[Thing, list[ET.Element]]:
+        """Something that was there when the deck was read. It may have been in a group, or in one
+        of another: these groups, from the innermost."""
+        if name in self.reader.things:
+            return self.reader.things[name], []
+        around, _, at = name.rpartition(".")
+        if not around or not at.isdecimal():
+            raise changed()
+        group, groups = self.own(around)
+        node = parts_of(group.node).get(int(at)) if is_group(group.node) else None
+        if node is None:
+            raise changed()
+        once = not alone(group.layer, node)
+        return Thing(group.layer, group.node, node, seen(node), once), [group.node, *groups]
+
+    # One together, and apart
+
+    def group(self, op: dict[str, Any]) -> None:
+        """Has some things be one from now on, over all that's there. In it they lie over each other
+        as they're named."""
+        name, part = str(op.get("id") or ""), self.slides.get(str(op.get("slide")))
+        asked = [str(one) for one in op.get("all") or []]
+        things = [self.known[one] for one in dict.fromkeys(asked) if one in self.known]
+        sides = [within(one) for one in op.get("box") or []]
+        if part is None or not name.startswith("+") or name in self.known or not things:
+            raise changed()
+        layer, tree = self.reader.own[part], things[0].tree
+        if len(things) != len(asked) or any(one.tree is not tree for one in things):
+            raise changed()
+        if things[0].layer is not layer or is_group(tree):
+            raise changed()
+        if any(lone(one.node) for one in things) or len(sides) != 4 or min(sides[2:]) < 0:
+            raise AppError("bad_input", "Those can't be grouped.", 422)
+        for one in things:
+            tree.remove(one.node)
+        # What it does by itself, PowerPoint has only something do that's in no group.
+        ids = {ident for one in things for ident in numbers(one.node)}
+        forget(layer.root, ids)
+        node = together([one.node for one in things], sides, highest(layer.root, ids) + 1)
+        for one in things:
+            one.tree = node
+        tree.insert(over(tree), node)
+        box = {**dict(zip("xywh", sides, strict=True)), "rotate": 0}
+        self.known[name] = Thing(layer, tree, node, box, any(one.once for one in things))
+        self.stand(self.known[name], {key: op[key] for key in ("turn", "alt") if key in op})
+        self.touched.add(part)
+
+    def ungroup(self, op: dict[str, Any]) -> None:
+        """Takes a group apart: what's in it stands where that did, each by itself, but for those
+        that are `gone` since."""
+        name, thing = str(op["id"]), self.thing(op)
+        if not is_group(thing.node):
+            raise AppError("bad_input", "That isn't a group.", 422)
+        at, parts = list(thing.tree).index(thing.node), parts_of(thing.node)
+        gone = set(numbers(thing.node)[:1])
+        for index, one in enumerate(parts.values()):
+            outside(one, thing.node)
+            thing.node.remove(one)
+            thing.tree.insert(at + index, one)
+        thing.tree.remove(thing.node)
+        forget(thing.layer.root, gone)
+        loose(thing.layer.root, gone=gone)
+        del self.known[name]
+        self.apart[name] = [f"{name}.{index}" for index in parts]
+        for own, one in zip(self.apart[name], parts.values(), strict=True):
+            self.known[own] = Thing(
+                thing.layer, thing.tree, one, seen(one), not alone(thing.layer, one)
+            )
+        self.drop([self.thing({"id": one}) for one in op.get("gone") or []])
+
+    def called(self, slides: dict[str, str]) -> dict[str, str]:
+        """What each is called, by what it will be once the deck is read again. `slides` says how
+        that names its slides, by their parts."""
+        found = {}
+        for name, one in self.known.items():
+            if one.layer.part in slides and not is_group(one.tree):
+                found[f"s{slides[one.layer.part]}o{list(one.tree).index(one.node)}"] = name
+        return found
+
+    def came_out(
+        self, names: dict[str, str], slides: list[dict[str, Any]]
+    ) -> dict[str, list[dict[str, Any]]]:
+        """What was in groups, as these slides have it now that they're read again: the shapes of
+        each, by its name; what else is said of it, from the lowest; and the lines that hold on to
+        one."""
+        out = {one for parts in self.apart.values() for one in parts}
+        found: dict[str, list[dict[str, Any]]] = {"parts": [], "held": []}
+        for slide in slides:
+            more = {names.get(one["id"], ""): one for one in slide["things"]}
+            for shape in slide["shapes"]:
+                name = names.get(shape.get("thing", ""), "")
+                ends = {key: names.get(shape[key], "") for key in ("start", "end") if key in shape}
+                if out & {*ends.values()}:
+                    found["held"].append({"id": name, **ends})
+                if name not in out:
+                    continue
+                if name not in found:
+                    found["parts"].append({**more.get(name, {}), "id": name})
+                found.setdefault(name, []).append({**shape, "thing": name, **ends})
+        return found
 
     def picture(self, part: str, name: str) -> str:
         """Puts its file into the deck, once, and says what a slide calls it."""
@@ -268,11 +379,13 @@ class Things:
                 for end in [end for end in one if local(end) in ENDS]:
                     name = str(asked.get("start" if local(end) == "stCxn" else "end") or "")
                     other = self.known.get(name)
-                    about = next(named(other.node), None) if other is not None else None
-                    if about is None or other is None or other.layer is not thing.layer:
+                    if other is None or other.layer is not thing.layer:
                         one.remove(end)
-                    else:
-                        end.set("id", about.get("id") or "")
+                        continue
+                    # In a group that's a copy, too, it's the shape that's like the one it held.
+                    old, ids = self.numbers.get(name, []), numbers(other.node)
+                    was = end.get("id") or ""
+                    end.set("id", ids[old.index(was) if was in old else 0])
 
     def copied(self, thing: Thing, name: str, layer: Layer, holds: bool = False) -> ET.Element:
         """One like another, for the same slide or another one."""
@@ -333,16 +446,30 @@ def named(node: ET.Element) -> Iterator[ET.Element]:
     return (one for one in node.iter() if local(one) == "cNvPr")
 
 
+def numbers(node: ET.Element) -> list[str]:
+    return [one.get("id") or "" for one in named(node)]
+
+
 def local_in(node: ET.Element, name: str) -> bool:
     return any(local(one) == name for one in node)
+
+
+def over(tree: ET.Element) -> int:
+    """Where something goes that lies over all that's there."""
+    return len(tree) - (len(tree) > 0 and local(tree[-1]) == "extLst")
+
+
+def highest(root: ET.Element, more: set[str] | None = None) -> int:
+    """The highest number that something on a slide has, or that's one of `more`."""
+    used = {*numbers(root), *(more or ())}
+    return max((int(number(one)) for one in used), default=1)
 
 
 def numbered(node: ET.Element, root: ET.Element, kind: str) -> None:
     """Gives something new the next numbers of its slide. Lines within a group go on holding on to
     what's in it."""
-    last = max((int(number(one.get("id"))) for one in named(root)), default=1)
     made: dict[str, str] = {}
-    for ident, one in enumerate(named(node), last + 1):
+    for ident, one in enumerate(named(node), highest(root) + 1):
         made[one.get("id") or ""] = str(ident)
         one.set("id", str(ident))
         if kind:

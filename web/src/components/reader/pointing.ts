@@ -27,7 +27,7 @@ export function under(
     const thing = surface.contains(element) ? thingOf(element) : null;
     if (!thing || seen.has(thing)) continue;
     // Between the shapes of a group there's nothing of it.
-    if (element === thing && thing.matches(".slide-group:not([data-stiff])"))
+    if (element.matches(".slide-group") && !thing.matches("[data-stiff]"))
       continue;
     seen.add(thing);
     const text = element.closest<HTMLElement>(WORDS);

@@ -18,6 +18,7 @@ import { rectsOf } from "./lines";
 import { equal, readRuns } from "./paragraphs";
 import {
   alike,
+  began,
   boxOf,
   drawNew,
   paintOf,
@@ -55,6 +56,24 @@ export const thingsOn = (surface: Element) => [
 /** Some of them, from the lowest. */
 export const inOrder = (all: HTMLElement[]) =>
   thingsOn(all[0]!.parentElement!).filter((one) => all.includes(one));
+/** What a group is made of that was made here: things like those on a slide, but called
+ * `data-part` while they're in it, so that it's the group that's chosen. Where they are is said
+ * from its corner. */
+export const partsOf = (thing: Element) => [
+  ...thing.querySelectorAll<HTMLElement>(":scope > [data-part]"),
+];
+/** What the deck or the page calls one of either. */
+export const calledOf = ({ dataset }: HTMLElement) =>
+  dataset.thing ?? dataset.part!;
+/** All that stands on a slide, and all that's in groups that were made here. */
+export const everyOn = (surface: Element) => [
+  ...surface.querySelectorAll<HTMLElement>(`${THING}, [data-part]`),
+];
+/** What it's called, and what all that's in it is. */
+const namesIn = (thing: HTMLElement) => [
+  thing.dataset.thing!,
+  ...everyOn(thing).map(calledOf),
+];
 /** What can be typed into in one of them. */
 export const textsIn = (thing: HTMLElement) => [
   ...thing.querySelectorAll<HTMLElement>(OPEN),
@@ -85,14 +104,24 @@ export function paintOfAll(all: HTMLElement[]): Paint | null {
   };
 }
 /** PowerPoint doesn't turn tables, charts, diagrams and what's from another program. */
-export const canTurn = (thing: HTMLElement) =>
-  thing.matches(`.slide-group:not([data-stiff]), ${OWN}`);
+export const canTurn = (thing: HTMLElement): boolean =>
+  thing.matches(`.slide-group:not([data-stiff]), ${OWN}`) &&
+  partsOf(thing).every(canTurn);
+/** Some can be one, but no tables and nothing that the layout has a place for; and what is can be
+ * taken apart. */
+export const canGroup = (all: HTMLElement[]) =>
+  all.length > 1 && !all.some((one) => isStill(one) || isLone(one));
+const isLone = (thing: HTMLElement) =>
+  thing.hasAttribute("data-lone") || isTable(thing);
+export const canPart = (thing: HTMLElement) =>
+  !isStill(thing) &&
+  (thing.hasAttribute("data-parts") || partsOf(thing).length > 0);
 /** What's locked in place, and what stays as large as it is. */
 export const isStill = (thing: HTMLElement) => thing.hasAttribute("data-still");
 export const isStiff = (thing: HTMLElement) => thing.hasAttribute("data-stiff");
 /** What has a file of its own can't be there twice. */
 export const canCopy = (thing: HTMLElement) => !thing.hasAttribute("data-once");
-const isNew = ({ dataset }: HTMLElement) => dataset.thing!.startsWith("+");
+const isNew = (thing: HTMLElement) => calledOf(thing).startsWith("+");
 /** Whether a text is a cell that wasn't in its table when the deck was opened. */
 const isAdded = (text: HTMLElement) =>
   text.matches(".slide-cell:not([data-is])");
@@ -146,8 +175,15 @@ export function put(
   const other = flip !== (thing.dataset.flip ?? "");
   stand(thing, { ...box, rotate: turn, flip });
   if (!other && box.w === was.w && box.h === was.h) return;
+  const parts = partsOf(thing);
   if (isTable(thing)) stretch(thing, box.w / was.w, box.h / was.h);
-  else redraw(thing, { ...box, flip }, picture);
+  else if (parts.length) {
+    // From how it began, so that it's the same again at the same size.
+    const { w, h, boxes } = began.get(thing)!;
+    const from = { x: 0, y: 0, w, h, turn: 0 };
+    const to = { x: 0, y: 0, w: box.w, h: box.h, turn: 0 };
+    parts.forEach((one, at) => put(one, taken(boxes[at]!, from, to), picture));
+  } else redraw(thing, { ...box, flip }, picture);
 }
 
 /** Has the lines go along that hold on to some things, wherever those are put. An end that holds
@@ -155,9 +191,12 @@ export function put(
  * of them itself: then `goes` says where it is. */
 export function lead(all: HTMLElement[], picture: Picture) {
   const surface = all[0]!.parentElement!;
-  const there = new Set(thingsOn(surface).map(({ dataset }) => dataset.thing));
-  const own = new Map(
-    all.map((one) => [one.dataset.thing, { one, from: boxOf(one) }]),
+  const there = new Set<string | undefined>(everyOn(surface).map(calledOf));
+  const own = new Map<string | undefined, { one: HTMLElement; from: Box }>(
+    all.flatMap((one) => {
+      const held = { one, from: boxOf(one) };
+      return namesIn(one).map((name) => [name, held] as const);
+    }),
   );
   const at = ":scope > :is([data-start], [data-end])";
   const lines = [...surface.querySelectorAll<HTMLElement>(at)].flatMap(
@@ -230,10 +269,11 @@ export function letGo(line: HTMLElement, ends: ("start" | "end")[]) {
 }
 /** So do lines that go somewhere else themselves, unless what they hold on to goes, too. */
 export function loosen(all: HTMLElement[]) {
-  const names = new Set(all.map(({ dataset }) => dataset.thing));
-  for (const line of all.filter(isLine)) {
+  const names = new Set<string | undefined>(all.flatMap(namesIn));
+  for (const line of all.flatMap((one) => [one, ...everyOn(one)])) {
     const { start, end } = line.dataset;
-    if (!names.has(start) && !names.has(end)) letGo(line, ["start", "end"]);
+    if (!isLine(line) || names.has(start) || names.has(end)) continue;
+    letGo(line, ["start", "end"]);
   }
 }
 
@@ -365,14 +405,26 @@ export function newPicture(
   return thing;
 }
 
-/** One like another. What's written in it is like that, too, and goes its own way from now on. */
-export function copyOf(thing: HTMLElement, name: string) {
-  const copy = thing.cloneNode(true) as HTMLElement;
+/** One like another. What's written in it is like that, too, and goes its own way from now on.
+ * `fresh` gives names for it and its parts, and `named` is told which has whose. */
+export function copyOf(
+  thing: HTMLElement,
+  fresh: () => string,
+  named: (old: string, copy: HTMLElement) => void,
+) {
+  const parts = partsOf(thing);
+  const copy = thing.cloneNode(!parts.length) as HTMLElement;
+  const name = fresh();
   alike(copy, thing);
-  copy.dataset.thing = name;
+  copy.append(...parts.map((one) => copyOf(one, fresh, named)));
+  copy.dataset[thing.dataset.thing ? "thing" : "part"] = name;
+  named(calledOf(thing), copy);
   delete copy.dataset.chosen;
   letGo(copy, ["start", "end"]);
-  if (!isNew(thing)) copy.dataset.like = thing.dataset.thing;
+  if (parts.length) return copy;
+  if (!isNew(thing)) copy.dataset.like = calledOf(thing);
+  // Only a place that the layout has can't be in a group, not what's like it.
+  if (!isTable(thing)) copy.removeAttribute("data-lone");
   copy.querySelectorAll<HTMLElement>(WORDS).forEach((text, at) => {
     const { first } = text.dataset;
     if (isAdded(text)) text.dataset.cell = `${name}.${at}`;
@@ -385,6 +437,73 @@ export function copyOf(thing: HTMLElement, name: string) {
   }
   return copy;
 }
+
+/* One together, and apart. */
+
+/** Has some things be one from now on, where the highest of them is. */
+export function grouped(all: HTMLElement[], name: string, scale: number) {
+  const box = around(all.map((one) => seenBox(one, scale)));
+  const [x, y, w, h] = [box.x, box.y, box.w, box.h].map(exact) as [
+    number,
+    number,
+    number,
+    number,
+  ];
+  const group = document.createElement("div");
+  group.className = "slide-group";
+  group.dataset.thing = name;
+  stand(group, { x, y, w, h, rotate: 0 });
+  group.toggleAttribute("data-once", !all.every(canCopy));
+  group.toggleAttribute("data-stiff", all.some(isStiff));
+  all.at(-1)!.after(group);
+  for (const one of all) {
+    const own = boxOf(one);
+    stand(one, {
+      ...{ ...own, x: exact(own.x - x), y: exact(own.y - y) },
+      ...{ rotate: own.turn, flip: one.dataset.flip },
+    });
+    one.dataset.part = one.dataset.thing;
+    delete one.dataset.thing;
+    group.append(one);
+  }
+  began.set(group, { w, h, boxes: all.map(boxOf) });
+  return group;
+}
+
+/** Takes a group apart that was made here. */
+export function parted(group: HTMLElement) {
+  const { x, y, w, h, turn } = boxOf(group);
+  const angle = (turn * Math.PI) / 180;
+  const parts = partsOf(group);
+  for (const one of parts) {
+    const own = boxOf(one);
+    const [a, b] = [own.x + (own.w - w) / 2, own.y + (own.h - h) / 2];
+    const middle = [
+      x + w / 2 + a * Math.cos(angle) - b * Math.sin(angle),
+      y + h / 2 + a * Math.sin(angle) + b * Math.cos(angle),
+    ] as const;
+    stand(one, {
+      ...{ w: own.w, h: own.h, flip: one.dataset.flip },
+      ...{ x: exact(middle[0] - own.w / 2), y: exact(middle[1] - own.h / 2) },
+      rotate: (own.turn + turn) % 360,
+    });
+    one.dataset.thing = one.dataset.part;
+    delete one.dataset.part;
+  }
+  group.replaceWith(...parts);
+  return parts;
+}
+
+/** The groups that were in the deck and that have been taken apart, each with what was in it. A
+ * slide says it itself, so that it's undone with that. */
+export const apartOn = ({ dataset }: HTMLElement): [string, string[]][] =>
+  (dataset.apart ?? "")
+    .split(" ")
+    .filter(Boolean)
+    .map((one) => {
+      const [name, parts = ""] = one.split("=");
+      return [name!, parts.split(",").map((part) => `${name}.${part}`)];
+    });
 
 /* Over each other. */
 
@@ -447,20 +566,32 @@ function toldOf({ shapes, things = [] }: Slide) {
   return was;
 }
 
+/** Where it is on its slide, as if no group that it's in were turned. */
+export function onSlide(thing: HTMLElement): Box {
+  const box = boxOf(thing);
+  const around = thing.parentElement?.closest<HTMLElement>(".slide-group");
+  if (!around) return box;
+  const { x, y } = onSlide(around);
+  return { ...box, x: exact(box.x + x), y: exact(box.y + y) };
+}
+
 /** What's to be said of how one stands now, that's otherwise than it was. */
 function saidOf(thing: HTMLElement, from?: Told) {
-  const { x, y, w, h, turn } = boxOf(thing);
+  const { x, y, w, h, turn } = onSlide(thing);
   const grid = gridOf(thing);
   const { flip = "", alt, cut, start, end, fill, line, width } = thing.dataset;
+  // What came out of a group says all of it.
+  const out = !isNew(thing) && !from && calledOf(thing).includes(".");
+  const held = (end: "start" | "end") => (out ? isLine(thing) : from?.[end]);
   const loose = [
-    ...(from?.start && !start ? (["st"] as const) : []),
-    ...(from?.end && !end ? (["end"] as const) : []),
+    ...(held("start") && !start ? (["st"] as const) : []),
+    ...(held("end") && !end ? (["end"] as const) : []),
   ];
-  const beside = thing.parentElement ? thingsOn(thing.parentElement) : [];
-  const isHere = (name?: string) =>
-    !!name && beside.some(({ dataset }) => dataset.thing === name);
+  const surface = slideOf(thing);
+  const beside = surface ? everyOn(surface).map(calledOf) : [];
+  const isHere = (name?: string) => !!name && beside.includes(name);
   // What it's like may be turned and go the other way: then it says that it doesn't.
-  const all = isNew(thing) && !!thing.dataset.like;
+  const all = out || (isNew(thing) && !!thing.dataset.like);
   const holds = isNew(thing) && {
     ...(isHere(start) && { start }),
     ...(isHere(end) && { end }),
@@ -490,7 +621,8 @@ function saidOf(thing: HTMLElement, from?: Told) {
 /** How something stands on a slide, for the server to say how it looks. */
 export type Stands = Extract<ThingOp, { op: "add_thing" | "put_thing" }>;
 export const standOf = (thing: HTMLElement, slide: string): Stands => {
-  const { thing: id = "", like, form } = thing.dataset;
+  const { like, form } = thing.dataset;
+  const id = calledOf(thing);
   const stands = saidOf(thing);
   return isNew(thing)
     ? {
@@ -508,17 +640,31 @@ export function thingOps(
   told: Slide,
   taken: (picture: string) => string | undefined,
 ): ThingOp[] {
-  const ops: ThingOp[] = [];
   const was = toldOf(told);
-  const all = thingsOn(surface).filter(
-    (thing) => !isNew(thing) || isThere(thing, taken),
-  );
-  for (const thing of all) {
-    const { thing: id = "", like, picture = "", form } = thing.dataset;
-    const from = was.get(id);
-    const said = saidOf(thing, from);
+  const apart = apartOn(surface);
+  const here = new Set(everyOn(surface).map(calledOf));
+  const isApart = (name: string) => apart.some(([group]) => group === name);
+  const ops: ThingOp[] = apart.map(([id, parts]) => {
+    const gone = parts.filter((name) => !here.has(name) && !isApart(name));
+    return { op: "ungroup", id, ...(gone.length && { gone }) };
+  });
+  /** Says of one what it is now, and before that of all that's in it. Not of what isn't anything
+   * yet. */
+  const tell = (thing: HTMLElement): boolean => {
+    const { like, picture = "", form } = thing.dataset;
+    const id = calledOf(thing);
+    const parts = partsOf(thing);
+    if (parts.length) {
+      const all = parts.filter(tell).map(calledOf);
+      const { x, y, w, h, turn } = onSlide(thing);
+      const said = { box: [x, y, w, h], ...(turn && { turn }) };
+      if (all.length) ops.push({ op: "group", id, slide, all, ...said });
+      return !!all.length;
+    }
+    if (isNew(thing) && !isThere(thing, taken)) return false;
+    const said = saidOf(thing, was.get(id));
     const image = !like && taken(picture);
-    if (!from)
+    if (isNew(thing))
       ops.push({
         ...{ op: "add_thing", id, slide },
         ...(like && { like }),
@@ -528,18 +674,21 @@ export function thingOps(
       });
     else if (Object.keys(said).length)
       ops.push({ op: "put_thing", id, ...said });
-  }
-  const names = all.map(({ dataset }) => dataset.thing!);
+    return true;
+  };
+  const names = thingsOn(surface).filter(tell).map(calledOf);
   const old = [...was.keys()];
   // New ones come over all others, in the order they're named in.
   const usual = [
     ...old.filter((name) => names.includes(name)),
     ...names.filter((name) => !was.has(name)),
   ];
-  if (usual.some((name, at) => name !== names[at]))
-    ops.push({ op: "order_things", slide, all: names });
+  const others = apart.length > 0 || ops.some(({ op }) => op === "group");
+  if (names.length)
+    if (others || usual.some((name, at) => name !== names[at]))
+      ops.push({ op: "order_things", slide, all: names });
   for (const id of old)
-    if (!names.includes(id)) ops.push({ op: "drop_thing", id });
+    if (!here.has(id) && !isApart(id)) ops.push({ op: "drop_thing", id });
   return ops;
 }
 
@@ -548,7 +697,8 @@ export const hasWords = (thing: HTMLElement) => !!thing.textContent?.trim();
 /** Whether a new one is something by itself: a text box without words isn't. */
 export const isThing = (thing: HTMLElement) => {
   const { like, picture, form } = thing.dataset;
-  return !!(like ?? picture ?? form) || isTable(thing) || hasWords(thing);
+  const made = !!(like ?? picture ?? form) || partsOf(thing).length > 0;
+  return made || isTable(thing) || hasWords(thing);
 };
 
 /** Whether it can be told of yet: not a picture that the server hasn't taken in. */

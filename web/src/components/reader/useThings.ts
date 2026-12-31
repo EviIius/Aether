@@ -14,6 +14,7 @@ import {
   files,
   type SlideSaid,
   type SlideShape,
+  type SlideThing,
   type ThingOp,
 } from "@/lib/files";
 import {
@@ -36,7 +37,16 @@ import { inReach, larger, pulledTo, SEEN, type Pull } from "./pulling";
 import { noClick } from "./quiet";
 import { goTo, lengthIn } from "./shape";
 import type { Form } from "./shapes";
-import { boxOf, isAsked, learn, paint, PT, redraw, type Paint } from "./slide";
+import {
+  boxOf,
+  drawPart,
+  isAsked,
+  learn,
+  paint,
+  PT,
+  redraw,
+  type Paint,
+} from "./slide";
 import {
   change,
   dress,
@@ -51,11 +61,16 @@ import type { SlideLooks } from "./slide-looks";
 import { MAC } from "./steps";
 import {
   asOne,
+  calledOf,
   canCopy,
   canFill,
+  canGroup,
+  canPart,
   canRule,
   canTurn,
   copyOf,
+  everyOn,
+  grouped,
   inOrder,
   isFilled,
   isKeeping,
@@ -71,7 +86,10 @@ import {
   newPicture,
   newShape,
   newText,
+  onSlide,
   paintOfAll,
+  parted,
+  partsOf,
   put,
   roomOn,
   seatFor,
@@ -109,6 +127,13 @@ export type Seen = At & {
   all: { box: Box; flip: string }[];
   /** The colours all of them have, if they can have others. */
   paint: Paint | null;
+};
+/** What's asked about, and what the server says of a group that's taken apart: what was in it, and
+ * the lines that hold on to that. */
+type Asks = Stands | Extract<ThingOp, { op: "ungroup" }>;
+type Apart = {
+  parts?: SlideThing[];
+  held?: { id: string; start?: string; end?: string }[];
 };
 /** A frame that's pulled around some things, in pixels of the frame the slides are in. */
 type Net = { left: number; top: number; width: number; height: number };
@@ -256,7 +281,7 @@ export function useThings(asked: Asked) {
       const bare = gone.filter(
         (one) =>
           one.isConnected &&
-          one.dataset.thing!.startsWith("+") &&
+          one.dataset.thing?.startsWith("+") &&
           !isThing(one),
       );
       if (!bare.length) return;
@@ -281,7 +306,7 @@ export function useThings(asked: Asked) {
 
   /** Has the server say how some things on a slide look that stand so, by their names; and the
    * `levels` of what's written in new ones. */
-  const lookOf = useCallback(async (slide: string, ops: Stands[]) => {
+  const lookOf = useCallback(async (slide: string, ops: Asks[]) => {
     const { opened } = live.current;
     // The slides that they're on, and that what they're like is on, if those were added.
     const others = ops.flatMap((op) => {
@@ -289,15 +314,28 @@ export function useThings(asked: Asked) {
       return /^s(\+\d+)o/.exec(like ?? "")?.[1] ?? [];
     });
     const begun = opened.begun(new Set([slide, ...others]));
+    // What was in a group is known to the server once that has been taken apart.
+    const around = ops.flatMap(({ id }) => {
+      const steps = id.startsWith("+") ? [] : id.split(".").slice(0, -1);
+      return steps.map((_, at) => steps.slice(0, at + 1).join("."));
+    });
+    const apart = [...new Set(around)].map((id) => ({
+      ...{ op: "ungroup" as const, id },
+    }));
     const { ref, version: base } = opened;
-    return files.things(ref, { base, ops: [...begun, ...ops] });
+    return files.things(ref, { base, ops: [...begun, ...apart, ...ops] });
   }, []);
 
   /** The same for those that are of another size now, if the page can't know. */
   const learned = useCallback(
     async (all: Iterable<HTMLElement>) => {
-      const asked = [...all].flatMap((thing) => {
-        const box = boxOf(thing);
+      // Of a group that was made here it's what's in it that may look otherwise.
+      const apart = (thing: HTMLElement): HTMLElement[] => {
+        const parts = partsOf(thing);
+        return parts.length ? parts.flatMap(apart) : [thing];
+      };
+      const asked = [...all].flatMap(apart).flatMap((thing) => {
+        const box = onSlide(thing);
         return isAsked(thing, box.w, box.h) ? [{ thing, ...box }] : [];
       });
       if (!asked.length) return;
@@ -307,7 +345,7 @@ export function useThings(asked: Asked) {
       const told = await lookOf(slide, ops).catch(() => null);
       let others = false;
       for (const { thing, x, y, w, h } of asked) {
-        const shapes = told?.[thing.dataset.thing!];
+        const shapes = told?.[calledOf(thing)];
         if (!shapes?.length) continue;
         const inner = thing.matches(".slide-group")
           ? shapes.map((one) => ({ ...one, x: one.x - x, y: one.y - y }))
@@ -725,6 +763,9 @@ export function useThings(asked: Asked) {
       return () =>
         place("nudge", (box) => larger(box, [x * far, -y * far], as));
     }
+    // With Alt a Mac makes another letter of it.
+    if (held && event.code === "KeyG")
+      return shiftKey ? () => void ungroup() : group;
     if (altKey) return null;
     if (key === "ContextMenu" || (key === "F10" && shiftKey))
       return () => card.current?.querySelector("button")?.focus();
@@ -855,17 +896,20 @@ export function useThings(asked: Asked) {
    * between theirs. */
   const copies = (all: HTMLElement[], name = named) => {
     const names = new Map<string | undefined, string>();
-    const made = all.map((one) => {
-      const copy = copyOf(one, name());
-      names.set(one.dataset.thing, copy.dataset.thing!);
-      return [one, copy] as const;
-    });
-    for (const [{ dataset }, copy] of made)
+    const own = all.flatMap((one) => [one, ...everyOn(one)]);
+    const copied = new Map<string, HTMLElement>();
+    const made = all.map((one) =>
+      copyOf(one, name, (old, copy) => {
+        names.set(old, calledOf(copy));
+        copied.set(old, copy);
+      }),
+    );
+    for (const one of own)
       for (const end of ["start", "end"] as const) {
-        const held = names.get(dataset[end]);
-        if (held) copy.dataset[end] = held;
+        const held = names.get(one.dataset[end]);
+        if (held) copied.get(calledOf(one))!.dataset[end] = held;
       }
-    return made.map(([, copy]) => copy);
+    return made;
   };
 
   const copy = () => {
@@ -874,6 +918,101 @@ export function useThings(asked: Asked) {
     const others = copies(inOrder(all));
     add(slideOf(all[0]!)!, others);
     choose(others);
+  };
+
+  /** Has what's chosen be one from now on. */
+  const group = () => {
+    const { all = [] } = now.current ?? {};
+    if (!canGroup(all)) return;
+    const { whole, scale, changed } = live.current;
+    let one: HTMLElement;
+    whole("group", () => (one = grouped(inOrder(all), named(), scale)));
+    choose(one!);
+    changed();
+  };
+
+  /** Takes what's chosen apart, and chooses all that was in it. Of a group that the deck came with
+   * the server says how that stands by itself. */
+  const ungroup = async () => {
+    const { thing, all = [] } = now.current ?? {};
+    if (!thing || all.length > 1 || !canPart(thing)) return;
+    const { whole, changed } = live.current;
+    if (partsOf(thing).length) {
+      let parts: HTMLElement[] = [];
+      whole("ungroup", () => (parts = parted(thing)));
+      choose(parts);
+      return changed();
+    }
+    const { opened } = live.current;
+    const surface = slideOf(thing)!;
+    const slide = nameOf(figureOf(thing)!);
+    const { box, flip } = thing.dataset;
+    const id = calledOf(thing);
+    let told: Awaited<ReturnType<typeof lookOf>>;
+    try {
+      told = await lookOf(slide, [
+        { ...standOf(thing, slide), turn: boxOf(thing).turn, flip: flip ?? "" },
+        { op: "ungroup", id },
+      ]);
+    } catch (error) {
+      const said = error instanceof ApiError && error.message;
+      return void toast.error(said || "That couldn’t be taken apart.");
+    }
+    // It may be somewhere else meanwhile, or gone.
+    const same = thing.dataset.box === box && thing.dataset.flip === flip;
+    if (!thing.isConnected || !same || live.current.opened !== opened) return;
+    const { parts = [], held = [] } = told as unknown as Apart;
+    const about = parts.filter((one) =>
+      /^\.\d+$/.test(one.id.slice(id.length)),
+    );
+    const elements = [
+      ...thing.querySelectorAll<HTMLElement>(":scope > .slide-shape"),
+    ];
+    const shapes = about.map((one) => told[one.id] ?? []);
+    if (!about.length || shapes.flat().length !== elements.length)
+      return void toast.error("That can only be taken apart in PowerPoint.");
+    const { like } = thing.dataset;
+    const names = new Map(
+      about.map((one) => [one.id, like ? named() : one.id]),
+    );
+    let made: HTMLElement[] = [];
+    whole("ungroup", () => {
+      // Those that hold on to something in it hold on to that, and others let go.
+      for (const line of everyOn(surface)) {
+        const mine = held.find((one) => one.id === calledOf(line));
+        for (const end of ["start", "end"] as const) {
+          if (line.dataset[end] !== id) continue;
+          const now = names.get(mine?.[end] ?? "");
+          if (now) line.dataset[end] = now;
+          else delete line.dataset[end];
+        }
+      }
+      made = about.map((one, at) => {
+        const own = elements.splice(0, shapes[at]!.length);
+        const part = drawPart(one, shapes[at]!, own, live.current.picture);
+        const name = names.get(one.id)!;
+        const index = one.id.slice(id.length + 1);
+        part.dataset.thing = name;
+        for (const end of ["start", "end"] as const) {
+          const now = names.get(part.dataset[end] ?? "");
+          if (now) part.dataset[end] = now;
+          else delete part.dataset[end];
+        }
+        if (!like) return part;
+        part.dataset.like = `${like}.${index}`;
+        for (const { dataset } of textsIn(part))
+          dataset.cell = `${name}:${dataset.first}`;
+        return part;
+      });
+      if (!like) {
+        const said = about.map((one) => one.id.slice(id.length + 1)).join();
+        const was = surface.dataset.apart;
+        surface.dataset.apart = `${was ? `${was} ` : ""}${id}=${said}`;
+      }
+      thing.replaceWith(...made);
+    });
+    choose(made);
+    changed();
   };
 
   const surfaceAt = (slide: number) => {
@@ -1164,6 +1303,7 @@ export function useThings(asked: Asked) {
     ...{ chosen, seen, pulling, net, ring, card },
     ...{ measure, choose, chooseAll, press, hold, keyed, enter },
     ...{ drop, lay, row, even, copy, describe, more, setMore },
+    ...{ group, ungroup },
     ...{ addText, addPicture, dropPicture },
     ...{ addTable, addShape, regrid, dressed, dye, paletteOf, typed },
     ...{ named, take, give },

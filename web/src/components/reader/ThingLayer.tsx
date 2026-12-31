@@ -2,12 +2,14 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Captions,
   CopyPlus,
+  Group,
   Layers as LayersIcon,
   Move,
   RotateCw,
   SquareDashedMousePointer,
   TextCursorInput,
   Trash2,
+  Ungroup,
 } from "lucide-react";
 import { IconButton } from "@/components/app/IconButton";
 import {
@@ -30,6 +32,8 @@ import type { Pull } from "./pulling";
 import {
   canCopy,
   canFill,
+  canGroup,
+  canPart,
   canTurn,
   isLine,
   isStiff,
@@ -506,6 +510,19 @@ export function ThingCard({
               {(!still || layers.length > 0) && (
                 <IconButton label="Arrange" onClick={show("arrange")}>
                   <LayersIcon />
+                </IconButton>
+              )}
+              {canGroup(all) && (
+                <IconButton label="Group" onClick={things.group}>
+                  <Group />
+                </IconButton>
+              )}
+              {one && canPart(one) && (
+                <IconButton
+                  label="Ungroup"
+                  onClick={() => void things.ungroup()}
+                >
+                  <Ungroup />
                 </IconButton>
               )}
               {touch && (

@@ -1,7 +1,7 @@
 import type { Slide, SlidesModel } from "@/lib/files";
 import { says } from "./lists";
 import { alike, drawSlide } from "./slide";
-import { thingsOn, WORDS } from "./things";
+import { calledOf, everyOn, WORDS } from "./things";
 
 /** The slides of a deck on the page, one under the other. Each has a name (`data-slide`): its number
  * as the deck was opened, or for one that was added since, one with a plus before it. What's on it
@@ -88,10 +88,10 @@ export function twinOf(figure: HTMLElement, to: string, fresh: () => string) {
   const copy = figure.cloneNode(true) as HTMLElement;
   const rename = elsewhere(nameOf(figure), to);
   const added = new Map<string, string>();
-  const things = thingsOn(surfaceOf(copy));
-  thingsOn(surfaceOf(figure)).forEach((thing, at) => {
+  const things = everyOn(surfaceOf(copy));
+  everyOn(surfaceOf(figure)).forEach((thing, at) => {
     alike(things[at]!, thing);
-    const name = thing.dataset.thing!;
+    const name = calledOf(thing);
     if (isAdded(name)) added.set(name, fresh());
   });
   // And so do new cells in its tables.
@@ -101,7 +101,7 @@ export function twinOf(figure: HTMLElement, to: string, fresh: () => string) {
     if (dataset.cell) added.set(dataset.cell, fresh());
   const NAMES = {
     // What it's called itself, and what's written in it.
-    own: ["thing", "start", "end", "cell"],
+    own: ["thing", "part", "start", "end", "cell"],
     // What it's like.
     like: ["like", "id", "run", "first"],
   };
@@ -119,6 +119,8 @@ export function twinOf(figure: HTMLElement, to: string, fresh: () => string) {
         if (now !== said) dataset[name] = now;
       }
   }
+  const { dataset: own } = surfaceOf(copy);
+  if (own.apart) own.apart = own.apart.split(" ").map(rename).join(" ");
   copy.dataset.slide = to;
   delete copy.dataset.index;
   return copy;
