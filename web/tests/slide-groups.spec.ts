@@ -56,20 +56,21 @@ test("things are one, go together, and are taken apart again @smoke", async ({
   // Where the highest of them was.
   const one = on(reader).nth(SORT);
   expect(await box(one)).toEqual([72, 108, 540, 72, 0]);
-  await pull(page, await low(one), [36 * point, 180 * point]);
+  const part = one.locator("[data-part]").first();
+  await pull(page, await low(part), [36 * point, 180 * point]);
   await pull(page, await middle(grips(reader).nth(2)), [
     -270 * point,
     -36 * point,
   ]);
   await page.keyboard.press("Alt+ArrowRight");
   const [x, y, w, h, turn] = await box(one);
-  expect(w).toBeLessThan(400);
+  expect(w).toBeCloseTo(270, 0);
   expect(turn).toBe(15);
   // What's written in it is written as before.
   const sown = one.locator("p", { hasText: "Sow in trays" });
   await page.mouse.click(...(await middle(sown)));
   await expect(frame(reader)).not.toHaveAttribute("data-whole");
-  await page.keyboard.press("End");
+  await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.type(" early");
 
   let [slide] = await saved(reader, request, ref);
