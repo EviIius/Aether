@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  AppWindow,
   Download,
   FileSpreadsheet,
   FileText,
@@ -26,6 +27,8 @@ import { IconButton } from "@/components/app/IconButton";
 import { SlideThumb } from "@/components/reader/Thumb";
 import { Button } from "@/components/ui/button";
 import { ask } from "@/lib/ask";
+import { craftApps, editorOf, openEditor, ROOM } from "@/lib/craft";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { fileSize } from "@/lib/file-kinds";
 import { DESIGN, docs, files, openFile, readable, type Doc } from "@/lib/files";
 import { useUI } from "@/stores/ui";
@@ -56,6 +59,9 @@ export function FilesPage({ fixture }: { fixture?: Doc[] }) {
   const reader = useUI((ui) => ui.reader);
   const { design, model } = useDesign(!fixture);
   const setDesign = useSetDesign();
+  const room = useMediaQuery(ROOM);
+  const editors = useQuery({ ...craftApps, enabled: room && !fixture }).data;
+  const fullOf = (name: string) => (room ? editorOf(name, editors) : undefined);
   const items = fixture ?? list.data ?? [];
   const shown = filter.trim()
     ? items.filter((item) =>
@@ -65,13 +71,15 @@ export function FilesPage({ fixture }: { fixture?: Doc[] }) {
 
   const refresh = () => client.invalidateQueries({ queryKey: ["docs"] });
 
-  const make = async (kind: "word" | "sheet" | "slides") => {
+  const make = async (kind: "word" | "sheet" | "slides", from: Element) => {
     if (fixture) return;
     setBusy(true);
     try {
       const made = await docs.create(kind);
       await refresh();
-      openFile(made.ref, made.name);
+      const full = fullOf(made.name);
+      if (full) await openEditor(made, full, from);
+      else openFile(made.ref, made.name);
     } catch (problem) {
       toast.error(
         problem instanceof Error ? problem.message : "Couldn't make it.",
@@ -177,7 +185,9 @@ export function FilesPage({ fixture }: { fixture?: Doc[] }) {
                 className="files-new-card"
                 data-kind={kind}
                 disabled={busy}
-                onClick={() => void make(kind)}
+                onClick={(event) =>
+                  void make(kind, event.currentTarget.firstElementChild!)
+                }
               >
                 <span className="files-new-sheet" aria-hidden>
                   {kind === "slides" && model?.slides.length ? (
@@ -264,9 +274,11 @@ export function FilesPage({ fixture }: { fixture?: Doc[] }) {
             {shown.map((item) => {
               const { label, Icon } = KINDS[item.kind];
               const open = reader?.ref === item.ref;
+              const full = fullOf(item.name);
               return (
                 <li
                   key={item.id}
+                  id={`file-${item.id}`}
                   className="files-row"
                   data-kind={item.kind}
                   data-open={open || undefined}
@@ -310,6 +322,19 @@ export function FilesPage({ fixture }: { fixture?: Doc[] }) {
                       </IconButton>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
+                      {full && (
+                        <DropdownMenuItem
+                          onSelect={() =>
+                            void openEditor(
+                              item,
+                              full,
+                              document.getElementById(`file-${item.id}`),
+                            )
+                          }
+                        >
+                          <AppWindow aria-hidden /> Open in {full.name}
+                        </DropdownMenuItem>
+                      )}
                       <DropdownMenuItem onSelect={() => setRenaming(item.id)}>
                         <Pencil aria-hidden /> Rename
                       </DropdownMenuItem>

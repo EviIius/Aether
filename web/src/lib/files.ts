@@ -60,7 +60,7 @@ function forgetPlace() {
 }
 
 /** Whether what's open can be left: what's typed is there by then, or given up. */
-async function mayLeave() {
+export async function leaveReader() {
   if (!readerState.unsaved || (await readerState.finish?.())) return true;
   return giveUpChanges();
 }
@@ -84,7 +84,7 @@ export type ReaderDraft = { id: string; message: string };
 export async function openFile(ref: string, name: string, draft?: ReaderDraft) {
   const open = useUI.getState().reader;
   if (open?.ref === ref && open.draft?.id === draft?.id) return;
-  if (!(await mayLeave())) return;
+  if (!(await leaveReader())) return;
   if (open?.ref !== ref) forgetPlace();
   useUI.getState().set({ reader: { ref, name, draft } });
 }
@@ -92,7 +92,7 @@ export async function openFile(ref: string, name: string, draft?: ReaderDraft) {
 /** Open a presentation at one of its slides, counted from 0. In an open one it goes there. */
 export async function openSlide(ref: string, name: string, at: number) {
   if (useUI.getState().reader?.ref !== ref) {
-    if (!(await mayLeave())) return;
+    if (!(await leaveReader())) return;
     forgetPlace();
   }
   const slide = { at, key: performance.now() };
@@ -102,7 +102,7 @@ export async function openSlide(ref: string, name: string, at: number) {
 /** Open a recording in the reader: its notes, or at the moment something was said. Asked for
  * another moment of the open one, it goes there. */
 export async function openRecording(id: string, name: string, moment?: Moment) {
-  if (!(await mayLeave())) return;
+  if (!(await leaveReader())) return;
   forgetPlace();
   useUI.getState().set({
     reader: {
@@ -115,7 +115,7 @@ export async function openRecording(id: string, name: string, moment?: Moment) {
 
 /** Close the reader, asking first if there are unsaved changes. */
 export async function closeReader() {
-  if (!(await mayLeave())) return;
+  if (!(await leaveReader())) return;
   forgetPlace();
   useUI.getState().set({ reader: null });
 }

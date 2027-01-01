@@ -135,6 +135,7 @@ const ReaderPanel = lazy(() =>
     default: module.ReaderPanel,
   })),
 );
+const CraftWindow = lazy(() => import("@/components/craft/CraftWindow"));
 const ReaderSheet = lazy(() =>
   import("@/components/reader/Reader").then((module) => ({
     default: module.ReaderSheet,
@@ -194,6 +195,7 @@ export function LiveAppShell() {
   // The browser panel stays a moment after closing, to play its way out.
   const browserPanel = useLeaving(ui.browser, 220);
   const readerPanel = useLeaving(!!ui.reader, 220);
+  const craftWindow = useLeaving(!!ui.craft, 400);
   const desktop = useMediaQuery("(min-width:1024px)"),
     wide = useMediaQuery("(min-width:1280px)"),
     phone = useMediaQuery("(max-width:639px)");
@@ -1703,6 +1705,11 @@ export function LiveAppShell() {
         {ui.reader && !desktop && !aetherApp && (
           <Suspense fallback={null}>
             <ReaderSheet />
+          </Suspense>
+        )}
+        {craftWindow && (
+          <Suspense fallback={null}>
+            <CraftWindow />
           </Suspense>
         )}
         <CommandPalette

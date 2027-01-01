@@ -1,0 +1,287 @@
+/* A file in its full editor (components/craft): a window over all of Aether. The bar on top is
+   Aether's; what's under it is the editor's own, in a frame that's sealed off. */
+
+.craft-window {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  outline: none;
+  isolation: isolate;
+}
+.craft-window::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 14px;
+  background: var(--bg);
+  box-shadow: var(--shadow-md);
+  transform-origin: 0 0;
+}
+.craft-bar {
+  display: grid;
+  flex: none;
+  grid-template-columns: 1fr minmax(0, auto) 1fr;
+  align-items: center;
+  gap: 12px;
+  height: 46px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.craft-done {
+  justify-self: start;
+  padding-left: 6px;
+}
+.craft-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 500;
+}
+.craft-name > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--brand);
+}
+.craft-status {
+  flex: none;
+  max-width: 40vw;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.craft-status[data-state="failed"] {
+  color: var(--warning);
+}
+.craft-acts {
+  display: flex;
+  gap: 2px;
+  justify-self: end;
+}
+
+/* The font where he is, and the list of them. */
+.craft-fontbox {
+  max-width: 168px;
+}
+.craft-fontbox > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.craft-fontbox > svg {
+  width: 14px;
+  height: 14px;
+  color: var(--text-3);
+}
+.craft-fonts {
+  width: 290px;
+  padding: 0;
+  overflow: hidden;
+}
+.craft-fonts [data-slot="command-input-wrapper"] {
+  min-height: 46px;
+}
+.craft-fontlist {
+  max-height: min(
+    420px,
+    calc(var(--radix-popover-content-available-height) - 110px)
+  );
+}
+.craft-font {
+  min-height: 34px;
+  justify-content: space-between;
+  font-size: 15px;
+  /* Each is drawn in its own font, which is only fetched for those to be seen. */
+  content-visibility: auto;
+  contain-intrinsic-height: auto 34px;
+}
+.craft-font > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.craft-font > svg {
+  flex: none;
+  color: var(--brand);
+}
+.craft-absent {
+  margin: 0;
+  padding: 9px 14px;
+  border-top: 1px solid var(--line);
+  color: var(--text-2);
+  font-size: 12px;
+  list-style: none;
+}
+.craft-absent li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  line-height: 1.5;
+}
+.craft-absent a {
+  flex: none;
+  color: var(--brand);
+  font-weight: 500;
+}
+
+/* What of the file the editor can't keep. */
+.craft-note {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  min-height: 42px;
+  padding: 4px 8px 4px 16px;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--warning) 9%, var(--surface));
+  color: var(--text);
+  font-size: 13px;
+}
+.craft-note > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--warning);
+}
+.craft-note p {
+  flex: 1;
+  min-width: 0;
+}
+
+.craft-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: var(--surface-2);
+}
+.craft-stage iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  color-scheme: normal;
+}
+.craft-stage:not([data-stage="open"]) iframe {
+  opacity: 0;
+}
+
+/* Until it's there: a sheet of the file's kind, and how much of the editor has come. */
+.craft-wait {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: var(--bg);
+  color: var(--text-2);
+  font-size: 13px;
+}
+.craft-wait[data-state="done"] {
+  pointer-events: none;
+}
+.craft-wait b {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 500;
+}
+.craft-wait[role="alert"] {
+  gap: 8px;
+  padding: 24px;
+  text-align: center;
+}
+.craft-wait[role="alert"] > span {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+.craft-sheet {
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 72px;
+  border-radius: 9px;
+  background: var(--surface);
+  box-shadow:
+    0 0 0 1px var(--line),
+    var(--shadow-md);
+}
+.craft-sheet svg {
+  width: 26px;
+  height: 26px;
+  color: var(--brand);
+  stroke-width: 1.5;
+}
+.craft-sheet[data-kind="word"] svg {
+  color: #2b62d9;
+}
+.craft-sheet[data-kind="sheet"] svg {
+  color: #1c8a55;
+}
+.craft-sheet[data-kind="slides"] svg {
+  color: #d0632a;
+}
+.craft-sheet[data-kind="pdf"] svg {
+  color: #cf3f38;
+}
+[data-theme="dark"] .craft-sheet[data-kind="word"] svg {
+  color: #7ea6ff;
+}
+[data-theme="dark"] .craft-sheet[data-kind="sheet"] svg {
+  color: #5fcf98;
+}
+[data-theme="dark"] .craft-sheet[data-kind="slides"] svg {
+  color: #f19a68;
+}
+[data-theme="dark"] .craft-sheet[data-kind="pdf"] svg {
+  color: #f28a84;
+}
+.craft-share {
+  position: relative;
+  width: 148px;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+.craft-share::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--brand);
+  transform: scaleX(var(--share));
+  transform-origin: left;
+  transition: transform 180ms linear;
+}
+
+/* On the design page: as large as a sample, with something where the editor would be. */
+.craft-window.craft-shown {
+  position: relative;
+  inset: auto;
+  z-index: 0;
+  height: 300px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.craft-stand {
+  position: absolute;
+  inset: 24px 24px 0;
+  display: grid;
+  place-items: center;
+  border-radius: 8px 8px 0 0;
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 13px;
+}

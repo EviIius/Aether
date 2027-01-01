@@ -4,6 +4,7 @@ import { readPalette, type PaletteId } from "@/lib/palettes";
 import type { GreetingMode } from "@/lib/greetings";
 import type { ReaderDraft } from "@/lib/files";
 import type { Moment } from "@/lib/meetings";
+import type { Editing } from "@/lib/craft";
 function readGreeting(): GreetingMode {
   try {
     const value = localStorage.getItem("workbench-greeting");
@@ -45,6 +46,8 @@ type UI = {
     /** Of a presentation: the slide it opens at, from 0, likewise. */
     slide?: { at: number; key: number };
   } | null;
+  /** A file in its full editor, over everything else. */
+  craft: Editing | null;
   /** A meeting is to be recorded: the message box that comes up next starts it. */
   record: boolean;
   command: boolean;
@@ -68,6 +71,7 @@ export const useUI = create<UI>((set) => ({
   settingsHome: true,
   browser: false,
   reader: null,
+  craft: null,
   record: false,
   command: false,
   choosePreset: false,

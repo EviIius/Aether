@@ -12,6 +12,7 @@ import "./styles/things.css";
 import "./styles/word.css";
 import "./styles/sheet.css";
 import "./styles/reader.css";
+import "./styles/craft.css";
 import "./styles/format.css";
 import "./styles/composer.css";
 import "./styles/shell.css";

@@ -8,6 +8,7 @@ import {
 } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  AppWindow,
   Copy,
   Download,
   FolderPlus,
@@ -43,6 +44,7 @@ import {
 } from "@/components/ui/sheet";
 import { ApiError, type FileInfo } from "@/lib/api";
 import { ask } from "@/lib/ask";
+import { openEditor, useEditor } from "@/lib/craft";
 import {
   askAboutFile,
   closeReader,
@@ -102,6 +104,9 @@ export function ReaderBody({
     retry: false,
   });
   const kind = info.data?.kind;
+  const full = useEditor(
+    fileRef !== DESIGN && info.data?.editable ? info.data.name : undefined,
+  );
   const modelled =
     kind === "word" || kind === "sheet" || kind === "slides" || kind === "text";
   /** In Files: it saves itself. */
@@ -421,6 +426,22 @@ export function ReaderBody({
     }
   };
 
+  /** In its full editor, over everything else. What's typed here goes along. */
+  const toEditor = async (from: Element | null) => {
+    if (!full) return;
+    try {
+      const changed = !own && dirty;
+      await settled();
+      if (changed) await reload();
+      readerState.unsaved = false;
+      await openEditor({ ref: fileRef, name: file.name }, full, from);
+    } catch (problem) {
+      toast.error(
+        problem instanceof Error ? problem.message : "Couldn't save the file.",
+      );
+    }
+  };
+
   return (
     <div className="reader" data-slot="reader" data-layout={layout}>
       <div className="reader-bar">
@@ -461,6 +482,21 @@ export function ReaderBody({
             >
               <Save aria-hidden />
               <span className="reader-label">Save</span>
+            </Button>
+          )}
+          {full && (
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={saving}
+              aria-label={`Open in ${full.name}, the full editor`}
+              title={`Open in ${full.name}, the full editor`}
+              onClick={(event) =>
+                void toEditor(event.currentTarget.closest(".reader"))
+              }
+            >
+              <AppWindow aria-hidden />
+              <span className="reader-label">{full.name}</span>
             </Button>
           )}
           <Button size="sm" variant="ghost" asChild>
