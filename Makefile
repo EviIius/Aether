@@ -1,5 +1,5 @@
 SHELL := /bin/sh
-.PHONY: setup dev dev-server fake-runtime api-types build check e2e e2e-smoke fmt record-fixtures eval-web eval-library deploy desktop voice connect-claude searxng image-update
+.PHONY: setup dev dev-server fake-runtime api-types build check e2e e2e-smoke fmt record-fixtures eval-web eval-library deploy desktop voice craft connect-claude searxng image-update
 setup:
 	./scripts/setup.sh
 dev:
@@ -50,6 +50,9 @@ desktop:
 # Get the best voices and the ears of a conversation (ARGS=--remove to take them away).
 voice:
 	./scripts/voice.sh $(ARGS)
+# Get the full editors: Word, Excel, PowerPoint, PDF and photos (ARGS=--remove to take them away).
+craft:
+	. scripts/tool-env.sh; uv run --directory server python ../scripts/craft.py $(ARGS)
 # Let Claude's desktop app read Aether's transcripts (ARGS=--remove to undo). Run after deploy.
 connect-claude:
 	. scripts/tool-env.sh; uv run --directory server python ../scripts/connect_claude.py $(ARGS)

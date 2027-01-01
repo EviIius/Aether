@@ -1783,6 +1783,128 @@ export interface paths {
         patch: operations["patch_api_connections__identifier__patch"];
         trace?: never;
     };
+    "/api/craft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Apps
+         * @description The editors that are on this Mac.
+         */
+        get: operations["apps_api_craft_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/craft/installed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Installed
+         * @description The fonts on this Mac. An editor in a page can't see them: Aether hands them over.
+         */
+        get: operations["installed_api_craft_installed_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/craft/asked": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Wanted
+         * @description The fonts a file is set in, so that an editor has them before it opens it.
+         */
+        get: operations["wanted_api_craft_asked_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/craft/installed/{ident}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Letters
+         * @description One of them. They belong to the Mac, and no other page may have them.
+         */
+        get: operations["letters_api_craft_installed__ident__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/craft/trial": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Trial
+         * @description What an editor leaves out of a file: this is the file as it saved it right after opening
+         *     it. Nothing is kept of it.
+         */
+        post: operations["trial_api_craft_trial_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/craft/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save
+         * @description The file as an editor saved it. What it was stays under Earlier versions: always when this
+         *     is the first time since it was opened there.
+         */
+        put: operations["save_api_craft_file_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/messages/{identifier}/regenerate": {
         parameters: {
             query?: never;
@@ -4330,6 +4452,104 @@ export interface components {
             replaced_with: string;
             /** Count */
             count: number;
+        };
+        /**
+         * CraftApp
+         * @description A full editor that's on this Mac (SPEC §F28).
+         */
+        CraftApp: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Version */
+            version: string;
+            /** Opens */
+            opens: string[];
+            /** Page */
+            page: string;
+            /** Hosted */
+            hosted: boolean;
+            /** Ask */
+            ask: string;
+            /** Itself */
+            itself: boolean;
+            /**
+             * Dark
+             * @default
+             */
+            dark: string;
+            /**
+             * Settings
+             * @default {}
+             */
+            settings: {
+                [key: string]: string;
+            };
+            /** Large */
+            large: components["schemas"]["CraftLarge"][];
+            /**
+             * Fonts
+             * @default []
+             */
+            fonts: components["schemas"]["CraftLarge"][];
+            /**
+             * Fonts As
+             * @default
+             */
+            fonts_as: string;
+            slot?: components["schemas"]["CraftSlot"] | null;
+        };
+        /**
+         * CraftFont
+         * @description A font that's installed on this Mac, as a document names it: "Avenir Next Medium".
+         */
+        CraftFont: {
+            /** Name */
+            name: string;
+            /** Family */
+            family: string;
+            /** Files */
+            files: components["schemas"]["CraftFontFile"][];
+        };
+        /** CraftFontFile */
+        CraftFontFile: {
+            /** Id */
+            id: string;
+            /** Bytes */
+            bytes: number;
+        };
+        /**
+         * CraftLarge
+         * @description A file an editor needs: the page around it fetches it and keeps it.
+         */
+        CraftLarge: {
+            /** Path */
+            path: string;
+            /** Address */
+            address: string;
+            /** Bytes */
+            bytes: number;
+            /** Packed */
+            packed: boolean;
+        };
+        /**
+         * CraftLost
+         * @description What an editor can't keep of a file, in words: "2 charts".
+         */
+        CraftLost: {
+            /** Lost */
+            lost: string[];
+        };
+        /**
+         * CraftSlot
+         * @description Where an editor has its own font: what that begins with, and how large it is.
+         */
+        CraftSlot: {
+            /** Starts */
+            starts: string;
+            /** Bytes */
+            bytes: number;
         };
         /**
          * DeckDesign
@@ -11166,6 +11386,173 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Connection"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    apps_api_craft_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CraftApp"][];
+                };
+            };
+        };
+    };
+    installed_api_craft_installed_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CraftFont"][];
+                };
+            };
+        };
+    };
+    wanted_api_craft_asked_get: {
+        parameters: {
+            query: {
+                ref: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    letters_api_craft_installed__ident__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ident: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    trial_api_craft_trial_post: {
+        parameters: {
+            query: {
+                ref: string;
+                version: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CraftLost"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_api_craft_file_put: {
+        parameters: {
+            query: {
+                ref: string;
+                version: string;
+                first?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileInfo"];
                 };
             };
             /** @description Validation Error */

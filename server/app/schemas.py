@@ -1924,6 +1924,68 @@ class DocVersion(BaseModel):
     bytes: int
 
 
+class CraftLarge(BaseModel):
+    """A file an editor needs: the page around it fetches it and keeps it."""
+
+    path: str
+    address: str
+    bytes: int
+    packed: bool
+
+
+class CraftSlot(BaseModel):
+    """Where an editor has its own font: what that begins with, and how large it is."""
+
+    starts: str
+    bytes: int
+
+
+class CraftApp(BaseModel):
+    """A full editor that's on this Mac (SPEC §F28)."""
+
+    id: str
+    name: str
+    version: str
+    opens: list[str]
+    page: str
+    # It's given files by the page around it, and says itself whether something isn't saved.
+    hosted: bool
+    # What it's asked with to do one of its commands (nothing: it can't be), and whether it's asked
+    # to save as he works.
+    ask: str
+    itself: bool
+    # The command that makes it dark, if it doesn't go by the page it's in.
+    dark: str = ""
+    # What it starts with the first time, as it writes its settings down.
+    settings: dict[str, str] = {}
+    large: list[CraftLarge]
+    # Fonts it's given, and how: as `files` that are opened in it, with a command to `add` them, or
+    # in the place of its `own`.
+    fonts: list[CraftLarge] = []
+    fonts_as: str = ""
+    slot: CraftSlot | None = None
+
+
+class CraftFontFile(BaseModel):
+    id: str
+    bytes: int
+
+
+class CraftFont(BaseModel):
+    """A font that's installed on this Mac, as a document names it: "Avenir Next Medium"."""
+
+    name: str
+    # The one it's a kind of: "Avenir Next".
+    family: str
+    files: list[CraftFontFile]
+
+
+class CraftLost(BaseModel):
+    """What an editor can't keep of a file, in words: "2 charts"."""
+
+    lost: list[str]
+
+
 class DocRename(Input):
     name: str = Field(min_length=1, max_length=120)
 

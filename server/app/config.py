@@ -30,6 +30,8 @@ class Settings(BaseSettings):
     legacy_db: Path = Path.home() / ".local/share/agenticrag/.data/workbench-chats.db"
     transcribe_home: Path | None = None
     image_home: Path | None = None
+    # The full editors (`make craft`); they're beside the data if nothing else is said.
+    craft_home: Path | None = None
     # Aether's browser shows a window on the Mac; tests and Linux run it headless.
     browser_headless: bool | None = None
     # Opt-in: drive the browser in the Aether app on the Mac instead of Aether's own. The app

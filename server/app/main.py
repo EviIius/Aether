@@ -22,6 +22,7 @@ from .api import (
     chats,
     connected_apps,
     connections,
+    craft,
     edits,
     files,
     folders,
@@ -53,6 +54,8 @@ from .browser.session import Browser
 from .capacity import Capacity
 from .changes import Changes
 from .config import APP_NAME, VERSION, Settings
+from .craft.apps import Craft
+from .craft.installed import Installed
 from .db.core import Store, connect
 from .documents.kinds import DOCUMENT_TYPES
 from .documents.service import Extractor
@@ -143,6 +146,8 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
             app.state.files.changed = Current(
                 app.state.store, config.data_dir, app.state.documents, app.state.library
             )
+            app.state.craft = Craft(config.craft_home or config.data_dir.parent / "craft")
+            app.state.installed = Installed()
             app.state.edits = Edits(app.state.store, app.state.files)
             await app.state.edits.sweep()
             app.state.runs.agent.edits = app.state.edits
@@ -253,6 +258,8 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
         chat_images.router,
         connected_apps.router,
         connections.router,
+        craft.router,
+        craft.pages,
         messages.router,
         models.router,
         presets.router,

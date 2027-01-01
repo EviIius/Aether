@@ -82,13 +82,25 @@ class SecurityMiddleware:
                 "connect-src 'self'", f"connect-src 'self' ws://{raw_host} wss://{raw_host}"
             )
 
+        # The full editors are in a frame of Aether's page, under rules of their own, which are
+        # stricter: they're sealed off from everything else here (craft/page.py).
+        framed = not error and scope["path"].startswith("/craft/")
+        rules = (
+            []
+            if framed
+            else [
+                (b"content-security-policy", policy.encode()),
+                (b"x-frame-options", b"DENY"),
+            ]
+        )
+
         async def secure_send(message: Message) -> None:
             if message["type"] == "http.response.start":
-                message["headers"] = list(message.get("headers", [])) + [
-                    (b"content-security-policy", policy.encode()),
+                message["headers"] = [
+                    *message.get("headers", []),
+                    *rules,
                     (b"x-content-type-options", b"nosniff"),
                     (b"referrer-policy", b"no-referrer"),
-                    (b"x-frame-options", b"DENY"),
                 ]
             await send(message)
 

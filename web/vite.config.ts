@@ -157,15 +157,19 @@ export default defineConfig({
     emptyOutDir: true,
   },
   server: {
-    proxy: {
-      "/api": {
-        target:
-          process.env.WORKBENCH_E2E === "1"
-            ? fakeAppURL
-            : "http://127.0.0.1:8787",
-        changeOrigin: false,
-        ws: true, // The browser's live view.
-      },
-    },
+    proxy: Object.fromEntries(
+      // What Aether answers, and the pages of the full editors.
+      ["/api", "/craft"].map((path) => [
+        path,
+        {
+          target:
+            process.env.WORKBENCH_E2E === "1"
+              ? fakeAppURL
+              : "http://127.0.0.1:8787",
+          changeOrigin: false,
+          ws: path === "/api", // The browser's live view.
+        },
+      ]),
+    ),
   },
 });

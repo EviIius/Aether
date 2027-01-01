@@ -18,7 +18,7 @@ self.addEventListener("message", event => {
 self.addEventListener("fetch", event => {
   const request = event.request;
   const url = new URL(request.url);
-  if (request.method !== "GET" || url.origin !== self.location.origin || url.pathname === "/api" || url.pathname.startsWith("/api/")) return;
+  if (request.method !== "GET" || url.origin !== self.location.origin || url.pathname === "/api" || url.pathname.startsWith("/api/") || url.pathname.startsWith("/craft/")) return;
   if (request.mode === "navigate") {
     // Never store navigation responses: a network index can belong to the next
     // build. Offline documents must match this worker's installed asset set.

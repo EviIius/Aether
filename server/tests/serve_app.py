@@ -24,6 +24,7 @@ app = create_app(
         dev=True,
         legacy_db=Path(mkdtemp(prefix="workbench-legacy-fixture-")) / "missing.db",
         transcribe_home=Path(__file__).parent / "fake_transcribe",
+        craft_home=data / "no editors",
         web_fixtures=Path(__file__).parent / "fixtures/web",
         browser_headless=True,
         browser_desktop=None,
@@ -90,6 +91,23 @@ async def lifespan(server: FastAPI) -> AsyncIterator[None]:
 
 
 app.router.lifespan_context = lifespan
+
+
+@app.post("/tests/editors")
+async def have_editors(there: bool) -> dict[str, bool]:
+    """Whether there are full editors on the Mac: a small invented one (tests/editor.py)."""
+    from app.craft.apps import Craft
+    from app.craft.installed import Installed
+    from tests.editor import put_in
+    from tests.letters import put_fonts
+
+    home = data / "editors"
+    if not home.exists():
+        put_in(home)
+        put_fonts(data / "letters")
+    app.state.craft = Craft(home if there else data / "no editors")
+    app.state.installed = Installed([data / "letters"])
+    return {"there": there}
 
 
 @app.post("/tests/images/release")
