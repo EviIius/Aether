@@ -134,13 +134,17 @@ NUMBER = re.compile(
     r"^(?P<open>\()?(?P<sign>[-−+])?\s*(?P<money>[$€£])?\s*"
     r"(?P<whole>\d{1,3}(?:,\d{3})+|\d+)(?P<fraction>\.\d+)?\s*(?P<percent>%)?(?P<close>\))?$"
 )
-ISO_DATE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
+ISO_DATE = re.compile(
+    r"^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]00:?00)?)?$"
+)
 EPOCH = date(1899, 12, 30)
 # Functions whose result is an amount of the same kind as what they add up.
 AMOUNTS = {"SUM", "AVERAGE", "MIN", "MAX", "MEDIAN", "ROUND"}
 
 # Cell formats (index into cellXfs below).
-TEXT, HEADER, INTEGER, DECIMAL, DOLLARS, EUROS, POUNDS, PERCENT, PERCENT_2, DAY, WRAP = range(11)
+(
+    TEXT, HEADER, INTEGER, DECIMAL, DOLLARS, EUROS, POUNDS, PERCENT, PERCENT_2, DAY, WRAP, MOMENT,
+) = range(12)  # fmt: skip
 MONEY = {"$": DOLLARS, "€": EUROS, "£": POUNDS}
 
 
@@ -194,15 +198,25 @@ def typed(value: str, sheets: set[str]) -> tuple[str, str | float | None, int]:
             moment = date(int(day.group(1)), int(day.group(2)), int(day.group(3)))
         except ValueError:
             return "s", clean, TEXT
-        return "n", float((moment - EPOCH).days), DAY
+        days = float((moment - EPOCH).days)
+        if day.group(4) is None:
+            return "n", days, DAY
+        seconds = sum(
+            int(one or 0) * n for one, n in zip(day.groups()[3:], (3600, 60, 1), strict=True)
+        )
+        return ("n", days + seconds / 86_400, MOMENT) if seconds < 86_400 else ("s", clean, TEXT)
     return "s", clean, WRAP if len(clean) > 60 or "\n" in clean else TEXT
+
+
+def sheet_name(title: str, usual: str = "Sheet1") -> str:
+    """A name a sheet can have."""
+    return re.sub(r"[\[\]:*?/\\]", " ", title).strip().strip("'")[:31].strip() or usual
 
 
 def sheet_names(tables: list[tuple[str, Table]]) -> list[str]:
     names: list[str] = []
     for index, (title, _) in enumerate(tables, 1):
-        name = re.sub(r"[\[\]:*?/\\]", " ", title).strip().strip("'")[:31].strip()
-        name = name or f"Table {index}"
+        name = sheet_name(title, f"Table {index}")
         base, n = name, 2
         while name.casefold() in (x.casefold() for x in names) or name.casefold() == "history":
             suffix = f" ({n})"
@@ -316,6 +330,7 @@ FORMATS = [
     xf(10) + "/>",
     xf(167) + "/>",
     xf(0, ' applyAlignment="1">') + '<alignment vertical="top" wrapText="1"/></xf>',
+    xf(22) + "/>",
 ]
 FONTS = "".join(
     f'<font>{"<b/>" if bold else ""}<sz val="11"/><color rgb="FF{color}"/>'
@@ -377,8 +392,11 @@ def tables_of(markdown: str) -> list[tuple[str, list[list[str]]]]:
 
 
 def build(markdown: str, title: str = "", moment: datetime | None = None) -> bytes:
-    moment = moment or datetime.now(UTC)
-    sheets = tables_of(markdown)
+    return written(tables_of(markdown), title, moment or datetime.now(UTC))
+
+
+def written(sheets: list[tuple[str, list[list[str]]]], title: str, moment: datetime) -> bytes:
+    """A workbook of some tables, each on a sheet of its own. Their first rows are headings."""
     names = {name for name, _ in sheets}
     parts: dict[str, str] = {}
     types = {

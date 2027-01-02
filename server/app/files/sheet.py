@@ -18,6 +18,7 @@ import csv
 import io
 import math
 import re
+from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 from xml.etree import ElementTree as ET
@@ -26,12 +27,16 @@ from ..errors import AppError
 from .calc import Book, Cell, Fault, Key, Table, Value, recalculated
 from .drawing import theme_of
 from .formula import Shift, area, letters, tokens
-from .number_format import formatted, is_date_format, is_percent
-from .ooxml import Package, damaged, fit, relationships, resolve, serialize
+from .number_format import formatted, is_date_format, is_percent, shown
+from .ooxml import Package, damaged, fit, related, relationships, resolve, serialize
+from .ooxml import typed as typed_part
 from .pictures import held
+from .pivot_upkeep import again, outdated
 from .rows import move
 from .sheet_cells import (
+    FORMULA,
     LOCKED,
+    VALUE,
     BadCell,
     S,
     Shares,
@@ -44,6 +49,8 @@ from .sheet_cells import (
 )
 from .sheet_looks import Looks
 from .sheet_model import MAX_CELLS, MAX_COLS, MAX_ROWS, View, words_of
+from .sheet_sorting import Places
+from .sheet_steps import Came, Steps
 
 R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 TYPES = "http://schemas.openxmlformats.org/package/2006/content-types"
@@ -61,6 +68,17 @@ TABLE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/tab
 XML_SPACE = "{http://www.w3.org/XML/1998/namespace}space"
 AMOUNTS = {"SUM", "AVERAGE", "MIN", "MAX", "MEDIAN", "SUMIF", "SUMIFS", "ROUND", "SUBTOTAL"}
 NUMBER = re.compile(r"^[+-]?(\d{1,3}(,\d{3})+|\d+)?(\.\d+)?([eE][+-]?\d+)?$")
+SHEET_ML = "application/vnd.openxmlformats-officedocument.spreadsheetml"
+NO_STYLES = (
+    f'<styleSheet xmlns="{S}"><fonts count="1"><font><sz val="11"/><name val="Calibri"/>'
+    '<family val="2"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/>'
+    '</fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border>'
+    "<left/><right/><top/><bottom/><diagonal/></border></borders>"
+    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+    '<cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs>'
+    '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
+    "</styleSheet>"
+).encode()
 # Workbook children that come before calcPr (CT_Workbook's order).
 BEFORE_CALC = ("sheets", "functionGroups", "externalReferences", "definedNames")
 
@@ -161,6 +179,7 @@ class Workbook:
     """One .xlsx workbook, read for the reader and edited by cell."""
 
     def __init__(self, data: bytes) -> None:
+        self.data = data
         self.package = Package(data, "workbook")
         self.part = ""
         for kind, target, _ in relationships(self.package, "").values():
@@ -197,9 +216,15 @@ class Workbook:
         # While it's edited: the sheets as read, which of them changed, and the styles.
         self.loaded: dict[int, tuple[bytes, ET.Element]] = {}
         self.dirty: set[int] = set()
+        self.gone: set[int] = set()  # Sheets that were taken away (sheet_tabs.py).
+        self.came: list[Came] = []  # Where the operations are to be seen.
         self.formats_root: ET.Element | None = None
         self.formats_raw = b""
         self.styles_part = ""
+
+    def tab(self, index: int) -> int:
+        """Which tab a sheet is, counting those that are charts: names go by it."""
+        return self.tabs.index((False, index))
 
     def shared(self) -> list[str]:
         """The words cells point at. Those with looks of their own are kept for the reader."""
@@ -242,26 +267,57 @@ class Workbook:
                     put_value(cell, results[index, r, c])
         return bool(results)
 
+    def solved(self) -> Workbook:
+        """Itself, with a result for every formula that Aether can work out."""
+        for index in range(len(self.sheets)):
+            root = self.sheet_root(index)
+            counts = next(root.iter(FORMULA), None) is not None
+            if counts and any(unsolved(cell) for cell in root.iter(q("c"))):
+                self.solve()
+                break
+        return self
+
     # Editing
 
     def apply(self, edits: list[dict[str, Any]]) -> bytes:
         """Edits in order, each on the workbook as the ones before left it. {"cell": "B7",
         "input": "12%"} types into a cell (an empty one with a "like" takes that cell's look);
         {"op": "insert_rows", "at": 13, "count": 2} puts two rows before the fourteenth, and
-        delete_rows, insert_columns and delete_columns do as they say."""
-        before = self.book()
+        delete_rows, insert_columns and delete_columns do as they say. All else that can be done
+        to a sheet, its looks, charts, sorting, is in sheet_steps.py."""
+        steps = Steps(self)
+        if any(edit.get("op") in steps for edit in edits):
+            self.solved()
+        # What only looks otherwise, or is added beside the cells, leaves every result as it is.
+        before = self.book() if any(edit.get("op") not in steps.QUIET for edit in edits) else None
         typed: set[Key] = set()
+        filled: set[Key] = set()  # All that was typed, also what's settled.
         touched: set[Key] = set()
         moves: list[tuple[int, Shift]] = []
         for edit in edits[:20_000]:
-            index = int(edit.get("sheet") or 0)
+            said = edit.get("sheet") or 0  # A new one only has a name.
+            index = self.numbered(said) if isinstance(said, str) else int(said)
             if not 0 <= index < len(self.sheets):
                 raise AppError("bad_input", "That sheet isn't in this workbook.", 422)
+            if edit.get("op") in steps:
+                if edit["op"] in steps.VALUES and (typed or touched or moves):
+                    self.settle(before, typed, touched, moves)
+                    filled |= typed
+                    before, typed, touched, moves = self.book(), set(), set(), []
+                steps.do(index, edit)
+                typed |= steps.typed
+                steps.typed = set()
+                if steps.places:
+                    self.replaced(before, index, steps.places)
+                    before = self.book()
+                continue
             if edit.get("op"):
                 shift = shift_of(edit)
                 hit = move(self, index, shift)
                 typed, touched = moved(typed, index, shift), moved(touched, index, shift) | hit
+                filled = moved(filled, index, shift)
                 moves.append((index, shift))
+                steps.moved(index, shift)
                 continue
             r, c = position(str(edit.get("cell") or ""))
             if r >= MAX_ROWS or c >= MAX_COLS:
@@ -270,10 +326,14 @@ class Workbook:
                 index, r, c, str(edit.get("input") or "")[:32_767], str(edit.get("like") or "")
             )
             typed.add((index, r, c))
-        self.widen_tables(typed)
-        if before is not None:
-            self.work_out(before, typed, touched, moves)
-        for index in sorted(self.dirty):
+        self.settle(before, typed, touched, moves)
+        if old := outdated(self, steps.pivots, filled | typed) if self.dirty else []:
+            before = self.book()
+            differs = {key for one in old for key in again(self, steps.wardrobe, one)}
+            self.settle(before, differs, set(), [])
+        self.came = steps.settled()
+        steps.finish()
+        for index in sorted(self.dirty - self.gone):
             raw, root = self.loaded[index]
             self.dimension(root)
             self.package.put(self.sheets[index][1], serialize(raw, root, default=S))
@@ -284,6 +344,52 @@ class Workbook:
         if edits:
             self.recalculate()
         return self.package.save()
+
+    def settle(
+        self,
+        before: Book | None,
+        typed: set[Key],
+        touched: set[Key],
+        moves: list[tuple[int, Shift]],
+    ) -> None:
+        """What was typed or moved takes effect on the formulas that count with it."""
+        self.widen_tables(typed)
+        if before is not None:
+
+            def origin(key: Key) -> Key | None:
+                for index, shift in reversed(moves):
+                    if key[0] == index:
+                        place = shift.undone().place(key[1] if shift.rows else key[2])
+                        if place is None:
+                            return None
+                        key = (index, place, key[2]) if shift.rows else (index, key[1], place)
+                return key
+
+            self.work_out(before, typed, touched, origin)
+
+    def replaced(self, before: Book | None, index: int, places: Places) -> None:
+        """After rows were sorted: what reads these cells reads others now."""
+        top, left, bottom, right = places.box
+        after = self.book()
+        if before is None or after is None:
+            return
+        here = {
+            key
+            for key in after.cells
+            if key[0] == index and top <= key[1] <= bottom and left <= key[2] <= right
+        }
+        came = {key for key in here if after.cells[key].formula}
+        self.work_out(before, here - came, came, lambda key: (
+            (index, *places.origin(key[1], key[2])) if key[0] == index else key
+        ), came)  # fmt: skip
+
+    def numbered(self, name: str) -> int:
+        """Which sheet has a name."""
+        low = name.strip().strip("'").casefold()
+        for index, (one, _, _) in enumerate(self.sheets):
+            if one.casefold() == low and index not in self.gone:
+                return index
+        raise AppError("bad_input", f'There\'s no sheet "{name}" in this workbook.', 422)
 
     def sheet_root(self, index: int) -> ET.Element:
         """A sheet's XML, read once. Every row and cell says where it stands."""
@@ -345,7 +451,7 @@ class Workbook:
         }
 
     def calculable(self, cell: ET.Element, shares: Shares) -> Cell:
-        kind, value = cell.get("t") or "n", cell.find(q("v"))
+        kind, value = cell.get("t") or "n", cell.find(VALUE)
         raw = value.text or "" if value is not None else None
         words = formula_of(cell, shares)
         found: Value = None
@@ -371,8 +477,35 @@ class Workbook:
                 found = raw
         return Cell(found, words)
 
+    def format_of(self, cell: ET.Element) -> str:
+        """A cell's number format."""
+        here, formats = int(cell.get("s") or 0), self.looks.formats
+        return formats[here] if here < len(formats) else "General"
+
+    def seen(self, cell: ET.Element) -> str:
+        """What a cell shows."""
+        value = self.calculable(cell, {}).value
+        if isinstance(value, bool):
+            return "TRUE" if value else "FALSE"
+        if isinstance(value, float):
+            return shown(value, self.format_of(cell), self.epoch1904).text
+        return "" if value is None else str(value)
+
+    def write(self, cell: ET.Element, text: str) -> None:
+        """Puts words into a cell, whatever was in it."""
+        for child in list(cell):
+            cell.remove(child)
+        for name in ("t", "cm", "vm"):
+            cell.attrib.pop(name, None)
+        put_words(cell, text)
+
     def work_out(
-        self, before: Book, typed: set[Key], touched: set[Key], moves: list[tuple[int, Shift]]
+        self,
+        before: Book,
+        typed: set[Key],
+        touched: set[Key],
+        origin: Callable[[Key], Key | None],
+        came: set[Key] | frozenset[Key] = frozenset(),
     ) -> None:
         """The formulas that rest on what changed, worked out and written into their cells.
         Where Aether can't, the old result goes: the reader shows the formula instead."""
@@ -380,16 +513,7 @@ class Workbook:
         if after is None:
             return
 
-        def origin(key: Key) -> Key | None:
-            for index, shift in reversed(moves):
-                if key[0] == index:
-                    place = shift.undone().place(key[1] if shift.rows else key[2])
-                    if place is None:
-                        return None
-                    key = (index, place, key[2]) if shift.rows else (index, key[1], place)
-            return key
-
-        results, lost = recalculated(before, after, typed, touched, origin)
+        results, lost = recalculated(before, after, typed, touched, origin, came)
         for index in {key[0] for key in (*results, *lost)}:
             for r, c, cell in cells_of(self.sheet_root(index)):
                 key = (index, r, c)
@@ -447,6 +571,18 @@ class Workbook:
                 except ET.ParseError:
                     return None
         return self.formats_root
+
+    def styled(self) -> ET.Element:
+        """styles.xml, also where the workbook had none."""
+        root = self.open_styles()
+        if root is None:
+            self.styles_part = f"{self.part.rpartition('/')[0]}/styles.xml".lstrip("/")
+            self.formats_raw = NO_STYLES
+            root = self.formats_root = ET.fromstring(NO_STYLES)
+            related(self.package, self.part, "styles.xml", STYLES)
+            typed_part(self.package, self.styles_part, f"{SHEET_ML}.styles+xml")
+            self.rels = relationships(self.package, self.part)
+        return root
 
     def number_style(self, current: str | None, number: int) -> str | None:
         """The style index for a General cell's style with this number format, made in
@@ -557,12 +693,7 @@ class Workbook:
             cell.set("t", "b")
             ET.SubElement(cell, q("v")).text = value
         else:
-            cell.set("t", "inlineStr")
-            holder = ET.SubElement(cell, q("is"))
-            node = ET.SubElement(holder, q("t"))
-            node.text = fit(value)
-            if value != value.strip() or "\n" in value:
-                node.set(XML_SPACE, "preserve")
+            put_words(cell, value)
 
     def look_of_result(self, index: int, formula: str, current: str | None) -> str | None:
         """A sum of prices is a price: a General cell takes its number format from the cells its
@@ -641,6 +772,15 @@ class Workbook:
 def image(data: bytes, name: str) -> bytes:
     """A picture on one of a workbook's sheets, by its part name."""
     return held(Package(data, "workbook"), name, "xl/media/", "workbook")
+
+
+def put_words(cell: ET.Element, text: str) -> None:
+    cell.set("t", "inlineStr")
+    holder = ET.SubElement(cell, q("is"))
+    node = ET.SubElement(holder, q("t"))
+    node.text = fit(text)
+    if text != text.strip() or "\n" in text:
+        node.set(XML_SPACE, "preserve")
 
 
 def put_value(cell: ET.Element, value: Value) -> None:

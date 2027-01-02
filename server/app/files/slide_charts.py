@@ -313,6 +313,9 @@ def plotted(
         labels = labelled(one.find(c("dLbls")), shared, values, names, code, epoch)
         if labels:
             series["labels"] = labels
+            beside = one.find(c("dLbls"))
+            if value(beside if beside is not None else shared, "dLblPos") == "outEnd":
+                series["label_at"] = "out"
             look = {**lettered(shared, theme), **lettered(one.find(c("dLbls")), theme)}
             if look:
                 series["label_look"] = look

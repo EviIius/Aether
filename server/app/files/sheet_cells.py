@@ -19,31 +19,34 @@ def q(tag: str, ns: str = S) -> str:
     return f"{{{ns}}}{tag}"
 
 
+FORMULA, VALUE = q("f"), q("v")
+
+
 class BadCell(AppError):
     """What should name a cell doesn't."""
 
 
+COLUMNS: dict[str, int] = {}
+
+
 def position(ref: str) -> tuple[int, int]:
     """'B3' -> (row 2, column 1), both from 0."""
+    name = ref.rstrip("0123456789")
+    if name in COLUMNS and 0 < len(ref) - len(name) < 8:  # A sheet has many cells, few columns.
+        return int(ref[len(name) :]) - 1, COLUMNS[name]
     match = CELL.match(ref.upper().replace("$", ""))
     if not match:
         raise BadCell("bad_input", f"“{ref[:20]}” isn't a cell.", 422)
     column = 0
     for char in match.group(1):
         column = column * 26 + ord(char) - 64
+    COLUMNS[match.group(1)] = column - 1
     return int(match.group(2)) - 1, column - 1
 
 
-COLUMNS: dict[str, int] = {}
-
-
 def column_of(ref: str) -> int:
-    """'B3' -> 1, quickly: a sheet has many cells and few columns."""
-    name = ref.rstrip("0123456789")
-    known = COLUMNS.get(name)
-    if known is None or len(name) == len(ref):
-        known = COLUMNS[name] = position(ref)[1]
-    return known
+    """'B3' -> 1."""
+    return position(ref)[1]
 
 
 Shares = dict[str, tuple[str, int, int]]
@@ -62,7 +65,7 @@ def shared_formulas(root: ET.Element) -> Shares:
 
 def formula_of(cell: ET.Element, shares: Shares) -> str:
     """The words of a cell's formula, also where it shares another cell's."""
-    formula = cell.find(q("f"))
+    formula = cell.find(FORMULA)
     if formula is None:
         return ""
     if formula.get("t") == "shared" and (formula.get("si") or "") in shares:
@@ -74,8 +77,8 @@ def formula_of(cell: ET.Element, shares: Shares) -> str:
 
 def unsolved(cell: ET.Element) -> bool:
     """Whether a formula has no result yet, as in a workbook that a script wrote."""
-    value = cell.find(q("v"))
-    if cell.find(q("f")) is None:
+    value = cell.find(VALUE)
+    if cell.find(FORMULA) is None:
         return False
     return value is None or (not value.text and (cell.get("t") or "n") == "n")
 

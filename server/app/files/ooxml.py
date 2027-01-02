@@ -223,6 +223,8 @@ def serialize(original: bytes, root: ET.Element, default: str | None = None) -> 
         if extra:
             end = -2 if tag.endswith("/>") else -1
             tag = f"{tag[:end]} {extra}{tag[end:]}"
+        if made.group(0).endswith("/>") and not tag.endswith("/>"):
+            tag = f"{tag[:-1]}/>"  # There's nothing in it any more.
         if not tag.endswith("/>") or made.group(0).endswith("/>"):
             body = tag + body[made.end() :]
     return (DECLARATION + body).encode("utf-8")

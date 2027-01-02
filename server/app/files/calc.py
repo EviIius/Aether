@@ -1218,11 +1218,13 @@ def recalculated(
     changed: set[Key],
     touched: set[Key],
     origin: Callable[[Key], Key | None],
+    came: set[Key] | frozenset[Key] = frozenset(),
 ) -> tuple[dict[Key, Value], set[Key]]:
     """The new results of the formulas that rest on the changed cells (or were `touched`: a
     range they name got longer or shorter), and which of those formulas Aether can't work
     out. A formula that was there before (`origin`: where) is tried on the old values first:
-    only where that gives the saved result is it trusted with the new ones."""
+    only where that gives the saved result is it trusted with the new ones. Those that `came` to
+    another place with the row they read keep their result where Aether can't work them out."""
     results: dict[Key, Value] = {}
     lost: set[Key] = set()
     affected: dict[Key, bool] = {}
@@ -1293,7 +1295,8 @@ def recalculated(
                     raise Unknown("Excel had another result")
             results[key] = new.work_out(key, cell.formula)
         except Unknown:
-            lost.add(key)
+            if key not in came:
+                lost.add(key)
 
     for start in sorted(formulas):
         stack: list[tuple[Key, list[Key] | None]] = [(start, None)]

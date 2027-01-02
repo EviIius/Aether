@@ -70,6 +70,7 @@ def move(book: Workbook, index: int, shift: Shift) -> set[Key]:
         elif kind == "drawing":
             pictures(book, target, shift)
     charts(book, shift, name)
+    lists(book, shift, name)
     return hit
 
 
@@ -336,6 +337,22 @@ def charts(book: Workbook, shift: Shift, sheet: str) -> None:
                 for node in root.iter(q("f", CHART)):
                     if node.text:
                         node.text, _ = shift.formula(node.text, sheet, "\0", "both")
+
+            rewrite(book, part, change)
+
+
+def lists(book: Workbook, shift: Shift, sheet: str) -> None:
+    """Where the lists are that pivot tables are made of."""
+    for part in [*book.package.infos, *book.package.changed]:
+        if "pivotCacheDefinition" in part and book.package.has(part) and part.endswith(".xml"):
+
+            def change(root: ET.Element) -> None:
+                for node in root.iter(q("worksheetSource")):
+                    ref = node.get("ref")
+                    if ref and (node.get("sheet") or "").casefold() == sheet.casefold():
+                        moved = shift.reference(ref)
+                        if moved and REF_LOST not in moved:
+                            node.set("ref", moved)
 
             rewrite(book, part, change)
 
