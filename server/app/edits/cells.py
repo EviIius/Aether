@@ -15,7 +15,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, field_validator
 
 from ..errors import AppError
-from ..files.formula import Grow, Shift, letters
+from ..files.formula import Grow, Shift, filled, letters
 from ..files.sheet import MAX_COLS, MAX_ROWS, position
 from ..schemas import FileCell, FileChange
 from .text import Already, Change, Refused, troubles
@@ -34,9 +34,9 @@ class CellChange(BaseModel):
     action: Literal["set", "insert_rows", "delete_rows", "insert_columns", "delete_columns"] = "set"
     cell: str = Field(
         max_length=40,
-        description="The cell, such as B7: for set the first one to type into, for insert_rows "
-        "the row the new rows come before. For delete_rows and delete_columns it can be a "
-        "range, such as A14:A16.",
+        description="The cell, such as B7: for set the first one to type into, or a range such "
+        "as E2:E20 that gets the same formula, for insert_rows the row the new rows come before. "
+        "For delete_rows and delete_columns it can be a range, such as A14:A16.",
     )
     values: list[list[str]] = Field(
         default_factory=list,
@@ -72,6 +72,11 @@ class Sheet:
     name: str
     cells: dict[tuple[int, int], tuple[str, str]]  # (shown, typed)
     truncated: bool = False
+    key: int | str = -1  # What changes call it: a sheet that a draft makes, by its name.
+
+    def __post_init__(self) -> None:
+        if self.key == -1:
+            self.key = self.index
 
     @property
     def rows(self) -> int:
@@ -170,13 +175,20 @@ def told(sheet: Sheet, part: int, size: int) -> tuple[list[str], int]:
 
 
 def draft(
-    all_sheets: list[Sheet], name: str, asked: list[CellChange], known: list[Change]
+    all_sheets: list[Sheet],
+    name: str,
+    asked: list[CellChange],
+    known: list[Change],
+    keys: dict[int, int | str] | None = None,
 ) -> list[str]:
     """Add what's asked for to the changes there are, on the sheet as they leave it. Gives what
-    couldn't be."""
+    couldn't be. With `keys`, the sheets are as those changes leave them already: what each is
+    called in a change, by its number now."""
     sheet = find_sheet(all_sheets, name)
     state = Sheet(sheet.index, sheet.name, dict(sheet.cells), sheet.truncated)
-    for change in known:
+    if keys is not None:
+        state.key = keys.get(sheet.index, sheet.index)
+    for change in known if keys is None else []:
         if change["sheet"] == sheet.index:
             follow(state, change)
     problems: list[Refused] = []
@@ -191,7 +203,12 @@ def draft(
         if change["do"] == "cells":
             forget(known, change)
         known.append(change)
+        was = [state.shown(*position(cell["cell"])) for cell in change.get("cells", [])]
         follow(state, change)
+        if keys is not None:  # Once rows were sorted, only now can it be said what a cell is.
+            for cell, shown in zip(change.get("cells", []), was, strict=True):
+                r, c = position(cell["cell"])
+                cell |= {"label": state.label(r, c), "head": state.head(r, c), "shown": shown}
     return troubles(problems, done > 0)
 
 
@@ -217,7 +234,7 @@ def cell_change(sheet: Sheet, asked: CellChange) -> Change:
         last = f"A{last}" if last.strip().isdigit() else f"{last}1" if last.strip() else ""
     r, c = position(first.strip())
     r2, c2 = position(last.strip()) if last.strip() else (r, c)
-    base: Change = {"sheet": sheet.index, "name": sheet.name}
+    base: Change = {"sheet": sheet.key, "name": sheet.name}
     if asked.action in ("delete_rows", "delete_columns"):
         rows = asked.action == "delete_rows"
         low, high = sorted((r, r2) if rows else (c, c2))
@@ -233,6 +250,11 @@ def cell_change(sheet: Sheet, asked: CellChange) -> Change:
         return {**base, "do": asked.action, "at": low, "count": high - low + 1, "old": old}
     if asked.action in ("insert_rows", "insert_columns"):
         rows = asked.action == "insert_rows"
+        if rows and len(asked.values) > 1 and twice(sheet, asked.values):
+            raise Refused(
+                "the sheet has these rows already, so nothing has to be typed again: go on with "
+                "what's asked for, such as a chart with edit_sheet"
+            )
         size = len(asked.values) if rows else max((len(row) for row in asked.values), default=0)
         count = max(1, size)
         place = r if rows else c
@@ -246,10 +268,42 @@ def cell_change(sheet: Sheet, asked: CellChange) -> Change:
         }  # fmt: skip
     if not asked.values:
         raise Refused(f'{asked.cell}: give the values to type, or [[""]] to clear it')
-    cells = filled_in(sheet, r, c, asked.values, False)
+    cells = filled_in(sheet, r, c, spread(asked.values, r2 - r + 1, c2 - c + 1), False)
     if not cells:
         raise Already(f"{asked.cell} says that already")
     return {**base, "do": "cells", "cells": cells}
+
+
+def twice(sheet: Sheet, values: list[list[str]]) -> bool:
+    """Whether rows to put in are the sheet's own first ones, as when a small model writes a CSV out
+    again to make a workbook of it."""
+
+    def plain(cells: list[str]) -> list[str]:
+        return [" ".join(cell.casefold().split()) for cell in cells if cell.strip()]
+
+    first = next((r for r in range(sheet.rows) if any(sheet.shown(r, c) for c in range(20))), 0)
+    return bool(plain(values[0])) and all(
+        plain(values[n]) == plain([sheet.shown(first + n, c) for c in range(sheet.cols)])
+        for n in range(2)
+    )
+
+
+def spread(values: list[list[str]], high: int, wide: int) -> list[list[str]]:
+    """One value or one row of them for an area is for all of it, as when it's pulled down in
+    Excel: a formula as it reads in each cell."""
+    if (high, wide) == (1, 1) or len(values) != 1 or len(values[0]) not in (1, wide):
+        return values
+    if high * wide > 5000:
+        raise Refused("that's too many cells at once: edit_sheet has add_column for it")
+    row = values[0] * wide if len(values[0]) == 1 else values[0]
+    lone = len(values[0]) == 1
+    return [
+        [
+            f"={filled(one[1:], down, right if lone else 0)}" if one.startswith("=") else one
+            for right, one in enumerate(row)
+        ]
+        for down in range(high)
+    ]
 
 
 def edge(sheet: Sheet, at: int, rows: bool) -> list[str]:
@@ -301,8 +355,8 @@ def check_formula(value: str, cell: str) -> None:
 
 def follow(sheet: Sheet, change: Change) -> None:
     """The sheet as a change leaves it."""
-    if change["do"] in STRUCTURE:
-        sheet.moved(shift_of(change))
+    for shift in shifts_of(change):
+        sheet.moved(shift)
     for cell in change.get("cells", []):
         r, c = position(cell["cell"])
         if cell["input"].strip():
@@ -312,8 +366,22 @@ def follow(sheet: Sheet, change: Change) -> None:
 
 
 def shift_of(change: Change) -> Shift:
-    sign = 1 if change["do"].startswith("insert") else -1
-    return Shift(change["at"], sign * change["count"], change["do"].endswith("rows"))
+    """What a change, or an edit, does to the places of cells."""
+    act = str(change.get("op") or change["do"])
+    sign = 1 if act.startswith("insert") else -1
+    return Shift(change["at"], sign * change["count"], act.endswith("rows"))
+
+
+def shifts_of(change: Change) -> list[Shift]:
+    """The same of any change: a step can take rows out here and there."""
+    if change["do"] in STRUCTURE:
+        return [shift_of(change)]
+    return [shift_of(one) for one in change.get("edits", []) if one["op"] in STRUCTURE]
+
+
+def mixes(change: Change) -> bool:
+    """Whether a change puts rows in another order."""
+    return any(one["op"] == "sort" for one in change.get("edits", []))
 
 
 def forget(known: list[Change], change: Change) -> None:
@@ -322,6 +390,8 @@ def forget(known: list[Change], change: Change) -> None:
     for old in reversed(known):
         if old["sheet"] != change["sheet"]:
             continue
+        if old["do"] == "step":
+            break  # It can have moved them.
         for cell in [cell for cell in old.get("cells", []) if cell["cell"] in again]:
             again[cell["cell"]]["was"] = cell["was"]
             if "like" in cell:
@@ -329,7 +399,7 @@ def forget(known: list[Change], change: Change) -> None:
             old["cells"].remove(cell)
         if old["do"] in STRUCTURE:
             break  # Before this one the cells had other names.
-    known[:] = [old for old in known if old["do"] in STRUCTURE or old["cells"]]
+    known[:] = [old for old in known if old["do"] in (*STRUCTURE, "step") or old["cells"]]
 
 
 # Into the file ------------------------------------------------------------------------------
@@ -340,9 +410,9 @@ class Ghosts:
     """The rows and columns that were to come or go and don't, as places on the sheet with every
     change made."""
 
-    shifts: dict[int, list[Shift]] = field(default_factory=dict)
+    shifts: dict[int | str, list[Shift]] = field(default_factory=dict)
 
-    def passed(self, sheet: int, shift: Shift) -> None:
+    def passed(self, sheet: int | str, shift: Shift) -> None:
         self.shifts[sheet] = [
             Shift(place if (place := shift.place(ghost.at)) is not None else shift.at, *rest)
             if ghost.rows == shift.rows
@@ -351,7 +421,7 @@ class Ghosts:
             for rest in [(ghost.count, ghost.rows)]
         ]
 
-    def back(self, sheet: int) -> list[Shift]:
+    def back(self, sheet: int | str) -> list[Shift]:
         """What takes a place back to where it is without them, one after the other."""
         left, out = list(self.shifts.get(sheet, [])), []
         while left:
@@ -368,48 +438,98 @@ class Ghosts:
         return out
 
 
+def met(changes: list[Change], keep: set[int]) -> set[int]:
+    """Those that can be kept: a chart of a pivot table that isn't made can't."""
+    kept: set[int] = set()
+    for change in changes:
+        if change["id"] in keep and kept.issuperset(change.get("needs", [])):
+            kept.add(change["id"])
+    return kept
+
+
 def edits(changes: list[Change], keep: set[int]) -> list[dict[str, Any]]:
     """The kept changes as the spreadsheet editor's own edits, in order."""
+    keep = met(changes, keep)
     out: list[dict[str, Any]] = []
     ghosts = Ghosts()
+    called: dict[int | str, int | str] = {}  # What the sheets that a draft makes are called now.
+    names: dict[str, str] = {}  # Sheets that were to have another name and don't.
     for change in changes:
-        index, name = change["sheet"], change["name"]
-        kept, back = change["id"] in keep, ghosts.back(index)
-        if change["do"] in STRUCTURE:
-            shift = shift_of(change)
-            if kept:
-                place: int | None = shift.at
-                for step in back:
-                    if step.rows == shift.rows and place is not None:
-                        place = step.place(place)
-                at = shift.at if place is None else place
-                out.append(
-                    {
-                        "sheet": index,
-                        "op": change["do"],
-                        "at": at,
-                        "count": change["count"],
-                        "change": change["id"],
-                    }
-                )
-            ghosts.passed(index, shift)
-            if not kept:
-                ghosts.shifts.setdefault(index, []).append(shift)
-                continue
-            back = ghosts.back(index)
-        elif not kept:
-            continue
-        for cell in change.get("cells", []):
+        key, name, kept = change["sheet"], change["name"], change["id"] in keep
+        if isinstance(key, str) and key not in called:
+            kept = False  # The sheet it's about isn't made.
+        sheet, mark = called.get(key, key), {"change": change["id"]}
+        if kept and change.get("makes"):
+            called[change["makes"]] = change["makes"]
+        for one in change["edits"] if change["do"] == "step" else [change_as_edit(change)]:
+            if one.get("op") in STRUCTURE:
+                shift, back = shift_of(one), ghosts.back(key)
+                if kept:
+                    place: int | None = shift.at
+                    for step in back:
+                        if step.rows == shift.rows and place is not None:
+                            place = step.place(place)
+                    at = shift.at if place is None else place
+                    about = {"op": one["op"], "at": at, "count": one["count"]}
+                    out.append({"sheet": sheet, **about, **mark})
+                ghosts.passed(key, shift)
+                if not kept:
+                    ghosts.shifts.setdefault(key, []).append(shift)
+            elif one.get("op") == "rename_sheet" and not kept:
+                names[str(one["name"]).casefold()] = name
+            elif one.get("op") and kept:
+                if one["op"] == "rename_sheet" and isinstance(key, str):
+                    called[key] = one["name"]
+                if edit := placed_back(one, ghosts.back(key), name, names):
+                    out.append({"sheet": sheet, **edit, **mark})
+        back = ghosts.back(key)
+        for cell in change.get("cells", []) if kept and change["do"] != "step" else []:
             place_now = returned(cell["cell"], back)
             if place_now is None:
                 continue
             words = cell["input"]
             for step in back if words.startswith("=") else []:
                 words = "=" + step.formula(words[1:], name, name)[0]
-            edit = {"sheet": index, "cell": place_now, "input": words, "change": change["id"]}
+            edit = {"sheet": sheet, "cell": place_now, "input": words, "was": cell["was"], **mark}
             if cell.get("like") and (like := returned(cell["like"], back)):
                 edit["like"] = like
             out.append(edit)
+    return out
+
+
+def change_as_edit(change: Change) -> dict[str, Any]:
+    """Rows or columns that come or go, as an edit. Cells that are typed into come after."""
+    if change["do"] not in STRUCTURE:
+        return {}
+    return {"op": change["do"], "at": change["at"], "count": change["count"]}
+
+
+def placed_back(
+    edit: dict[str, Any], back: list[Shift], name: str, names: dict[str, str]
+) -> dict[str, Any] | None:
+    """An operation without the rows and columns that don't come or go, or nothing where all it's
+    about was in them."""
+    out = dict(edit)
+    for one in ("on", "instead"):
+        if str(out.get(one) or "").casefold() in names:
+            out[one] = names[str(out[one]).casefold()]
+    for step in back:
+        if out.get("at"):
+            areas = [step.reference(area) for area in str(out["at"]).split(",")]
+            areas = [area for area in areas if "#" not in area]
+            if not areas:
+                return None
+            out["at"] = ",".join(areas)
+        if out.get("where") and not out.get("on") and "#" not in step.reference(str(out["where"])):
+            out["where"] = step.reference(str(out["where"]))
+        if not step.rows and out.get("by"):
+            by = [[step.place(int(c)), down] for c, down in out["by"]]
+            out["by"] = [[c, down] for c, down in by if c is not None]
+            if not out["by"]:
+                return None
+        if formulas := out.get("rule", {}).get("formulas"):
+            moved_ = [step.formula(str(words), name, name)[0] for words in formulas]
+            out["rule"] = {**out["rule"], "formulas": moved_}
     return out
 
 
@@ -424,12 +544,16 @@ def returned(cell: str, back: list[Shift]) -> str | None:
     return f"{letters(c)}{r + 1}"
 
 
-def forward(cell: str, later: list[Change], sheet: int) -> str | None:
-    """Where a cell stands once the changes after its own are made too."""
+def forward(cell: str, later: list[Change], sheet: int | str) -> str | None:
+    """Where a cell stands once the changes after its own are made too, or None when it's gone, or
+    its row was sorted to somewhere else."""
     r, c = position(cell)
     for change in later:
-        if change["sheet"] == sheet and change["do"] in STRUCTURE:
-            shift = shift_of(change)
+        if change["sheet"] != sheet:
+            continue
+        if mixes(change):
+            return None
+        for shift in shifts_of(change):
             place = shift.place(r if shift.rows else c)
             if place is None:
                 return None
@@ -437,19 +561,51 @@ def forward(cell: str, later: list[Change], sheet: int) -> str | None:
     return f"{letters(c)}{r + 1}"
 
 
+@dataclass
+class Numbers:
+    """Which sheet of the file each one is once all is done: some were added, some went."""
+
+    gone: list[int]
+    added: dict[str, int]  # By their names.
+
+    def of(self, key: int | str) -> int:
+        if isinstance(key, str):
+            return self.added.get(key.casefold(), -1)
+        return -1 if key in self.gone else key - sum(one < key for one in self.gone)
+
+
+def numbered(ops: list[dict[str, Any]], after: list[Sheet]) -> Numbers:
+    gone = [op["sheet"] for op in ops if op.get("op") == "delete_sheet"]
+    names = {sheet.name.casefold(): sheet.index for sheet in after}
+    for op in reversed(ops):  # One that was added and then called something else.
+        if op.get("op") == "rename_sheet" and isinstance(op["sheet"], str):
+            names.setdefault(op["sheet"].casefold(), names.get(str(op["name"]).casefold(), -1))
+    return Numbers([one for one in gone if isinstance(one, int)], names)
+
+
 # What Jake sees -------------------------------------------------------------------------------
 
 
 def seen(changes: list[Change], before: list[Sheet], after: list[Sheet]) -> list[FileChange]:
     """The changes as rows on the card, with what every cell shows once all are made."""
-    old = {sheet.index: Sheet(sheet.index, sheet.name, dict(sheet.cells)) for sheet in before}
+    old: dict[int | str, Sheet] = {
+        sheet.index: Sheet(sheet.index, sheet.name, dict(sheet.cells)) for sheet in before
+    }
     new = {sheet.index: sheet for sheet in after}
+    numbers = numbered(edits(changes, {change["id"] for change in changes}), after)
+    several = len(before) > 1 or len(after) > 1
     out = []
     for index, change in enumerate(changes):
-        state, final = old[change["sheet"]], new[change["sheet"]]
-        do, name = change["do"], change["name"] if len(before) > 1 else ""
+        key = change["sheet"]
+        state = old.setdefault(key, Sheet(-1, change["name"], {}))
+        final = new.get(numbers.of(key)) or Sheet(-1, change["name"], {})
+        do, name = change["do"], change["name"] if several else ""
         where = ", ".join(part for part in (name, span(change)) if part)
         where = where[:1].upper() + where[1:]
+        if do == "step":
+            out.append(step_seen(change, where if len(before) > 1 else ""))
+            follow(state, change)
+            continue
         if do.startswith("delete"):
             cells = []
             for n, line in enumerate(change["old"][:GONE]):
@@ -470,11 +626,29 @@ def seen(changes: list[Change], before: list[Sheet], after: list[Sheet]) -> list
             was = state.shown(r, c) if do == "cells" else ""
             comes = shown if cell["input"].strip() else ""
             one = described(final, y, x, before=was, after=comes, formula=formula)
+            if "shown" in cell:  # It was drafted after steps, and says itself what it's about.
+                own = {"label": cell["label"], "head": cell["head"]}
+                one = one.model_copy(update={**own, "before": cell["shown"] * (do == "cells")})
             cells.append(one.model_copy(update={"cell": cell["cell"]}))
         fresh = do != "cells" or not any(cell.before for cell in cells)
         out.append(FileChange(id=0, kind="add" if fresh else "change", place=where, cells=cells))
         follow(state, change)
     return out
+
+
+def step_seen(change: Change, where: str) -> FileChange:
+    """A step in words, with the rows it takes out."""
+    heads, *rows = change.get("old") or [[]]
+    cells = [
+        FileCell(cell=f"{letters(c)}{r + 1}", label="", head=head, before=was)
+        for r, row in enumerate(rows)
+        for c, (head, was) in enumerate(zip(heads, row, strict=True))
+        if was
+    ]
+    return FileChange(
+        id=0, kind=change["kind"], place=where, text=change["text"], cells=cells,
+        needs=change.get("needs", []),
+    )  # fmt: skip
 
 
 def described(sheet: Sheet, r: int, c: int, **more: str) -> FileCell:
@@ -485,7 +659,7 @@ def described(sheet: Sheet, r: int, c: int, **more: str) -> FileCell:
 
 
 def span(change: Change) -> str:
-    if change["do"] == "cells":
+    if change["do"] in ("cells", "step"):
         return ""
     first, last = change["at"], change["at"] + change["count"] - 1
     if change["do"].endswith("rows"):
@@ -511,7 +685,7 @@ def through(shifts: Iterable[Shift], r: int, c: int) -> tuple[int, int] | None:
 class Typed:
     """A cell that's typed into: where it is in the end, and where it was in the beginning."""
 
-    sheet: int
+    sheet: int | str
     place: tuple[int, int]
     was: tuple[int, int] | None
     change: int
@@ -519,32 +693,35 @@ class Typed:
 
 @dataclass
 class Trail:
-    """What the file's own edits do to its cells' places."""
+    """What the file's own edits do to its cells' places. Where rows were sorted, nobody can say
+    any more: those sheets are `mixed`."""
 
-    shifts: dict[int, list[Shift]]
+    shifts: dict[int | str, list[Shift]]
     typed: list[Typed]
+    mixed: set[int | str] = field(default_factory=set)
 
 
 def trail(ops: list[dict[str, Any]]) -> Trail:
-    shifts: dict[int, list[Shift]] = {}
-    found: list[tuple[int, int, int, int, int]] = []
-    for op in ops:
+    shifts: dict[int | str, list[Shift]] = {}
+    found: list[tuple[int | str, int, int, int, int]] = []
+    last = {op["sheet"]: n for n, op in enumerate(ops) if op.get("op") == "sort"}
+    for n, op in enumerate(ops):
         mine = shifts.setdefault(op["sheet"], [])
-        if "op" in op:
-            mine.append(shift_of({**op, "do": op["op"]}))
-        else:
+        if op.get("op") in STRUCTURE:
+            mine.append(shift_of(op))
+        elif "op" not in op and n > last.get(op["sheet"], -1):
             found.append((op["sheet"], *position(op["cell"]), len(mine), op["change"]))
     typed_in = []
     for sheet, r, c, passed, change in found:
         mine = shifts[sheet]
         if place := through(mine[passed:], r, c):
             was = through([shift.undone() for shift in reversed(mine[:passed])], r, c)
-            typed_in.append(Typed(sheet, place, was, change))
-    return Trail(shifts, typed_in)
+            typed_in.append(Typed(sheet, place, None if sheet in last else was, change))
+    return Trail(shifts, typed_in, set(last))
 
 
 def results(
-    moves: Trail, before: list[Sheet], after: list[Sheet]
+    moves: Trail, before: list[Sheet], after: list[Sheet], numbers: Numbers | None = None
 ) -> list[tuple[Sheet, tuple[int, int], str]]:
     """The formulas that weren't touched and come out differently: where they stand, and what
     they showed."""
@@ -552,7 +729,9 @@ def results(
     typed_in = {(one.sheet, one.place) for one in moves.typed}
     found = []
     for sheet in before:
-        final = new.get(sheet.index)
+        final = new.get(numbers.of(sheet.index) if numbers else sheet.index)
+        if sheet.index in moves.mixed:
+            continue
         for (r, c), (shown, words) in sorted(sheet.cells.items()):
             if not words.startswith("=") or final is None:
                 continue
@@ -562,11 +741,13 @@ def results(
     return found
 
 
-def effects(moves: Trail, before: list[Sheet], after: list[Sheet]) -> list[FileCell]:
+def effects(
+    moves: Trail, before: list[Sheet], after: list[Sheet], numbers: Numbers | None = None
+) -> list[FileCell]:
     """Those results as Jake sees them, the totals first."""
     several = len(before) > 1
     found = []
-    for sheet, (r, c), shown in results(moves, before, after):
+    for sheet, (r, c), shown in results(moves, before, after, numbers):
         one = described(
             sheet, r, c, before=shown, after=sheet.shown(r, c), formula=sheet.typed(r, c)
         )

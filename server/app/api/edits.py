@@ -34,7 +34,7 @@ async def result(identifier: str, body: FileDraftPreview, request: Request) -> F
 @router.post("/{identifier}/preview")
 async def preview(identifier: str, body: FileDraftPreview, request: Request) -> FilePreview:
     """The file as the kept changes would leave it. Reads only."""
-    return await edits(request).preview(identifier, body.keep)
+    return await edits(request).preview(identifier, body.keep, body.brief)
 
 
 @router.post("/{identifier}/undo")

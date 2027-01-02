@@ -13,6 +13,7 @@ from pathlib import PurePath
 from ..db.core import Store
 from ..files.service import kind_of
 from ..office import naming
+from ..office.xlsx import has_table
 from ..projects.along import Project
 from ..schemas import Message
 
@@ -34,7 +35,7 @@ class Editable:
     name: str
     kind: str
     written: bool = False  # An answer in this chat: notes, or a document.
-    draft: str = ""  # A picture or a PDF as the steps of this draft leave it,
+    draft: str = ""  # A picture, a PDF or a spreadsheet as the steps of this draft leave it,
     of: str = ""  # and the file it's of, if it's of one.
 
 
@@ -73,17 +74,19 @@ async def editable(store: Store, messages: list[Message], project: Project) -> l
 
 
 async def stepped(store: Store, message: Message, later: set[str]) -> list[Editable]:
-    """The pictures and PDFs an answer came to, newest first: "now make it darker" means those.
-    One that a later answer went on from isn't among them."""
+    """The pictures, PDFs and spreadsheets an answer came to, newest first: "now make it darker"
+    means those. One that a later answer went on from isn't among them."""
     out = []
     for row in await store.rows(
         "SELECT id,ref,kind,status,filename,result_json,made_ref,next_id FROM file_drafts "
-        "WHERE message_id=? AND result_json IS NOT NULL AND status!='dismissed' "
+        "WHERE message_id=? AND (result_json IS NOT NULL OR kind='sheet') AND status!='dismissed' "
         "ORDER BY created_at DESC, id DESC",
         (message.id,),
     ):
-        told, kind = json.loads(row["result_json"]), str(row["kind"])
-        of = "" if told["fresh"] else str(row["filename"])
+        kind, name = str(row["kind"]), str(row["filename"])
+        told = json.loads(row["result_json"] or "null") or {"name": name, "fresh": False}
+        # A new PDF is of several files; a workbook is of the CSV it's made of.
+        of = "" if told["fresh"] and kind != "sheet" else name
         if row["status"] == "pending" and f"draft:{row['next_id']}" not in later:
             draft = Editable(str(row["ref"]), told["name"], kind, draft=str(row["id"]), of=of)
             out.append(draft)
@@ -97,11 +100,13 @@ async def stepped(store: Store, message: Message, later: set[str]) -> list[Edita
 
 async def document(store: Store, message: Message) -> Editable | None:
     """An answer that's a document or a presentation: its own text, or once the file made from it
-    was changed by hand, that file."""
+    was changed by hand, that file. Of one that's a workbook, the file."""
+    done = message.status in ("complete", "stopped")
+    if message.files == ["xlsx"] and done and has_table(message.content):
+        ref = f"answer:{message.id}:xlsx"
+        return Editable(ref, f"{naming.of(message, None)}.xlsx", "sheet", True)
     written = message.document is not None or naming.is_notes(message)
-    if not written or message.status not in ("complete", "stopped"):
-        return None
-    if message.files == ["xlsx"]:
+    if not written or not done or message.files == ["xlsx"]:
         return None
     made = "pptx" if "pptx" in message.files else "docx"
     name, ref = f"{naming.of(message, None)}.{made}", f"answer:{message.id}:{made}"

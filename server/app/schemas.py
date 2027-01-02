@@ -744,6 +744,7 @@ class AgentStep(BaseModel):
     ms: float | None = None
     offset: int = 0
     sources: list[int] = Field(default_factory=list)
+    code: str | None = None  # What a spreadsheet was asked, in SQL.
 
 
 class AgentThought(BaseModel):
@@ -2068,7 +2069,8 @@ class FileChange(BaseModel):
     # What each line of the words is, where they're whole paragraphs that come or go.
     looks: list[FileLook] = Field(default_factory=list)
     cells: list[FileCell] = Field(default_factory=list)
-    text: str = ""  # A step on a picture or a PDF, in words: "Delete page 3".
+    text: str = ""  # A step in words: "Delete page 3", "Sort by Amount, largest first".
+    needs: list[int] = Field(default_factory=list)  # Changes that it can't do without.
     applied: bool | None = None  # Once the draft was applied: whether this was among them.
 
 
@@ -2080,14 +2082,15 @@ class FileResultPage(BaseModel):
 
 
 class FileResult(BaseModel):
-    """What comes of steps on a picture or a PDF (SPEC §F28), to look at before anything changes."""
+    """What comes of steps on a picture or a PDF (SPEC §F28), to look at before anything changes, or
+    the workbook that's made of a CSV for what that can't hold."""
 
-    ref: str  # To open and download it.
+    ref: str  # To open and download it. Nothing for a workbook, which is made when it's saved.
     name: str
     bytes: int
     # Of the same kind as the file, whose place it can take. A see-through JPG can't be.
     same: bool = True
-    fresh: bool = False  # A new PDF, put together from files.
+    fresh: bool = False  # A new file: a PDF put together from files, or a workbook of a CSV.
     width: int = 0
     height: int = 0
     still: bool = False  # Everything in the picture is where it was: the two can be laid over.
@@ -2109,14 +2112,16 @@ class FileDraft(BaseModel):
     # Totals and other results that come out differently with every change applied.
     effects: list[FileCell] = Field(default_factory=list)
     undoable: bool = False
-    # A picture or a PDF: what comes of all the steps, and whether it's one of his own files, which
-    # can be changed itself. Once it was kept as a new file in Files, that one and its name (nothing
-    # if it's gone again). And whether a later answer went on from here.
+    # A picture, a PDF or a CSV that becomes a workbook: what comes of all the steps, and whether
+    # it's one of his own files, which can be changed itself. Once it was kept as a new file in
+    # Files, that one and its name (nothing if it's gone again). And whether a later answer went on
+    # from here, which has its changes too.
     result: FileResult | None = None
     owned: bool = False
     made: str = ""
     made_name: str = ""
     went_on: bool = False
+    goes_on_from: str | None = None  # The draft of an earlier answer whose changes are in it.
     created_at: str
     updated_at: str
 
@@ -2149,6 +2154,17 @@ class FileCellMark(BaseModel):
     before: str = ""
 
 
+class FileView(BaseModel):
+    """A part of a sheet where it's to be seen what a draft does: a chart, a pivot table, or a table
+    that looks otherwise."""
+
+    sheet: int
+    area: tuple[int, int, int, int]  # Top, left, bottom, right, from 0.
+    kind: Literal["chart", "pivot", "cells"]
+    changes: list[int]
+    more: bool = False  # It goes on below.
+
+
 class FilePreview(BaseModel):
     """A file as a draft would leave it (SPEC §F23), with what's different marked."""
 
@@ -2159,6 +2175,7 @@ class FilePreview(BaseModel):
     # Where each change is to be seen: a paragraph's id, or "sheet:row:column".
     places: dict[int, str] = Field(default_factory=dict)
     effects: list[FileCell] = Field(default_factory=list)
+    views: list[FileView] = Field(default_factory=list)
 
 
 class AttachmentFrom(Input):
@@ -2176,6 +2193,7 @@ class FileDraftApply(Input):
 
 
 class FileDraftPreview(Input):
+    brief: bool = False  # For the card: of a spreadsheet only the parts its steps are about.
     keep: list[int] = Field(default_factory=list, max_length=2000)
 
 

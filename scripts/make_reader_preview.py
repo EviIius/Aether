@@ -20,12 +20,13 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "server"))
 
 from app.edits.cells import CellChange  # noqa: E402
+from app.edits.desk import SheetStep  # noqa: E402
 from app.edits.service import Page, drafted, page_of, previewed  # noqa: E402
 from app.edits.text import LineChange  # noqa: E402
 from app.files.service import Opened, mime_of, model_of  # noqa: E402
 from app.files.sheet import Workbook  # noqa: E402
 from app.office import docx, pptx, xlsx  # noqa: E402
-from app.schemas import FileDraft  # noqa: E402
+from app.schemas import FileDraft, FileResult  # noqa: E402
 
 FIXTURES = ROOT / "server/tests/fixtures"
 OUT = ROOT / "web/src/design/fixtures"
@@ -78,6 +79,10 @@ HOUSEHOLD = (
         for n, (name, rent, food, water) in enumerate(MONTHS, 2)
     )
     + "\n| Total | =SUM(B2:B6) | =SUM(C2:C6) | =SUM(D2:D6) | =SUM(E2:E6) |\n"
+)
+ORDERS = (
+    "id,placed,customer,total\n007,2027-01-13,Avery,12.50\n008,2027-01-14,Blake,48.20\n"
+    "009,2027-02-02,Casey,99.00\n010,2027-02-05,Drew,31.75\n"
 )
 LIST = (
     "# Shopping\n\n- Eggs\n- Bread\n- Coffee\n- Dish soap\n\nFor Saturday: 2 kg potatoes, cream\n"
@@ -132,6 +137,17 @@ def drafts() -> dict[str, Any]:
             {"line": 6, "action": "insert_after", "text": "- Oat milk"},
             {"line": 8, "find": "2 kg", "text": "3 kg"},
         )),
+        "steps": made("steps", "Spending 2027.xlsx", (FIXTURES / "files/spending.xlsx").read_bytes(), steps(
+            {"action": "pivot", "rows": ["Date"], "columns": ["Category"], "values": ["Amount"], "title": "By month"},
+            {"action": "chart", "kind": "line", "title": "Spending over time"},
+            {"action": "highlight", "cells": "Amount", "when": "> 150", "fill": "red"},
+            {"action": "sort", "by": ["Amount desc"]},
+        )),
+        "csv": made("csv", "orders.csv", ORDERS.encode(), steps(
+            {"action": "tidy"},
+            {"action": "add_total"},
+            {"action": "chart", "kind": "pie", "columns": ["customer", "total"], "title": "Who ordered"},
+        )),
     }  # fmt: skip
 
 
@@ -176,17 +192,25 @@ def lines(*changes: dict[str, Any]) -> list[LineChange]:
     return [LineChange(**change) for change in changes]
 
 
+def steps(*asked: dict[str, Any]) -> list[SheetStep]:
+    return [SheetStep(**step) for step in asked]
+
+
 def made(kind: str, name: str, data: bytes, asked: list[Any]) -> dict[str, Any]:
-    ident = f"design-edit-{kind}"
-    page: Page = page_of(opened(f"attachment:{ident}", name, data))
+    """Of steps on a spreadsheet only what the card shows."""
+    ident, stepping = f"design-edit-{kind}", isinstance(asked[0], SheetStep)
+    page: Page = page_of(opened(f"attachment:{ident}", name, data), fresh=stepping)
     found = drafted(page, asked, [], "")
     assert not found.problems, found.problems
+    book = page.opened if page.csv else None
     draft = FileDraft(
         id=ident, ref=page.opened.ref, filename=name, kind=page.kind, message_id=f"message-{ident}",
         status="pending", changes=found.shown, effects=found.effects,
+        result=book and FileResult(ref="", name=book.name, bytes=len(book.data), same=False, fresh=True),
         created_at=AT.isoformat(), updated_at=AT.isoformat(),
     )  # fmt: skip
-    preview = previewed(page, found.changes, {change["id"] for change in found.changes})
+    kept = {change["id"] for change in found.changes}
+    preview = previewed(page, found.changes, kept, stepping)
     told = {"draft": draft.model_dump(mode="json"), "preview": preview.model_dump(mode="json")}
     # What's put in may be dated, so the file is another one each time.
     model = told["preview"]["model"]

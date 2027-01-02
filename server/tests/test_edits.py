@@ -809,8 +809,15 @@ def test_only_the_tools_a_file_needs_are_offered() -> None:
     rest = ["calculate", "current_time"]
     assert offered == {
         ("word",): ["open_file", "edit_file", *rest],
-        ("sheet",): ["open_file", "edit_cells", *rest],
-        ("text", "sheet"): ["open_file", "edit_file", "edit_cells", *rest],
+        ("sheet",): ["query_table", "open_file", "edit_cells", "edit_sheet", *rest],
+        ("text", "sheet"): [
+            "query_table",
+            "open_file",
+            "edit_file",
+            "edit_cells",
+            "edit_sheet",
+            *rest,
+        ],  # fmt: skip
     }
 
 
@@ -833,7 +840,8 @@ def test_pictures_and_pdfs_take_a_program_and_eyes() -> None:
     assert offered(with_both, sees, "pdf", "word") == ["open_file", "edit_file", look, pdf]
     assert offered(drafting("image"), sees, "image", "pdf") == [look, picture]
     assert offered(without, sees, "image", "pdf") == []  # As before there were any.
-    assert offered(without, sees, "image", "sheet") == ["open_file", "edit_cells"]
+    sheets = ["query_table", "open_file", "edit_cells", "edit_sheet"]
+    assert offered(without, sees, "image", "sheet") == sheets
 
 
 async def test_files_that_cannot_be_changed_offer_no_tools(chat_app: App) -> None:  # noqa: F811

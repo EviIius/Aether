@@ -1,4 +1,3 @@
-import asyncio
 import json
 from typing import cast
 
@@ -114,8 +113,8 @@ async def start_regeneration(identifier: str, body: Regenerate, request: Request
 
 @router.get("/{identifier}/download")
 async def download(identifier: str, request: Request, format: str = "docx") -> Response:
-    """An answer as a Word document, an Excel workbook or a PowerPoint presentation, made when
-    asked for."""
+    """An answer as a Word document, an Excel workbook or a PowerPoint presentation: made when
+    asked for, or as it was last saved where it was changed since."""
     store = request.app.state.store
     message = await messages.message(store, identifier)
     if format not in export.MIME:
@@ -124,13 +123,12 @@ async def download(identifier: str, request: Request, format: str = "docx") -> R
         raise AppError("validation_error", "Only answers can be downloaded as files.", 422)
     if message.status == "streaming" or not message.content.strip():
         raise AppError("validation_error", "This answer has nothing to download yet.", 422)
-    chat = await chats.chat(store, message.chat_id)
-    sources = (await messages.sources(store, message.chat_id)).get(message.id, [])
-    # Figures are drawn with Matplotlib: off the event loop.
-    design = request.app.state.files.designs.data() if format == "pptx" else None
-    body, name = await asyncio.to_thread(export.answer, message, chat, sources, format, design)
+    opened = await request.app.state.files.open(f"answer:{identifier}:{format}")
     return Response(
-        body,
+        opened.data,
         media_type=export.MIME[format],
-        headers={"Content-Disposition": export.disposition(name), "Cache-Control": "no-store"},
+        headers={
+            "Content-Disposition": export.disposition(opened.name),
+            "Cache-Control": "no-store",
+        },
     )

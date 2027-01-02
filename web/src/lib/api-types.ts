@@ -1972,8 +1972,8 @@ export interface paths {
         };
         /**
          * Download
-         * @description An answer as a Word document, an Excel workbook or a PowerPoint presentation, made when
-         *     asked for.
+         * @description An answer as a Word document, an Excel workbook or a PowerPoint presentation: made when
+         *     asked for, or as it was last saved where it was changed since.
          */
         get: operations["download_api_messages__identifier__download_get"];
         put?: never;
@@ -3675,6 +3675,8 @@ export interface components {
             offset: number;
             /** Sources */
             sources?: number[];
+            /** Code */
+            code?: string | null;
         };
         /**
          * AgentThought
@@ -4874,6 +4876,8 @@ export interface components {
              * @default
              */
             text: string;
+            /** Needs */
+            needs?: number[];
             /** Applied */
             applied?: boolean | null;
         };
@@ -4930,6 +4934,8 @@ export interface components {
              * @default false
              */
             went_on: boolean;
+            /** Goes On From */
+            goes_on_from?: string | null;
             /** Created At */
             created_at: string;
             /** Updated At */
@@ -4947,6 +4953,11 @@ export interface components {
         };
         /** FileDraftPreview */
         FileDraftPreview: {
+            /**
+             * Brief
+             * @default false
+             */
+            brief: boolean;
             /** Keep */
             keep?: number[];
         };
@@ -5091,10 +5102,13 @@ export interface components {
             };
             /** Effects */
             effects?: components["schemas"]["FileCell"][];
+            /** Views */
+            views?: components["schemas"]["FileView"][];
         };
         /**
          * FileResult
-         * @description What comes of steps on a picture or a PDF (SPEC §F28), to look at before anything changes.
+         * @description What comes of steps on a picture or a PDF (SPEC §F28), to look at before anything changes, or
+         *     the workbook that's made of a CSV for what that can't hold.
          */
         FileResult: {
             /** Ref */
@@ -5150,6 +5164,34 @@ export interface components {
             n: number;
             /** Was */
             was?: number | null;
+        };
+        /**
+         * FileView
+         * @description A part of a sheet where it's to be seen what a draft does: a chart, a pivot table, or a table
+         *     that looks otherwise.
+         */
+        FileView: {
+            /** Sheet */
+            sheet: number;
+            /** Area */
+            area: [
+                number,
+                number,
+                number,
+                number
+            ];
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "chart" | "pivot" | "cells";
+            /** Changes */
+            changes: number[];
+            /**
+             * More
+             * @default false
+             */
+            more: boolean;
         };
         /**
          * Folder

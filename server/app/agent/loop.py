@@ -25,8 +25,10 @@ from ..browser import hint as browser_hint
 from ..browser import sites as browser_sites
 from ..db import activity, messages
 from ..db.connections import now
-from ..edits.service import Edits
+from ..edits.asking import Tables
+from ..edits.service import PLAIN, Edits
 from ..errors import AppError
+from ..files.service import suffix
 from ..forms.service import Forms
 from ..library.privacy import guard
 from ..meetings.index import Index
@@ -54,6 +56,8 @@ from . import kept, prompt
 from .outcome import Outcome
 from .remarks import small_talk
 from .tools import (
+    CRAFT_TOOLS,
+    EDIT_TOOLS,
     FILE_TOOLS,
     FORM_TOOLS,
     NUMBER,
@@ -62,6 +66,7 @@ from .tools import (
     PAGE_TOOLS,
     PROJECT_TOOLS,
     SEEING_TOOLS,
+    TABLE_TOOLS,
     TOOLS,
     TRANSCRIPT_TOOLS,
     WEB_TOOLS,
@@ -308,7 +313,7 @@ class Agent:
             return set()
         kinds = {file.kind for file in context.files if self.edits.can(file.kind)}
         names = {"open_file"} if kinds - {"image", "pdf"} else set()
-        names |= {"edit_cells"} if "sheet" in kinds else set()
+        names |= {"query_table", "edit_cells", "edit_sheet"} if "sheet" in kinds else set()
         names |= {"edit_file"} if kinds - {"sheet", "image", "pdf"} else set()
         names |= {"look_at_file", "edit_pdf"} if "pdf" in kinds else set()
         if "image" in kinds and model.vision:  # Without seeing it there's nothing to aim at.
@@ -455,10 +460,17 @@ class AgentRun:
         # The pictures and PDFs it has seen: since which of its calls, and whether steps of that
         # call moved what's in them.
         self.looked: dict[str, tuple[int, bool]] = {}
+        # The spreadsheets that were asked last, in a database (agent/table_tools.py).
+        self.tables: dict[str, Tables] = {}
         self.page: PageRead | None = None  # The last read of the browser's page.
         self.private = private_text(self)
         latest = next((m for m in reversed(request.messages) if m.role == "user"), None)
         self.question = FILE_BLOCKS.sub("", latest.content).strip() if latest else ""
+        # Beside files that can be changed or asked, each result ends with what the user asked: a
+        # small model loses sight of it now and then, and asks what it's to do.
+        beside = {*EDIT_TOOLS, *TABLE_TOOLS, *CRAFT_TOOLS} & set(names)
+        short = self.question if 0 < len(self.question) < 500 else ""
+        self.reminder = f"\nThe user asked: {short}" if beside and short else ""
         # 5-word runs of the user's memory, minus what they asked just now: a search may
         # use the question's words, never facts the question didn't bring up.
         self.remembered: set[tuple[str, ...]] = set().union(
@@ -631,10 +643,16 @@ class AgentRun:
             self.request.reasoning,
             tools=[TOOLS[name].schema() for name in self.names],
         )
-        loop.messages[0].content += "\n\n" + prompt.build(self.names)
+        sourced = prompt.EARLIER in loop.messages[0].content
+        loop.messages[0].content += "\n\n" + prompt.build(self.names, sourced)
         written = next((file for file in self.context.files if file.written), None)
-        if written and "edit_file" in self.names:
+        if written and written.kind == "sheet" and "edit_sheet" in self.names:
+            loop.messages[0].content += "\n" + prompt.WORKBOOK.format(name=written.name)
+        elif written and "edit_file" in self.names:
             loop.messages[0].content += "\n" + prompt.DOCUMENT.format(name=written.name)
+        plain = any(suffix(file.name) in PLAIN for file in self.context.files)
+        if plain and "edit_sheet" in self.names:
+            loop.messages[0].content += "\n" + prompt.CSV
         if "edit_picture" in self.names:
             for mine, its in zip(loop.messages, self.request.messages, strict=True):
                 mine.content = prompt.named(its.names) + mine.content
@@ -779,6 +797,7 @@ class AgentRun:
             + outcome.text
             + "\n</tool_result>\n"
             + self.footer(left)
+            + self.reminder
         )
 
     async def begin(self, call: ToolCall, kind: str, label: str, detail: str = "") -> AgentStep:
@@ -808,6 +827,7 @@ class AgentRun:
         step.ms = (monotonic() - clock) * 1000
         step.sources = outcome.sources
         step.result = outcome.detail[:200]
+        step.code = outcome.code[:4000]
         if self.queries or self.read:
             web = self.run.message.web or WebInfo(status="used")
             web.queries = list(self.queries)

@@ -13,7 +13,7 @@ from fastapi import FastAPI
 from app.agent import calculator, prompt, tools
 from app.agent.loop import Agent, Budgets
 from app.agent.outcome import clean
-from app.agent.tools import CRAFT_TOOLS, TOOLS, shingles
+from app.agent.tools import STEP_TOOLS, TOOLS, shingles
 from app.providers.base import (
     ChatRequest,
     Finish,
@@ -368,6 +368,7 @@ def test_offer_only_with_tools_web_and_no_recording() -> None:
             "remember",
             "weather",
             *tools.PROJECT_TOOLS,
+            *tools.TABLE_TOOLS,
             *tools.EDIT_TOOLS,
             *tools.CRAFT_TOOLS,
             *tools.FORM_TOOLS,
@@ -421,7 +422,7 @@ def test_tool_schemas_forbid_extra_arguments() -> None:
         schema = tool.schema()["function"]["parameters"]
         # The ones with steps say less (agent/outcome.py, lean); what's too much is left out.
         assert schema["type"] == "object" and (
-            schema.get("additionalProperties") is (None if tool.name in CRAFT_TOOLS else False)
+            schema.get("additionalProperties") is (None if tool.name in STEP_TOOLS else False)
         )
     assert TOOLS["web_search"].schema()["function"]["parameters"]["required"] == ["query"]
 

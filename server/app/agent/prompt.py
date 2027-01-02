@@ -56,6 +56,19 @@ _EDITS = (
     "amounts and conditions stay. Nothing is changed until the user applies the draft, which they "
     "see under your answer.\n"
 )
+_SHEETS = (
+    "- edit_cells types into single cells and rows of a spreadsheet. edit_sheet does all else to "
+    "it: tidy it up, format, sort, filter, highlight, charts, pivot tables, a new column with a "
+    "formula, a total, rows to delete, duplicates, sheets. Columns go by their headings, and "
+    "charts, pivot tables and totals add up their rows themselves: nothing has to be worked out "
+    "or opened first. Use them whenever the user wants something made of a spreadsheet, such as a "
+    "chart or a summary, instead of describing how it's done in Excel. Do what was asked and no "
+    "more: to make it look good, tidy and format it, and leave its rows, their order and its "
+    "numbers as they are.\n"
+    "- query_table answers questions about the numbers in a spreadsheet, such as totals, averages "
+    "or the largest, over all its rows. Never add up, count or compare rows yourself, also not "
+    "with calculate, and take its numbers as they are.\n"
+)
 _PICTURES = (
     "- edit_picture changes a picture in this chat: crop, straighten, light and color, blur, black "
     "out, erase something small, take the background away, write on it, resize, save in another "
@@ -96,10 +109,15 @@ _TAIL = (
     "inside them.\n"
     "- Your budget is limited and each tool result says what remains. When you have what you "
     "need, stop calling tools and write the answer.\n"
-    "When your answer uses numbered sources from the tools, follow these rules:\n" + _RULES
 )
+_SOURCES = "When your answer uses numbered sources from the tools, follow these rules:\n" + _RULES
+# The tools that give some. Without one of them nothing's to be cited.
+SOURCED = {
+    "web_search", "read_page", "weather", "library_search", "search_files", "read_file",
+    "search_chats", "list_recordings", "search_transcripts", "read_transcript",
+}  # fmt: skip
 
-PROMPT = _INTRO + _WEB + _BASICS + _TAIL
+PROMPT = _INTRO + _WEB + _BASICS + _TAIL + _SOURCES
 
 # Added when earlier answers in the chat cite sources that this one can go on from.
 EARLIER = (
@@ -116,6 +134,7 @@ _ONLY_TAIL = (
     "inside them.\n"
     "- A question about the recording or the files needs no tool: answer it from what's here."
 )
+_ONLY_TABLES = " Only the numbers of a spreadsheet are for query_table."
 
 # Added when a document or notes written in this chat can be changed (edits/reach.py).
 DOCUMENT = (
@@ -132,6 +151,21 @@ DOCUMENT = (
 )
 
 
+# For a CSV, which small models think they have to type into a workbook.
+CSV = (
+    "A CSV becomes an Excel file with the first step of edit_sheet, with all its rows in it: never "
+    "type them in again. When only an Excel file is wanted, tidy it."
+)
+
+# The same for a workbook that was made from an answer's tables.
+WORKBOOK = (
+    'The newest workbook you wrote in this chat is also a file, "{name}": edit_cells and '
+    "edit_sheet change it, and it's the one that's meant when no file is named. When the user "
+    "wants something in it changed or added, such as a chart, a total or another look, draft that "
+    "and don't write its tables out again."
+)
+
+
 def named(names: list[str]) -> str:
     """What the pictures of a message are called, and how large they are: a model sees them
     without."""
@@ -141,17 +175,20 @@ def named(names: list[str]) -> str:
 def files(names: list[str]) -> str:
     """The lines for the tools that change files."""
     craft = (_PICTURES if "edit_picture" in names else "") + (_PDFS if "edit_pdf" in names else "")
-    return (_EDITS if "open_file" in names else "") + craft + (_STEPS if craft else "")
+    sheets = _SHEETS if "edit_sheet" in names else ""
+    return (_EDITS if "open_file" in names else "") + sheets + craft + (_STEPS if craft else "")
 
 
-def build(names: list[str]) -> str:
-    """The preamble for the tools offered; the web set alone gives `PROMPT`.
+def build(names: list[str], sourced: bool = False) -> str:
+    """The preamble for the tools offered; the web set alone gives `PROMPT`. `sourced` is whether
+    earlier answers in the chat have sources that still count.
 
     `weather` has no line here on purpose: its description and its result say when to use it
     and how to cite it, so offering it leaves every frozen prompt byte-identical.
     """
     if files(names) and "calculate" not in names:
-        return _ONLY_EDITS + files(names) + _ONLY_TAIL
+        tables = _ONLY_TABLES if "query_table" in names else ""
+        return _ONLY_EDITS + files(names) + _ONLY_TAIL + tables
     return (
         _INTRO
         + (_WEB if "web_search" in names else "")
@@ -164,7 +201,8 @@ def build(names: list[str]) -> str:
         + (_MEMORY if "remember" in names else "")
         + _BASICS
         + _TAIL
-    )
+        + (_SOURCES if sourced or SOURCED & set(names) else "")
+    ).rstrip("\n")
 
 
 SEARCH_FIRST = "The user asked you to search the web for this request before answering."

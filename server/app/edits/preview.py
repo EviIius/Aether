@@ -11,7 +11,7 @@ from difflib import SequenceMatcher
 from typing import Any
 
 from ..schemas import FileCellMark, FileGone, FileMark, FilePiece
-from .cells import Sheet, results, through, trail
+from .cells import STRUCTURE, Sheet, numbered, results, through, trail
 from .lines import Line, Listing
 from .text import Change, composed, different
 
@@ -160,22 +160,24 @@ def of_cells(
     ops: list[dict[str, Any]], before: list[Sheet], after: list[Sheet]
 ) -> tuple[list[FileCellMark], dict[int, str]]:
     """The marks on a spreadsheet's cells, and where each change is to be seen."""
-    moves = trail(ops)
-    old = {sheet.index: sheet for sheet in before}
+    moves, numbers = trail(ops), numbered(ops, after)
+    old: dict[int | str, Sheet] = {sheet.index: sheet for sheet in before}
     marks = []
     places: dict[int, str] = {}
     for one in moves.typed:
-        was = old[one.sheet].shown(*one.was) if one.was else ""
-        r, c = one.place
+        was = old[one.sheet].shown(*one.was) if one.was and one.sheet in old else ""
+        (r, c), sheet_ = one.place, numbers.of(one.sheet)
+        if sheet_ < 0:
+            continue
         marks.append(
-            FileCellMark(sheet=one.sheet, r=r, c=c, kind="change" if was else "add", before=was)
+            FileCellMark(sheet=sheet_, r=r, c=c, kind="change" if was else "add", before=was)
         )
-        places.setdefault(one.change, f"{one.sheet}:{r}:{c}")
-    for sheet, (r, c), was in results(moves, before, after):
+        places.setdefault(one.change, f"{sheet_}:{r}:{c}")
+    for sheet, (r, c), was in results(moves, before, after, numbers):
         marks.append(FileCellMark(sheet=sheet.index, r=r, c=c, kind="result", before=was))
-    passed: dict[int, int] = {}
+    passed: dict[int | str, int] = {}
     for op in ops:
-        if "op" not in op:
+        if op.get("op") not in STRUCTURE:
             continue
         sheet_moves = moves.shifts[op["sheet"]]
         passed[op["sheet"]] = passed.get(op["sheet"], 0) + 1
@@ -184,5 +186,5 @@ def of_cells(
             sheet_moves[passed[op["sheet"]] :], *((op["at"], 0) if rows else (0, op["at"]))
         )
         if spot:
-            places.setdefault(op["change"], f"{op['sheet']}:{spot[0]}:{spot[1]}")
+            places.setdefault(op["change"], f"{numbers.of(op['sheet'])}:{spot[0]}:{spot[1]}")
     return marks, places

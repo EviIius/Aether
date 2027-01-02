@@ -52,9 +52,11 @@ from .craft_tools import (
 from .file_tools import (
     EditCellsArgs,
     EditFileArgs,
+    EditSheetArgs,
     OpenFileArgs,
     edit_cells,
     edit_file,
+    edit_sheet,
     open_file,
 )
 from .outcome import Arguments, Outcome, clean, lean
@@ -66,6 +68,7 @@ from .recording_tools import (
     read_transcript,
     search_transcripts,
 )
+from .table_tools import QueryTableArgs, query_table
 
 if TYPE_CHECKING:
     from .loop import AgentRun
@@ -261,7 +264,7 @@ class Tool:
             parameters = written_out(parameters, parameters.pop("$defs"))
         parameters.setdefault("properties", {})
         parameters["additionalProperties"] = False
-        if self.name in CRAFT_TOOLS:  # With many fields, which a model else fills in all.
+        if self.name in STEP_TOOLS:  # With many fields, which a model else fills in all.
             parameters = lean(parameters)
         return {
             "type": "function",
@@ -1497,6 +1500,35 @@ TOOLS: dict[str, Tool] = {
             lambda args: args.file or "the newest file",
         ),
         Tool(
+            "edit_sheet",
+            "write",
+            "edit",
+            "Drafted changes",
+            "Everything else for a spreadsheet, in one or more steps: tidy it up, format, sort, "
+            "filter, highlight, charts, pivot tables, add a column with a formula, a total below, "
+            "delete the rows that match, duplicates, lists to choose from, sheets. "
+            'Put all steps in one list, such as steps: [{"action": "pivot", "rows": ["Category"], '
+            '"values": ["Amount"]}, {"action": "chart", "kind": "bar"}]: after a pivot a chart '
+            "draws that. You get back what came of them. The user reviews it before anything "
+            "changes.",
+            EditSheetArgs,
+            edit_sheet,
+            lambda args: args.file or "the newest file",
+        ),
+        Tool(
+            "query_table",
+            "read",
+            "calculate",
+            "Worked out from a table",
+            "Answer a question about the numbers in the spreadsheets and CSVs of this chat, with "
+            "SQL: totals, counts, averages, the largest, by month, two lists compared. Each sheet "
+            "is a table by its name with its headings as columns, a CSV by its file's name; data "
+            "is the newest file's table. All rows count, without titles and total rows.",
+            QueryTableArgs,
+            query_table,
+            lambda args: args.file or "the spreadsheet",
+        ),
+        Tool(
             "look_at_file",
             "read",
             "edit",
@@ -1661,9 +1693,12 @@ TRANSCRIPT_TOOLS = ["list_recordings", "search_transcripts", "read_transcript"]
 FILE_TOOLS = ["search_files", "read_file"]
 PROJECT_TOOLS = [*FILE_TOOLS, "search_chats"]
 FORM_TOOLS = ["form_fields", "fill_form"]
-EDIT_TOOLS = ["open_file", "edit_file", "edit_cells"]
+EDIT_TOOLS = ["open_file", "edit_file", "edit_cells", "edit_sheet"]
+TABLE_TOOLS = ["query_table"]  # Where there's a spreadsheet.
 # For pictures and PDFs, where the programs for them are there.
 CRAFT_TOOLS = ["look_at_file", "edit_picture", "edit_pdf"]
+# What takes steps, each with many fields of which it needs a few.
+STEP_TOOLS = [*CRAFT_TOOLS, "edit_sheet"]
 PAGE_TOOLS = ["open_page", "page_fields", "look_at_page", "scroll_page", "fill_page"]
 # Tools that send the model a picture of the page: only for a model that sees.
 SEEING_TOOLS = ["look_at_page", "scroll_page"]
@@ -1673,6 +1708,7 @@ ORDER = [
     "weather",
     *PROJECT_TOOLS,
     "library_search",
+    *TABLE_TOOLS,
     *EDIT_TOOLS,
     *CRAFT_TOOLS,
     *FORM_TOOLS,

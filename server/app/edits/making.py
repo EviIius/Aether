@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 
 KINDS = {"image": "photocraft", "pdf": "pdfcraft"}  # And what it's done with.
 WORDED = ("replace", "black_out", "highlight")  # Steps that are about words that must be there.
-SHOWN = 24  # Pages that are told one by one.
+SHOWN = 24  # Pages and steps that are told one by one.
 
 
 @dataclass
@@ -179,9 +179,21 @@ def said(change: Change) -> FileChange:
     return FileChange(id=change["id"], kind="change", text=change.get("label", ""))
 
 
+def spoken(one: dict[str, Any]) -> str:
+    """A drafted change in a few words."""
+    if one.get("text"):
+        return str(one["text"])
+    cells = one.get("cells") or []
+    few = ", ".join(f"{cell['cell']} {cell['after'] or cell['before']}" for cell in cells[:4])
+    few += f" and {len(cells) - 4} more cells" if len(cells) > 4 else ""
+    does = {"add": "add", "remove": "remove"}.get(one["kind"], "type")
+    return f"{does} {few}"
+
+
 def record(row: dict[str, Any], shown: list[dict[str, Any]]) -> str:
-    """What a model is told of steps it drafted earlier, or nothing where the usual words do."""
-    if row["kind"] not in KINDS:
+    """What a model is told of steps it drafted earlier, or nothing where the usual words do. Those
+    are what later ones are added to (`Edits.begun`)."""
+    if row["kind"] not in (*KINDS, "sheet"):
         return ""
     if row["status"] == "pending":
         what = "not applied yet"
@@ -189,6 +201,7 @@ def record(row: dict[str, Any], shown: list[dict[str, Any]]) -> str:
         what = "kept by the user as a new file"
     else:
         return ""
-    steps = "; ".join(one["text"] for one in shown)
+    steps = "; ".join(spoken(one) for one in shown[:SHOWN])
+    steps += f"; and {len(shown) - SHOWN} more" if len(shown) > SHOWN else ""
     more = "" if row["next_id"] or row["made_ref"] else " A new call goes on from there."
     return f'\n\n[The steps drafted here for "{row["filename"]}", {what}: {steps}.{more}]'

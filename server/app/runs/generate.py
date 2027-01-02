@@ -552,6 +552,11 @@ async def generate(
             deck = any(file.name.lower().endswith((".pptx", ".pptm")) for file in context.files)
             files = intent.wanted(str(asked["content"]), deck) if asked else []
             files = NAMED_FILES.get(run.tool or "", files)
+            values = await settings.get(manager.store)
+            sheets = [file.name for file in context.files if file.kind == "sheet"]
+            if files and asked and model.tools and values.get("agent.enabled", True):
+                if intent.works_on(str(asked["content"]), sheets):
+                    files = [one for one in files if one != "xlsx"]
             plain = context.messages[0].content
             if files and run.message.kind == "text" and context.messages[0].role == "system":
                 run.message.files = files
@@ -589,7 +594,6 @@ async def generate(
                 ]
             elif written:
                 system.content += intent.guide_prompt(found, words, when) + known
-            values = await settings.get(manager.store)
             if run.message.kind == "text" and context.messages[0].role == "system":
                 from ..library.privacy import local
 

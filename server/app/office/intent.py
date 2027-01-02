@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import math
 import re
+from collections.abc import Sequence
 from typing import Literal
 
 Kind = Literal["docx", "xlsx", "pptx"]
@@ -421,6 +422,27 @@ def wanted(content: str, deck: bool = False) -> list[Kind]:
         if ASKS.search(content) or not QUESTION.match(content):  # "What makes a good …?"
             kinds.append("pptx")
     return kinds
+
+
+# What's done to a spreadsheet that's there, and can't be written as a table.
+WORKED = re.compile(
+    r"\bcharts?\b|\bgraphs?\b|\bplots?\b|\bpivot|\bdiagrams?\b|\bconditional\b|\bhighlight|"
+    r"\bsort(?:ed)?\b|\bfilters?\b|\bdrop.?downs?\b|\bduplicates?\b",
+    re.I,
+)
+
+
+MEANT = re.compile(
+    r"\b(?:this|that|it|these|those|the (?:csv|tsv|file|data|table|list|export|attachment))\b", re.I
+)
+
+
+def works_on(content: str, names: Sequence[str]) -> bool:
+    """Whether a message wants something made of the spreadsheets in the chat: "make me an Excel
+    chart of this" isn't for writing their numbers out again. And a CSV becomes a workbook with
+    all its rows, not with those a model writes."""
+    plain = any(name.lower().endswith((".csv", ".tsv")) for name in names)
+    return bool(names and (WORKED.search(content) or (plain and MEANT.search(content))))
 
 
 def prompt(kinds: list[Kind]) -> str:

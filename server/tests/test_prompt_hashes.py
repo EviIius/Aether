@@ -6,12 +6,14 @@ import json
 import re
 from pathlib import Path
 
+from app.agent.prompt import CSV as AGENT_CSV
 from app.agent.prompt import DOCUMENT as AGENT_DOCUMENT
 from app.agent.prompt import EARLIER as AGENT_EARLIER
 from app.agent.prompt import FINAL as AGENT_FINAL
 from app.agent.prompt import PROMPT as AGENT
 from app.agent.prompt import RECORDINGS_FIRST as AGENT_RECORDINGS_FIRST
 from app.agent.prompt import SEARCH_FIRST as AGENT_SEARCH_FIRST
+from app.agent.prompt import WORKBOOK as AGENT_WORKBOOK
 from app.agent.prompt import build as agent_prompt
 from app.agent.prompt import named as agent_named
 from app.agent.tools import (
@@ -20,6 +22,7 @@ from app.agent.tools import (
     FORM_TOOLS,
     ORDER,
     PROJECT_TOOLS,
+    TABLE_TOOLS,
     TRANSCRIPT_TOOLS,
 )
 from app.brief.prompt import PROMPT as BRIEF
@@ -216,6 +219,20 @@ def test_phase3_prompt_hashes() -> None:
         [
             agent_prompt([*EDIT_TOOLS, "calculate", "current_time"]),
             agent_prompt(["web_search", "read_page", *EDIT_TOOLS, "calculate", "current_time"]),
+        ]
+    )
+    # Steps on spreadsheets and questions to them (2 January 2027): two more lines where there's
+    # one, and a line for a CSV and for a workbook that was written in the chat. The rules for
+    # sources came along with every tool until then, and made small models cite what has none:
+    # now they're only there with tools that give some. Tried on Qwen4 with an invented list:
+    # SPEC §F23.
+    values["agent/prompt.py tables"] = json.dumps(
+        [
+            agent_prompt([*EDIT_TOOLS, *TABLE_TOOLS, "calculate", "current_time"]),
+            agent_prompt([*EDIT_TOOLS, *TABLE_TOOLS, "calculate"], sourced=True),
+            agent_prompt([*EDIT_TOOLS, *TABLE_TOOLS]),
+            AGENT_CSV,
+            AGENT_WORKBOOK,
         ]
     )
     # Pictures and PDFs (1 January 2027): only where the chat has one and there's a program for it.

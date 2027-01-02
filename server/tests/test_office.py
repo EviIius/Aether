@@ -297,6 +297,19 @@ def test_intent_reads_only_requests_for_files() -> None:
     assert intent.prompt(["docx"]) == "\n\n" + intent.WORD_LINE
 
 
+def test_a_spreadsheet_that_is_here_is_worked_on() -> None:
+    """Its numbers aren't written out again: for that an answer has to hold all of them."""
+    for content, names, there in [
+        ("Make me an Excel chart of this", ["Costs.xlsx"], True),
+        ("Turn this into an Excel file", ["orders.csv"], True),
+        ("I need the CSV as a spreadsheet", ["orders.csv"], True),
+        ("Make an Excel file of this", ["Costs.xlsx"], False),  # Something new, from it.
+        ("Make me an Excel budget for a garden", ["orders.csv"], False),
+        ("Make me an Excel chart of this", [], False),
+    ]:
+        assert intent.works_on(content, names) == there, content
+
+
 def test_intent_guides_notes_and_flows() -> None:
     assert intent.guides("Take notes on this transcript") == ["notes"]
     assert intent.guides("Make notes from this meeting in a Word doc") == ["notes"]

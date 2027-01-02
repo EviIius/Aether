@@ -20,30 +20,35 @@ from ..db import messages
 from ..db.connections import now, uid
 from ..db.core import Store
 from ..errors import AppError
+from ..files import from_csv
 from ..files.earlier import version
 from ..files.service import (
     TEXT_OF_ANSWER,
     Files,
     Opened,
     free,
+    mime_of,
     model_of,
     safe_name,
     suffix,
     write,
 )
-from ..files.sheet import Delimited, Workbook
+from ..files.sheet import Delimited
+from ..files.sheet_steps import Came
 from ..files.slides import Deck
 from ..files.word import Word
 from ..office import docx, naming
 from ..schemas import FileCell, FileChange, FileDraft, FilePreview, FileResult
-from . import cells, making, markdown, pages, photo, preview, text
+from . import board, cells, making, markdown, pages, photo, preview, text
 from .cells import CellChange, Sheet
+from .desk import SheetStep
 from .lines import Listing, listing
 from .pages import Along, Book, PageStep
 from .photo import PictureStep
 from .text import Change, LineChange, Refused
 
 KINDS = ("word", "sheet", "slides", "text")
+PLAIN = (".csv", ".tsv")  # Spreadsheets that hold words and nothing else.
 LOOKS = 6  # Results of one draft that are kept, as ticks come and go.
 
 
@@ -62,6 +67,7 @@ class Page:
     first: Along | None = None  # A picture that becomes one, which is its first page by itself.
     names: dict[str, Along] = field(default_factory=dict)  # Other files, as they were named.
     title: str = ""  # What the result is called once it's a file of its own.
+    csv: Opened | None = None  # What `opened`, a workbook, is made of: a CSV can't hold a chart.
 
     @property
     def kind(self) -> str:
@@ -75,7 +81,7 @@ class Page:
 
     @property
     def version(self) -> str:
-        return version(self.opened.data)
+        return version((self.csv or self.opened).data)
 
     @property
     def answer(self) -> str:
@@ -86,7 +92,7 @@ class Page:
 
 def page_of(opened: Opened, kind: str = "", fresh: bool = False) -> Page:
     """`kind` is what a picture is opened for, when that's to be a PDF, and `fresh` whether a new
-    one is put together, of which this file is the first."""
+    one is put together, of which this file is the first, or a workbook made of a CSV."""
     if kind == "pdf" and (fresh or opened.kind == "image"):
         it = Along(opened.ref, opened.name, version(opened.data), 1, opened.data, True)
         first = None if fresh else it
@@ -97,6 +103,11 @@ def page_of(opened: Opened, kind: str = "", fresh: bool = False) -> Page:
         return Page(opened, book=pages.opened(opened.data))
     if opened.kind not in KINDS:
         raise AppError("not_editable", "Only Word, Excel, PowerPoint and text files.", 422)
+    if fresh and suffix(opened.name) in PLAIN:
+        name = PurePath(opened.name).stem
+        data = from_csv.workbook_of(opened.data, suffix(opened.name), name)
+        book = replace(opened, name=f"{name}.xlsx", mime=mime_of(f"{name}.xlsx"), data=data)
+        return Page(book, sheets=cells.sheets(model_of(book)), csv=opened)
     model = model_of(opened)
     if opened.kind == "sheet":
         return Page(opened, sheets=cells.sheets(model))
@@ -105,13 +116,10 @@ def page_of(opened: Opened, kind: str = "", fresh: bool = False) -> Page:
 
 def changed(page: Page, changes: list[Change], keep: set[int]) -> bytes:
     """The file with the kept changes made."""
-    data, ending = page.opened.data, suffix(page.opened.name)
+    data = page.opened.data
     kept = [change for change in changes if change["id"] in keep]
     if page.kind == "sheet":
-        edits = cells.edits(changes, keep)
-        if ending in (".csv", ".tsv"):
-            return Delimited(data, ending).apply(edits)
-        return Workbook(data).apply(edits)
+        return in_sheet(page, changes, keep)[0]
     assert page.lines is not None
     if page.kind == "text":
         fresh = text.written(page.text, page.lines, kept)
@@ -120,23 +128,46 @@ def changed(page: Page, changes: list[Change], keep: set[int]) -> bytes:
     return Word(data).apply(ops) if page.kind == "word" else Deck(data).apply(ops)
 
 
+def in_sheet(page: Page, changes: list[Change], keep: set[int]) -> tuple[bytes, list[Came]]:
+    """A spreadsheet with the kept changes made, and where its steps are to be seen."""
+    data, ending = page.opened.data, suffix(page.opened.name)
+    ops = cells.edits(changes, keep)
+    if ending in PLAIN:
+        return Delimited(data, ending).apply(ops), []
+    return board.made(data, ops)
+
+
 @dataclass
 class Drafted:
     changes: list[Change]
     shown: list[FileChange]
     effects: list[FileCell]
     problems: list[str]
+    notes: dict[int, str] = field(default_factory=dict)  # What's told of a step to a model.
+    gone: list[str] = field(default_factory=list)  # Steps that were only drafted, taken out again.
+    same: list[str] = field(default_factory=list)  # Steps that would change nothing.
 
 
-def drafted(
-    page: Page,
-    asked: list[LineChange] | list[CellChange],
-    known: list[Change],
-    sheet: str = "",
-) -> Drafted:
+@dataclass
+class Added:
+    """What came of asking for changes."""
+
+    draft: FileDraft | None
+    problems: list[str]  # What couldn't be done.
+    fresh: list[int] = field(default_factory=list)  # The numbers of the new changes.
+    notes: dict[int, str] = field(default_factory=dict)
+    gone: list[str] = field(default_factory=list)
+    same: list[str] = field(default_factory=list)
+
+
+Wanted = Sequence[LineChange | CellChange | SheetStep]
+
+
+def drafted(page: Page, asked: Wanted, known: list[Change], sheet: str = "") -> Drafted:
     """What's asked for, added to the changes there are, tried on the file, and as Jake sees
     it. A change the file won't take is left out and said."""
-    changes = [dict(change) for change in known]
+    changes, notes = [dict(change) for change in known], dict[int, str]()
+    gone, same = list[str](), list[str]()
     before = len(changes)
     if page.answer and page.lines:  # Its empty lines follow by themselves (markdown.finished).
         empty = {line.n for line in page.lines.lines if not line.text.strip()}
@@ -144,9 +175,14 @@ def drafted(
             one
             for one in asked
             if not (isinstance(one, LineChange) and one.action == "delete" and one.line in empty)
-        ]  # type: ignore[assignment]
+        ]
+    stepping = any(isinstance(one, SheetStep) for one in asked)
     try:
-        if page.kind == "sheet":
+        if page.kind == "sheet" and (stepping or any(one["do"] == "step" for one in known)):
+            wanted = [one for one in asked if isinstance(one, SheetStep | CellChange)]
+            tried = board.draft(page.opened.data, wanted, changes, sheet)
+            problems, notes, gone, same = tried.problems, tried.notes, tried.gone, tried.same
+        elif page.kind == "sheet":
             problems = cells.draft(
                 page.sheets, sheet, [one for one in asked if isinstance(one, CellChange)], changes
             )
@@ -174,7 +210,7 @@ def drafted(
             if len(problems) > before + len(asked) + 5:
                 break
     if after is None:
-        return Drafted([], [], [], problems)
+        return Drafted([], [], [], problems, gone=gone, same=same)
     if page.kind != "sheet":
         assert page.lines is not None
         plain = suffix(page.opened.name) != ".md"
@@ -186,14 +222,14 @@ def drafted(
     else:
         done = page_of(replace(page.opened, data=after)).sheets
         shown = cells.seen(changes, page.sheets, done)
-        moves = cells.trail(cells.edits(changes, {change["id"] for change in changes}))
-        found = cells.effects(moves, page.sheets, done)
+        ops = cells.edits(changes, {change["id"] for change in changes})
+        found = cells.effects(cells.trail(ops), page.sheets, done, cells.numbered(ops, done))
         for one in shown:
             wrong = [c for c in one.cells if c.formula and c.after.startswith("#")]
             problems += [f"{c.cell} {c.formula} gives {c.after}" for c in wrong]
     for change, one in zip(changes, shown, strict=True):
         one.id = change["id"]
-    return Drafted(changes, shown, found, problems)
+    return Drafted(changes, shown, found, problems, notes, gone, same)
 
 
 def refused(page: Page, change: Change) -> bool:
@@ -224,10 +260,19 @@ def build(row: dict[str, Any]) -> FileDraft:
         result=FileResult(**json.loads(row["result_json"])) if row["result_json"] else None,
         owned=ref.startswith(("doc:", "library:")),
         made=str(row["made_ref"] or ""),
-        went_on=row["status"] == "pending" and bool(row["next_id"]),
+        went_on=row["status"] == "pending" and row["next_status"] in ("pending", "applied"),
+        goes_on_from=row["before_id"],
         created_at=str(row["created_at"]),
         updated_at=str(row["updated_at"]),
     )
+
+
+# A draft, what became of the one that goes on from it, and the one it goes on from itself.
+DRAFT = (
+    "SELECT d.*, n.status AS next_status, (SELECT b.id FROM file_drafts b WHERE b.next_id=d.id "
+    "ORDER BY b.updated_at DESC LIMIT 1) AS before_id FROM file_drafts d "
+    "LEFT JOIN file_drafts n ON n.id=d.next_id "
+)
 
 
 def packed(items: list[Any]) -> str:
@@ -253,7 +298,7 @@ class Edits:
         return page
 
     async def row(self, identifier: str) -> dict[str, Any]:
-        row = await self.store.one("SELECT * FROM file_drafts WHERE id=?", (identifier,))
+        row = await self.store.one(DRAFT + "WHERE d.id=?", (identifier,))
         if not row:
             raise AppError("not_found", "Those changes no longer exist.", 404)
         return dict(row)
@@ -271,65 +316,107 @@ class Edits:
 
     async def of(self, message_id: str) -> list[FileDraft]:
         rows = await self.store.rows(
-            "SELECT * FROM file_drafts WHERE message_id=? ORDER BY created_at,id", (message_id,)
+            DRAFT + "WHERE d.message_id=? ORDER BY d.created_at,d.id", (message_id,)
         )
         return [await self.named(build(dict(row))) for row in rows]
+
+    async def begun(
+        self, page: Page, message_id: str, draft: str = "", stepping: bool = False
+    ) -> tuple[Page, dict[str, Any] | None, list[Change]]:
+        """What more changes to a file are added to: the draft this answer has begun, or `draft`,
+        the one of an earlier answer that a spreadsheet goes on from as long as he hasn't applied
+        it. With its changes as they fit the file now. A CSV that gets steps is a workbook."""
+        row = (
+            await self.row(draft)
+            if draft
+            else await self.store.one(
+                DRAFT + "WHERE d.message_id=? AND d.ref=? AND d.status='pending'",
+                (message_id, page.opened.ref),
+            )
+        )
+        if row is None or row["status"] != "pending":
+            row = None
+        plain = page.csv is None and suffix(page.opened.name) in PLAIN
+        if plain and (stepping or row and row["result_json"]):
+            page, plain = await asyncio.to_thread(page_of, page.opened, "sheet", True), False
+        if row is None:
+            return page, None, []
+        there, changes = dict(row), json.loads(row["changes_json"])
+        if row["version"] == page.version:
+            return page, there, changes
+        if page.kind == "sheet" and not plain:
+            every = {change["id"] for change in changes}
+            kept, _ = await asyncio.to_thread(board.again, page.opened.data, changes, every)
+            return page, there, kept
+        return page, (there if row["message_id"] == message_id else None), []
+
+    async def so_far(self, page: Page, message_id: str, draft: str = "") -> tuple[Page, bool]:
+        """A spreadsheet as what's drafted for it so far leaves it, for a model to see, and whether
+        that's anything."""
+        page, _, known = await self.begun(page, message_id, draft)
+        if not known:
+            return page, False
+        every = {change["id"] for change in known}
+        data = await asyncio.to_thread(changed, page, known, every)
+        seen = await asyncio.to_thread(page_of, replace(page.opened, data=data))
+        return seen, True
 
     async def add(
         self,
         page: Page,
         chat_id: str,
         message_id: str,
-        asked: list[LineChange] | list[CellChange],
+        asked: Wanted,
         sheet: str = "",
-    ) -> tuple[FileDraft | None, list[str], list[int]]:
-        """What an answer asks to change, added to what it drafted for this file already. Gives
-        the draft, what couldn't be done, and the numbers of the new changes."""
-        ref = page.opened.ref
-        there = await self.store.one(
-            "SELECT * FROM file_drafts WHERE message_id=? AND ref=? AND status='pending'",
-            (message_id, ref),
-        )
-        known: list[Change] = []
-        if there and there["version"] == page.version:
-            known = json.loads(there["changes_json"])
+        draft: str = "",
+    ) -> Added:
+        """What an answer asks to change, added to what there is for this file (`begun`)."""
+        stepping = any(isinstance(one, SheetStep) for one in asked)
+        page, there, known = await self.begun(page, message_id, draft, stepping)
         had = {change["id"] for change in known}
         found = await asyncio.to_thread(drafted, page, asked, known, sheet)
-        fresh = [change["id"] for change in found.changes if change["id"] not in had]
-        if not fresh and not (known and found.changes != known):
-            return (build(dict(there)) if there else None), found.problems, []
+        out = Added(
+            build(there) if there else None, found.problems, [], found.notes, found.gone, found.same
+        )
+        if found.gone and not found.changes:  # There's nothing left of it.
+            assert there is not None
+            out.draft = await self.dismiss(str(there["id"]))
+            return out
+        out.fresh = [change["id"] for change in found.changes if change["id"] not in had]
+        if not out.fresh and not (known and found.changes != known):
+            return out
         if page.answer:
             docx.prepare(page.text)  # Seeing the changes in the file comes next.
-        stamp = now()
+        stamp, result = now(), None
+        if page.csv:
+            size = len(page.opened.data)
+            result = FileResult(ref="", name=page.opened.name, bytes=size, same=False, fresh=True)
         values = (
             page.version, json.dumps(found.changes, ensure_ascii=False), packed(found.shown),
-            packed(found.effects), stamp,
+            packed(found.effects), result and result.model_dump_json(), stamp,
         )  # fmt: skip
-        if there:
+        if there and there["message_id"] == message_id:
             identifier = str(there["id"])
             await self.store.execute(
                 "UPDATE file_drafts SET version=?,changes_json=?,shown_json=?,effects_json=?,"
-                "updated_at=? WHERE id=?",
+                "result_json=?,updated_at=? WHERE id=?",
                 (*values, identifier),
             )
         else:
             identifier = uid()
+            about = (page.opened.ref, (page.csv or page.opened).called, page.kind)
             await self.store.execute(
-                "INSERT INTO file_drafts(version,changes_json,shown_json,effects_json,updated_at,"
-                "id,ref,filename,kind,chat_id,message_id,created_at) "
-                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-                (
-                    *values,
-                    identifier,
-                    ref,
-                    page.opened.called,
-                    page.kind,
-                    chat_id,
-                    message_id,
-                    stamp,
-                ),
+                "INSERT INTO file_drafts(version,changes_json,shown_json,effects_json,result_json,"
+                "updated_at,id,ref,filename,kind,chat_id,message_id,created_at) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (*values, identifier, *about, chat_id, message_id, stamp),
             )
-        return await self.draft(identifier), found.problems, fresh
+            if there:
+                await self.store.execute(
+                    "UPDATE file_drafts SET next_id=? WHERE id=?", (identifier, there["id"])
+                )
+        out.draft = await self.draft(identifier)
+        return out
 
     async def apply(self, identifier: str, keep: list[int], new_file: bool = False) -> FileDraft:
         """Make the changes Jake left ticked. On a file that was changed since they were
@@ -339,10 +426,16 @@ class Edits:
             raise AppError("already_done", "These changes were applied or discarded already.", 409)
         changes: list[Change] = json.loads(row["changes_json"])
         kept = {change["id"] for change in changes} & set(keep)
+        if row["kind"] == "sheet":
+            kept = cells.met(changes, kept)
         if row["kind"] in making.KINDS:
             return await self.settle(row, changes, kept, new_file)
+        if build(row).went_on:
+            raise AppError(
+                "already_done", "These are part of the changes further below by now.", 409
+            )
         async with self.files.alone(str(row["ref"])):
-            page = await self.page(str(row["ref"]))
+            page = await self.page(str(row["ref"]), row["kind"], bool(row["result_json"]))
             if page.version != row["version"]:
                 changes, kept = await asyncio.to_thread(still_fitting, page, changes, kept)
             if not kept:
@@ -353,19 +446,27 @@ class Edits:
                     409,
                 )
             data = await asyncio.to_thread(changed, page, changes, kept)
-            before = page.opened
-            await asyncio.to_thread(self.keep, identifier, before.data)
-            # What it was stays to go back to, also once it's changed again after this.
-            saved = await self.files.save(before, data, over=True)
+            before, made = page.opened, None
+            if page.csv:
+                made, left = await self.kept_new(page.opened.name, data), version(data)
+            else:
+                await asyncio.to_thread(self.keep, identifier, before.data)
+                # What it was stays to go back to, also once it's changed again after this.
+                left = version((await self.files.save(before, data, over=True)).data)
         shown = [FileChange(**item) for item in json.loads(row["shown_json"])]
         for change in shown:
             change.applied = change.id in kept
         await self.store.execute(
             "UPDATE file_drafts SET status='applied',shown_json=?,applied_version=?,had_copy=?,"
-            "updated_at=? WHERE id=?",
-            (packed(shown), version(saved.data), int(before.edited), now(), identifier),
+            "made_ref=?,updated_at=? WHERE id=?",
+            (packed(shown), left, int(before.edited), made, now(), identifier),
         )
         return await self.draft(identifier)
+
+    async def kept_new(self, name: str, data: bytes) -> str:
+        """A new file in Files, under a name that's free."""
+        names = [str(doc["name"]) for doc in await self.files.docs()]
+        return str((await self.files.keep(free(name, names), data))["ref"])
 
     # Pictures and PDFs (SPEC §F28) ----------------------------------------------------------
 
@@ -509,9 +610,7 @@ class Edits:
             done = await self.made(row, page, [one for one in changes if one["id"] in kept])
             before, made = page.opened, None
             if new_file:
-                names = [str(doc["name"]) for doc in await self.files.docs()]
-                doc = await self.files.keep(free(done.name, names), done.data)
-                made, left = str(doc["ref"]), version(done.data)
+                made, left = await self.kept_new(done.name, done.data), version(done.data)
             elif fresh or suffix(done.name) != suffix(before.name):
                 raise AppError("bad_input", "This is a new file: save it to Files.", 422)
             else:
@@ -552,11 +651,11 @@ class Edits:
         )
         return await self.draft(str(row["id"]))
 
-    async def preview(self, identifier: str, keep: list[int]) -> FilePreview:
+    async def preview(self, identifier: str, keep: list[int], brief: bool = False) -> FilePreview:
         """The file as these changes would leave it, with what's different marked. Nothing is
-        kept of it."""
+        kept of it. `brief` is for the card: of a spreadsheet only what its steps are about."""
         row = await self.row(identifier)
-        page = await self.page(str(row["ref"]))
+        page = await self.page(str(row["ref"]), row["kind"], bool(row["result_json"]))
         changes: list[Change] = json.loads(row["changes_json"])
         kept = {change["id"] for change in changes} & set(keep)
         if page.version != row["version"]:
@@ -566,7 +665,7 @@ class Edits:
             name, mime, data = await self.files.answer(page.answer, "docx", after)
             made = Opened(build(row).ref, name, mime, data, False, None)
             return await asyncio.to_thread(in_word, page, made, changes, kept)
-        return await asyncio.to_thread(previewed, page, changes, kept)
+        return await asyncio.to_thread(previewed, page, changes, kept, brief)
 
     async def undo(self, identifier: str) -> FileDraft:
         """The file as it was before they were applied; the changes wait again."""
@@ -646,20 +745,35 @@ class Edits:
         await asyncio.to_thread(clean)
 
 
-def previewed(page: Page, changes: list[Change], kept: set[int]) -> FilePreview:
-    opened = replace(page.opened, data=changed(page, changes, kept) if kept else page.opened.data)
+def previewed(
+    page: Page, changes: list[Change], kept: set[int], brief: bool = False
+) -> FilePreview:
+    came: list[Came] = []
+    data = page.opened.data
+    if kept and page.kind == "sheet":
+        data, came = in_sheet(page, changes, kept)
+    elif kept:
+        data = changed(page, changes, kept)
+    opened = replace(page.opened, data=data)
     drawn = model_of(opened)
     model = {**drawn, "version": version(opened.data), "file": opened.info()}
     if page.kind == "sheet":
         ops, after = cells.edits(changes, kept), cells.sheets(drawn)
         marks, places = preview.of_cells(ops, page.sheets, after)
+        for one in came:
+            if one.change and one.box:
+                places.setdefault(one.change, f"{one.sheet}:{one.box[0]}:{one.box[1]}")
         for change in changes:  # One that's left out would be where it is with it.
             if change["id"] not in kept:
                 with_it = cells.edits(changes, kept | {change["id"]})
                 _, there = preview.of_cells(with_it, page.sheets, [])
                 places |= {change["id"]: there[change["id"]]} if change["id"] in there else {}
-        found = cells.effects(cells.trail(ops), page.sheets, after)
-        return FilePreview(model=model, cells=marks, places=places, effects=found)
+        moves, numbers = cells.trail(ops), cells.numbered(ops, after)
+        found = cells.effects(moves, page.sheets, after, numbers)
+        views = board.views(data, came) if came else []
+        if brief:
+            model = board.brief(model, views)
+        return FilePreview(model=model, cells=marks, places=places, effects=found, views=views)
     assert page.lines is not None
     mine, rest = apart(changes, kept)
     told = preview.of_lines(page.lines, listing(drawn), mine, rest)
@@ -685,6 +799,8 @@ def in_word(page: Page, made: Opened, changes: list[Change], kept: set[int]) -> 
 def still_fitting(
     page: Page, changes: list[Change], kept: set[int]
 ) -> tuple[list[Change], set[int]]:
+    if page.kind == "sheet" and any(change["do"] == "step" for change in changes):
+        return board.again(page.opened.data, changes, kept)
     if page.kind == "sheet":
         return changes, kept - cells.lost(page.sheets, changes)
     assert page.lines is not None
