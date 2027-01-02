@@ -29,11 +29,13 @@ FORMS = (
     "LEFT JOIN chats c ON c.id = d.chat_id WHERE d.status = 'pending'"
 )
 # The newest changes drafted to a file: asking again takes the place of what was drafted before.
-# After a week they're only in their chat: whoever wanted them has seen them there.
+# After a week they're only in their chat: whoever wanted them has seen them there. An edited photo
+# or PDF is there to be looked at and taken along, so it only waits where it's one of his files.
 EDITS = (
     "SELECT 'edit' AS kind, e.id, e.filename AS text, e.chat_id, c.title AS chat_title, "
     "e.message_id, e.created_at AS at, e.shown_json AS draft, NULL AS failed, NULL AS now "
     "FROM file_drafts e JOIN chats c ON c.id = e.chat_id WHERE e.status = 'pending' "
+    "AND (e.kind NOT IN ('image', 'pdf') OR e.ref LIKE 'doc:%' OR e.ref LIKE 'library:%') "
     "AND e.created_at > strftime('%Y-%m-%dT%H:%M:%S', 'now', '-7 days') "
     "AND NOT EXISTS (SELECT 1 FROM file_drafts later WHERE later.ref = e.ref "
     "AND later.created_at > e.created_at)"

@@ -95,17 +95,25 @@ app.router.lifespan_context = lifespan
 
 @app.post("/tests/editors")
 async def have_editors(there: bool) -> dict[str, bool]:
-    """Whether there are full editors on the Mac: a small invented one (tests/editor.py)."""
+    """Whether there are full editors on the Mac: a small invented one (tests/editor.py), and
+    stand-ins for the programs that do a model's steps (tests/programs.py)."""
     from app.craft.apps import Craft
     from app.craft.installed import Installed
     from tests.editor import put_in
     from tests.letters import put_fonts
+    from tests.programs import put_programs
 
     home = data / "editors"
     if not home.exists():
         put_in(home)
+        put_programs(home)
         put_fonts(data / "letters")
     app.state.craft = Craft(home if there else data / "no editors")
+    app.state.edits.tools.craft = app.state.craft
+    # A model that sees from now on (fake_runtime.py, /tests/seeing) is asked about anew.
+    for adapter in app.state.registry.adapters.values():
+        adapter.shows.clear()
+    app.state.registry.updated = 0
     app.state.installed = Installed([data / "letters"])
     return {"there": there}
 

@@ -1,4 +1,5 @@
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { ArrowDownToLine, ArrowRight, ChevronDown, Undo2 } from "lucide-react";
 import { Breakable } from "@/components/chat/AnswerFiles";
 import { KINDS, kindOf } from "@/components/files/kinds";
@@ -28,6 +29,7 @@ import {
   useLeftOut,
 } from "@/stores/file-drafts";
 import { useUI } from "@/stores/ui";
+import { StepsCard } from "./StepsCard";
 
 /** Changes, results and new rows shown before "Show all". */
 const FIRST = 8;
@@ -57,12 +59,26 @@ export function FileDrafts({
     () => fileDrafts.of(messageId),
     { made, live, preview },
   );
+  // The card that steps of this answer went on from says so.
+  const client = useQueryClient();
+  const came = !!around["data-arrives"] && cards.some((draft) => draft.result);
+  useEffect(() => {
+    if (came)
+      void client.invalidateQueries({
+        queryKey: ["file-drafts"],
+        predicate: (query) => query.queryKey[1] !== messageId,
+      });
+  }, [came, client, messageId]);
   if (!cards.length) return null;
   return (
     <div {...around}>
-      {cards.map((draft) => (
-        <DraftCard key={draft.id} draft={draft} />
-      ))}
+      {cards.map((draft) =>
+        draft.result ? (
+          <StepsCard key={draft.id} draft={draft} />
+        ) : (
+          <DraftCard key={draft.id} draft={draft} />
+        ),
+      )}
     </div>
   );
 }

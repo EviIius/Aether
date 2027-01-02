@@ -7,11 +7,15 @@ Aether's own files changes in place, of any other an edited copy is kept."""
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
+import shutil
+from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
-from pathlib import Path
+from pathlib import PurePath
 from typing import Any
 
+from ..craft.tool import Tools
 from ..db import messages
 from ..db.connections import now, uid
 from ..db.core import Store
@@ -21,7 +25,9 @@ from ..files.service import (
     TEXT_OF_ANSWER,
     Files,
     Opened,
+    free,
     model_of,
+    safe_name,
     suffix,
     write,
 )
@@ -29,13 +35,16 @@ from ..files.sheet import Delimited, Workbook
 from ..files.slides import Deck
 from ..files.word import Word
 from ..office import docx, naming
-from ..schemas import FileCell, FileChange, FileDraft, FilePreview
-from . import cells, markdown, preview, text
+from ..schemas import FileCell, FileChange, FileDraft, FilePreview, FileResult
+from . import cells, making, markdown, pages, photo, preview, text
 from .cells import CellChange, Sheet
 from .lines import Listing, listing
+from .pages import Along, Book, PageStep
+from .photo import PictureStep
 from .text import Change, LineChange, Refused
 
 KINDS = ("word", "sheet", "slides", "text")
+LOOKS = 6  # Results of one draft that are kept, as ticks come and go.
 
 
 @dataclass
@@ -47,10 +56,22 @@ class Page:
     sheets: list[Sheet] = field(default_factory=list)  # A spreadsheet.
     text: str = ""
     notes: bool = False  # An answer that's notes: its sections are numbered.
+    size: tuple[int, int] | None = None  # A picture: how large it's seen.
+    book: Book | None = None  # A PDF.
+    fresh: bool = False  # A new PDF, put together from files. `opened` is the first of them.
+    first: Along | None = None  # A picture that becomes one, which is its first page by itself.
+    names: dict[str, Along] = field(default_factory=dict)  # Other files, as they were named.
+    title: str = ""  # What the result is called once it's a file of its own.
 
     @property
     def kind(self) -> str:
-        return self.opened.kind
+        return "pdf" if self.fresh else self.opened.kind
+
+    @property
+    def name(self) -> str:
+        """What it's called on its card."""
+        name = self.opened.name
+        return f"{self.title or name.removesuffix(suffix(name))}.pdf" if self.fresh else name
 
     @property
     def version(self) -> str:
@@ -63,7 +84,17 @@ class Page:
         return match[1] if match else ""
 
 
-def page_of(opened: Opened) -> Page:
+def page_of(opened: Opened, kind: str = "", fresh: bool = False) -> Page:
+    """`kind` is what a picture is opened for, when that's to be a PDF, and `fresh` whether a new
+    one is put together, of which this file is the first."""
+    if kind == "pdf" and (fresh or opened.kind == "image"):
+        it = Along(opened.ref, opened.name, version(opened.data), 1, opened.data, True)
+        first = None if fresh else it
+        return Page(opened, book=Book(b"", 0, [], {it.ref: it}), fresh=True, first=first)
+    if opened.kind == "image":
+        return Page(opened, size=photo.size_of(opened.data))
+    if opened.kind == "pdf":
+        return Page(opened, book=pages.opened(opened.data))
     if opened.kind not in KINDS:
         raise AppError("not_editable", "Only Word, Excel, PowerPoint and text files.", 422)
     model = model_of(opened)
@@ -190,6 +221,10 @@ def build(row: dict[str, Any]) -> FileDraft:
         changes=[FileChange(**item) for item in json.loads(row["shown_json"])],
         effects=[FileCell(**item) for item in json.loads(row["effects_json"])],
         undoable=row["status"] == "applied" and bool(row["applied_version"]),
+        result=FileResult(**json.loads(row["result_json"])) if row["result_json"] else None,
+        owned=ref.startswith(("doc:", "library:")),
+        made=str(row["made_ref"] or ""),
+        went_on=row["status"] == "pending" and bool(row["next_id"]),
         created_at=str(row["created_at"]),
         updated_at=str(row["updated_at"]),
     )
@@ -202,12 +237,17 @@ def packed(items: list[Any]) -> str:
 class Edits:
     """The drafts of every answer, and what applying them does."""
 
-    def __init__(self, store: Store, files: Files) -> None:
-        self.store, self.files = store, files
+    def __init__(self, store: Store, files: Files, tools: Tools) -> None:
+        self.store, self.files, self.tools = store, files, tools
         self.folder = files.folder / "undo"
 
-    async def page(self, ref: str) -> Page:
-        page = await asyncio.to_thread(page_of, await self.files.open(ref))
+    def can(self, kind: str) -> bool:
+        """Whether files of this kind can be changed here: pictures and PDFs take a program."""
+        needs = making.KINDS.get(kind)
+        return kind in KINDS if needs is None else self.tools.there(needs)
+
+    async def page(self, ref: str, kind: str = "", fresh: bool = False) -> Page:
+        page = await asyncio.to_thread(page_of, await self.files.open(ref), kind, fresh)
         if page.answer:
             page.notes = naming.is_notes(await messages.message(self.store, page.answer))
         return page
@@ -219,13 +259,21 @@ class Edits:
         return dict(row)
 
     async def draft(self, identifier: str) -> FileDraft:
-        return build(await self.row(identifier))
+        return await self.named(build(await self.row(identifier)))
+
+    async def named(self, draft: FileDraft) -> FileDraft:
+        """With what the file is called that it was kept as."""
+        if draft.made:
+            ident = draft.made.removeprefix("doc:")
+            doc = await self.store.one("SELECT name FROM docs WHERE id=?", (ident,))
+            draft.made_name = str(doc["name"]) if doc else ""
+        return draft
 
     async def of(self, message_id: str) -> list[FileDraft]:
         rows = await self.store.rows(
             "SELECT * FROM file_drafts WHERE message_id=? ORDER BY created_at,id", (message_id,)
         )
-        return [build(dict(row)) for row in rows]
+        return [await self.named(build(dict(row))) for row in rows]
 
     async def add(
         self,
@@ -283,7 +331,7 @@ class Edits:
             )
         return await self.draft(identifier), found.problems, fresh
 
-    async def apply(self, identifier: str, keep: list[int]) -> FileDraft:
+    async def apply(self, identifier: str, keep: list[int], new_file: bool = False) -> FileDraft:
         """Make the changes Jake left ticked. On a file that was changed since they were
         drafted, those that still fit."""
         row = await self.row(identifier)
@@ -291,6 +339,8 @@ class Edits:
             raise AppError("already_done", "These changes were applied or discarded already.", 409)
         changes: list[Change] = json.loads(row["changes_json"])
         kept = {change["id"] for change in changes} & set(keep)
+        if row["kind"] in making.KINDS:
+            return await self.settle(row, changes, kept, new_file)
         async with self.files.alone(str(row["ref"])):
             page = await self.page(str(row["ref"]))
             if page.version != row["version"]:
@@ -317,6 +367,191 @@ class Edits:
         )
         return await self.draft(identifier)
 
+    # Pictures and PDFs (SPEC §F28) ----------------------------------------------------------
+
+    async def along(self, ref: str) -> Along:
+        """Another file whose pages are to be added."""
+        opened = await self.files.open(ref)
+        picture = opened.kind == "image"
+        if not picture and opened.kind != "pdf":
+            raise AppError("unsupported_type", f"{opened.name} isn't a PDF or a picture.", 422)
+        book = None if picture else await asyncio.to_thread(pages.opened, opened.data)
+        count = book.count if book else 1
+        return Along(ref, opened.name, version(opened.data), count, opened.data, picture)
+
+    async def brought(self, page: Page, changes: list[Change]) -> None:
+        """The files that steps add pages of."""
+        for change in changes:
+            if page.book and change["action"] == "add" and change["ref"] not in page.book.along:
+                along = await self.along(change["ref"])
+                if max(change["from"]) > along.count:
+                    raise AppError("file_changed", f"{along.name} has fewer pages now.", 409)
+                page.book.along[along.ref] = along
+
+    async def stepped(self, identifier: str) -> tuple[Page, list[Change]]:
+        """What a draft is about, and its steps, as long as the file is the one it's of."""
+        row = await self.row(identifier)
+        told = json.loads(row["result_json"])
+        page = await self.page(str(row["ref"]), row["kind"], told["fresh"])
+        page.title = str(PurePath(told["name"]).stem) if told["fresh"] else ""
+        changes: list[Change] = json.loads(row["changes_json"])
+        return page, changes if page.version == row["version"] else []
+
+    async def steps(
+        self,
+        page: Page,
+        chat_id: str,
+        message_id: str,
+        asked: Sequence[PictureStep | PageStep],
+        known: list[Change],
+        draft: str = "",
+    ) -> tuple[FileDraft | None, making.Tried]:
+        """What an answer asks to do to a picture or a PDF, done on a copy, on top of the steps
+        there are. `draft` is the one they're of: this answer's own, or an earlier one's that it
+        goes on from. Gives the draft, and what couldn't be done."""
+        there = await self.row(draft) if draft else None
+        every: list[Change] = json.loads(there["changes_json"]) if there else []
+        first = max((int(change["id"]) for change in every), default=0) + 1
+        await self.brought(page, known)
+        if page.book:
+            page.book.along |= {one.ref: one for one in page.names.values()}
+        tried = await asyncio.to_thread(making.draft, page, asked, known, first, self.tools)
+        if tried.done is None:
+            return None, tried
+        same = there is not None and there["message_id"] == message_id
+        identifier, stamp = draft if same else uid(), now()
+        result = await asyncio.to_thread(self.held, identifier, page, tried.changes, tried.done)
+        values = (
+            page.version, json.dumps(tried.changes, ensure_ascii=False), packed(tried.shown),
+            result.model_dump_json(), page.name, stamp,
+        )  # fmt: skip
+        if same:
+            await self.store.execute(
+                "UPDATE file_drafts SET version=?,changes_json=?,shown_json=?,result_json=?,"
+                "filename=?,updated_at=? WHERE id=?",
+                (*values, identifier),
+            )
+        else:
+            about = (page.opened.ref, page.kind, chat_id, message_id, stamp)
+            await self.store.execute(
+                "INSERT INTO file_drafts(version,changes_json,shown_json,result_json,filename,"
+                "updated_at,id,ref,kind,chat_id,message_id,created_at) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                (*values, identifier, *about),
+            )
+            if draft:
+                await self.store.execute(
+                    "UPDATE file_drafts SET next_id=? WHERE id=?", (identifier, draft)
+                )
+        return await self.draft(identifier), tried
+
+    def held(
+        self, identifier: str, page: Page, changes: list[Change], done: making.Done
+    ) -> FileResult:
+        """Keeps what came of some steps, to be looked at, and says how it's asked for."""
+        key = self.key(page, changes)
+        folder = self.files.results / identifier
+        target = folder / key / safe_name(done.name)
+        write(target, done.data)
+        others = sorted(
+            (one for one in folder.iterdir() if one.name != key),
+            key=lambda one: one.stat().st_mtime,
+        )
+        for old in others[: max(0, len(others) - LOOKS)]:
+            shutil.rmtree(old, ignore_errors=True)
+        same = not page.fresh and suffix(done.name) == suffix(page.opened.name)
+        about: dict[str, Any] = {"ref": f"made:{identifier}:{key}", "name": done.name}
+        about["bytes"] = len(done.data)
+        return FileResult(**about, same=same, fresh=page.fresh, **done.about)
+
+    @staticmethod
+    def key(page: Page, changes: list[Change]) -> str:
+        said = json.dumps([page.version, changes], ensure_ascii=False, sort_keys=True)
+        return hashlib.sha256(said.encode()).hexdigest()[:16]
+
+    async def result(self, identifier: str, keep: list[int]) -> FileResult:
+        """What comes of the steps Jake leaves ticked. Nothing changes in the file."""
+        row = await self.row(identifier)
+        if row["kind"] not in making.KINDS:
+            raise AppError("bad_input", "That's for pictures and PDFs.", 422)
+        every: list[Change] = json.loads(row["changes_json"])
+        changes = [one for one in every if one["id"] in set(keep)]
+        whole = FileResult(**json.loads(row["result_json"]))
+        if len(changes) == len(every):
+            try:
+                await self.files.open(whole.ref)
+                return whole
+            except AppError:
+                pass  # It's made again.
+        page = await self.page(str(row["ref"]), row["kind"], whole.fresh)
+        done = await self.made(row, page, changes)
+        return await asyncio.to_thread(self.held, identifier, page, changes, done)
+
+    async def made(self, row: dict[str, Any], page: Page, changes: list[Change]) -> making.Done:
+        if page.version != row["version"]:
+            raise AppError(
+                "file_changed",
+                "The file was changed since this was drafted. Ask again for it as it is now.",
+                409,
+            )
+        await self.brought(page, changes)
+        page.title = str(PurePath(json.loads(row["result_json"])["name"]).stem)
+        return await asyncio.to_thread(making.make, page, changes, self.tools)
+
+    async def settle(
+        self, row: dict[str, Any], changes: list[Change], kept: set[int], new_file: bool
+    ) -> FileDraft:
+        """Does the steps Jake left ticked: to the file, or in a new one in Files."""
+        identifier, ref = str(row["id"]), str(row["ref"])
+        async with self.files.alone(ref):
+            fresh = json.loads(row["result_json"])["fresh"]
+            page = await self.page(ref, row["kind"], fresh)
+            done = await self.made(row, page, [one for one in changes if one["id"] in kept])
+            before, made = page.opened, None
+            if new_file:
+                names = [str(doc["name"]) for doc in await self.files.docs()]
+                doc = await self.files.keep(free(done.name, names), done.data)
+                made, left = str(doc["ref"]), version(done.data)
+            elif fresh or suffix(done.name) != suffix(before.name):
+                raise AppError("bad_input", "This is a new file: save it to Files.", 422)
+            else:
+                await asyncio.to_thread(self.keep, identifier, before.data)
+                left = version((await self.files.save(before, done.data, over=True)).data)
+        shown = [FileChange(**item) for item in json.loads(row["shown_json"])]
+        for change in shown:
+            change.applied = change.id in kept
+        await self.store.execute(
+            "UPDATE file_drafts SET status='applied',shown_json=?,applied_version=?,had_copy=?,"
+            "made_ref=?,updated_at=? WHERE id=?",
+            (packed(shown), left, int(before.edited), made, now(), identifier),
+        )
+        return await self.draft(identifier)
+
+    async def unmake(self, row: dict[str, Any]) -> FileDraft:
+        """The new file goes again, if it's as it was made."""
+        made = str(row["made_ref"])
+        try:
+            opened = await self.files.open(made)
+        except AppError:
+            opened = None  # He has deleted it himself.
+        if opened and version(opened.data) != row["applied_version"]:
+            raise AppError(
+                "file_changed",
+                f"{opened.name} was changed since. Delete it under Files if you don't want it.",
+                409,
+            )
+        if opened:
+            await self.files.delete(made.removeprefix("doc:"))
+        shown = [FileChange(**item) for item in json.loads(row["shown_json"])]
+        for change in shown:
+            change.applied = None
+        await self.store.execute(
+            "UPDATE file_drafts SET status='pending',shown_json=?,applied_version=NULL,"
+            "made_ref=NULL,updated_at=? WHERE id=?",
+            (packed(shown), now(), str(row["id"])),
+        )
+        return await self.draft(str(row["id"]))
+
     async def preview(self, identifier: str, keep: list[int]) -> FilePreview:
         """The file as these changes would leave it, with what's different marked. Nothing is
         kept of it."""
@@ -336,6 +571,8 @@ class Edits:
     async def undo(self, identifier: str) -> FileDraft:
         """The file as it was before they were applied; the changes wait again."""
         row = await self.row(identifier)
+        if row["status"] == "applied" and row["made_ref"]:
+            return await self.unmake(row)
         kept = self.folder / identifier
         if row["status"] != "applied" or not kept.is_file():
             raise AppError("not_found", "There's nothing to take back.", 404)
@@ -394,15 +631,19 @@ class Edits:
 
     async def sweep(self) -> None:
         """Files kept for taking a change back go when its answer is gone."""
-        rows = await self.store.rows("SELECT id FROM file_drafts WHERE status='applied'")
+        rows = await self.store.rows("SELECT id,status FROM file_drafts")
         known = {str(row["id"]) for row in rows}
+        applied = {str(row["id"]) for row in rows if row["status"] == "applied"}
 
-        def clean(folder: Path) -> None:
-            for path in folder.glob("*") if folder.is_dir() else []:
-                if path.name not in known:
+        def clean() -> None:
+            for path in self.folder.glob("*"):
+                if path.name not in applied:
                     path.unlink(missing_ok=True)
+            for folder in self.files.results.glob("*"):
+                if folder.name not in known:
+                    shutil.rmtree(folder, ignore_errors=True)
 
-        await asyncio.to_thread(clean, self.folder)
+        await asyncio.to_thread(clean)
 
 
 def previewed(page: Page, changes: list[Change], kept: set[int]) -> FilePreview:
@@ -455,14 +696,17 @@ def still_fitting(
 async def told(store: Store, chat_id: str) -> dict[str, str]:
     """For each answer that drafted changes, what became of them, for the model's own record."""
     rows = await store.rows(
-        "SELECT message_id,filename,status,shown_json FROM file_drafts WHERE chat_id=? "
-        "ORDER BY created_at",
+        "SELECT message_id,filename,status,shown_json,kind,made_ref,next_id FROM file_drafts "
+        "WHERE chat_id=? ORDER BY created_at",
         (chat_id,),
     )
     out: dict[str, str] = {}
     for row in rows:
         shown = json.loads(row["shown_json"])
         made = sum(bool(one.get("applied")) for one in shown)
+        if steps := making.record(dict(row), shown):
+            out[str(row["message_id"])] = out.get(str(row["message_id"]), "") + steps
+            continue
         words = {
             "pending": "the user hasn't applied them yet, so the file is as it was",
             "dismissed": "the user discarded them, so the file is as it was",

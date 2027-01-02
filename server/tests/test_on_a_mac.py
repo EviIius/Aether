@@ -1,4 +1,4 @@
-"""Text recognition with Apple's own frameworks, on invented pages. It only runs on a Mac:
+"""What Apple's own frameworks see in invented pages and pictures. It only runs on a Mac:
 GitHub's (the `mac` job, on macOS 27 like his), and his own when the tests run there. Until 23
 December 2026 none of it was ever tried, and no scan or photo could be read."""
 
@@ -14,6 +14,7 @@ import pytest
 from fastapi import FastAPI
 from PIL import Image, ImageDraw, ImageFont
 
+from app.craft import subject
 from app.documents import ocr
 from app.forms import photo
 from tests.invented_sheet import Sheet, intake, membership
@@ -94,6 +95,21 @@ def test_a_photo_is_read_line_by_line(tmp_path: Path) -> None:
         found = f"Can't look: {exc}"
     lines = ["Receipt 4417 from Larch and Sons", "Total\t$52.75"]
     assert found.splitlines() == lines, tried(path)
+
+
+def test_what_stands_in_front_is_lifted_out(tmp_path: Path) -> None:
+    picture = Image.new("RGB", (900, 700), (226, 222, 214))
+    pen = ImageDraw.Draw(picture)
+    pen.rectangle((0, 470, 900, 700), fill=(150, 110, 76))
+    pen.ellipse((290, 210, 610, 530), fill=(196, 44, 36))  # A ball on a table.
+    pen.ellipse((370, 260, 440, 320), fill=(240, 150, 140))
+    picture.save(tmp_path / "ball.png")
+    if problem := subject.look(tmp_path / "ball.png", tmp_path / "mask.png"):
+        pytest.skip(f"Vision doesn't look for that on this Mac: {problem}")
+    found = subject.found(picture)
+    assert found is not None and found.size == picture.size
+    mask = np.asarray(found)
+    assert mask[360, 450] > 200 and mask[40, 40] < 50 and mask[650, 850] < 50
 
 
 def test_words_are_found_where_they_stand(tmp_path: Path) -> None:

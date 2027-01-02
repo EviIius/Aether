@@ -42,6 +42,8 @@ REF = re.compile(
 )
 DESIGN = "design"
 TEXT_OF_ANSWER = re.compile(r"^answer:([A-Za-z0-9_-]{1,64}):md$")
+# What came of a draft's steps on a picture or a PDF (edits/service.py): to look at, and only that.
+RESULT = re.compile(r"^made:([A-Za-z0-9_-]{1,64}):([0-9a-f]{16})$")
 READABLE = {"word", "sheet", "slides", "pdf", "image", "text"}
 WORD = {".docx", ".docm"}
 SHEET = {".xlsx", ".xlsm", ".csv", ".tsv"}
@@ -138,6 +140,7 @@ class Opened:
             "edited": self.edited,
             "updated_at": self.updated_at,
             "editable": self.ref != DESIGN
+            and not RESULT.match(self.ref)
             and (
                 kind in ("word", "sheet", "slides", "pdf", "image")
                 or (kind == "text" and len(self.data) <= TEXT_LIMIT)
@@ -152,6 +155,7 @@ class Files:
         self.store = store
         self.data_dir = data_dir.expanduser()
         self.folder = self.data_dir / "files"
+        self.results = self.folder / "results"
         self.library_folder = library_folder
         self.earlier = Earlier(store, self.data_dir)
         self.photos = Photos(self.folder / "pictures")
@@ -188,8 +192,11 @@ class Files:
                     )
                 path = self.data_dir / original
                 return str(row["filename"]), str(row["mime_type"]), await read(path)
-            path = self.data_dir / str(row["path"])
-            return str(row["filename"]), str(row["mime_type"]), await read(path)
+            path, name = self.data_dir / str(row["path"]), str(row["filename"])
+            if whole := next(path.parent.glob(f"{ident}.original.*"), None):
+                # A photo: a model is given a small one of it (images/seen.py).
+                return name, mime_of(name), await read(whole)
+            return name, str(row["mime_type"]), await read(path)
         if source == "doc":
             row = await self.doc_row(ident)
             path = self.data_dir / str(row["path"])
@@ -232,6 +239,12 @@ class Files:
 
     async def open(self, ref: str) -> Opened:
         """The file as Jake last saved it, else the original."""
+        if result := RESULT.match(ref):
+            folder = self.results / result.group(1) / result.group(2)
+            found = await asyncio.to_thread(lambda: next(folder.glob("*.*"), None))
+            if found is None:
+                raise not_found()
+            return Opened(ref, found.name, mime_of(found.name), await read(found), False, None)
         if ref.startswith("doc:"):
             doc = await self.doc_row(ref[4:])
             name = str(doc["name"])
@@ -517,6 +530,17 @@ def check(kind: str, name: str, data: bytes) -> None:
             data.decode("utf-8")
         except UnicodeDecodeError:
             raise AppError("bad_input", "That text file isn't UTF-8.", 422) from None
+
+
+def free(name: str, taken: list[str]) -> str:
+    """ "Plan.pdf", or "Plan 2.pdf" where there's one already."""
+    there = {one.casefold() for one in taken}
+    ext = suffix(name)
+    stem, n, out = name.removesuffix(ext), 1, name
+    while out.casefold() in there:
+        n += 1
+        out = f"{stem} {n}{ext}"
+    return out
 
 
 def safe_name(name: str) -> str:

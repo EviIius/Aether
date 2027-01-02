@@ -22,6 +22,7 @@ import "./styles/deck.css";
 import "./styles/settings.css";
 import "./styles/forms.css";
 import "./styles/edits.css";
+import "./styles/steps.css";
 import "./styles/schedule.css";
 import "./styles/projects.css";
 import "./styles/meetings.css";

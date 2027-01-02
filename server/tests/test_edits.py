@@ -16,7 +16,7 @@ from app.agent.loop import Agent
 from app.edits import cells, markdown, preview, text
 from app.edits.lines import listing
 from app.edits.marks import locate, parse, pieces, show
-from app.edits.reach import Editable
+from app.edits.reach import WORDS, Editable
 from app.edits.text import LineChange
 from app.files.sheet import Workbook
 from app.files.slides import Deck
@@ -781,9 +781,24 @@ async def test_a_projects_file_changes_for_all_its_chats(chat_app: App) -> None:
     assert fake
 
 
-def test_only_the_tools_a_file_needs_are_offered() -> None:
+class Able:
+    """Changes to these kinds of files can be drafted."""
+
+    def __init__(self, *kinds: str) -> None:
+        self.kinds = kinds
+
+    def can(self, kind: str) -> bool:
+        return kind in self.kinds
+
+
+def drafting(*more: str) -> Agent:
     agent = Agent.__new__(Agent)
-    agent.edits = object()  # type: ignore[assignment]
+    agent.edits = Able(*WORDS, *more)  # type: ignore[assignment]
+    return agent
+
+
+def test_only_the_tools_a_file_needs_are_offered() -> None:
+    agent = drafting()
     model = ModelInfo(connection_id="c", model_id="m", display_name="m", tools=True)
     chat = Chat.model_construct(web_enabled=False, library_enabled=False)
     offered = {}
@@ -797,6 +812,28 @@ def test_only_the_tools_a_file_needs_are_offered() -> None:
         ("sheet",): ["open_file", "edit_cells", *rest],
         ("text", "sheet"): ["open_file", "edit_file", "edit_cells", *rest],
     }
+
+
+def test_pictures_and_pdfs_take_a_program_and_eyes() -> None:
+    blind = ModelInfo(connection_id="c", model_id="m", display_name="m", tools=True)
+    sees = blind.model_copy(update={"vision": True})
+    chat = Chat.model_construct(web_enabled=False, library_enabled=False)
+
+    def offered(agent: Agent, model: ModelInfo, *kinds: str) -> list[str]:
+        context = Context([], 0, 0, 0, 0.3)
+        context.files = [Editable(f"doc:{kind}", f"a.{kind}", kind) for kind in kinds]
+        names = agent.offer(model, chat, context, {"agent.enabled": True}, False)
+        return [name for name in names if name not in ("calculate", "current_time")]
+
+    with_both, without = drafting("image", "pdf"), drafting()
+    look, picture, pdf = "look_at_file", "edit_picture", "edit_pdf"
+    assert offered(with_both, sees, "image") == [look, picture, pdf]
+    assert offered(with_both, blind, "image") == []
+    assert offered(with_both, blind, "pdf") == [look, pdf]
+    assert offered(with_both, sees, "pdf", "word") == ["open_file", "edit_file", look, pdf]
+    assert offered(drafting("image"), sees, "image", "pdf") == [look, picture]
+    assert offered(without, sees, "image", "pdf") == []  # As before there were any.
+    assert offered(without, sees, "image", "sheet") == ["open_file", "edit_cells"]
 
 
 async def test_files_that_cannot_be_changed_offer_no_tools(chat_app: App) -> None:  # noqa: F811
@@ -1196,8 +1233,7 @@ async def test_notes_whose_word_file_was_edited_by_hand_change_there(chat_app: A
 
 
 def test_a_chat_with_a_recording_offers_its_notes_and_nothing_else() -> None:
-    agent = Agent.__new__(Agent)
-    agent.edits = object()  # type: ignore[assignment]
+    agent = drafting("image")
     model = ModelInfo(connection_id="c", model_id="m", display_name="m", tools=True)
     context = Context([], 0, 0, 0, 0.3, True)
     values = {"agent.enabled": True, "transcription.block_web": True}
@@ -1215,6 +1251,9 @@ def test_a_chat_with_a_recording_offers_its_notes_and_nothing_else() -> None:
     )
     only = prompt.build(["open_file", "edit_file"])
     assert "calculate" not in only and "web" not in only and "edit_file drafts changes" in only
+    photos = prompt.build(["look_at_file", "edit_picture"])
+    assert "edit_picture changes a picture" in photos and "edit_file" not in photos
+    assert photos.startswith(only[:40]) and photos.endswith(only[-60:])
 
 
 def test_a_list_of_lines_of_markdown_is_shown_as_the_document_says_it() -> None:

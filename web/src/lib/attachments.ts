@@ -30,14 +30,37 @@ export function isHeifHeader(bytes: Uint8Array): boolean {
   );
 }
 
+/** What a picture is by its first bytes, if it's of a kind the Mac takes as it is. */
+function plainKind(bytes: Uint8Array): "jpg" | "png" | "webp" | null {
+  const text = (start: number, end: number) =>
+    String.fromCharCode(...bytes.slice(start, end));
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "jpg";
+  if (bytes[0] === 0x89 && text(1, 4) === "PNG") return "png";
+  return text(0, 4) === "RIFF" && text(8, 12) === "WEBP" ? "webp" : null;
+}
+
+const NAMED = /\.(png|jpe?g|webp|gif|heic|heif)$/i;
+
+/** A photo goes to the Mac whole, which keeps it that way to be edited and gives models a small
+ * one (server/app/images/seen.py). Of any other kind one is drawn here. */
 export async function prepareImage(file: File): Promise<File> {
+  const head = new Uint8Array(await file.slice(0, 256).arrayBuffer());
   // A renamed HEIC is still HEIC. Let the Mac's bounded codec normalize it.
-  if (isHeifHeader(new Uint8Array(await file.slice(0, 256).arrayBuffer()))) {
-    const name = /\.(png|jpe?g|webp|gif|heic|heif)$/i.test(file.name)
-      ? file.name
-      : file.name + ".heic";
+  if (isHeifHeader(head)) {
+    const name = NAMED.test(file.name) ? file.name : file.name + ".heic";
     return new File([file], name, { type: "image/heic" });
   }
+  const kind = plainKind(head);
+  if (kind)
+    return NAMED.test(file.name)
+      ? file
+      : new File([file], `${file.name}.${kind}`, { type: file.type });
+  return drawnImage(file);
+}
+
+/** A small one, as this browser sees it: for kinds the Mac doesn't take, and for what it can't
+ * open, which a browser sometimes can. */
+export async function drawnImage(file: File): Promise<File> {
   let image: ImageBitmap;
   try {
     image = await createImageBitmap(file);

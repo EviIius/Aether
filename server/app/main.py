@@ -56,6 +56,7 @@ from .changes import Changes
 from .config import APP_NAME, VERSION, Settings
 from .craft.apps import Craft
 from .craft.installed import Installed
+from .craft.tool import Tools
 from .db.core import Store, connect
 from .documents.kinds import DOCUMENT_TYPES
 from .documents.service import Extractor
@@ -148,7 +149,8 @@ def create_app(settings: Settings | None = None, static_dir: Path | None = None)
             )
             app.state.craft = Craft(config.craft_home or config.data_dir.parent / "craft")
             app.state.installed = Installed()
-            app.state.edits = Edits(app.state.store, app.state.files)
+            tools = Tools(app.state.craft)
+            app.state.edits = Edits(app.state.store, app.state.files, tools)
             await app.state.edits.sweep()
             app.state.runs.agent.edits = app.state.edits
             app.state.runs.library_hook = app.state.library_search

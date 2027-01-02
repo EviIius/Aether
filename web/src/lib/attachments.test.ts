@@ -29,6 +29,22 @@ describe("image upload preparation", () => {
     );
     expect(result.name).toBe("fake-photo.heic");
   });
+  it("sends photos whole, by what they are and not by what they're called", async () => {
+    const decode = vi.fn();
+    vi.stubGlobal("createImageBitmap", decode);
+    const jpeg = new Uint8Array([255, 216, 255, 225, 0, 0, 0, 0]);
+    const photo = new File([jpeg], "IMG_0142.JPG", { type: "image/jpeg" });
+    expect(await prepareImage(photo)).toBe(photo);
+    const unnamed = await prepareImage(
+      new File([jpeg], "image", { type: "image/jpeg" }),
+    );
+    expect([unnamed.name, unnamed.size]).toEqual(["image.jpg", 8]);
+    const webp = new TextEncoder().encode("RIFF\0\0\0\0WEBPVP8 ");
+    expect((await prepareImage(new File([webp], "a.webp"))).name).toBe(
+      "a.webp",
+    );
+    expect(decode).not.toHaveBeenCalled();
+  });
   it("reports unreadable ordinary images with useful copy", async () => {
     vi.stubGlobal(
       "createImageBitmap",

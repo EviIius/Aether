@@ -24,7 +24,7 @@ Jake decides scope. Coding agents (Claude, Codex) build. Ask Jake before you:
 | `make eval-web` / `make eval-library` | Search and Library evals (when models, prompts or tools change) |
 | `make deploy` | Build, back up the database, install, restart, health check |
 | `make desktop` | Optional: build Aether for Mac (`desktop/`, Electron) into `/Applications/Aether.app` and open it, Aether in a window of its own |
-| `make craft` | Get the full editors (SPEC §F28) at their pinned versions (`ARGS=--remove` takes them away) |
+| `make craft` | Get the full editors, and the programs for a model's edits of pictures and PDFs (SPEC §F28), at their pinned versions (`ARGS=--remove` takes them away) |
 | `make connect-claude` | Let Claude's desktop app read transcripts through `/mcp` (`ARGS=--remove` undoes it) |
 
 ## Non-negotiables

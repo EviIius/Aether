@@ -70,7 +70,18 @@ export function useFileDraft(draft: FileDraft) {
   return {
     busy,
     apply: (keep: number[]) => change(() => fileDrafts.apply(draft.id, keep)),
-    undo: () => change(() => fileDrafts.undo(draft.id)),
+    /** As a new file in Files. The one it's of stays as it is. */
+    saveNew: async (keep: number[]) => {
+      const after = await act(() => fileDrafts.apply(draft.id, keep, true));
+      if (after) void query.invalidateQueries({ queryKey: ["docs"] });
+      return after;
+    },
+    undo: async () => {
+      if (!draft.made) return change(() => fileDrafts.undo(draft.id));
+      const after = await act(() => fileDrafts.undo(draft.id));
+      if (after) void query.invalidateQueries({ queryKey: ["docs"] });
+      return after;
+    },
     dismiss: () => act(() => fileDrafts.dismiss(draft.id)),
     restore: () => act(() => fileDrafts.restore(draft.id)),
   };
@@ -90,4 +101,23 @@ export function useFilePreview(
     gcTime: 60_000,
     retry: false,
   });
+}
+
+/** What the kept steps on a picture or a PDF come to. All of them have been done already. */
+export function useFileResult(draft: FileDraft, keep: number[]) {
+  const whole = keep.length === draft.changes.length;
+  const look = useQuery({
+    queryKey: ["file-result", draft.id, draft.updated_at, keep.join()],
+    queryFn: () => fileDrafts.result(draft.id, keep),
+    enabled: draft.status === "pending" && !whole && keep.length > 0,
+    placeholderData: keepPreviousData,
+    gcTime: 60_000,
+    retry: false,
+  });
+  return {
+    result: (!whole && look.data) || draft.result!,
+    /** It's still the one from before. */
+    working: !whole && keep.length > 0 && (look.isFetching || look.isPending),
+    failed: !whole && look.isError ? look.error : null,
+  };
 }

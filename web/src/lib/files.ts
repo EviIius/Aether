@@ -1179,6 +1179,10 @@ export const files = {
     `/api/files/content?${q(ref)}${version ? `&v=${version}` : ""}`,
   picture: (ref: string, name: string) =>
     `/api/files/picture?${q(ref)}&name=${encodeURIComponent(name)}`,
+  /** A picture, or a page of a PDF, made small. With `v` the app keeps it: what it's a look at
+   * doesn't change under the same one. */
+  look: (ref: string, wide: number, { page = 1, v = "" } = {}) =>
+    `/api/files/look?${q(ref)}&wide=${wide}${page > 1 ? `&page=${page}` : ""}${v ? `&v=${encodeURIComponent(v)}` : ""}`,
   /** Hands over a picture that's put into a document: what the changes that do that call it, and
    * how large it is by itself, in points. */
   takePicture: (file: File) => {

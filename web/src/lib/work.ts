@@ -1,4 +1,5 @@
 import type { AgentStep, Message, WebRead } from "./api";
+import { LOOKS } from "./file-drafts";
 
 /* How an answer came about: its paragraphs, and between them the stretches of thinking and
    steps that led to the next one. Each stretch shows as one line (WorkGroup.tsx). */
@@ -356,6 +357,18 @@ function editCopy(step: AgentStep, result: string) {
   const part = step.result.match(/^Part \d+ of \d+$/)
     ? ` · ${step.result.toLowerCase()}`
     : "";
+  const looked = step.tool === "look_at_file" || step.result === LOOKED_FIRST;
+  if (looked) {
+    if (step.status === "running") return `Looking at ${step.detail}…`;
+    if (step.status !== "done" && step.result !== LOOKED_FIRST)
+      return `Couldn't open ${step.detail}${result}`;
+    return `Looked at ${step.detail}`;
+  }
+  if (step.tool === "edit_picture" || step.tool === "edit_pdf") {
+    if (step.status === "running") return `Editing ${step.detail}…`;
+    if (step.status !== "done") return `Couldn't edit ${step.detail}${result}`;
+    return `Edited ${step.detail}`;
+  }
   const opened = step.tool === "open_file" || step.result === OPENED_FIRST;
   if (opened) {
     if (step.status === "running") return `Opening ${step.detail}…`;
@@ -371,6 +384,8 @@ function editCopy(step: AgentStep, result: string) {
 }
 /** Asked to change a file it hadn't seen with its numbers, it gets those first. */
 const OPENED_FIRST = "Opened it first";
+/** And where things are in a picture, once steps before have moved them. */
+const LOOKED_FIRST = "Looked first";
 
 const ENDINGS = new Set(["limit", "note"]);
 
@@ -439,21 +454,26 @@ export function workSummary(items: WorkItem[]) {
     parts.push(`read ${transcripts} transcript${transcripts === 1 ? "" : "s"}`);
   else add(kind("transcript"), "looked through your recordings");
   add(kind("weather"), "checked the weather");
-  const drafts = done.filter(
-    (step) => step.kind === "edit" && step.tool !== "open_file",
-  );
-  const names = [...new Set(drafts.map((step) => step.detail))];
-  add(
-    drafts.length,
-    names.length === 1
-      ? `drafted changes to ${names[0]}`
-      : `drafted changes to ${names.length} files`,
-  );
-  if (!drafts.length)
+  const named = (steps: AgentStep[], words: string) => {
+    const names = [...new Set(steps.map((step) => step.detail))];
     add(
-      tool("open_file"),
-      tool("open_file") === 1 ? "opened a file" : "opened files",
+      names.length,
+      `${words} ${names.length === 1 ? names[0] : `${names.length} files`}`,
     );
+  };
+  const edits = done.filter(
+    (step) => step.kind === "edit" && !LOOKS.has(step.tool),
+  );
+  const made = (step: AgentStep) =>
+    step.tool === "edit_picture" || step.tool === "edit_pdf";
+  named(edits.filter(made), "edited");
+  named(
+    edits.filter((step) => !made(step)),
+    "drafted changes to",
+  );
+  const opened = tool("open_file") + tool("look_at_file");
+  if (!edits.length)
+    add(opened, opened === 1 ? "opened a file" : "opened files");
   if (tool("fill_form")) parts.push("drafted form values");
   else add(tool("form_fields"), "read a form");
   if (tool("fill_page")) parts.push("drafted values for the page");

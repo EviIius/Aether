@@ -1,12 +1,15 @@
 """Get the full editors onto this Mac (SPEC §F28): ArtCraft's Word, spreadsheet, slide, PDF and
 photo programs, as their makers publish them on GitHub.
 
-    make craft                  get them, or what's missing of them
-    make craft ARGS=--remove    take them away
+    make craft                    get them, or what's missing of them
+    make craft ARGS=--remove      take them away
+    make craft ARGS=--programs    only the programs without a window (the tests on GitHub's Mac)
 
 Each file has to be the very one Aether was tried with: its size and its checksum are in
 server/app/craft/apps.json. They go into a folder beside Aether's data, and nothing else on the
-Mac is changed. Nothing is started: they run in the browser, sealed off (server/app/craft/page.py).
+Mac is changed. The editors run in the browser, sealed off (server/app/craft/page.py). Two of them
+also come as a program without a window, for what a model does to pictures and PDFs: those have to
+be signed by their makers, and run without a network (server/app/craft/tool.py).
 """
 
 from __future__ import annotations
@@ -15,9 +18,11 @@ import gzip
 import hashlib
 import json
 import os
+import platform
 import shutil
 import ssl
 import struct
+import subprocess
 import sys
 import time
 import urllib.request
@@ -121,29 +126,56 @@ def unpack(file: Path, to: Path) -> None:
                 target.chmod(0o755)
 
 
-def get(ident: str, app: dict, number: str) -> None:
-    there = HOME / ident / app["version"]
-    whole = (there / "web" / WHOLE).is_file()
-    print(f"{app['name']} ({number})" + (": it's here." if whole else ""))
-    if not whole:
-        working = HOME / ".getting"
-        shutil.rmtree(working, ignore_errors=True)
-        (working / "new").mkdir(parents=True)
-        part = app["web"]
-        url = PINNED["from"].format(
-            app=ident, version=app["version"], file=part["file"]
+def signed(program: Path) -> bool:
+    """Whether it's as its makers made it, and they are who they were."""
+    checks = (["--verify", "--strict"], ["--display", "--verbose=2"])
+    for check in checks:
+        said = subprocess.run(
+            ["/usr/bin/codesign", *check, str(program)], capture_output=True, text=True
         )
-        unpack(fetch(url, part, working / part["file"]), working / "new")
-        if not (working / "new/index.html").is_file():
-            sys.exit(f"{app['name']} has no page in it. Nothing was put in.")
-        (working / "new" / WHOLE).write_text(part["sha256"] + "\n")
-        shutil.rmtree(there / "web", ignore_errors=True)
-        there.mkdir(parents=True, exist_ok=True)
-        (working / "new").rename(there / "web")
-        shutil.rmtree(working, ignore_errors=True)
-    for old in (HOME / ident).iterdir():  # What an earlier version of Aether used.
+        if said.returncode:
+            return False
+    return f"TeamIdentifier={PINNED['team']}" in said.stderr.splitlines()
+
+
+def get(ident: str, app: dict, kind: str, title: str) -> None:
+    """One part of an editor: its page (`web`), or its program without a window (`tool`)."""
+    there = HOME / ident / app["version"] / kind
+    whole = (there / WHOLE).is_file()
+    print(title + (": it's here." if whole else ""))
+    if whole:
+        return
+    working = HOME / ".getting"
+    shutil.rmtree(working, ignore_errors=True)
+    new = working / "new"
+    new.mkdir(parents=True)
+    part = app[kind]
+    url = PINNED["from"].format(app=ident, version=app["version"], file=part["file"])
+    unpack(fetch(url, part, working / part["file"]), new)
+    main = new / ("index.html" if kind == "web" else f"{ident}-cli")
+    if not main.is_file():
+        sys.exit(f"{part['file']} isn't what it should be. Nothing was put in.")
+    if kind == "tool":
+        main.chmod(0o755)
+        if not signed(main):
+            sys.exit(f"{part['file']} isn't signed by its makers. Nothing was put in.")
+    (new / WHOLE).write_text(part["sha256"] + "\n")
+    shutil.rmtree(there, ignore_errors=True)
+    there.parent.mkdir(parents=True, exist_ok=True)
+    new.rename(there)
+    shutil.rmtree(working, ignore_errors=True)
+
+
+def tidy(ident: str, app: dict) -> None:
+    """Takes away what an earlier version of Aether used."""
+    for old in (HOME / ident).iterdir():
         if old.name != app["version"] and old.is_dir():
             shutil.rmtree(old)
+
+
+def runs_here() -> bool:
+    """The programs without a window are for a Mac with a chip of Apple's own."""
+    return sys.platform == "darwin" and platform.machine() == "arm64"
 
 
 def letters() -> None:
@@ -172,15 +204,28 @@ def main() -> None:
         print("The full editors are gone. Your files are as they were.")
         return
     apps = PINNED["apps"]
+    steps = {ident: app for ident, app in apps.items() if app["steps"]}
+    pages = {} if "--programs" in sys.argv[1:] else apps
     HOME.mkdir(parents=True, exist_ok=True)
     HOME.chmod(0o700)
     try:
-        for at, (ident, app) in enumerate(apps.items(), 1):
-            get(ident, app, f"{at} of {len(apps)}")
-        letters()
+        for at, (ident, app) in enumerate(pages.items(), 1):
+            get(ident, app, "web", f"{app['name']} ({at} of {len(pages)})")
+        if pages:
+            letters()
+        for at, (ident, app) in enumerate(steps.items() if runs_here() else [], 1):
+            title = f"For a model to edit {app['what']} ({at} of {len(steps)})"
+            get(ident, app, "tool", title)
+        for ident, app in (pages or steps).items():
+            if (HOME / ident).is_dir():
+                tidy(ident, app)
     except (OSError, zipfile.BadZipFile) as problem:
         sys.exit(
             f"That didn't work: {problem}. Run it again to go on where it stopped."
+        )
+    if not runs_here():
+        print(
+            "A model can't edit pictures and PDFs here: that needs a Mac with Apple's chip."
         )
     size = sum(file.stat().st_size for file in HOME.rglob("*") if file.is_file())
     print(f"The full editors are here: {mb(size)} in {HOME}")

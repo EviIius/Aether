@@ -16,7 +16,8 @@ from ..office import naming
 from ..projects.along import Project
 from ..schemas import Message
 
-KINDS = ("word", "sheet", "slides", "text")
+WORDS = ("word", "sheet", "slides", "text")
+KINDS = (*WORDS, "image", "pdf")  # Pictures and PDFs where there's a program for them.
 # Where each kind of file a picked one can be is kept (files/service.py).
 OWN = {
     "doc": "docs",
@@ -33,6 +34,8 @@ class Editable:
     name: str
     kind: str
     written: bool = False  # An answer in this chat: notes, or a document.
+    draft: str = ""  # A picture or a PDF as the steps of this draft leave it,
+    of: str = ""  # and the file it's of, if it's of one.
 
 
 async def editable(store: Store, messages: list[Message], project: Project) -> list[Editable]:
@@ -41,9 +44,12 @@ async def editable(store: Store, messages: list[Message], project: Project) -> l
     for message in reversed(messages):
         if message.role == "assistant" and (written := await document(store, message)):
             found[written.ref] = written
+        if message.role == "assistant":
+            for made in await stepped(store, message, set(found)):
+                found.setdefault(made.draft and f"draft:{made.draft}" or made.ref, made)
         for item in message.attachments if message.role == "user" else []:
             kind = kind_of(item.filename)
-            if item.kind != "text" or kind not in KINDS:
+            if item.kind != ("image" if kind == "image" else "text") or kind not in KINDS:
                 continue
             row = await store.one("SELECT origin,meta_json FROM attachments WHERE id=?", (item.id,))
             if row is None:
@@ -64,6 +70,29 @@ async def editable(store: Store, messages: list[Message], project: Project) -> l
         if kind in KINDS:
             found.setdefault(ref, Editable(ref, file.name, kind))
     return list(found.values())
+
+
+async def stepped(store: Store, message: Message, later: set[str]) -> list[Editable]:
+    """The pictures and PDFs an answer came to, newest first: "now make it darker" means those.
+    One that a later answer went on from isn't among them."""
+    out = []
+    for row in await store.rows(
+        "SELECT id,ref,kind,status,filename,result_json,made_ref,next_id FROM file_drafts "
+        "WHERE message_id=? AND result_json IS NOT NULL AND status!='dismissed' "
+        "ORDER BY created_at DESC, id DESC",
+        (message.id,),
+    ):
+        told, kind = json.loads(row["result_json"]), str(row["kind"])
+        of = "" if told["fresh"] else str(row["filename"])
+        if row["status"] == "pending" and f"draft:{row['next_id']}" not in later:
+            draft = Editable(str(row["ref"]), told["name"], kind, draft=str(row["id"]), of=of)
+            out.append(draft)
+        elif row["made_ref"]:  # Kept as a file of its own: that's what's changed from now on.
+            ident = str(row["made_ref"]).removeprefix("doc:")
+            if doc := await store.one("SELECT name,kind FROM docs WHERE id=?", (ident,)):
+                made = Editable(str(row["made_ref"]), str(doc["name"]), str(doc["kind"]), of=of)
+                out.append(made)
+    return out
 
 
 async def document(store: Store, message: Message) -> Editable | None:
@@ -92,7 +121,8 @@ def closest(name: str, files: list[Editable]) -> Editable | None:
         return files[0] if files else None
     for exact in (True, False):
         for file in files:
-            if bare(file.name if exact else PurePath(file.name).stem) == wanted:
+            names = [file.name, file.of] if file.of else [file.name]
+            if any(bare(one if exact else PurePath(one).stem) == wanted for one in names):
                 return file
     inside = [file for file in files if wanted in bare(file.name)]
     if len(inside) == 1:

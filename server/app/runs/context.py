@@ -10,8 +10,9 @@ from ..db.core import Store
 from ..edits.reach import Editable, editable
 from ..edits.service import told as told_of_edits
 from ..errors import AppError
-from ..files.current import current
+from ..files.current import current, seen
 from ..forms.service import forms_along
+from ..images.seen import size_of
 from ..meetings import asked
 from ..office.spoken import Spoken, spoken
 from ..projects.along import Project, project_of
@@ -124,12 +125,18 @@ def told(project: Project) -> str:
     return "\n\n" + project.told() if project.name else ""
 
 
-def image_text(file: Path, filename: str) -> str:
+def called(picture: Path, file: Path, filename: str) -> str:
+    """A picture's name and size: "IMG_0142.jpg, 4032 × 3024 pixels"."""
+    whole = next(file.parent.glob(f"{file.name.split('.', 1)[0]}.original.*"), file)
+    size = size_of(picture if picture != file else whole)
+    return f"{filename}, {size[0]} × {size[1]} pixels" if size else filename
+
+
+def image_text(recognized: Path, filename: str) -> str:
     """A photo's recognized text, read on upload (macOS), so the model has exact digits.
 
     Frozen separately in tests/test_prompt_hashes.py ("runs/context.py image text").
     """
-    recognized = file.with_name(file.name.split(".", 1)[0] + ".ocr.txt")
     if not recognized.is_file():
         return ""
     text = recognized.read_text(errors="replace").replace("</image_text>", "&lt;/image_text&gt;")
@@ -214,6 +221,7 @@ async def assemble(
             if m.id in drafts:
                 content += drafts[m.id]
         images: list[bytes] = []
+        names: list[str] = []
         for attachment in m.attachments:
             row = await store.one("SELECT path FROM attachments WHERE id=?", (attachment.id,))
             if not row:
@@ -241,17 +249,19 @@ async def assemble(
                     + "\n</transcript>\n"
                     + content
                 )
-            elif m.id in last_users:
-                content = image_text(file, attachment.filename) + content
-                images.append(file.read_bytes())
             else:
-                content = "[image omitted]\n" + content
-                content = image_text(file, attachment.filename) + content
+                picture, recognized = seen(file)
+                names.append(called(picture, file, attachment.filename))
+                if m.id in last_users:
+                    images.append(picture.read_bytes())
+                else:
+                    content = "[image omitted]\n" + content
+                content = image_text(recognized, attachment.filename) + content
         if m.transcript_of:
             content = await carried(store, m.transcript_of) + content
         if m.recordings:
             content = await asked.told(store, m.recordings) + content
-        output.append(ProviderMessage(cast(Any, m.role), content, images))
+        output.append(ProviderMessage(cast(Any, m.role), content, images, names=names))
         if m.role == "assistant":
             answers.append((m, output[-1]))
     maximum = model.context_length or 8192

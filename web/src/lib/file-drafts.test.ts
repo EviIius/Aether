@@ -7,10 +7,13 @@ import {
   named,
   numeric,
   rowsOf,
+  sizeCopy,
   spoken,
+  stepsCopy,
   type FileCell,
   type FileChange,
   type FilePiece,
+  type FileResult,
 } from "./file-drafts";
 import type { AgentStep } from "./api";
 
@@ -21,6 +24,7 @@ const change = (patch: Partial<FileChange>): FileChange => ({
   pieces: [],
   looks: [],
   cells: [],
+  text: "",
   ...patch,
 });
 const cell = (
@@ -203,7 +207,21 @@ it("only changes that were drafted bring a card", () => {
       step({ status: "failed" }),
       step({}),
       step({ tool: "edit_cells" }),
+      step({ tool: "edit_picture" }),
+      step({ tool: "look_at_file" }),
       step({ tool: "web_search", kind: "search" }),
     ]),
-  ).toBe(2);
+  ).toBe(3);
+});
+
+it("says how large a result is", () => {
+  const photo = { ref: "", name: "", bytes: 1_450_000, same: true };
+  expect(
+    sizeCopy({ ...photo, width: 3200, height: 2400 } as FileResult),
+  ).toMatch(/^3,200 × 2,400 · 1\.4 MB$/);
+  expect(sizeCopy({ ...photo, count: 1 } as FileResult)).toMatch(/^1 page · /);
+  expect(sizeCopy({ ...photo, count: 12 } as FileResult)).toMatch(
+    /^12 pages · /,
+  );
+  expect([stepsCopy(1), stepsCopy(3)]).toEqual(["1 step", "3 steps"]);
 });

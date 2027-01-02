@@ -10,7 +10,7 @@ from pydantic import Field
 
 from ..edits import cells
 from ..edits.cells import CellChange
-from ..edits.reach import Editable, closest
+from ..edits.reach import WORDS, Editable, closest
 from ..edits.service import Page
 from ..edits.text import LineChange, Refused
 from ..errors import AppError
@@ -59,18 +59,23 @@ class EditCellsArgs(Arguments):
 
 
 def pick(agent: AgentRun, name: str) -> Editable | Outcome:
-    files = agent.context.files
+    files = [file for file in agent.context.files if file.kind in WORDS]
     found = closest(name, files)
     if found is not None:
         return found
+    other = closest(name, agent.context.files)
+    if other is not None:
+        what, tool = ("picture", "edit_picture") if other.kind == "image" else ("PDF", "edit_pdf")
+        use = f": use {tool}" if tool in agent.names else " and can't be changed here"
+        return Outcome(f'"{other.name}" is a {what}{use}.', "failed", f"A {what}")
     names = ", ".join(f'"{file.name}"' for file in files[:12]) or "none"
     return Outcome(f"There's no file by that name here. The files are: {names}.", "failed", "")
 
 
-async def opened(agent: AgentRun, file: Editable) -> Page | Outcome:
+async def opened(agent: AgentRun, file: Editable, kind: str = "") -> Page | Outcome:
     assert agent.agent.edits is not None
     try:
-        return await agent.agent.edits.page(file.ref)
+        return await agent.agent.edits.page(file.ref, kind)
     except AppError as exc:
         return Outcome(f"Couldn't open the file: {exc.message}", "failed", "Couldn't open")
 

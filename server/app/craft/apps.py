@@ -3,8 +3,7 @@
 They are ArtCraft's programs, free to use under the MIT or the Apache license, as their makers
 publish them. `apps.json` pins each one's version with the checksums of its files; `make craft`
 (scripts/craft.py) gets them into a folder beside Aether's data. Each has two parts: `web`, the
-editor as a page, and `tool`, the same program without a window, for models to work with (pinned
-here for when they do)."""
+editor as a page, and `tool`, the same program without a window, for a model's steps (tool.py)."""
 
 from __future__ import annotations
 
@@ -36,6 +35,7 @@ class App:
     query: str  # What its page is asked for with.
     ask: str  # What it's asked with to do one of its commands; nothing if it can't be.
     itself: bool  # Aether has it save by itself as he works.
+    steps: bool  # Aether has its program do what a model wants done (edits/photo.py, pages.py).
     fonts: str  # How it's given fonts (fonts.py); nothing if it brings what it needs.
     dark: str  # What makes it dark; nothing if it goes by the page it's in.
     settings: dict[str, str]  # What it starts with the first time, as it writes it down itself.
@@ -72,6 +72,7 @@ def pinned() -> dict[str, App]:
             query=app["query"],
             ask=app["ask"],
             itself=app["itself"],
+            steps=app["steps"],
             fonts=app["fonts"],
             dark=app["dark"],
             settings=app["settings"],
@@ -92,6 +93,11 @@ class Craft:
         """The editor's page and what belongs to it."""
         found = self.home / app.id / app.version / "web"
         return found if (found / "index.html").is_file() else None
+
+    def program(self, app: App) -> Path | None:
+        """The program without a window."""
+        found = self.home / app.id / app.version / "tool" / f"{app.id}-cli"
+        return found if found.is_file() else None
 
     def editors(self) -> list[App]:
         return [app for app in pinned().values() if self.folder(app)]

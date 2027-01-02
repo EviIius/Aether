@@ -10,7 +10,7 @@
   "search/prompt.py": "d80f6e0600ca5826af6cce5eaaa53d6087e0d336d9ee493b694745d4d259373d",
   "transcription-cleanup-spec": "5af6b0efecdcee02883f801e3817652ffa50de03efd952714448301a176c613b",
   "agent/prompt.py forms": "1d0c905c00a857de424d151e1e67b1428f6789631ba4b261eddf059808322ccc",
-  "runs/context.py image text": "be59f4da975019d02d9273989bbed1ceaa3445076fff93ed2acbdcc2c2d32e84",
+  "runs/context.py image text": "d05eef5c379b74db6a4bac58e22c9fc293241de05c2dab2f04c01f75b43be48b",
   "office/intent.py file lines": "ed45cbed44d96df96331b2a9e2fa3405ac4e6d91b5e1fc056d11093143c05fc3",
   "runs/context.py carried transcript": "a49b564ed588ef28c10d789e9a891af209fd0d09a9fa60b88dbaeb291d90ad96",
   "office/intent.py notes and flows": "6470d8ac023663df09efc873807c166248da2dfcac6dd50578d20636a310a461",
@@ -25,10 +25,12 @@
   "projects/prompt.py": "9660ca0a7d8bd1bf88e73745677d178bfd6eee56f6b0edcad566d1633474de6b",
   "agent/prompt.py projects": "79133ef60207d92e6ed994cf6a515f1542c7869fcb9b76a7646e053b7cc30e3c",
   "agent/prompt.py edits": "361cb8d4aa6f6baa94e1e76d5651a7ec1d8350a0f9898a77fb0b792b407a7c87",
-  "edits/service.py told": "6b1e907e7a21513d72a0a617c2d0c6ac25fa2d505b4eb3b99fb296868538f38b",
+  "edits/service.py told": "859a2673d8fe59ef626a6ad0b8795e72665b7a6d2233a1ad016435e7a68839c4",
   "office/reading.py close reading": "a812a8803367755bde6c582ff44e03587e200e2e683df4358663d8b473127664",
   "office/naming.py": "01664009d016222ae9f6f66413f45c7b5b1a14c6e9a57faa314b1110f516bfd8",
   "agent/prompt.py notes": "6fd0199a89dcf938146dfbaa97faac207edbfd086ac08757360ed27c684606de",
   "speech/talk.py": "5a4682ff0fc638274496f2efb025b51c0e89f8654b46c17a907273d98b048d5d",
-  "office/intent.py slides": "8c393d62220c52280b14092c43db0a2bb088cbdac041aa39808333ddcc6bded6"
+  "office/intent.py slides": "8c393d62220c52280b14092c43db0a2bb088cbdac041aa39808333ddcc6bded6",
+  "agent/prompt.py pictures and PDFs": "61394950f9c5a57969eb68f805e505659f9083a2fdd153683000faf6f0906af7",
+  "edits/making.py record": "5dd8e3af2d464197c7089483ff107d80ea9324cc03f21d3047068ed73a73d5e5"
 }

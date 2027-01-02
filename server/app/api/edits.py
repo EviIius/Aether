@@ -3,7 +3,7 @@
 from fastapi import APIRouter, Request
 
 from ..edits.service import Edits
-from ..schemas import FileDraft, FileDraftApply, FileDraftPreview, FilePreview
+from ..schemas import FileDraft, FileDraftApply, FileDraftPreview, FilePreview, FileResult
 
 router = APIRouter(prefix="/api/edits", tags=["edits"])
 
@@ -22,7 +22,13 @@ async def drafts(message_id: str, request: Request) -> list[FileDraft]:
 async def apply(identifier: str, body: FileDraftApply, request: Request) -> FileDraft:
     """Make the kept changes. One of Aether's own files changes in place; of any other an
     edited copy is kept, and the original stays as it was."""
-    return await edits(request).apply(identifier, body.keep)
+    return await edits(request).apply(identifier, body.keep, body.new_file)
+
+
+@router.post("/{identifier}/result")
+async def result(identifier: str, body: FileDraftPreview, request: Request) -> FileResult:
+    """A picture or a PDF as the kept steps would leave it. Nothing changes in the file."""
+    return await edits(request).result(identifier, body.keep)
 
 
 @router.post("/{identifier}/preview")

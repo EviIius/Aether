@@ -16,6 +16,7 @@ from typing import Any
 from fastapi import APIRouter, Query, Request, Response, UploadFile
 from pydantic_core import to_json
 
+from ..edits import looks, pages
 from ..errors import AppError
 from ..files import photos, sheet, slides, word
 from ..files.earlier import version
@@ -29,6 +30,7 @@ from ..files.service import (
     model_of,
     suffix,
 )
+from ..images.seen import small
 from ..images.uploads import is_heif
 from ..office.export import disposition
 from ..schemas import (
@@ -284,6 +286,29 @@ async def picture(
             "Content-Security-Policy": SAFE["Content-Security-Policy"] + "; img-src data:",
         },
     )
+
+
+@router.get("/look")
+async def look(
+    request: Request,
+    ref: str = Query(max_length=120),
+    page: int = Query(default=1, ge=1, le=2000),
+    wide: int = Query(default=800, ge=40, le=2400),
+    v: str = Query(default="", max_length=64),
+) -> Response:
+    """A picture, or a page of a PDF, made small. With its version in `v` it's kept by the app: a
+    file that changes is asked for anew."""
+    opened = await files(request).open(ref)
+    if opened.kind == "image":
+        image = await asyncio.to_thread(small, opened.data, wide)
+    elif opened.kind == "pdf":
+        tools = request.app.state.edits.tools
+        (image,) = await asyncio.to_thread(pages.drawn, opened.data, [page], wide, tools)
+    else:
+        raise AppError("unsupported_type", "That's for pictures and PDFs.", 422)
+    data, kind = await asyncio.to_thread(looks.sent, image)
+    kept = "private, max-age=604800, immutable" if v or ref.startswith("made:") else "no-store"
+    return Response(data, media_type=kind, headers={**SAFE, "Cache-Control": kept})
 
 
 @router.get("/download")

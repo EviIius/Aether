@@ -259,10 +259,7 @@ class Agent:
         if not values.get("agent.enabled", True) or not model.tools or not model.chat_capable:
             return []
         web = chat.web_enabled or force_web
-        kinds = {file.kind for file in context.files} if context.files and self.edits else set()
-        editing = {"open_file"} if kinds else set()
-        editing |= {"edit_cells"} if "sheet" in kinds else set()
-        editing |= {"edit_file"} if kinds - {"sheet"} else set()
+        editing = self.editing(model, context)
         if context.has_recording:
             # Nothing said in a recording goes to the web. The notes made from it, and files
             # beside it, can be changed; where the web is allowed, that keeps its own path.
@@ -277,7 +274,7 @@ class Agent:
             and not memory
             and not context.has_form
             and not context.maybe_form
-            and not context.files
+            and not editing
             and not page
             and not project
         ):
@@ -305,6 +302,20 @@ class Agent:
             names.update(project)
         return [name for name in ORDER if name in names]
 
+    def editing(self, model: ModelInfo, context: Context) -> set[str]:
+        """The tools for the files that are here."""
+        if not context.files or self.edits is None:
+            return set()
+        kinds = {file.kind for file in context.files if self.edits.can(file.kind)}
+        names = {"open_file"} if kinds - {"image", "pdf"} else set()
+        names |= {"edit_cells"} if "sheet" in kinds else set()
+        names |= {"edit_file"} if kinds - {"sheet", "image", "pdf"} else set()
+        names |= {"look_at_file", "edit_pdf"} if "pdf" in kinds else set()
+        if "image" in kinds and model.vision:  # Without seeing it there's nothing to aim at.
+            names |= {"look_at_file", "edit_picture"}
+            names |= {"edit_pdf"} if self.edits.can("pdf") else set()
+        return names
+
     async def __call__(
         self,
         run: Run,
@@ -315,8 +326,9 @@ class Agent:
         step: StepFn,
         slot: Slot,
         force_web: bool = False,
+        sees: bool = False,
     ) -> None:
-        state = AgentRun(self, run, request, context, names, values, step, slot)
+        state = AgentRun(self, run, request, context, names, values, step, slot, sees)
         for said, _ in await kept.looked(self.store, run.message.chat_id, run.message.id):
             state.kept.take(said, read=False)
         await state.loop(force_web)
@@ -411,8 +423,10 @@ class AgentRun:
         values: dict[str, Any],
         step: StepFn,
         slot: Slot,
+        sees: bool = False,
     ) -> None:
         self.agent, self.run, self.request, self.context = agent, run, request, context
+        self.sees = sees  # Whether the model is given pictures.
         self.store, self.fixtures = agent.store, agent.fixtures
         self.budgets = agent.budgets.of(run.tool, run.spoken)
         self.names, self.values, self.step, self.slot = names, values, step, slot
@@ -438,6 +452,9 @@ class AgentRun:
         self.form_fields: dict[str, list[Any]] = {}
         # The files (and sheets) it has seen with their lines or cells numbered.
         self.opened: set[tuple[str, str]] = set()
+        # The pictures and PDFs it has seen: since which of its calls, and whether steps of that
+        # call moved what's in them.
+        self.looked: dict[str, tuple[int, bool]] = {}
         self.page: PageRead | None = None  # The last read of the browser's page.
         self.private = private_text(self)
         latest = next((m for m in reversed(request.messages) if m.role == "user"), None)
@@ -618,6 +635,9 @@ class AgentRun:
         written = next((file for file in self.context.files if file.written), None)
         if written and "edit_file" in self.names:
             loop.messages[0].content += "\n" + prompt.DOCUMENT.format(name=written.name)
+        if "edit_picture" in self.names:
+            for mine, its in zip(loop.messages, self.request.messages, strict=True):
+                mine.content = prompt.named(its.names) + mine.content
         if force_web:
             loop.messages[0].content += "\n" + prompt.SEARCH_FIRST
         if self.run.tool == "recordings":

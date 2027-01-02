@@ -155,6 +155,34 @@ describe("changes to files", () => {
       "Opened files",
     );
   });
+
+  it("says what was done to pictures and PDFs, which are there to see", () => {
+    const photo = { detail: "garden.jpg", result: "" };
+    const crop = (patch: Partial<AgentStep> = {}) =>
+      edit({ tool: "edit_picture", ...photo, ...patch });
+    const pages = edit({ tool: "edit_pdf", detail: "Lease.pdf", result: "" });
+    const look = edit({ tool: "look_at_file", detail: "Lease.pdf" });
+    expect(stepCopy(crop())).toBe("Edited garden.jpg");
+    expect(stepCopy(crop({ status: "running" }))).toBe("Editing garden.jpg…");
+    expect(
+      stepCopy(crop({ status: "failed", result: "Nothing to change" })),
+    ).toBe("Couldn't edit garden.jpg · Nothing to change");
+    // Where things are now is only known once it has seen it again: that's no mistake.
+    expect(stepCopy(crop({ status: "failed", result: "Looked first" }))).toBe(
+      "Looked at garden.jpg",
+    );
+    expect(stepCopy({ ...look, result: "" })).toBe("Looked at Lease.pdf");
+    expect(stepCopy({ ...look, status: "running" })).toBe(
+      "Looking at Lease.pdf…",
+    );
+    expect(summary(look)).toBe("Looked at Lease.pdf");
+    // Corrected once, it's still one picture.
+    expect(summary(crop(), crop())).toBe("Edited garden.jpg");
+    expect(summary(look, pages, crop())).toBe("Edited 2 files");
+    expect(summary(open(), crop(), step({ kind: "read" }))).toBe(
+      "Read 1 page, edited garden.jpg",
+    );
+  });
 });
 
 describe("a project's steps", () => {

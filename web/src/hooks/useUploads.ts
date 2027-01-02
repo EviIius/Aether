@@ -1,11 +1,21 @@
 import { failureCopy } from "@/lib/errors";
 import { useEffect, useRef, useState, useMemo } from "react";
 import { useQuery, type QueryClient } from "@tanstack/react-query";
-import { api, type Attachment, type Bootstrap, type Model } from "@/lib/api";
+import {
+  api,
+  ApiError,
+  type Attachment,
+  type Bootstrap,
+  type Model,
+} from "@/lib/api";
 import { useTranscripts } from "@/stores/transcripts";
 import { attachTranscription } from "@/lib/sse";
 import type { AudioUpload } from "@/components/chat/AudioChip";
-import { prepareImage, uploadWithProgress } from "@/lib/attachments";
+import {
+  drawnImage,
+  prepareImage,
+  uploadWithProgress,
+} from "@/lib/attachments";
 import { fileKind, fileLimit } from "@/lib/file-kinds";
 import {
   useAudioExtensions,
@@ -207,17 +217,26 @@ export function useUploads({
         phase: "uploading",
         format: prepared.type === "image/heic" ? "HEIC" : undefined,
       });
-      const attachment = await uploadWithProgress(
-        prepared,
-        (percent) => {
-          update({
-            percent,
-            phase:
-              percent === 100 && kind === "document" ? "reading" : "uploading",
-          });
-        },
-        controller.signal,
-      );
+      const send = (one: File) =>
+        uploadWithProgress(
+          one,
+          (percent) => {
+            update({
+              percent,
+              phase:
+                percent === 100 && kind === "document"
+                  ? "reading"
+                  : "uploading",
+            });
+          },
+          controller.signal,
+        );
+      const attachment = await send(prepared).catch(async (error: unknown) => {
+        const unread =
+          error instanceof ApiError && error.code === "image_unreadable";
+        if (kind !== "image" || !unread) throw error;
+        return send(await drawnImage(file));
+      });
       if (controller.signal.aborted || !mounted.current) return;
       arrived(id, attachment);
       if (kind === "audio") attachTranscription(attachment);

@@ -13,10 +13,19 @@ from app.agent.prompt import PROMPT as AGENT
 from app.agent.prompt import RECORDINGS_FIRST as AGENT_RECORDINGS_FIRST
 from app.agent.prompt import SEARCH_FIRST as AGENT_SEARCH_FIRST
 from app.agent.prompt import build as agent_prompt
-from app.agent.tools import EDIT_TOOLS, FORM_TOOLS, ORDER, PROJECT_TOOLS, TRANSCRIPT_TOOLS
+from app.agent.prompt import named as agent_named
+from app.agent.tools import (
+    CRAFT_TOOLS,
+    EDIT_TOOLS,
+    FORM_TOOLS,
+    ORDER,
+    PROJECT_TOOLS,
+    TRANSCRIPT_TOOLS,
+)
 from app.brief.prompt import PROMPT as BRIEF
 from app.browser.hint import HINT as BROWSER_HINT
 from app.db.settings import DEFAULTS
+from app.edits import making
 from app.library.prompt import PROMPT as LIBRARY
 from app.office.intent import DECK_LINE, EXCEL_LINE, FLOW_LINE, WORD_LINE, notes_line
 from app.office.naming import ASK as NAME_ASK
@@ -69,7 +78,8 @@ def test_phase3_prompt_hashes() -> None:
                     [
                         n
                         for n in ORDER
-                        if n != "remember" and n not in (*FORM_TOOLS, *PROJECT_TOOLS, *EDIT_TOOLS)
+                        if n != "remember"
+                        and n not in (*FORM_TOOLS, *PROJECT_TOOLS, *EDIT_TOOLS, *CRAFT_TOOLS)
                     ]
                 ),
             ]
@@ -107,6 +117,7 @@ def test_phase3_prompt_hashes() -> None:
         ensure_ascii=False,
     )
     # A photo's recognized text (6 December 2026): new data in a new wrapper, frozen alone.
+    # (1 January 2027: the same words; a changed picture's text is found by the picture's name.)
     wrapper = next(
         n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "image_text"
     )
@@ -207,9 +218,30 @@ def test_phase3_prompt_hashes() -> None:
             agent_prompt(["web_search", "read_page", *EDIT_TOOLS, "calculate", "current_time"]),
         ]
     )
+    # Pictures and PDFs (1 January 2027): only where the chat has one and there's a program for it.
+    # The names of pictures stand before the message they came with, as a model sees them without.
+    # Tried on Qwen4 with invented pictures and papers: SPEC §F28.
+    values["agent/prompt.py pictures and PDFs"] = json.dumps(
+        [
+            agent_prompt([*CRAFT_TOOLS, "calculate", "current_time"]),
+            agent_prompt(["look_at_file", "edit_pdf", "calculate", "current_time"]),
+            agent_prompt(["look_at_file", "edit_picture"]),
+            agent_named(["a.jpg, 4032 × 3024 pixels", "b.png"]),
+        ]
+    )
+    record = {"kind": "image", "filename": "a.jpg", "status": "pending", "made_ref": None}
+    values["edits/making.py record"] = json.dumps(
+        [
+            making.record({**record, "next_id": next_id, **more}, [{"text": "Mirror it"}])
+            for next_id in (None, "1")
+            for more in ({}, {"status": "applied", "made_ref": "doc:1"})
+        ]
+    )
     # A conversation (23 December 2026): only for what's said aloud, and what they'd heard when
     # they broke in. Tried on Qwen4 without thinking: SPEC §F26.
     values["speech/talk.py"] = json.dumps([talk.RULE, talk.CUT])
+    # What became of drafted changes: also of pictures and PDFs (1 January 2027), whose words are
+    # the record above. Those about other files stay as they were.
     tree = ast.parse((ROOT / "server/app/edits/service.py").read_text())
     function = next(
         n for n in tree.body if isinstance(n, ast.AsyncFunctionDef) and n.name == "told"

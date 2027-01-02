@@ -2068,7 +2068,32 @@ class FileChange(BaseModel):
     # What each line of the words is, where they're whole paragraphs that come or go.
     looks: list[FileLook] = Field(default_factory=list)
     cells: list[FileCell] = Field(default_factory=list)
+    text: str = ""  # A step on a picture or a PDF, in words: "Delete page 3".
     applied: bool | None = None  # Once the draft was applied: whether this was among them.
+
+
+class FileResultPage(BaseModel):
+    """A page of a PDF that's different, or new."""
+
+    n: int
+    was: int | None = None  # Its number in the file as it is. Nothing: it comes from another.
+
+
+class FileResult(BaseModel):
+    """What comes of steps on a picture or a PDF (SPEC §F28), to look at before anything changes."""
+
+    ref: str  # To open and download it.
+    name: str
+    bytes: int
+    # Of the same kind as the file, whose place it can take. A see-through JPG can't be.
+    same: bool = True
+    fresh: bool = False  # A new PDF, put together from files.
+    width: int = 0
+    height: int = 0
+    still: bool = False  # Everything in the picture is where it was: the two can be laid over.
+    count: int = 0  # Pages.
+    pages: list[FileResultPage] = Field(default_factory=list)
+    note: str = ""  # What's to be known about it: a signature that no longer holds.
 
 
 class FileDraft(BaseModel):
@@ -2077,13 +2102,21 @@ class FileDraft(BaseModel):
     id: str
     ref: str
     filename: str
-    kind: Literal["word", "sheet", "slides", "text"]
+    kind: Literal["word", "sheet", "slides", "text", "image", "pdf"]
     message_id: str
     status: Literal["pending", "applied", "dismissed"]
     changes: list[FileChange]
     # Totals and other results that come out differently with every change applied.
     effects: list[FileCell] = Field(default_factory=list)
     undoable: bool = False
+    # A picture or a PDF: what comes of all the steps, and whether it's one of his own files, which
+    # can be changed itself. Once it was kept as a new file in Files, that one and its name (nothing
+    # if it's gone again). And whether a later answer went on from here.
+    result: FileResult | None = None
+    owned: bool = False
+    made: str = ""
+    made_name: str = ""
+    went_on: bool = False
     created_at: str
     updated_at: str
 
@@ -2139,6 +2172,7 @@ class AttachmentFrom(Input):
 
 class FileDraftApply(Input):
     keep: list[int] = Field(min_length=1, max_length=2000)
+    new_file: bool = False  # A picture or a PDF is kept as a new file in Files.
 
 
 class FileDraftPreview(Input):

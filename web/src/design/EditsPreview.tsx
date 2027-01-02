@@ -74,6 +74,7 @@ const many = as("design-edit-many", FILES.text.draft, {
     id: index + 1,
     kind: "change" as const,
     place: "Seeds to order",
+    text: "",
     pieces: [
       { kind: "same" as const, text: `- Synthetic seed ${index + 1}, ` },
       { kind: "out" as const, text: "10 g" },

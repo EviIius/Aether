@@ -1586,6 +1586,42 @@ html[data-glide] .brief > [data-slot="collapsible-content"] {
 .edit-done path {
   animation: research-tick 280ms var(--ease-out) 140ms both;
 }
+/* An edited picture: another result comes over the one before, and how it was slides in from the
+   side, or in its place. Nothing lags behind the finger that pulls the line between them. */
+.look-open > img[data-over] {
+  animation: look-in 280ms var(--ease-out) both;
+}
+@keyframes look-in {
+  from {
+    opacity: 0;
+  }
+}
+.look-open,
+.steps-pages img {
+  transition: opacity var(--dur-med) var(--ease);
+}
+.look-was {
+  transition:
+    width 340ms var(--ease-sheet),
+    opacity var(--dur-med) var(--ease);
+}
+.look-line {
+  transition:
+    transform 340ms var(--ease-sheet),
+    opacity var(--dur-med) var(--ease);
+}
+.look-box[data-pulled] > :is(.look-was, .look-line) {
+  transition: none;
+}
+.look-line > span {
+  transition: transform var(--dur-med) var(--ease-pop);
+}
+.look-tag {
+  animation: small-pop var(--dur-med) var(--ease-out) both;
+}
+.steps-list span {
+  transition: opacity var(--dur-fast) var(--ease);
+}
 /* In the notes themselves, a line that was changed lights up as it's first seen. */
 .prose-answer [data-changed="seen"]::before {
   animation: changed-line 2.6s var(--ease) 120ms both;

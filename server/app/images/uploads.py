@@ -9,6 +9,7 @@ from pathlib import Path
 from ..errors import AppError
 
 IMAGE_LIMIT = 20 * 1024**2
+WHOLE_LIMIT = 60 * 1024**2  # A JPEG is two or three times as large as the phone's own format.
 HEIF_EXTENSIONS = {".heic", ".heif"}
 HEIF_BRANDS = {b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"mif1", b"msf1"}
 
@@ -74,15 +75,25 @@ class ImageUploads:
                 await asyncio.shield(process.wait())
                 self.processes.discard(process)
 
+    async def whole(self, data: bytes, folder: Path) -> bytes:
+        """In its full size, as a JPEG, with what the phone wrote into it."""
+        return await self.convert(data, folder, whole=True)
+
     async def convert(
-        self, data: bytes, folder: Path, *, properties: dict[str, int] | None = None
+        self,
+        data: bytes,
+        folder: Path,
+        *,
+        properties: dict[str, int] | None = None,
+        whole: bool = False,
     ) -> bytes:
         if len(data) > IMAGE_LIMIT:
             raise AppError("file_too_large", "Image limit is 20 MB.", 413)
         folder.mkdir(parents=True, exist_ok=True)
         async with self.capacity:
             with tempfile.TemporaryDirectory(prefix=".image-convert-", dir=folder) as temporary:
-                source, target = Path(temporary) / "source.heic", Path(temporary) / "image.png"
+                source = Path(temporary) / "source.heic"
+                target = Path(temporary) / ("image.jpg" if whole else "image.png")
                 source.touch(mode=0o600)
                 source.write_bytes(data)
                 raw_properties = await self.command(
@@ -96,15 +107,18 @@ class ImageUploads:
                     raise AppError("image_dimensions", "This image is too large to open.", 413)
                 if properties is not None:
                     properties.update(width=width, height=height)
-                resize = ["-Z", "2048"] if max(width, height) > 2048 else []
-                await self.command(
-                    "-s", "format", "png", *resize, str(source), "--out", str(target)
-                )
-                if not target.is_file() or target.stat().st_size > IMAGE_LIMIT:
+                how = ["-s", "format", "png"]
+                if whole:
+                    how = ["-s", "format", "jpeg", "-s", "formatOptions", "92"]
+                elif max(width, height) > 2048:
+                    how += ["-Z", "2048"]
+                await self.command(*how, str(source), "--out", str(target))
+                limit = WHOLE_LIMIT if whole else IMAGE_LIMIT
+                if not target.is_file() or target.stat().st_size > limit:
                     raise unreadable()
                 with target.open("rb") as image:
-                    result = image.read(IMAGE_LIMIT + 1)
-                if not result.startswith(b"\x89PNG\r\n\x1a\n"):
+                    result = image.read(limit + 1)
+                if not result.startswith(b"\xff\xd8\xff" if whole else b"\x89PNG\r\n\x1a\n"):
                     raise unreadable()
                 return result
 

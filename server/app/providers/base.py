@@ -28,6 +28,8 @@ class ProviderMessage:
     tool_calls: list[dict[str, Any]] | None = None
     tool_name: str | None = None
     thinking: str | None = None
+    # What its pictures are called, with their size, for a model that can edit them (agent/loop.py).
+    names: list[str] = field(default_factory=list)
 
     def characters(self) -> int:
         """What the model reads of it, pictures apart."""

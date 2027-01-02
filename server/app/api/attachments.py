@@ -20,6 +20,7 @@ from ..documents.kinds import DOCUMENT, DOCUMENT_TYPES, MACROS, TEXT
 from ..errors import AppError, error_response
 from ..files.current import current
 from ..forms.service import companions
+from ..images.seen import for_models
 from ..images.uploads import HEIF_EXTENSIONS, is_heif, unreadable
 from ..schemas import Attachment, AttachmentFrom, DocumentText
 from ..transcribe.engine import AUDIO
@@ -147,14 +148,14 @@ async def upload(
     data = await file.read(limit + 1)
     if len(data) > limit:
         raise AppError("file_too_large", "Image limit is 20 MB; text file limit is 512 KB.", 413)
-    mime = "text/plain"
+    mime, whole, ending = "text/plain", b"", suffix
     if image:
         if is_heif(data):
-            data = await request.app.state.image_uploads.convert(
+            data = await request.app.state.image_uploads.whole(
                 data, request.app.state.config.data_dir / "attachments"
             )
-            filename = str(Path(filename).with_suffix(".png"))
-            suffix = ".png"
+            filename = str(Path(filename).with_suffix(".jpg"))
+            suffix = ending = ".jpg"
         elif suffix in HEIF_EXTENSIONS:
             raise unreadable()
         signatures = [
@@ -167,28 +168,35 @@ async def upload(
             mime = "image/webp"
         if not mime:
             raise AppError("unsupported_type", "The file is not a supported image.", 422)
+        if seen := await asyncio.to_thread(for_models, data):
+            whole, (data, ending) = data, seen
+            mime = "image/png" if ending == ".png" else "image/jpeg"
     else:
         try:
             data.decode("utf-8")
         except UnicodeError:
             raise AppError("unsupported_type", "Text files must be UTF-8.", 422) from None
     identifier = uid()
-    relative = f"attachments/{identifier}{suffix}"
+    relative = f"attachments/{identifier}{ending}"
     path = request.app.state.config.data_dir / relative
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data)
     path.chmod(0o600)
+    if whole:  # The photo itself, beside what a model sees of it.
+        beside = path.with_name(f"{identifier}.original{suffix}")
+        await asyncio.to_thread(beside.write_bytes, whole)
+        beside.chmod(0o600)
     attachment = Attachment(
         id=identifier,
         kind="image" if image else "text",
         filename=filename,
         mime_type=mime,
-        bytes=len(data),
+        bytes=len(whole or data),
     )
     await request.app.state.store.execute(
         "INSERT INTO attachments(id,kind,filename,mime_type,bytes,path,created_at"
         ") VALUES (?,?,?,?,?,?,?)",
-        (identifier, attachment.kind, filename, mime, len(data), relative, now()),
+        (identifier, attachment.kind, filename, mime, attachment.bytes, relative, now()),
     )
     if image and ocr.available():
         await recognize_photo(request, path)

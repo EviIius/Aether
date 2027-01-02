@@ -6,6 +6,7 @@ import importlib.util
 import io
 import json
 import re
+import subprocess
 import sys
 import zipfile
 from pathlib import Path
@@ -368,3 +369,98 @@ def test_a_program_stays_packed_and_nothing_goes_elsewhere(
     with pytest.raises(SystemExit, match="go elsewhere"):
         getting.unpack(file, tmp_path / "to")
     assert not (tmp_path / "away.txt").exists() and not (tmp_path.parent / "away.txt").exists()
+
+
+def made(getting: ModuleType, tmp_path: Path, ident: str, kind: str, inside: dict[str, str]) -> Any:
+    """An invented part of an editor, published where the installer looks."""
+    shelf = tmp_path / "shelf"
+    shelf.mkdir(exist_ok=True)
+    file = shelf / f"{ident}-{kind}.zip"
+    with zipfile.ZipFile(file, "w") as out:
+        for name, text in inside.items():
+            out.writestr(f"{ident}-{kind}/{name}", text)
+    data = file.read_bytes()
+    getting.PINNED["from"] = shelf.as_uri() + "/{file}"
+    return {"file": file.name, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+
+
+def test_it_gets_what_is_missing_and_the_programs_only_as_they_were_signed(
+    getting: ModuleType,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def part(ident: str, kind: str, name: str) -> Any:
+        return made(getting, tmp_path, ident, kind, {name: ident})
+
+    apps = {
+        ident: {
+            "name": ident.title(),
+            "version": "2.0",
+            "what": what,
+            "steps": steps,
+            "web": part(ident, "web", "index.html"),
+            "tool": part(ident, "tool", f"{ident}-cli"),
+        }
+        for ident, what, steps in (("words", "documents", False), ("photos", "pictures", True))
+    }
+    face = {"file": "one.ttf", "bytes": 4, "sha256": hashlib.sha256(b"face").hexdigest()}
+    (tmp_path / "shelf/one.ttf").write_bytes(b"face")
+    fonts = {"from": getting.PINNED["from"], "version": "1", "files": [face]}
+    getting.PINNED.update(apps=apps, fonts=fonts)
+    home, asked = tmp_path / "home", []
+    (home / "photos/1.0/web").mkdir(parents=True)  # From an earlier version of Aether.
+    monkeypatch.setattr(getting, "runs_here", lambda: True)
+    monkeypatch.setattr(getting, "signed", lambda program: asked.append(program.name))
+    monkeypatch.setattr(sys, "argv", ["craft.py"])
+    with pytest.raises(SystemExit, match="isn't signed by its makers"):
+        getting.main()
+    assert asked == ["photos-cli"] and (home / "photos/2.0/web/index.html").is_file()
+    assert not (home / "photos/2.0/tool").exists()
+
+    monkeypatch.setattr(getting, "signed", lambda program: program.stat().st_mode & 0o111 == 0o111)
+    capsys.readouterr()
+    getting.main()
+    said = capsys.readouterr().out
+    assert "Words (1 of 2): it's here." in said
+    assert "For a model to edit pictures (1 of 1)\n" in said
+    there = Craft(home)
+    program = home / "photos/2.0/tool/photos-cli"
+    assert program.read_text() == "photos" and not (home / "words/2.0/tool").exists()
+    assert sorted(one.name for one in (home / "photos").iterdir()) == ["2.0"]
+    assert there.editors() == []  # None of these is one that Aether knows.
+
+    # On another computer only the pages are of use, and the tests need only the programs.
+    monkeypatch.setattr(getting, "runs_here", lambda: False)
+    getting.main()
+    assert "that needs a Mac with Apple's chip" in capsys.readouterr().out
+    monkeypatch.setattr(sys, "argv", ["craft.py", "--remove"])
+    getting.main()
+    assert not home.exists()
+    monkeypatch.setattr(getting, "runs_here", lambda: True)
+    monkeypatch.setattr(sys, "argv", ["craft.py", "--programs"])
+    getting.main()
+    assert program.is_file() and not (home / "photos/2.0/web").exists()
+
+
+@pytest.mark.parametrize(
+    ("codes", "team", "fine"),
+    [((0, 0), "DJ6XS33FX8", True), ((0, 0), "SOMEONE123", False), ((1, 0), "DJ6XS33FX8", False)],
+)
+def test_a_program_is_its_makers(
+    getting: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    codes: tuple[int, int],
+    team: str,
+    fine: bool,
+) -> None:
+    asked: list[list[str]] = []
+
+    def run(command: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
+        asked.append(command)
+        said = f"Identifier=photocraft-cli\nTeamIdentifier={team}\nRuntime Version=15.5.0\n"
+        return subprocess.CompletedProcess(command, codes[len(asked) - 1], "", said)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    assert getting.signed(Path("/there/photocraft-cli")) is fine
+    assert asked[0][:3] == ["/usr/bin/codesign", "--verify", "--strict"]

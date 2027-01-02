@@ -44,11 +44,14 @@ def agent_script(
     def call(name: str, arguments: dict[str, Any]) -> list[dict[str, Any]]:
         return [{"function": {"name": name, "arguments": arguments}}]
 
-    # A script of its own: "#do <tool> {…}" lines, one a step, then "#say <the answer>"
-    # (a new line in it is written \\n).
-    scripted = re.findall(r"(?m)^#do (\w+) (\{.*\})$", prompt)
+    # A script of its own: "#do <tool> {…}" lines, one a step, "#also <tool> {…}" beside the one
+    # before, then "#say <the answer>" (a new line in it is written \\n).
+    scripted: list[list[dict[str, Any]]] = []
+    for word, name, told in re.findall(r"(?m)^#(do|also) (\w+) (\{.*\})$", prompt):
+        scripted += [[]] if word == "do" or not scripted else []
+        scripted[-1] += call(name, json.loads(told))
     if offered and done < len(scripted):
-        return call(scripted[done][0], json.loads(scripted[done][1])), ""
+        return scripted[done], ""
     if answer := re.search(r"(?m)^#say (.*)$", prompt):
         return [], answer[1].replace("\\n", "\n")
     if not offered:
@@ -483,6 +486,13 @@ def create_fake_runtime() -> FastAPI:
         if stuck := app.state.stuck:
             models.append({"name": stuck["model"], "size_vram": 1024, "expires_at": stuck["until"]})
         return {"models": models}
+
+    @app.post("/tests/seeing")
+    async def seeing(request: Request) -> dict[str, bool]:
+        """Whether a model that usually doesn't is given pictures."""
+        body = await request.json()
+        (app.state.seeing.add if body["sees"] else app.state.seeing.discard)(body["model"])
+        return {"sees": body["sees"]}
 
     @app.post("/tests/stuck")
     async def hang(state: dict[str, Any]) -> dict[str, bool]:

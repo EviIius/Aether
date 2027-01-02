@@ -196,6 +196,54 @@ test("unreadable image gives useful upload feedback", async ({ page }) => {
   ).toBeEnabled();
 });
 
+test("a photo goes whole, and one the Mac can't open as the browser draws it", async ({
+  page,
+}) => {
+  const big = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 3000;
+    canvas.height = 2000;
+    canvas.getContext("2d")!.fillRect(0, 0, 1500, 2000);
+    return canvas.toDataURL("image/jpeg").split(",")[1];
+  });
+  const photo = {
+    name: "IMG-fake.jpg",
+    mimeType: "image/jpeg",
+    buffer: Buffer.from(big, "base64"),
+  };
+  const sent = () =>
+    page.waitForResponse(
+      (response) =>
+        response.url().endsWith("/api/attachments") && response.status() < 300,
+    );
+  const chip = page.locator("[data-slot=attachment-chip]:not([inert] *)");
+  let waiting = sent();
+  await page.locator("input.composer-file-input").setInputFiles(photo);
+  expect((await (await waiting).json()).bytes).toBe(photo.buffer.length);
+  await expect(chip).toHaveCount(1);
+  await page
+    .getByRole("button", { name: "Remove IMG-fake.jpg", exact: true })
+    .click();
+  await expect(chip).toHaveCount(0);
+
+  await page.route(
+    "**/api/attachments",
+    (route) =>
+      route.fulfill({
+        status: 422,
+        json: { error: { code: "image_unreadable", message: "No." } },
+      }),
+    { times: 1 },
+  );
+  waiting = sent();
+  await page.locator("input.composer-file-input").setInputFiles(photo);
+  const drawn = await (await waiting).json();
+  expect(drawn.filename).toBe("IMG-fake.jpg");
+  expect(drawn.bytes).toBeLessThan(photo.buffer.length);
+  await expect(chip).toHaveCount(1);
+  await expect(chip).not.toHaveAttribute("data-issue", "error");
+});
+
 test("HEIC paste and drop share the chooser normalization path", async ({
   page,
 }) => {

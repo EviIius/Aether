@@ -566,7 +566,7 @@ test("portrait attachments zoom to actual pixels using their longest dimension",
     "ready",
   );
   await page
-    .getByRole("button", { name: "Open photo Portrait-fake.jpg", exact: true })
+    .getByRole("button", { name: "Open photo Portrait-fake.png", exact: true })
     .click();
   const img = page.locator(".image-viewer-output");
   await expect

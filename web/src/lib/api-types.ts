@@ -186,6 +186,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/edits/{identifier}/result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Result
+         * @description A picture or a PDF as the kept steps would leave it. Nothing changes in the file.
+         */
+        post: operations["result_api_edits__identifier__result_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/edits/{identifier}/preview": {
         parameters: {
             query?: never;
@@ -496,6 +516,27 @@ export interface paths {
          * @description A picture inside a Word document or a deck, by its part name.
          */
         get: operations["picture_api_files_picture_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/files/look": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Look
+         * @description A picture, or a page of a PDF, made small. With its version in `v` it's kept by the app: a
+         *     file that changes is asked for anew.
+         */
+        get: operations["look_api_files_look_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4828,6 +4869,11 @@ export interface components {
             looks?: ("" | "heading" | "bullet")[];
             /** Cells */
             cells?: components["schemas"]["FileCell"][];
+            /**
+             * Text
+             * @default
+             */
+            text: string;
             /** Applied */
             applied?: boolean | null;
         };
@@ -4846,7 +4892,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "word" | "sheet" | "slides" | "text";
+            kind: "word" | "sheet" | "slides" | "text" | "image" | "pdf";
             /** Message Id */
             message_id: string;
             /**
@@ -4863,6 +4909,27 @@ export interface components {
              * @default false
              */
             undoable: boolean;
+            result?: components["schemas"]["FileResult"] | null;
+            /**
+             * Owned
+             * @default false
+             */
+            owned: boolean;
+            /**
+             * Made
+             * @default
+             */
+            made: string;
+            /**
+             * Made Name
+             * @default
+             */
+            made_name: string;
+            /**
+             * Went On
+             * @default false
+             */
+            went_on: boolean;
             /** Created At */
             created_at: string;
             /** Updated At */
@@ -4872,6 +4939,11 @@ export interface components {
         FileDraftApply: {
             /** Keep */
             keep: number[];
+            /**
+             * New File
+             * @default false
+             */
+            new_file: boolean;
         };
         /** FileDraftPreview */
         FileDraftPreview: {
@@ -5019,6 +5091,65 @@ export interface components {
             };
             /** Effects */
             effects?: components["schemas"]["FileCell"][];
+        };
+        /**
+         * FileResult
+         * @description What comes of steps on a picture or a PDF (SPEC §F28), to look at before anything changes.
+         */
+        FileResult: {
+            /** Ref */
+            ref: string;
+            /** Name */
+            name: string;
+            /** Bytes */
+            bytes: number;
+            /**
+             * Same
+             * @default true
+             */
+            same: boolean;
+            /**
+             * Fresh
+             * @default false
+             */
+            fresh: boolean;
+            /**
+             * Width
+             * @default 0
+             */
+            width: number;
+            /**
+             * Height
+             * @default 0
+             */
+            height: number;
+            /**
+             * Still
+             * @default false
+             */
+            still: boolean;
+            /**
+             * Count
+             * @default 0
+             */
+            count: number;
+            /** Pages */
+            pages?: components["schemas"]["FileResultPage"][];
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
+        /**
+         * FileResultPage
+         * @description A page of a PDF that's different, or new.
+         */
+        FileResultPage: {
+            /** N */
+            n: number;
+            /** Was */
+            was?: number | null;
         };
         /**
          * Folder
@@ -8073,6 +8204,41 @@ export interface operations {
             };
         };
     };
+    result_api_edits__identifier__result_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FileDraftPreview"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     preview_api_edits__identifier__preview_post: {
         parameters: {
             query?: never;
@@ -8637,6 +8803,40 @@ export interface operations {
             query: {
                 ref: string;
                 name: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    look_api_files_look_get: {
+        parameters: {
+            query: {
+                ref: string;
+                page?: number;
+                wide?: number;
+                v?: string;
             };
             header?: never;
             path?: never;

@@ -677,8 +677,9 @@ async def generate(
                 async def agent_step(request: ChatRequest) -> Step:
                     return await step(adapter, request)
 
+                sees = bool(model.vision)
                 await manager.agent(
-                    run, request, context, tools, values, agent_step, slot, force_web
+                    run, request, context, tools, values, agent_step, slot, force_web, sees
                 )
             else:
                 if library and manager.library_hook:

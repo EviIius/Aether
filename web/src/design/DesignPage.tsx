@@ -97,6 +97,9 @@ const ThemesPreview = lazy(() => import("./ThemesPreview"));
 const ThinkingPreview = lazy(() => import("./ThinkingPreview"));
 const SpeechPreview = lazy(() => import("./SpeechPreview"));
 const TalkPreview = lazy(() => import("./TalkPreview"));
+const StepsPreview = lazy(() =>
+  import("./StepsPreview").then((module) => ({ default: module.StepsPreview })),
+);
 const CraftPreview = lazy(() => import("./CraftPreview"));
 const MeetingsPreview = lazy(() => import("./MeetingsPreview"));
 const Markdown = lazy(() => import("@/components/chat/Markdown"));
@@ -161,6 +164,12 @@ export function DesignPage() {
     return (
       <Suspense fallback={<p>Loading the conversation…</p>}>
         <TalkPreview />
+      </Suspense>
+    );
+  if (new URLSearchParams(location.search).has("steps"))
+    return (
+      <Suspense fallback={<p>Loading pictures and PDFs…</p>}>
+        <StepsPreview />
       </Suspense>
     );
   if (new URLSearchParams(location.search).has("craft"))

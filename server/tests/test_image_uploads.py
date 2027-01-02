@@ -1,12 +1,15 @@
 import asyncio
-import struct
+import io
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
 
 import httpx
+import numpy as np
 import pytest
 from fastapi import FastAPI
+from PIL import Image, ImageOps
 
 from app.errors import AppError
 from app.images.uploads import ImageUploads, is_heif
@@ -36,12 +39,51 @@ async def test_heic_upload_is_actually_converted_and_temporary_source_removed(
     )
     assert response.status_code == 201
     item = response.json()
-    assert item["kind"] == "image" and item["mime_type"] == "image/png"
-    assert item["filename"] == Path(filename).with_suffix(".png").name
+    assert item["kind"] == "image" and item["mime_type"] == "image/jpeg"
+    assert item["filename"] == Path(filename).with_suffix(".jpg").name
     content = (await client.get("/api/attachments/" + item["id"])).content
-    assert content.startswith(b"\x89PNG\r\n\x1a\n") and not is_heif(content)
-    assert struct.unpack(">II", content[16:24]) == (32, 16)
+    assert content.startswith(b"\xff\xd8\xff") and not is_heif(content)
+    with Image.open(io.BytesIO(content)) as shown:
+        assert shown.size == (32, 16)
     assert not list((app.state.config.data_dir / "attachments").glob(".image-convert-*"))
+
+
+@pytest.mark.skipif(
+    not Path("/usr/bin/sips").exists(), reason="macOS itself converts HEIC pictures"
+)
+@pytest.mark.parametrize("turned", [1, 3, 6, 8])
+async def test_a_photo_from_an_iphone_is_kept_whole_and_stands_upright(
+    chat_app: tuple[FastAPI, httpx.AsyncClient, FastAPI], tmp_path: Path, turned: int
+) -> None:
+    """Held sideways or upside down, a phone writes down how the picture is to be turned."""
+    app, client, _ = chat_app
+    upright = Image.new("RGB", (3000, 2400), (40, 90, 160))
+    upright.paste((200, 60, 40), (0, 0, 1500, 1200))  # Red is at the top left.
+    back = {3: Image.Transpose.ROTATE_180, 6: Image.Transpose.ROTATE_90}
+    back[8] = Image.Transpose.ROTATE_270
+    about = Image.Exif()
+    about[0x0112] = turned
+    held = upright.transpose(back[turned]) if turned in back else upright
+    held.save(tmp_path / "held.jpg", quality=92, exif=about)
+    subprocess.run(  # noqa: ASYNC221 - a moment, in a test
+        ["/usr/bin/sips", "-s", "format", "heic", "held.jpg", "--out", "IMG_0142.HEIC"],
+        cwd=tmp_path,
+        check=True,
+        capture_output=True,
+    )
+    photo = (tmp_path / "IMG_0142.HEIC").read_bytes()
+    assert is_heif(photo)
+    sent = await client.post("/api/attachments", files={"file": ("IMG_0142.HEIC", photo)})
+    assert sent.status_code == 201, sent.text
+    item = sent.json()
+    assert (item["filename"], item["mime_type"]) == ("IMG_0142.jpg", "image/jpeg")
+    folder = app.state.config.data_dir / "attachments"
+    for name, size in (("original.jpg", (3000, 2400)), ("jpg", (2048, 1638))):
+        with Image.open(folder / f"{item['id']}.{name}") as kept:
+            seen = np.asarray(ImageOps.exif_transpose(kept).convert("RGB"))
+        assert seen.shape[1::-1] == size, name
+        corners = [seen[50, 50], seen[50, -50], seen[-50, 50]]
+        assert [int(corner.argmax()) for corner in corners] == [0, 2, 2], name
 
 
 async def test_regular_image_and_text_uploads_keep_original_bytes(

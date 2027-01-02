@@ -41,6 +41,14 @@ from ..search.merge import canonical, merge
 from ..search.providers import Providers
 from ..search.rank import rank
 from . import calculator, kept
+from .craft_tools import (
+    EditPdfArgs,
+    EditPictureArgs,
+    LookAtFileArgs,
+    edit_pdf,
+    edit_picture,
+    look_at_file,
+)
 from .file_tools import (
     EditCellsArgs,
     EditFileArgs,
@@ -49,7 +57,7 @@ from .file_tools import (
     edit_file,
     open_file,
 )
-from .outcome import Arguments, Outcome, clean
+from .outcome import Arguments, Outcome, clean, lean
 from .recording_tools import (
     ListRecordingsArgs,
     ReadTranscriptArgs,
@@ -253,6 +261,8 @@ class Tool:
             parameters = written_out(parameters, parameters.pop("$defs"))
         parameters.setdefault("properties", {})
         parameters["additionalProperties"] = False
+        if self.name in CRAFT_TOOLS:  # With many fields, which a model else fills in all.
+            parameters = lean(parameters)
         return {
             "type": "function",
             "function": {
@@ -1487,6 +1497,47 @@ TOOLS: dict[str, Tool] = {
             lambda args: args.file or "the newest file",
         ),
         Tool(
+            "look_at_file",
+            "read",
+            "edit",
+            "Looked at a file",
+            "See again how a picture or a PDF's pages look, with the steps drafted so far. The "
+            "pictures and the words of the PDFs in this chat are before you already: use this only "
+            "to see what a page looks like, or something that isn't here any more.",
+            LookAtFileArgs,
+            look_at_file,
+            lambda args: args.file or "the newest file",
+        ),
+        Tool(
+            "edit_picture",
+            "write",
+            "edit",
+            "Edited a picture",
+            "Change a picture in this chat, in one or more steps: crop, straighten, light and "
+            "color, blur, black out, erase something small, take the background away, write on "
+            'it, resize, another format. Put all steps in one list, such as steps: [{"action": '
+            '"crop", "shape": "square"}, {"action": "light", "auto": true}]. You get the '
+            "result back as a picture. The user reviews it before anything changes.",
+            EditPictureArgs,
+            edit_picture,
+            lambda args: args.file or "the newest picture",
+        ),
+        Tool(
+            "edit_pdf",
+            "write",
+            "edit",
+            "Edited a PDF",
+            "Change a PDF in this chat, or put files together into a new one, in one or more "
+            "steps: delete, keep, move and turn pages, add pages of other PDFs and pictures, "
+            "replace words, black out, highlight, number, recognize the words of a scan. Put all "
+            'steps in one list, such as steps: [{"action": "delete", "pages": "2"}, '
+            '{"action": "add", "file": "Plan.pdf"}]. You get the result back. The user '
+            "reviews it before anything changes.",
+            EditPdfArgs,
+            edit_pdf,
+            lambda args: args.file or "the newest PDF",
+        ),
+        Tool(
             "form_fields",
             "read",
             "form",
@@ -1611,6 +1662,8 @@ FILE_TOOLS = ["search_files", "read_file"]
 PROJECT_TOOLS = [*FILE_TOOLS, "search_chats"]
 FORM_TOOLS = ["form_fields", "fill_form"]
 EDIT_TOOLS = ["open_file", "edit_file", "edit_cells"]
+# For pictures and PDFs, where the programs for them are there.
+CRAFT_TOOLS = ["look_at_file", "edit_picture", "edit_pdf"]
 PAGE_TOOLS = ["open_page", "page_fields", "look_at_page", "scroll_page", "fill_page"]
 # Tools that send the model a picture of the page: only for a model that sees.
 SEEING_TOOLS = ["look_at_page", "scroll_page"]
@@ -1621,6 +1674,7 @@ ORDER = [
     *PROJECT_TOOLS,
     "library_search",
     *EDIT_TOOLS,
+    *CRAFT_TOOLS,
     *FORM_TOOLS,
     *PAGE_TOOLS,
     *TRANSCRIPT_TOOLS,

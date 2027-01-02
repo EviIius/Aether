@@ -1,5 +1,6 @@
 import { api, type AgentStep } from "./api";
 import type { components } from "./api-types";
+import { fileSize } from "./file-kinds";
 
 /* Changes a model drafted to a file (server/app/edits). Nothing in the file changes before
    they're applied: these are the words and the shapes its review card and the reader show. */
@@ -10,30 +11,48 @@ export type FileChange = Schemas["FileChange"];
 export type FileCell = Schemas["FileCell"];
 export type FilePiece = Schemas["FilePiece"];
 export type FilePreview = Schemas["FilePreview"];
+/** What steps on a picture or a PDF come to (SPEC §F28). */
+export type FileResult = Schemas["FileResult"];
 
 export const fileDrafts = {
   of: (message: string) =>
     api<FileDraft[]>(`/edits?message_id=${encodeURIComponent(message)}`),
   preview: (id: string, keep: number[]) =>
     api<FilePreview>(`/edits/${id}/preview`, { keep }),
-  apply: (id: string, keep: number[]) =>
-    api<FileDraft>(`/edits/${id}/apply`, { keep }),
+  /** With `as_new` a picture or a PDF is kept as a file of its own. */
+  apply: (id: string, keep: number[], as_new = false) =>
+    api<FileDraft>(`/edits/${id}/apply`, { keep, new_file: as_new }),
+  result: (id: string, keep: number[]) =>
+    api<FileResult>(`/edits/${id}/result`, { keep }),
   undo: (id: string) => api<FileDraft>(`/edits/${id}/undo`, {}),
   dismiss: (id: string) => api<FileDraft>(`/edits/${id}/dismiss`, {}),
   restore: (id: string) => api<FileDraft>(`/edits/${id}/restore`, {}),
 };
 
+/** Tools that only show a model a file. */
+export const LOOKS = new Set(["open_file", "look_at_file"]);
+
 /** How often an answer drafted changes to files so far. */
 export const draftedChanges = (steps: AgentStep[]) =>
   steps.filter(
     (step) =>
-      step.kind === "edit" &&
-      step.tool !== "open_file" &&
-      step.status === "done",
+      step.kind === "edit" && !LOOKS.has(step.tool) && step.status === "done",
   ).length;
 
-export const changesCopy = (count: number) =>
-  `${count.toLocaleString()} ${count === 1 ? "change" : "changes"}`;
+const counted = (count: number, one: string) =>
+  `${count.toLocaleString()} ${one}${count === 1 ? "" : "s"}`;
+
+export const changesCopy = (count: number) => counted(count, "change");
+export const stepsCopy = (count: number) => counted(count, "step");
+
+/** How large a result is: "1,200 × 800 · 1.4 MB", "4 pages · 230 KB". */
+export const sizeCopy = (result: FileResult) =>
+  [
+    result.count
+      ? counted(result.count, "page")
+      : `${(result.width ?? 0).toLocaleString()} × ${(result.height ?? 0).toLocaleString()}`,
+    fileSize(result.bytes),
+  ].join(" · ");
 
 const low = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
