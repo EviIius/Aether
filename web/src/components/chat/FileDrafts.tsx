@@ -1,4 +1,12 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowDownToLine, ArrowRight, ChevronDown, Undo2 } from "lucide-react";
 import { Breakable } from "@/components/chat/AnswerFiles";
@@ -12,6 +20,7 @@ import {
   changesCopy,
   clipped,
   fileDrafts,
+  goesOn,
   numeric,
   rowsOf,
   spoken,
@@ -23,6 +32,7 @@ import {
 } from "@/lib/file-drafts";
 import { files, openFile } from "@/lib/files";
 import {
+  carryOn,
   keepChange,
   leaveOut,
   leftOut,
@@ -30,6 +40,8 @@ import {
 } from "@/stores/file-drafts";
 import { useUI } from "@/stores/ui";
 import { StepsCard } from "./StepsCard";
+
+const SheetLooks = lazy(() => import("@/components/reader/SheetLooks"));
 
 /** Changes, results and new rows shown before "Show all". */
 const FIRST = 8;
@@ -59,9 +71,10 @@ export function FileDrafts({
     () => fileDrafts.of(messageId),
     { made, live, preview },
   );
+  useLayoutEffect(() => cards.forEach(carryOn), [cards]);
   // The card that steps of this answer went on from says so.
   const client = useQueryClient();
-  const came = !!around["data-arrives"] && cards.some((draft) => draft.result);
+  const came = !!around["data-arrives"] && cards.some(goesOn);
   useEffect(() => {
     if (came)
       void client.invalidateQueries({
@@ -73,7 +86,7 @@ export function FileDrafts({
   return (
     <div {...around}>
       {cards.map((draft) =>
-        draft.result ? (
+        draft.result && draft.kind !== "sheet" ? (
           <StepsCard key={draft.id} draft={draft} />
         ) : (
           <DraftCard key={draft.id} draft={draft} />
@@ -85,29 +98,42 @@ export function FileDrafts({
 
 function DraftCard({ draft }: { draft: FileDraft }) {
   const left = useLeftOut(leftOut(draft.id));
-  const { busy, apply, undo, dismiss, restore } = useFileDraft(draft);
-  const beside = useUI((ui) => ui.reader?.ref === draft.ref); // It's open already.
+  const { busy, apply, saveNew, undo, dismiss, restore } = useFileDraft(draft);
   const pending = draft.status === "pending";
-  const [open, setOpen] = useState(pending);
-  const [status, setStatus] = useState(draft.status);
-  if (status !== draft.status) {
+  // A CSV can't hold a chart or a look: what's drafted is a new workbook made of it.
+  const fresh = draft.result?.fresh ? draft.result.name : "";
+  const ref = draft.made || draft.ref;
+  const name = draft.made_name || fresh || draft.filename;
+  const gone = !pending && !!draft.made && !draft.made_name;
+  const beside = useUI((ui) => ui.reader?.ref === ref); // It's open already.
+  // A later answer went on from here: its card has these changes too.
+  const moved = pending && !!draft.went_on;
+  const asks = pending && !moved;
+  const [open, setOpen] = useState(asks);
+  const [state, setState] = useState([draft.status, moved]);
+  if (state[0] !== draft.status || state[1] !== moved) {
     // Applied, the list folds away; taken back, it's there to look at again.
-    setStatus(draft.status);
-    setOpen(pending);
+    setState([draft.status, moved]);
+    setOpen(asks);
   }
   const [all, setAll] = useState(false);
   const list = useId();
-  const kind = kindOf(draft.filename);
+  const kind = kindOf(name);
   const { Icon } = KINDS[kind];
   const changes = draft.changes;
   const kept = changes.filter((change) => !left.includes(change.id));
   const applied = changes.filter((change) => change.applied);
-  // With some left out, the totals come out differently again.
+  // With some left out, the totals come out differently again. Steps are looked at in any case.
   const part = pending && kept.length > 0 && kept.length < changes.length;
+  const steps = changes.some((change) => change.text);
   const look = useFilePreview(
     draft,
     kept.map((change) => change.id),
-    part && !!draft.effects?.length,
+    pending &&
+      (asks || open) &&
+      kept.length > 0 &&
+      (steps || (part && !!draft.effects?.length)),
+    steps,
   );
   const effects = (part && look.data?.effects) || (draft.effects ?? []);
   if (draft.status === "dismissed")
@@ -120,44 +146,59 @@ function DraftCard({ draft }: { draft: FileDraft }) {
       </p>
     );
   const shown = all ? changes : changes.slice(0, FIRST);
-  const show = () =>
-    void openFile(draft.ref, draft.filename, {
+  const show = (at?: number) =>
+    void openFile(draft.ref, name, {
       id: draft.id,
       message: draft.message_id,
+      at,
     });
+  const count = changesCopy(changes.length);
+  const said = moved
+    ? "Changed further below"
+    : pending
+      ? fresh
+        ? `New file, ${count}`
+        : `${count} to review`
+      : gone
+        ? "It was in Files, and was deleted there"
+        : draft.made
+          ? "Saved to Files"
+          : applied.length === changes.length
+            ? `${count} applied`
+            : `${applied.length} of ${count} applied`;
   return (
     <section
       className="edit-card"
       data-state={draft.status}
       data-slot="edit-card"
-      aria-label={`${pending ? "Review the" : "Applied"} changes to ${draft.filename}`}
+      aria-label={
+        moved
+          ? `Earlier changes to ${name}`
+          : fresh
+            ? `${pending ? "Review" : "Saved"} ${name}`
+            : `${pending ? "Review the" : "Applied"} changes to ${name}`
+      }
     >
       <header className="edit-head">
         <span className="files-icon edit-icon" data-kind={kind} aria-hidden>
           <Icon />
-          {!pending && <Done />}
+          {!pending && !gone && <Done />}
         </span>
         <span className="edit-title">
           <b>
-            <Breakable name={draft.filename} />
+            <Breakable name={name} />
           </b>
-          <small aria-live="polite">
-            {pending
-              ? `${changesCopy(changes.length)} to review`
-              : applied.length === changes.length
-                ? `${changesCopy(applied.length)} applied`
-                : `${applied.length} of ${changesCopy(changes.length)} applied`}
-          </small>
+          <small aria-live="polite">{said}</small>
         </span>
-        {pending ? (
+        {asks ? (
           <Button
             variant="outline"
             size="sm"
             className="edit-look"
-            aria-label={`See the changes in ${draft.filename}`}
-            onClick={show}
+            aria-label={fresh ? `Open ${name}` : `See the changes in ${name}`}
+            onClick={() => show()}
           >
-            See in file
+            {fresh ? "Open" : "See in file"}
           </Button>
         ) : (
           <button
@@ -165,7 +206,7 @@ function DraftCard({ draft }: { draft: FileDraft }) {
             className="edit-fold"
             aria-expanded={open}
             aria-controls={list}
-            aria-label={`${open ? "Hide" : "Show"} what changed in ${draft.filename}`}
+            aria-label={`${open ? "Hide" : "Show"} what changed in ${name}`}
             onClick={() => setOpen(!open)}
           >
             <ChevronDown aria-hidden />
@@ -174,6 +215,22 @@ function DraftCard({ draft }: { draft: FileDraft }) {
       </header>
       <Collapsible open={open}>
         <CollapsibleContent id={list} className="edit-body">
+          {pending && steps && kept.length > 0 && !look.isError && (
+            <Suspense fallback={<div className="sheet-looks" data-empty />}>
+              {look.data ? (
+                !!look.data.views?.length && (
+                  <SheetLooks
+                    fileRef={draft.ref}
+                    preview={look.data}
+                    working={look.isPlaceholderData}
+                    onOpen={show}
+                  />
+                )
+              ) : (
+                <div className="sheet-looks" data-empty />
+              )}
+            </Suspense>
+          )}
           <ul className="edit-list" aria-label="Drafted changes">
             {shown.map((change, index) => (
               <ChangeRow
@@ -182,8 +239,8 @@ function DraftCard({ draft }: { draft: FileDraft }) {
                 before={shown[index - 1]}
                 kept={pending ? !left.includes(change.id) : !!change.applied}
                 onKeep={
-                  pending
-                    ? (keep) => keepChange(draft.id, change.id, keep)
+                  asks
+                    ? (keep) => keepChange(draft.id, change.id, keep, changes)
                     : undefined
                 }
               />
@@ -202,70 +259,82 @@ function DraftCard({ draft }: { draft: FileDraft }) {
           {effects.length > 0 && kept.length > 0 && <Results cells={effects} />}
         </CollapsibleContent>
       </Collapsible>
-      <footer className="edit-foot">
-        {pending ? (
-          <>
-            {changes.length > 3 && (
-              <button
-                type="button"
-                className="edit-all"
-                onClick={() =>
-                  leaveOut(
-                    draft.id,
-                    kept.length ? changes.map((change) => change.id) : [],
-                  )
-                }
-              >
-                {kept.length ? "Untick all" : "Tick all"}
-              </button>
-            )}
-            <Button
-              variant="ghost"
-              disabled={busy}
-              onClick={() => void dismiss()}
-            >
-              Discard
-            </Button>
-            <Button
-              disabled={busy || !kept.length}
-              onClick={() => void apply(kept.map((change) => change.id))}
-            >
-              {kept.length ? `Apply ${changesCopy(kept.length)}` : "Apply"}
-            </Button>
-          </>
-        ) : (
-          <>
-            {draft.undoable && (
+      {!moved && (
+        <footer className="edit-foot">
+          {pending ? (
+            <>
+              {changes.length > 3 && (
+                <button
+                  type="button"
+                  className="edit-all"
+                  onClick={() =>
+                    leaveOut(
+                      draft.id,
+                      kept.length ? changes.map((change) => change.id) : [],
+                    )
+                  }
+                >
+                  {kept.length ? "Untick all" : "Tick all"}
+                </button>
+              )}
               <Button
                 variant="ghost"
                 disabled={busy}
-                onClick={() => void undo()}
+                onClick={() => void dismiss()}
               >
-                <Undo2 aria-hidden />
-                Undo
+                Discard
               </Button>
-            )}
-            <Button variant="outline" asChild>
-              <a
-                href={files.download(draft.ref)}
-                download
-                aria-label={`Download ${draft.filename}`}
-              >
-                <ArrowDownToLine aria-hidden />
-                Download
-              </a>
-            </Button>
-            {!beside && (
               <Button
-                variant="outline"
-                onClick={() => void openFile(draft.ref, draft.filename)}
+                disabled={busy || !kept.length}
+                onClick={() =>
+                  void (fresh ? saveNew : apply)(
+                    kept.map((change) => change.id),
+                  )
+                }
               >
-                Open
+                {fresh
+                  ? "Save to Files"
+                  : kept.length
+                    ? `Apply ${changesCopy(kept.length)}`
+                    : "Apply"}
               </Button>
-            )}
-          </>
-        )}
-      </footer>
+            </>
+          ) : (
+            <>
+              {draft.undoable && (
+                <Button
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() => void undo()}
+                >
+                  <Undo2 aria-hidden />
+                  {gone ? "Bring back" : "Undo"}
+                </Button>
+              )}
+              {!gone && (
+                <Button variant="outline" asChild>
+                  <a
+                    href={files.download(ref)}
+                    download
+                    aria-label={`Download ${name}`}
+                  >
+                    <ArrowDownToLine aria-hidden />
+                    Download
+                  </a>
+                </Button>
+              )}
+              {!gone && !beside && (
+                <Button
+                  variant="outline"
+                  onClick={() => void openFile(ref, name)}
+                >
+                  Open
+                </Button>
+              )}
+            </>
+          )}
+        </footer>
+      )}
     </section>
   );
 }
@@ -329,12 +398,13 @@ function ChangeRow({
           />
         )}
         <div className="edit-what" id={id}>
+          {change.text && <p className="edit-step">{change.text}</p>}
           {change.pieces?.length ? (
             <Words change={change} />
           ) : table ? (
             <Rows table={table} kind={change.kind} />
           ) : (
-            <Cells cells={change.cells ?? []} />
+            !change.text && <Cells cells={change.cells ?? []} />
           )}
           {!onKeep && !kept && <small className="edit-left">Left out</small>}
         </div>

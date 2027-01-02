@@ -6,6 +6,7 @@ import { workingPhase } from "./status-words";
 import {
   answerBlocks,
   host,
+  sqlLines,
   stepCopy,
   took,
   workNow,
@@ -745,5 +746,48 @@ describe("the daily brief's steps", () => {
         status: "done",
       }),
     ).toBe("Read the news on Small AI models");
+  });
+});
+
+describe("questions to a spreadsheet", () => {
+  const ask = (patch: Partial<AgentStep> = {}) =>
+    step({
+      tool: "query_table",
+      kind: "calculate",
+      detail: "Spending.xlsx",
+      result: "= 1,119.02",
+      code: "SELECT SUM(Amount) FROM Spending",
+      ...patch,
+    });
+  it("say what they were worked out from", () => {
+    expect(stepCopy(ask({ status: "running" }))).toBe(
+      "Working it out from Spending.xlsx…",
+    );
+    expect(stepCopy(ask())).toBe(
+      "Worked it out from Spending.xlsx · = 1,119.02",
+    );
+    expect(stepCopy(ask({ status: "failed" }))).toBe(
+      "A question to Spending.xlsx didn't work",
+    );
+    expect(summary(ask())).toBe("Worked it out from Spending.xlsx");
+    expect(summary(ask(), ask(), ask({ detail: "plan.csv" }))).toBe(
+      "Worked it out from 2 files",
+    );
+  });
+
+  it("are read line by line, whatever stands in quotes or brackets", () => {
+    expect(
+      sqlLines(
+        "SELECT Category, SUM(Amount) FROM Spending WHERE Note = 'from where' AND Id IN (SELECT Id FROM b) GROUP BY Category ORDER BY 2 DESC LIMIT 5",
+      ).split("\n"),
+    ).toEqual([
+      "SELECT Category, SUM(Amount)",
+      "FROM Spending",
+      "WHERE Note = 'from where' AND Id IN (SELECT Id FROM b)",
+      "GROUP BY Category",
+      "ORDER BY 2 DESC",
+      "LIMIT 5",
+    ]);
+    expect(sqlLines("SELECT 1\n  FROM a")).toBe("SELECT 1\n  FROM a");
   });
 });

@@ -214,6 +214,13 @@ export function stepCopy(step: AgentStep) {
       return `Read ${site}`;
     }
     case "calculate":
+      if (step.tool === "query_table") {
+        if (step.status === "running")
+          return `Working it out from ${step.detail}…`;
+        if (step.status !== "done")
+          return `A question to ${step.detail} didn't work`;
+        return `Worked it out from ${step.detail}${result}`;
+      }
       if (step.status === "running") return `Calculating ${step.detail}…`;
       if (step.status === "failed")
         return `Couldn't calculate ${step.detail}${result}`;
@@ -389,6 +396,15 @@ const LOOKED_FIRST = "Looked first";
 
 const ENDINGS = new Set(["limit", "note"]);
 
+/** What a spreadsheet was asked, its parts below each other as they're usually written. */
+export const sqlLines = (sql: string) =>
+  sql.includes("\n")
+    ? sql
+    : sql.replace(
+        /('(?:[^']|'')*'|"[^"]*"|\([^()]*\))|\s+(?=(?:from|(?:left |right |inner |full |cross )?join|where|group by|having|order by|limit|union(?: all)?)\b)/gi,
+        (_, kept?: string) => kept ?? "\n",
+      );
+
 /** A finished stretch in a few words: "Searched the web 2×, read 2 pages". */
 export function workSummary(items: WorkItem[]) {
   const steps = items.flatMap((item) =>
@@ -417,7 +433,7 @@ export function workSummary(items: WorkItem[]) {
         : step.tool === "read_file"
           ? stepCopy({ ...step, result: "" })
           : "Searched the project's files";
-    return step.kind === "calculate"
+    return step.kind === "calculate" && step.tool !== "query_table"
       ? stepCopy(step)
       : stepCopy({
           ...step,
@@ -437,7 +453,8 @@ export function workSummary(items: WorkItem[]) {
   };
   const reads = kind("read");
   const transcripts = tool("read_transcript");
-  const others = kind("calculate") + kind("time");
+  const sums = kind("calculate") - tool("query_table");
+  const others = sums + kind("time");
   const topics = kind("news");
   add(topics, `read the news on ${topics} topic${topics === 1 ? "" : "s"}`);
   add(kind("search"), `searched the web${times(kind("search"))}`);
@@ -461,6 +478,10 @@ export function workSummary(items: WorkItem[]) {
       `${words} ${names.length === 1 ? names[0] : `${names.length} files`}`,
     );
   };
+  named(
+    done.filter((step) => step.tool === "query_table"),
+    "worked it out from",
+  );
   const edits = done.filter(
     (step) => step.kind === "edit" && !LOOKS.has(step.tool),
   );
@@ -489,9 +510,9 @@ export function workSummary(items: WorkItem[]) {
   );
   if (others && !parts.length)
     parts.push(
-      others === kind("calculate")
+      others === sums
         ? "calculated"
-        : kind("calculate")
+        : sums
           ? `used ${others} tools`
           : "checked the time",
     );

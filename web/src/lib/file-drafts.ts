@@ -11,15 +11,18 @@ export type FileChange = Schemas["FileChange"];
 export type FileCell = Schemas["FileCell"];
 export type FilePiece = Schemas["FilePiece"];
 export type FilePreview = Schemas["FilePreview"];
+/** A part of a sheet where it's to be seen what steps come to. */
+export type FileView = Schemas["FileView"];
 /** What steps on a picture or a PDF come to (SPEC §F28). */
 export type FileResult = Schemas["FileResult"];
 
 export const fileDrafts = {
   of: (message: string) =>
     api<FileDraft[]>(`/edits?message_id=${encodeURIComponent(message)}`),
-  preview: (id: string, keep: number[]) =>
-    api<FilePreview>(`/edits/${id}/preview`, { keep }),
-  /** With `as_new` a picture or a PDF is kept as a file of its own. */
+  /** With `brief` only the parts of a spreadsheet that its steps are about. */
+  preview: (id: string, keep: number[], brief = false) =>
+    api<FilePreview>(`/edits/${id}/preview`, { keep, brief }),
+  /** With `as_new` it's kept as a file of its own. */
   apply: (id: string, keep: number[], as_new = false) =>
     api<FileDraft>(`/edits/${id}/apply`, { keep, new_file: as_new }),
   result: (id: string, keep: number[]) =>
@@ -28,6 +31,10 @@ export const fileDrafts = {
   dismiss: (id: string) => api<FileDraft>(`/edits/${id}/dismiss`, {}),
   restore: (id: string) => api<FileDraft>(`/edits/${id}/restore`, {}),
 };
+
+/** Whether later answers add to a draft of this kind of file as long as it isn't applied. */
+export const goesOn = (draft: FileDraft) =>
+  ["sheet", "image", "pdf"].includes(draft.kind);
 
 /** Tools that only show a model a file. */
 export const LOOKS = new Set(["open_file", "look_at_file"]);
@@ -60,6 +67,7 @@ const low = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
  * slide 2". */
 export function about(change: FileChange): string {
   const place = change.place ?? "";
+  if (change.text) return place;
   const [cell] = change.cells ?? [];
   // A row of a document's table: the table's heading says where, its columns say what.
   if (cell && !cell.cell) return place.replace(/,? ?table row \d+$/i, "");
@@ -75,8 +83,9 @@ export function about(change: FileChange): string {
   return place;
 }
 
-/** What one change is about, on its own: cells by what they stand for. */
+/** What one change is about, on its own: a step in its words, cells by what they stand for. */
 export function named(change: FileChange): string {
+  if (change.text) return change.text;
   const [first] = change.cells ?? [];
   const words = about(change);
   if (first?.cell && !/^(Added|Removed) /.test(words))
@@ -86,6 +95,7 @@ export function named(change: FileChange): string {
 
 /** The same for someone who doesn't see which words are green or struck through. */
 export function spoken(change: FileChange): string {
+  if (change.text) return change.text;
   const words = named(change);
   if (/^(Added|Removed|New) /.test(words)) return words;
   if (change.kind === "change" || change.cells?.[0]?.cell)

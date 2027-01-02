@@ -1597,7 +1597,8 @@ html[data-glide] .brief > [data-slot="collapsible-content"] {
   }
 }
 .look-open,
-.steps-pages img {
+.steps-pages img,
+.sheet-look {
   transition: opacity var(--dur-med) var(--ease);
 }
 .look-was {

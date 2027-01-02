@@ -77,7 +77,8 @@ async function giveUpChanges() {
 }
 
 /** Drafted changes to look at in the file, before they're applied. */
-export type ReaderDraft = { id: string; message: string };
+/** `at` is the change to begin with. */
+export type ReaderDraft = { id: string; message: string; at?: number };
 
 /** Open a file in the reader: beside the chat on a computer, full screen on a phone. With a
  * `draft` it's the file as its changes would leave it. */
@@ -789,6 +790,8 @@ export type SlideSeries = {
   colors?: Record<string, string>;
   /** What stands beside each point, in words. */
   labels?: string[];
+  /** Beside the slices of a pie, not on them. */
+  label_at?: "out";
   label_look?: Partial<SlideLetters>;
   /** The line around a bar or a slice. */
   edge?: { color: string; width: number };

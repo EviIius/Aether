@@ -41,14 +41,12 @@ import {
   type SheetModel,
 } from "@/lib/files";
 import type { EditorProps } from "./views";
-import { fontStack } from "./fonts";
 import { useKeptPlace } from "./place";
 import {
   SIDE,
   TOP,
   boxOf,
   find,
-  forget,
   gridOf,
   letters,
   planned,
@@ -59,10 +57,9 @@ import { SheetPart, kept, plainFont, type RowEdits } from "./SheetCells";
 import { drawThing } from "./slide";
 import { plain, places, type Finder } from "./find";
 import { useFind } from "./FindBar";
+import { PLAIN, useSheetFonts } from "./useSheetFonts";
 import { useSize, Zoom } from "./zoom";
 
-/** A CSV has no letters of its own. */
-const PLAIN = { font: "Geist", size: 10 };
 /** Where the first cell is, beside the letters and the numbers. */
 const CELLS = [SIDE, TOP] as const;
 const clamp = (value: number, low: number, high: number) =>
@@ -140,7 +137,7 @@ export default function SheetView({
 
   // With drafted changes the sheet is to look at: their cells are marked, not typed in.
   const looking = !!marks;
-  const fonts = useFonts(model);
+  const fonts = useSheetFonts(model);
   const base = useMemo(
     () =>
       sheet && fonts >= 0
@@ -956,36 +953,6 @@ function held(edges: Float64Array | undefined, wanted = 0, room: number) {
   if (!edges || !wanted) return 0;
   const count = Math.min(wanted, edges.length - 2);
   return edges[count] <= room * 0.6 ? count : 0;
-}
-
-/** Counts up when the fonts of a workbook are there: words are measured with them. */
-function useFonts(model: SheetModel) {
-  const [ready, setReady] = useState(0);
-  const names = useMemo(() => {
-    const fonts = model.styles.map((look) => look.font ?? "");
-    const all = new Set([(model.plain ?? PLAIN).font, ...fonts]);
-    return [...all].filter(Boolean).sort().join("|");
-  }, [model]);
-  useEffect(() => {
-    let here = true;
-    void Promise.allSettled(
-      names
-        .split("|")
-        .map((name) => document.fonts.load(`14px ${fontStack(name)}`)),
-    ).then((loaded) => {
-      if (
-        !here ||
-        !loaded.some((one) => one.status === "fulfilled" && one.value.length)
-      )
-        return;
-      forget();
-      setReady((n) => n + 1);
-    });
-    return () => {
-      here = false;
-    };
-  }, [names]);
-  return ready;
 }
 
 /** What's done to the arrow and its menu isn't done to the cells they lie on (React passes a

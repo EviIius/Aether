@@ -7,8 +7,8 @@ import type { FileDraft, FilePreview } from "@/lib/file-drafts";
 import fixtures from "./fixtures/edits.json";
 
 type Fixture = { draft: FileDraft; preview: FilePreview };
-const FILES = fixtures as unknown as Record<
-  "word" | "sheet" | "slides" | "text",
+const { steps, csv, ...FILES } = fixtures as unknown as Record<
+  "word" | "sheet" | "slides" | "text" | "steps" | "csv",
   Fixture
 >;
 
@@ -40,7 +40,11 @@ const answer = (
     steps: [
       step({ detail: draft.filename }),
       step({
-        tool: draft.kind === "sheet" ? "edit_cells" : "edit_file",
+        tool: draft.changes[0].text
+          ? "edit_sheet"
+          : draft.kind === "sheet"
+            ? "edit_cells"
+            : "edit_file",
         detail: draft.filename,
         result: `${draft.changes.length} changes to review`,
       }),
@@ -101,6 +105,22 @@ const states: [string, Message, FileDraft][] = [
     FILES.sheet.draft,
   ],
   [
+    "Waiting · a pivot table, its chart and looks",
+    answer(
+      "I've drafted a pivot table by month and a line chart of it. Amounts over 150 are red, and the largest come first.",
+      steps.draft,
+    ),
+    steps.draft,
+  ],
+  [
+    "Waiting · a CSV, which becomes a workbook",
+    answer(
+      "I've drafted an Excel file of your orders with a total and a pie chart.",
+      csv.draft,
+    ),
+    csv.draft,
+  ],
+  [
     "Waiting · a presentation",
     answer(
       "I've drafted the new month, taken the seeds out of the budget and added a slide with next steps.",
@@ -130,6 +150,23 @@ const states: [string, Message, FileDraft][] = [
         "Discarded",
         as("design-edit-gone", FILES.text.draft, { status: "dismissed" }),
       ],
+      [
+        "Saved · the workbook made of a CSV",
+        as("design-edit-saved", csv.draft, {
+          status: "applied",
+          undoable: true,
+          made: "doc:design-orders",
+          made_name: "orders.xlsx",
+          changes: csv.draft.changes.map((change) => ({
+            ...change,
+            applied: true,
+          })),
+        }),
+      ],
+      [
+        "Gone on from · its changes are on a later card too",
+        as("design-edit-moved", steps.draft, { went_on: true }),
+      ],
     ] as [string, FileDraft][]
   ).map(([name, draft]): [string, Message, FileDraft] => [
     name,
@@ -143,11 +180,12 @@ const states: [string, Message, FileDraft][] = [
 export function EditsPreview() {
   const client = useQueryClient();
   useState(() => {
-    for (const { draft, preview } of Object.values(FILES)) {
+    for (const { draft, preview } of [...Object.values(FILES), steps, csv]) {
       const kept = draft.changes.map((change) => change.id).join();
+      const brief = draft.changes[0].text ? ["brief"] : [];
       for (const [key, data] of [
         [["file-drafts", draft.message_id], [draft]],
-        [["file-preview", draft.id, draft.updated_at, kept], preview],
+        [["file-preview", draft.id, draft.updated_at, kept, ...brief], preview],
       ] as const) {
         client.setQueryDefaults([...key], {
           staleTime: Infinity,

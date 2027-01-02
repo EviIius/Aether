@@ -44,11 +44,14 @@ export function DraftBody({
   });
   const draft = drafts.data?.find((one) => one.id === opened.id);
   const over = !!draft && draft.status !== "pending";
-  // Applied or discarded (here or on the card), it's the file itself again.
+  // Applied or discarded (here or on the card), it's the file itself again, or the new one.
+  const [ref, called] = draft?.made
+    ? [draft.made, draft.made_name || name]
+    : [fileRef, draft?.filename ?? name];
   useEffect(() => {
     if (over && useUI.getState().reader?.draft?.id === opened.id)
-      useUI.getState().set({ reader: { ref: fileRef, name } });
-  }, [over, opened.id, fileRef, name]);
+      useUI.getState().set({ reader: { ref, name: called } });
+  }, [over, opened.id, ref, called]);
   if (!draft)
     return drafts.isPending ? (
       <Loading label="Opening the file…" />
@@ -57,20 +60,24 @@ export function DraftBody({
         These changes no longer exist.
       </p>
     );
-  return <Draft draft={draft} layout={layout} />;
+  return <Draft key={opened.at} draft={draft} at={opened.at} layout={layout} />;
 }
 
 function Draft({
   draft,
+  at: first,
   layout,
 }: {
   draft: FileDraft;
+  /** The change to begin with. */
+  at?: number;
   layout: "panel" | "sheet";
 }) {
   const left = useLeftOut(leftOut(draft.id));
-  const { busy, apply, undo } = useFileDraft(draft);
+  const { busy, apply, saveNew, undo } = useFileDraft(draft);
+  const fresh = draft.result?.fresh ? draft.result.name : "";
   const changes = draft.changes;
-  const [at, setAt] = useState(changes[0]?.id);
+  const [at, setAt] = useState(first ?? changes[0]?.id);
   const index = Math.max(
     0,
     changes.findIndex((change) => change.id === at),
@@ -89,9 +96,10 @@ function Draft({
   };
   const model = look.data?.model as unknown as FileModel | undefined;
   const applyAll = async () => {
-    const after = await apply(kept);
+    const after = await (fresh ? saveNew : apply)(kept);
+    const said = fresh ? "Saved to Files" : changesCopy(kept.length);
     if (after)
-      toast.success(`${changesCopy(kept.length)} applied`, {
+      toast.success(fresh ? said : `${said} applied`, {
         id: "draft-applied",
         action: { label: "Undo", onClick: () => void undo() },
       });
@@ -102,9 +110,9 @@ function Draft({
         <span className="reader-name">
           <Icon aria-hidden />
           <span className="reader-title">
-            <FileName name={draft.filename} className="" />
+            <FileName name={fresh || draft.filename} className="" />
             <span className="reader-status" data-draft>
-              Not applied yet
+              {fresh ? "Not saved yet" : "Not applied yet"}
             </span>
           </span>
         </span>
@@ -144,7 +152,7 @@ function Draft({
               checked={!left.includes(current.id)}
               aria-label={spoken(current)}
               onChange={(event) =>
-                keepChange(draft.id, current.id, event.target.checked)
+                keepChange(draft.id, current.id, event.target.checked, changes)
               }
             />
             <span>
@@ -165,18 +173,31 @@ function Draft({
             </IconButton>
           </span>
         )}
-        <Button
-          disabled={busy || !kept.length}
-          aria-label={`Apply ${changesCopy(kept.length)}`}
-          onClick={() => void applyAll()}
-        >
-          <span>
-            Apply {kept.length || ""}
-            <span className="draft-more">
-              {kept.length === 1 ? " change" : " changes"}
+        {draft.went_on ? (
+          <small className="draft-on">Changed further below</small>
+        ) : fresh ? (
+          <Button
+            disabled={busy || !kept.length}
+            onClick={() => void applyAll()}
+          >
+            <span>
+              Save<span className="draft-more"> to Files</span>
             </span>
-          </span>
-        </Button>
+          </Button>
+        ) : (
+          <Button
+            disabled={busy || !kept.length}
+            aria-label={`Apply ${changesCopy(kept.length)}`}
+            onClick={() => void applyAll()}
+          >
+            <span>
+              Apply {kept.length || ""}
+              <span className="draft-more">
+                {kept.length === 1 ? " change" : " changes"}
+              </span>
+            </span>
+          </Button>
+        )}
       </footer>
     </div>
   );

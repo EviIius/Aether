@@ -4,6 +4,7 @@ import {
   about,
   clipped,
   draftedChanges,
+  goesOn,
   named,
   numeric,
   rowsOf,
@@ -12,9 +13,17 @@ import {
   stepsCopy,
   type FileCell,
   type FileChange,
+  type FileDraft,
   type FilePiece,
   type FileResult,
 } from "./file-drafts";
+import {
+  carryOn,
+  keepChange,
+  leftOut,
+  leaveOut,
+  useLeftOut,
+} from "@/stores/file-drafts";
 import type { AgentStep } from "./api";
 
 const change = (patch: Partial<FileChange>): FileChange => ({
@@ -224,4 +233,65 @@ it("says how large a result is", () => {
     /^12 pages · /,
   );
   expect([stepsCopy(1), stepsCopy(3)]).toEqual(["1 step", "3 steps"]);
+});
+
+describe("steps on a spreadsheet", () => {
+  const step = (id: number, text: string, needs: number[] = []) =>
+    change({ id, text, place: "Spending", needs });
+
+  it("say themselves what they are", () => {
+    const sort = step(1, "Sort by Amount, largest first");
+    expect([named(sort), spoken(sort), about(sort)]).toEqual([
+      "Sort by Amount, largest first",
+      "Sort by Amount, largest first",
+      "Spending",
+    ]);
+  });
+
+  it("are left out with what they can't do without", () => {
+    const steps = [
+      step(1, "Pivot table"),
+      step(2, "Chart of it", [1]),
+      step(3, "Highlight in the chart's sheet", [2]),
+      step(4, "Sort"),
+    ];
+    const out = () => [...leftOut("d")(useLeftOut.getState())].sort();
+    keepChange("d", 1, false, steps);
+    expect(out()).toEqual([1, 2, 3]);
+    keepChange("d", 3, true, steps); // And with it all it stands on.
+    expect(out()).toEqual([]);
+    keepChange("d", 2, false, steps);
+    keepChange("d", 4, false, steps);
+    expect(out()).toEqual([2, 3, 4]);
+    keepChange("d", 2, true, steps);
+    expect(out()).toEqual([3, 4]);
+    leaveOut("d", []);
+    expect(out()).toEqual([]);
+    keepChange("d", 9, false); // A change that needs nothing.
+    expect(out()).toEqual([9]);
+  });
+
+  it("stay left out when a later answer goes on from them", () => {
+    const later = (id: string, from?: string) =>
+      ({
+        id,
+        goes_on_from: from,
+        changes: [step(1, "Sort"), step(4, "Pie chart")],
+      }) as unknown as FileDraft;
+    leaveOut("before", [1, 2]);
+    carryOn(later("after", "before"));
+    expect(leftOut("after")(useLeftOut.getState())).toEqual([1]);
+    leaveOut("after", []); // Ticked again there, it stays so.
+    carryOn(later("after", "before"));
+    expect(leftOut("after")(useLeftOut.getState())).toEqual([]);
+    carryOn(later("other"));
+    expect(leftOut("other")(useLeftOut.getState())).toEqual([]);
+  });
+
+  it("go on in the next answer, which words don't", () => {
+    const draft = (kind: string) => ({ kind }) as FileDraft;
+    expect(
+      ["sheet", "image", "pdf", "word", "text"].map(draft).map(goesOn),
+    ).toEqual([true, true, true, false, false]);
+  });
 });

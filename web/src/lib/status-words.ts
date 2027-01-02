@@ -119,7 +119,9 @@ export function workingPhase(
     const label =
       running?.tool === "read_closely"
         ? `Reading the ${running.detail || "recording"}`
-        : (running && labels[running.kind]) || "Working";
+        : running?.tool === "query_table"
+          ? "Working it out from the table"
+          : (running && labels[running.kind]) || "Working";
     return {
       kind: running ? "search" : "working",
       label,

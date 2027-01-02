@@ -272,6 +272,20 @@ button.work-toggle::after {
   color: var(--text-3);
   white-space: nowrap;
 }
+/* What a spreadsheet was asked. */
+.work-code {
+  display: block;
+  margin-top: 6px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  font-family: var(--font-code);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .work-found {
   margin: 8px 0 0;
   padding: 4px;

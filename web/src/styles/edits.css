@@ -191,6 +191,103 @@
   line-height: 18px;
 }
 
+/* A step in words, and the rows it takes out. */
+.edit-step {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.edit-step + .edit-rows {
+  margin-top: 8px;
+}
+
+/* What steps come to in a spreadsheet: parts of its sheets, drawn as the reader draws them. */
+.sheet-looks {
+  display: flex;
+  gap: 14px;
+  margin: 0;
+  padding: 16px 18px 14px;
+  overflow-x: auto;
+  background: var(--look-back);
+  list-style: none;
+  scroll-padding-inline: 18px;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+.sheet-looks::-webkit-scrollbar {
+  display: none;
+}
+.sheet-looks[data-empty] {
+  min-height: 232px;
+}
+.sheet-looks > li {
+  flex: none;
+  max-width: 100%;
+  scroll-snap-align: start;
+}
+.sheet-looks[data-one] > li {
+  margin-inline: auto;
+}
+.sheet-looks button {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border-radius: 8px;
+  text-align: left;
+  cursor: pointer;
+}
+.sheet-looks button:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.sheet-looks > li > span {
+  display: block;
+  padding-top: 8px;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 18px;
+}
+.sheet-look {
+  position: relative;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #fff;
+  color: #000;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.08),
+    0 2px 10px rgb(0 0 0 / 0.1);
+}
+/* There's more of it than what's shown. */
+.sheet-look[data-down]::after,
+.sheet-look[data-across]::before {
+  content: "";
+  position: absolute;
+  z-index: 3;
+  right: 0;
+  bottom: 0;
+  pointer-events: none;
+}
+.sheet-look[data-down]::after {
+  left: 0;
+  height: 44px;
+  background: linear-gradient(transparent, #fff);
+}
+.sheet-look[data-across]::before {
+  top: 0;
+  width: 44px;
+  background: linear-gradient(90deg, transparent, #fff);
+}
+.sheet-look-chart {
+  transform-origin: 0 0;
+}
+.sheet-look-chart > .slide-surface {
+  overflow: visible;
+  box-shadow: none;
+  line-height: normal;
+}
+.sheet-looks[data-working] .sheet-look {
+  opacity: 0.5;
+}
+
 /* A checkbox with a tick that draws itself. */
 .tick {
   position: relative;
@@ -696,6 +793,11 @@
   line-height: 16px;
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
+}
+.draft-on {
+  padding-right: 8px;
+  font-size: 13px;
+  color: var(--text-2);
 }
 .draft-steps {
   display: flex;

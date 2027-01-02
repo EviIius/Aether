@@ -15,11 +15,18 @@ import {
   Newspaper,
   NotebookPen,
   OctagonAlert,
+  Table2,
   Wrench,
 } from "lucide-react";
 import type { AgentStep, Source } from "@/lib/api";
 import { sourceTitle } from "@/lib/source-name";
-import { host, stepCopy, type Thought, type WorkItem } from "@/lib/work";
+import {
+  host,
+  sqlLines,
+  stepCopy,
+  type Thought,
+  type WorkItem,
+} from "@/lib/work";
 import { Findings } from "./Findings";
 import { Favicon } from "./SourceIcon";
 
@@ -107,6 +114,7 @@ function StepText({ step, sources }: { step: AgentStep; sources: Source[] }) {
   const aside =
     step.status === "done" &&
     (["search", "library"].includes(step.kind) ||
+      step.tool === "query_table" ||
       (step.kind === "project" && step.tool !== "read_file"))
       ? step.result
       : "";
@@ -129,6 +137,7 @@ function StepText({ step, sources }: { step: AgentStep; sources: Source[] }) {
         )}
         {aside && <small>{aside}</small>}
       </p>
+      {step.code && <code className="work-code">{sqlLines(step.code)}</code>}
       {!!found.length && (
         <ul className="work-found">
           {found.slice(0, FOUND).map((source) => (
@@ -177,7 +186,9 @@ export function WorkSteps({
         const Icon =
           item.step.tool === "search_chats"
             ? MessagesSquare
-            : (ICONS[item.step.kind] ?? Wrench);
+            : item.step.tool === "query_table"
+              ? Table2
+              : (ICONS[item.step.kind] ?? Wrench);
         return (
           <li
             key={index}

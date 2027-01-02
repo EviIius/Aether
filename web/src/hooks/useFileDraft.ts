@@ -5,7 +5,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { fileDrafts, type FileDraft } from "@/lib/file-drafts";
+import { fileDrafts, goesOn, type FileDraft } from "@/lib/file-drafts";
 import { readerState } from "@/lib/files";
 import { useUI } from "@/stores/ui";
 
@@ -22,6 +22,12 @@ export function useFileDraft(draft: FileDraft) {
         ["file-drafts", after.message_id],
         (all) => all?.map((one) => (one.id === after.id ? after : one)),
       );
+      // Discarded, the one it went on from counts again.
+      if (goesOn(after))
+        void query.invalidateQueries({
+          queryKey: ["file-drafts"],
+          predicate: (one) => one.queryKey[1] !== after.message_id,
+        });
       return after;
     } catch (error) {
       toast.error(
@@ -87,15 +93,18 @@ export function useFileDraft(draft: FileDraft) {
   };
 }
 
-/** The file as the kept changes would leave it, with what's different marked. */
+/** The file as the kept changes would leave it, with what's different marked. `brief` is for the
+ * card: of a spreadsheet only what its steps are about. */
 export function useFilePreview(
   draft: FileDraft | undefined,
   keep: number[],
   enabled = true,
+  brief = false,
 ) {
+  const key = ["file-preview", draft?.id, draft?.updated_at, keep.join()];
   return useQuery({
-    queryKey: ["file-preview", draft?.id, draft?.updated_at, keep.join()],
-    queryFn: () => fileDrafts.preview(draft!.id, keep),
+    queryKey: brief ? [...key, "brief"] : key,
+    queryFn: () => fileDrafts.preview(draft!.id, keep, brief),
     enabled: enabled && draft?.status === "pending",
     placeholderData: keepPreviousData,
     gcTime: 60_000,

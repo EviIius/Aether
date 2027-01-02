@@ -744,6 +744,31 @@ const states: {
     ),
   },
   {
+    name: "Done · worked out from a spreadsheet",
+    message: message(
+      [
+        step({
+          tool: "query_table",
+          kind: "calculate",
+          label: "Worked out from tables",
+          detail: "Spending 2027.xlsx",
+          result: "4 rows",
+          code: "SELECT Category, ROUND(SUM(Amount), 2) AS Total FROM Spending WHERE strftime('%Y-%m', Date) = '2027-01' GROUP BY Category ORDER BY Total DESC",
+        }),
+        step({
+          tool: "query_table",
+          kind: "calculate",
+          label: "Worked out from tables",
+          detail: "Spending 2027.xlsx",
+          result: "= 1,119.02",
+          code: "SELECT SUM(Amount) FROM Spending WHERE Category = 'Food'",
+        }),
+      ],
+      { content: "You spent $1,119.02 on food, most of it in January." },
+      { searches: 0, reads: 0, calculations: 2, loop_ms: 2600 },
+    ),
+  },
+  {
     name: "Done · refused, failed and limits",
     message: message(
       [

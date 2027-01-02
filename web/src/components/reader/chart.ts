@@ -720,7 +720,12 @@ function curve(dots: Point[]) {
 
 function pie(sheet: Sheet, box: Box, plot: SlidePlot) {
   const { categories } = sheet.chart;
-  const radius = Math.max(4, Math.min(box.w, box.h) / 2 - 4);
+  const first = plot.series[0];
+  // Labels beside the slices need room around them.
+  const beside = !plot.hole && first?.label_at === "out" && !!first.labels;
+  const size = first?.label_look?.size ?? sheet.chart.size;
+  const around = beside ? size * 1.7 : 4;
+  const radius = Math.max(4, Math.min(box.w, box.h) / 2 - around);
   const [cx, cy] = [box.x + box.w / 2, box.y + box.h / 2];
   const hole = plot.hole ? radius * plot.hole : 0;
   const rings = plot.hole ? plot.series.length : 1;
@@ -765,11 +770,18 @@ function pie(sheet: Sheet, box: Box, plot: SlidePlot) {
       made.append(title);
       const label = one.labels?.[n];
       if (label) {
-        const [x, y] = spot(
-          (angle + end) / 2,
-          inner ? (inner + outer) / 2 : outer * 0.68,
+        const middle = (angle + end) / 2;
+        const far = inner ? (inner + outer) / 2 : outer * 0.68;
+        const [x, y] = spot(middle, beside ? outer + size * 0.8 : far);
+        const side = Math.abs(Math.cos(middle)) < 0.35 ? 0 : x - cx;
+        sheet.label(
+          one,
+          label,
+          x,
+          y,
+          !beside || !side ? "middle" : side > 0 ? "start" : "end",
+          beside ? undefined : on(color),
         );
-        sheet.label(one, label, x, y, "middle", on(color));
       }
       angle = end;
     });
